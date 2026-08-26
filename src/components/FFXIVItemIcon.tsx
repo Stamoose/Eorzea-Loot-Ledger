@@ -23,6 +23,7 @@ import { FFXIV_DATABASE } from '../data/ffxivDatabase';
 // In-memory cache for dynamic icon resolutions
 const dynamicIconCache = new Map<string, string>();
 const pendingIconRequests = new Set<string>();
+const permanentlyFailedIconUrls = new Set<string>();
 
 interface FFXIVItemIconProps {
   icon?: string;
@@ -92,30 +93,33 @@ export const FFXIVItemIcon: React.FC<FFXIVItemIconProps> = React.memo(({
   const nameCacheKey = (name || '').toLowerCase();
   const cachedUrl = dynamicIconCache.get(cacheKey) || dynamicIconCache.get(nameCacheKey) || null;
 
-  const validPropIcon = icon && icon.trim() !== '' && !icon.includes('020000/020001.png') && !isSuspectOreIcon ? icon : null;
-  const initialUrl = dbMatch?.icon || validPropIcon || cachedUrl || null;
+  const validPropIcon = icon && icon.trim() !== '' && !icon.includes('020000/020001.png') && !isSuspectOreIcon && !permanentlyFailedIconUrls.has(icon) ? icon : null;
+  const initialUrl = (dbMatch?.icon && !permanentlyFailedIconUrls.has(dbMatch.icon) ? dbMatch.icon : null) || validPropIcon || (cachedUrl && !permanentlyFailedIconUrls.has(cachedUrl) ? cachedUrl : null);
   const [activeUrl, setActiveUrl] = useState<string | null>(initialUrl);
 
   // Sync if props change
   useEffect(() => {
-    const directUrl = dbMatch?.icon || (icon && icon.trim() !== '' && !icon.includes('020000/020001.png') && !isSuspectOreIcon ? icon : null) || dynamicIconCache.get(cacheKey) || null;
-    if (directUrl !== activeUrl) {
+    const directUrl = (dbMatch?.icon && !permanentlyFailedIconUrls.has(dbMatch.icon) ? dbMatch.icon : null)
+      || (icon && icon.trim() !== '' && !icon.includes('020000/020001.png') && !isSuspectOreIcon && !permanentlyFailedIconUrls.has(icon) ? icon : null)
+      || (cachedUrl && !permanentlyFailedIconUrls.has(cachedUrl) ? cachedUrl : null);
+    
+    if (directUrl && directUrl !== activeUrl && !permanentlyFailedIconUrls.has(directUrl)) {
       setActiveUrl(directUrl);
       setTriedAltCdn(false);
       setFailedUrl(null);
     }
-  }, [icon, itemId, name, isSuspectOreIcon, dbMatch?.icon, cacheKey, activeUrl]);
+  }, [icon, itemId, name, isSuspectOreIcon, dbMatch?.icon, cacheKey, cachedUrl, activeUrl]);
 
   // Background resolution for custom items without icons
   useEffect(() => {
-    if (activeUrl) return;
+    if (activeUrl && !permanentlyFailedIconUrls.has(activeUrl)) return;
     if ((!name || name.length < 2) && (!itemId || itemId <= 0)) return;
 
-    if (dynamicIconCache.has(cacheKey)) {
+    if (dynamicIconCache.has(cacheKey) && !permanentlyFailedIconUrls.has(dynamicIconCache.get(cacheKey)!)) {
       setDynamicIcon(dynamicIconCache.get(cacheKey)!);
       return;
     }
-    if (dynamicIconCache.has(nameCacheKey)) {
+    if (dynamicIconCache.has(nameCacheKey) && !permanentlyFailedIconUrls.has(dynamicIconCache.get(nameCacheKey)!)) {
       setDynamicIcon(dynamicIconCache.get(nameCacheKey)!);
       return;
     }
@@ -127,17 +131,18 @@ export const FFXIVItemIcon: React.FC<FFXIVItemIconProps> = React.memo(({
     let isMounted = true;
     const resolveAsync = async () => {
       try {
-        // 1. If itemId is provided, resolve directly via server cache / XIVAPI
+        // 1. If itemId is provided, resolve directly via server cache / GarlandTools / XIVAPI
         if (itemId && itemId > 0) {
           try {
             const apiRes = await fetch(`/api/item/${itemId}`);
             if (apiRes.ok) {
               const itemObj = await apiRes.json();
-              if (itemObj && itemObj.icon) {
+              if (itemObj && itemObj.icon && !permanentlyFailedIconUrls.has(itemObj.icon)) {
                 dynamicIconCache.set(cacheKey, itemObj.icon);
                 dynamicIconCache.set(nameCacheKey, itemObj.icon);
                 if (isMounted) {
                   setDynamicIcon(itemObj.icon);
+                  setActiveUrl(itemObj.icon);
                 }
                 return;
               }
@@ -154,10 +159,13 @@ export const FFXIVItemIcon: React.FC<FFXIVItemIconProps> = React.memo(({
               const found = list.find((x: any) => x.obj?.n?.toLowerCase() === name.toLowerCase()) || list[0];
               if (found && found.obj && found.obj.c) {
                 const fetchedIcon = `https://www.garlandtools.org/files/icons/item/${found.obj.c}.png`;
-                dynamicIconCache.set(cacheKey, fetchedIcon);
-                dynamicIconCache.set(nameCacheKey, fetchedIcon);
-                if (isMounted) {
-                  setDynamicIcon(fetchedIcon);
+                if (!permanentlyFailedIconUrls.has(fetchedIcon)) {
+                  dynamicIconCache.set(cacheKey, fetchedIcon);
+                  dynamicIconCache.set(nameCacheKey, fetchedIcon);
+                  if (isMounted) {
+                    setDynamicIcon(fetchedIcon);
+                    setActiveUrl(fetchedIcon);
+                  }
                 }
               }
             }
@@ -178,19 +186,26 @@ export const FFXIVItemIcon: React.FC<FFXIVItemIconProps> = React.memo(({
   }, [activeUrl, name, itemId, cacheKey, nameCacheKey]);
 
   const handleImageError = () => {
-    if (activeUrl && !triedAltCdn) {
-      const altUrl = getAlternateCdnUrl(activeUrl);
-      if (altUrl && altUrl !== activeUrl) {
+    const failingUrl = activeUrl || dynamicIcon;
+    if (failingUrl) {
+      permanentlyFailedIconUrls.add(failingUrl);
+    }
+    
+    if (failingUrl && !triedAltCdn) {
+      const altUrl = getAlternateCdnUrl(failingUrl);
+      if (altUrl && altUrl !== failingUrl && !permanentlyFailedIconUrls.has(altUrl)) {
         setTriedAltCdn(true);
         setActiveUrl(altUrl);
         return;
       }
     }
-    setFailedUrl(activeUrl);
+    setFailedUrl(failingUrl || 'failed');
+    setActiveUrl(null);
+    setDynamicIcon(null);
   };
 
-  const currentIconUrl = activeUrl || dynamicIcon;
-  const isFailed = currentIconUrl ? failedUrl === currentIconUrl : true;
+  const currentIconUrl = (activeUrl && !permanentlyFailedIconUrls.has(activeUrl)) ? activeUrl : (dynamicIcon && !permanentlyFailedIconUrls.has(dynamicIcon) ? dynamicIcon : null);
+  const isFailed = !currentIconUrl || (failedUrl && failedUrl === currentIconUrl);
   const hasValidIcon = !!currentIconUrl && !isFailed;
 
   // Helper to determine accurate slot-specific visual fallback
