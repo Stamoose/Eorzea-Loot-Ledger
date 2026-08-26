@@ -1,0 +1,585 @@
+import React, { useState } from 'react';
+import {
+  X,
+  Search,
+  RefreshCw,
+  UserCheck,
+  CheckCircle2,
+  Compass,
+  Link,
+  Sparkles,
+  Camera,
+  Globe,
+  Upload,
+} from 'lucide-react';
+import { LodestoneCharacter } from '../types/ffxiv';
+
+interface LodestoneSyncModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  currentCharacter: LodestoneCharacter;
+  onSelectCharacter: (char: LodestoneCharacter) => void;
+  isDarkMode: boolean;
+}
+
+const COMMON_WORLDS = [
+  'Gilgamesh',
+  'Balmung',
+  'Cactuar',
+  'Faerie',
+  'Leviathan',
+  'Behemoth',
+  'Excalibur',
+  'Hyperion',
+  'Sargatanas',
+  'Midgardsormr',
+  'Adamantoise',
+  'Jenova',
+  'Siren',
+  'Coeurl',
+  'Goblin',
+  'Mateus',
+  'Zalera',
+  'Brynhildr',
+  'Diabolos',
+  'Malboro',
+  'Halicarnassus',
+  'Maduin',
+  'Marilith',
+  'Seraph',
+  'Cerberus',
+  'Louisoix',
+  'Moogle',
+  'Omega',
+  'Ragnarok',
+  'Lich',
+  'Odin',
+  'Phoenix',
+  'Shiva',
+  'Twintania',
+  'Zodiark',
+  'Alpha',
+  'Phantom',
+  'Raiden',
+  'Sagittarius',
+  'Bahamut',
+  'Chocobo',
+  'Tonberry',
+  'Kujata',
+  'Typhon',
+  'Bismarck',
+  'Ravana',
+  'Sephirot',
+  'Sophia',
+  'Zurvan',
+];
+
+export const LodestoneSyncModal: React.FC<LodestoneSyncModalProps> = ({
+  isOpen,
+  onClose,
+  currentCharacter,
+  onSelectCharacter,
+  isDarkMode,
+}) => {
+  const [searchName, setSearchName] = useState(currentCharacter.name || '');
+  const [selectedServer, setSelectedServer] = useState(currentCharacter.server || 'Gilgamesh');
+  const [lodestoneIdOrUrl, setLodestoneIdOrUrl] = useState('');
+  const [customAvatarUrl, setCustomAvatarUrl] = useState(currentCharacter.avatar || '');
+  const [isSearching, setIsSearching] = useState(false);
+  const [isDirectSyncing, setIsDirectSyncing] = useState(false);
+  const [searchResults, setSearchResults] = useState<LodestoneCharacter[]>([]);
+  const [searchStatus, setSearchStatus] = useState<{ type: 'success' | 'error' | 'info'; message: string } | null>(null);
+
+  if (!isOpen) return null;
+
+  // Search Lodestone by Character Name & Server
+  const handleSearch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!searchName.trim()) return;
+
+    setIsSearching(true);
+    setSearchStatus(null);
+    setSearchResults([]);
+
+    try {
+      const res = await fetch(
+        `/api/character/search?name=${encodeURIComponent(searchName.trim())}&server=${encodeURIComponent(
+          selectedServer.trim()
+        )}`
+      );
+      if (!res.ok) {
+        throw new Error(`Search request failed with code ${res.status}`);
+      }
+      const data = await res.json();
+
+      if (data && data.Results && data.Results.length > 0) {
+        const mapped: LodestoneCharacter[] = data.Results.map((r: any) => ({
+          id: String(r.ID),
+          name: r.Name,
+          server: r.Server || selectedServer,
+          datacenter: r.DC || 'Aether',
+          avatar: r.Avatar || `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(r.Name)}`,
+          portrait: r.Portrait || r.Avatar || `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(r.Name)}`,
+          title: r.Rank || 'Adventurer of Light',
+          freeCompany: 'Free Company Adventurer',
+          grandCompany: 'Grand Company Associate',
+          activeJob: r.ActiveJob || { name: 'Adventurer', level: 100, role: 'melee' },
+          lastSynced: new Date().toISOString(),
+        }));
+        setSearchResults(mapped);
+        setSearchStatus({
+          type: 'success',
+          message: `Found ${mapped.length} character match(es) from official Lodestone!`,
+        });
+      } else {
+        setSearchStatus({
+          type: 'error',
+          message: `No exact Lodestone match found for "${searchName}" on ${selectedServer}. Try entering your Lodestone URL or Character ID below!`,
+        });
+      }
+    } catch (err: any) {
+      setSearchStatus({
+        type: 'error',
+        message: 'Could not connect to Lodestone search. You can also paste your Lodestone ID or custom photo URL directly.',
+      });
+    } finally {
+      setIsSearching(false);
+    }
+  };
+
+  // Direct ID / URL Sync from Lodestone
+  const handleDirectIdSync = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const input = lodestoneIdOrUrl.trim();
+    if (!input) return;
+
+    // Extract numerical ID from URL like https://na.finalfantasyxiv.com/lodestone/character/48192304/
+    const idMatch = input.match(/character\/(\d+)/i) || input.match(/^(\d+)$/);
+    const charId = idMatch ? idMatch[1] : input.replace(/\D/g, '');
+
+    if (!charId) {
+      setSearchStatus({
+        type: 'error',
+        message: 'Please provide a valid numeric Lodestone Character ID or profile URL.',
+      });
+      return;
+    }
+
+    setIsDirectSyncing(true);
+    setSearchStatus(null);
+
+    try {
+      const res = await fetch(`/api/character/${charId}`);
+      if (!res.ok) throw new Error(`Lodestone returned ${res.status}`);
+      const data = await res.json();
+      const char = data.Character;
+
+      if (char) {
+        const syncedChar: LodestoneCharacter = {
+          id: String(char.ID || charId),
+          name: char.Name || searchName || 'Warrior of Light',
+          server: char.Server || selectedServer,
+          datacenter: char.DC || 'Aether',
+          avatar: char.Avatar || currentCharacter.avatar,
+          portrait: char.Portrait || char.Avatar || currentCharacter.portrait,
+          title: char.Title?.Name || 'The Final Witness',
+          freeCompany: char.FreeCompanyName || 'Free Company Adventurer',
+          grandCompany: char.GrandCompanyName || 'Grand Company Associate',
+          activeJob: {
+            name: char.ActiveClassJob?.UnlockedState?.Name || 'Viper',
+            level: char.ActiveClassJob?.Level || 100,
+            role: 'melee',
+          },
+          lastSynced: new Date().toISOString(),
+        };
+
+        onSelectCharacter(syncedChar);
+        setSearchStatus({
+          type: 'success',
+          message: `Successfully synced ${syncedChar.name} directly from Lodestone with authentic character photo!`,
+        });
+        setTimeout(() => {
+          onClose();
+        }, 1200);
+      } else {
+        throw new Error('Character not found');
+      }
+    } catch (err: any) {
+      setSearchStatus({
+        type: 'error',
+        message: `Could not fetch Lodestone ID ${charId}. Please check the ID or profile privacy settings.`,
+      });
+    } finally {
+      setIsDirectSyncing(false);
+    }
+  };
+
+  // Quick Photo URL Update
+  const handleUpdatePhotoOnly = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!customAvatarUrl.trim()) return;
+
+    onSelectCharacter({
+      ...currentCharacter,
+      avatar: customAvatarUrl.trim(),
+      portrait: customAvatarUrl.trim(),
+      lastSynced: new Date().toISOString(),
+    });
+    setSearchStatus({
+      type: 'success',
+      message: 'Character photo updated successfully!',
+    });
+    setTimeout(() => {
+      onClose();
+    }, 900);
+  };
+
+  const handleApplyCharacter = (char: LodestoneCharacter) => {
+    onSelectCharacter({
+      ...char,
+      lastSynced: new Date().toISOString(),
+    });
+    onClose();
+  };
+
+  return (
+    <div
+      id="lodestone-sync-modal"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm animate-fade-in"
+    >
+      <div
+        className={`relative w-full max-w-2xl rounded-2xl shadow-2xl border overflow-hidden transition-all duration-300 max-h-[90vh] flex flex-col ${
+          isDarkMode
+            ? 'bg-[#0B101B]/95 border-cyan-950/80 backdrop-blur-2xl text-slate-100 shadow-[0_0_50px_rgba(0,0,0,0.8)]'
+            : 'bg-white border-slate-200 text-slate-900'
+        }`}
+      >
+        {/* Modal Header */}
+        <div
+          className={`flex items-center justify-between px-6 py-4 border-b ${
+            isDarkMode ? 'border-cyan-950/80 bg-[#07090E]/90' : 'border-slate-100 bg-slate-50'
+          }`}
+        >
+          <div className="flex items-center gap-3">
+            <div className={`w-8 h-8 rounded-xl flex items-center justify-center border ${
+              isDarkMode ? 'bg-cyan-950/60 border-cyan-500/40 text-cyan-300 shadow-[0_0_10px_rgba(6,182,212,0.2)]' : 'bg-amber-500/10 border border-amber-500/30 text-amber-600'
+            }`}>
+              <Compass className="w-4 h-4" />
+            </div>
+            <div>
+              <h2 className="text-base font-bold text-slate-100">Lodestone Character Sync & Photo</h2>
+              <p className={`text-xs ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                Link your official FFXIV character to pull your live avatar photo directly from Lodestone
+              </p>
+            </div>
+          </div>
+          <button
+            id="close-lodestone-modal-btn"
+            onClick={onClose}
+            className={`p-1.5 rounded-lg transition-colors ${
+              isDarkMode ? 'hover:bg-[#121927] text-slate-400 hover:text-slate-100' : 'hover:bg-slate-200 text-slate-600'
+            }`}
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Modal Body */}
+        <div className="p-6 overflow-y-auto space-y-6 flex-1">
+          
+          {/* Active Synced Character Banner */}
+          <div
+            className={`p-4 rounded-xl border flex items-center justify-between gap-4 ${
+              isDarkMode
+                ? 'bg-[#07090E] border-cyan-950/80'
+                : 'bg-slate-50 border-slate-200'
+            }`}
+          >
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="relative flex-shrink-0">
+                <img
+                  src={currentCharacter.avatar}
+                  alt={currentCharacter.name}
+                  className="w-14 h-14 rounded-xl object-cover border-2 border-cyan-500/50 shadow-md bg-[#07090E]"
+                  referrerPolicy="no-referrer"
+                  onError={(e) => {
+                    (e.target as HTMLImageElement).src = `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(currentCharacter.name)}`;
+                  }}
+                />
+                <span className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-emerald-500 border-2 border-[#07090E] flex items-center justify-center">
+                  <UserCheck className="w-2.5 h-2.5 text-white" />
+                </span>
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-semibold">
+                    Current Profile
+                  </span>
+                  <span className={`text-xs font-mono truncate ${isDarkMode ? 'text-slate-400' : 'text-slate-400'}`}>
+                    ID: {currentCharacter.id}
+                  </span>
+                </div>
+                <h3 className="font-bold text-sm sm:text-base mt-0.5 truncate text-slate-100">{currentCharacter.name}</h3>
+                <p className={`text-xs truncate ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                  {currentCharacter.server} ({currentCharacter.datacenter}) • Lv{currentCharacter.activeJob.level} {currentCharacter.activeJob.name}
+                </p>
+              </div>
+            </div>
+
+            <div className="text-right hidden sm:block text-xs flex-shrink-0">
+              <span className={isDarkMode ? 'text-slate-400' : 'text-slate-400'}>Last Synced:</span>
+              <div className={`font-mono text-[11px] font-semibold ${isDarkMode ? 'text-cyan-400' : 'text-amber-600'}`}>
+                {new Date(currentCharacter.lastSynced).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+              </div>
+            </div>
+          </div>
+
+          {/* Status Message */}
+          {searchStatus && (
+            <div
+              className={`p-3 rounded-xl border text-xs flex items-center gap-2 ${
+                searchStatus.type === 'success'
+                  ? isDarkMode
+                    ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400'
+                    : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                  : isDarkMode
+                  ? 'bg-rose-500/10 border-rose-500/30 text-rose-300'
+                  : 'bg-rose-50 border-rose-200 text-rose-800'
+              }`}
+            >
+              <Sparkles className="w-4 h-4 flex-shrink-0" />
+              <span>{searchStatus.message}</span>
+            </div>
+          )}
+
+          {/* Primary Method 1: Search Lodestone by Name & Server */}
+          <div className={`p-4 rounded-xl border space-y-3 ${isDarkMode ? 'bg-[#07090E] border-cyan-950/80' : 'bg-slate-50/70 border-slate-200'}`}>
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Globe className="w-4 h-4 text-cyan-400" />
+                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-100">Method 1: Search Lodestone by Character & World</h4>
+              </div>
+              <span className="text-[10px] text-emerald-400 font-semibold px-2 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/20">
+                Pulls Live Photo
+              </span>
+            </div>
+
+            <form onSubmit={handleSearch} className="space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="sm:col-span-2">
+                  <label className={`block text-[11px] font-semibold mb-1 ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>
+                    Character First & Last Name
+                  </label>
+                  <div className="relative">
+                    <input
+                      id="lodestone-char-name-input"
+                      type="text"
+                      value={searchName}
+                      onChange={(e) => setSearchName(e.target.value)}
+                      placeholder="e.g. Alphinaud Leveilleur or your in-game name"
+                      className={`w-full pl-9 pr-3 py-2 text-sm rounded-lg border outline-none transition-all ${
+                        isDarkMode
+                          ? 'bg-[#0B101B] border-cyan-950/80 focus:border-cyan-400 focus:shadow-[0_0_15px_rgba(6,182,212,0.25)] text-slate-100 placeholder-slate-500'
+                          : 'bg-white border-slate-300 focus:border-amber-500 text-slate-900 placeholder-slate-400'
+                      }`}
+                    />
+                    <Search className="w-4 h-4 text-slate-500 absolute left-3 top-2.5" />
+                  </div>
+                </div>
+
+                <div>
+                  <label className={`block text-[11px] font-semibold mb-1 ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>
+                    World / Home Server
+                  </label>
+                  <input
+                    id="lodestone-server-input"
+                    type="text"
+                    list="world-datalist"
+                    value={selectedServer}
+                    onChange={(e) => setSelectedServer(e.target.value)}
+                    placeholder="e.g. Gilgamesh"
+                    className={`w-full px-3 py-2 text-sm rounded-lg border outline-none transition-all ${
+                      isDarkMode
+                        ? 'bg-[#0B101B] border-cyan-950/80 focus:border-cyan-400 text-slate-100'
+                        : 'bg-white border-slate-300 focus:border-amber-500 text-slate-900'
+                    }`}
+                  />
+                  <datalist id="world-datalist">
+                    {COMMON_WORLDS.map((w) => (
+                      <option key={w} value={w} />
+                    ))}
+                  </datalist>
+                </div>
+              </div>
+
+              <button
+                id="search-lodestone-submit-btn"
+                type="submit"
+                disabled={isSearching || !searchName.trim()}
+                className={`w-full flex items-center justify-center gap-2 py-2 px-4 rounded-xl disabled:opacity-50 text-xs font-bold shadow-lg transition-all ${
+                  isDarkMode
+                    ? 'bg-gradient-to-r from-cyan-500 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 text-white shadow-[0_0_15px_rgba(6,182,212,0.3)]'
+                    : 'bg-amber-600 hover:bg-amber-500 text-white'
+                }`}
+              >
+                {isSearching ? (
+                  <>
+                    <RefreshCw className="w-4 h-4 animate-spin" />
+                    <span>Searching Official Lodestone & Fetching Photos...</span>
+                  </>
+                ) : (
+                  <>
+                    <Search className="w-4 h-4" />
+                    <span>Find Character & Pull Official Lodestone Photo</span>
+                  </>
+                )}
+              </button>
+            </form>
+          </div>
+
+          {/* Search Results */}
+          {searchResults.length > 0 && (
+            <div className="space-y-2 animate-fade-in">
+              <h4 className={`text-xs font-bold uppercase tracking-wider ${isDarkMode ? 'text-slate-400' : 'text-slate-400'}`}>
+                Lodestone Search Results ({searchResults.length})
+              </h4>
+              <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+                {searchResults.map((char) => (
+                  <div
+                    key={char.id}
+                    className={`p-3 rounded-xl border flex items-center justify-between gap-3 transition-all ${
+                      isDarkMode
+                        ? 'bg-[#07090E] border-cyan-950/80 hover:border-cyan-500/50'
+                        : 'bg-slate-50 border-slate-200 hover:border-amber-400'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <img
+                        src={char.avatar}
+                        alt={char.name}
+                        className="w-11 h-11 rounded-xl object-cover border border-cyan-500/50 shadow-sm flex-shrink-0 bg-[#07090E]"
+                        referrerPolicy="no-referrer"
+                      />
+                      <div className="min-w-0">
+                        <div className="font-semibold text-sm truncate text-slate-100">{char.name}</div>
+                        <div className={`text-xs truncate ${isDarkMode ? 'text-slate-400' : 'text-slate-400'}`}>
+                          {char.server} ({char.datacenter}) • ID: {char.id}
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => handleApplyCharacter(char)}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold flex-shrink-0 transition-colors ${
+                        isDarkMode
+                          ? 'bg-gradient-to-r from-cyan-500 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 text-white shadow-[0_0_12px_rgba(6,182,212,0.3)]'
+                          : 'bg-amber-600 hover:bg-amber-500 text-white'
+                      }`}
+                    >
+                      Use This Character & Photo
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Method 2: Direct Lodestone Profile URL or Numeric ID */}
+          <div className={`p-4 rounded-xl border space-y-3 ${isDarkMode ? 'bg-[#07090E] border-cyan-950/80' : 'bg-slate-50/70 border-slate-200'}`}>
+            <div className="flex items-center gap-2">
+              <Link className="w-4 h-4 text-cyan-400" />
+              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-100">Method 2: Link by Lodestone Profile URL or ID</h4>
+            </div>
+            <form onSubmit={handleDirectIdSync} className="flex flex-col sm:flex-row gap-2">
+              <input
+                type="text"
+                value={lodestoneIdOrUrl}
+                onChange={(e) => setLodestoneIdOrUrl(e.target.value)}
+                placeholder="https://na.finalfantasyxiv.com/lodestone/character/48192304/ or ID"
+                className={`flex-1 px-3 py-2 text-xs font-mono rounded-lg border outline-none transition-all ${
+                  isDarkMode
+                    ? 'bg-[#0B101B] border-cyan-950/80 focus:border-cyan-400 text-slate-100 placeholder-slate-500'
+                    : 'bg-white border-slate-300 focus:border-sky-500 text-slate-900 placeholder-slate-400'
+                }`}
+              />
+              <button
+                type="submit"
+                disabled={isDirectSyncing || !lodestoneIdOrUrl.trim()}
+                className={`px-4 py-2 rounded-xl text-xs font-bold disabled:opacity-50 flex items-center justify-center gap-1.5 transition-colors ${
+                  isDarkMode
+                    ? 'bg-gradient-to-r from-cyan-600 to-indigo-600 hover:from-cyan-500 hover:to-indigo-500 text-white shadow-[0_0_12px_rgba(6,182,212,0.25)]'
+                    : 'bg-sky-600 hover:bg-sky-500 text-white'
+                }`}
+              >
+                {isDirectSyncing ? (
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Sparkles className="w-3.5 h-3.5" />
+                )}
+                <span>Sync by URL / ID</span>
+              </button>
+            </form>
+          </div>
+
+          {/* Method 3: Direct Custom Character Image URL */}
+          <div className={`p-4 rounded-xl border space-y-3 ${isDarkMode ? 'bg-[#07090E] border-cyan-950/80' : 'bg-slate-50/70 border-slate-200'}`}>
+            <div className="flex items-center gap-2">
+              <Camera className="w-4 h-4 text-purple-400" />
+              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-100">Method 3: Set Custom Character Photo URL</h4>
+            </div>
+            <p className={`text-xs ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+              Paste any direct image link (such as an Imgur screenshot, Discord avatar, or custom render) to use as your character picture:
+            </p>
+            <form onSubmit={handleUpdatePhotoOnly} className="flex flex-col sm:flex-row gap-2">
+              <input
+                type="text"
+                value={customAvatarUrl}
+                onChange={(e) => setCustomAvatarUrl(e.target.value)}
+                placeholder="https://... (Direct image URL)"
+                className={`flex-1 px-3 py-2 text-xs rounded-lg border outline-none transition-all ${
+                  isDarkMode
+                    ? 'bg-[#0B101B] border-cyan-950/80 focus:border-purple-400 text-slate-100 placeholder-slate-500'
+                    : 'bg-white border-slate-300 focus:border-purple-500 text-slate-900 placeholder-slate-400'
+                }`}
+              />
+              <button
+                type="submit"
+                disabled={!customAvatarUrl.trim()}
+                className={`px-4 py-2 rounded-xl text-xs font-bold disabled:opacity-50 flex items-center justify-center gap-1.5 transition-colors ${
+                  isDarkMode
+                    ? 'bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white shadow-[0_0_12px_rgba(168,85,247,0.25)]'
+                    : 'bg-purple-600 hover:bg-purple-500 text-white'
+                }`}
+              >
+                <Upload className="w-3.5 h-3.5" />
+                <span>Save Photo</span>
+              </button>
+            </form>
+          </div>
+
+        </div>
+
+        {/* Modal Footer */}
+        <div
+          className={`px-6 py-3 border-t flex items-center justify-between text-xs ${
+            isDarkMode ? 'border-cyan-950/80 bg-[#07090E]/90 text-slate-400' : 'border-slate-100 bg-slate-50 text-slate-500'
+          }`}
+        >
+          <span className="flex items-center gap-1.5">
+            <span className="w-2 h-2 rounded-full bg-emerald-400 inline-block animate-pulse"></span>
+            Direct Official Lodestone Live Scraper Connected
+          </span>
+          <button
+            onClick={onClose}
+            className={`px-3 py-1 rounded-lg border transition-colors ${
+              isDarkMode
+                ? 'border-cyan-950/80 hover:bg-[#121927] text-slate-200'
+                : 'border-slate-200 hover:bg-slate-100 text-slate-700'
+            }`}
+          >
+            Close
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};

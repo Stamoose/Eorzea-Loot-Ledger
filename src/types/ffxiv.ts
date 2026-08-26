@@ -1,0 +1,275 @@
+export type ItemRarity = 'common' | 'uncommon' | 'rare' | 'relic' | 'aetherial';
+
+export type ItemCategory =
+  | 'Crafting Material'
+  | 'Raid Totem & Token'
+  | 'Relic Weapon Material'
+  | 'Currency & Scrip'
+  | 'Custom Delivery & Quest'
+  | 'Allied Society Token'
+  | 'Materia & Catalyst'
+  | 'Food & Tincture'
+  | 'Gear & Glamour'
+  | 'Miscellany & Salvage';
+
+export type VerdictType =
+  | 'relic_essential'
+  | 'high_value_craft'
+  | 'raid_exchange'
+  | 'gc_turnin'
+  | 'glamour_priority'
+  | 'custom_delivery'
+  | 'sell_market'
+  | 'safe_vendor'
+  | 'collectible'
+  | 'currency_token'
+  | 'food_buff'
+  | 'materia_meld';
+
+export interface QuestUtility {
+  questName: string;
+  type: 'MSQ' | 'Job' | 'AlliedSociety' | 'RelicStep' | 'CustomDelivery' | 'Leve' | 'SideQuest';
+  npc?: string;
+  location?: string;
+  countNeeded?: number;
+  notes?: string;
+}
+
+export interface CraftingUtility {
+  recipeName: string;
+  job: 'CRP' | 'BSM' | 'ARM' | 'GSM' | 'LTW' | 'WVR' | 'ALC' | 'CUL' | string;
+  level: number;
+  stars?: number;
+  countNeeded: number;
+  resultItemName: string;
+  isMasterRecipe?: boolean;
+}
+
+export interface TradeInUtility {
+  shopName: string;
+  npc: string;
+  location: string;
+  costsCount: number;
+  rewardItem: string;
+  category: 'Mount' | 'Minion' | 'Gear' | 'Materia' | 'Glamour' | 'Relic' | 'Orchestrion' | 'Other';
+}
+
+export interface GrandCompanyUtility {
+  sealValue?: number;
+  expValue?: number;
+  rankRequired?: string;
+}
+
+export interface LootUtility {
+  quests?: QuestUtility[];
+  crafting?: CraftingUtility[];
+  tradeIns?: TradeInUtility[];
+  grandCompany?: GrandCompanyUtility;
+  desynthesis?: {
+    job?: string;
+    levelReq?: number;
+    commonResults?: string[];
+  };
+  marketBoard: {
+    isTradable: boolean;
+    vendorSellPrice?: number;
+    marketEstimateGil?: number;
+    universalisItemId?: number;
+  };
+  verdict: VerdictType;
+  verdictLabel: string;
+  verdictReason: string;
+  expansion: 'Dawntrail' | 'Endwalker' | 'Shadowbringers' | 'Stormblood' | 'Heavensward' | 'A Realm Reborn';
+  patchVersion?: string;
+}
+
+export interface FFXIVItem {
+  id: number;
+  name: string;
+  icon: string;
+  itemLevel: number;
+  equipLevel?: number;
+  rarity: ItemRarity;
+  category: ItemCategory;
+  description: string;
+  stackSize: number;
+  canBeHQ: boolean;
+  utility: LootUtility;
+}
+
+export type StorageLocation =
+  | 'inventory_1'
+  | 'inventory_2'
+  | 'inventory_3'
+  | 'inventory_4'
+  | 'saddlebag'
+  | 'retainer_1'
+  | 'retainer_2'
+  | 'armory_chest'
+  | 'glamour_dresser'
+  | 'fc_chest';
+
+export interface InventorySlot {
+  id: string;
+  itemId: number;
+  item: FFXIVItem;
+  quantity: number;
+  isHQ: boolean;
+  location: StorageLocation;
+  targetGoalQuantity?: number;
+  purposeNote?: string;
+  isPinned?: boolean;
+  lastUpdated: string;
+}
+
+export interface LodestoneCharacter {
+  id: string;
+  name: string;
+  server: string;
+  datacenter: string;
+  avatar: string;
+  portrait: string;
+  activeJob: {
+    name: string;
+    level: number;
+    role: 'tank' | 'healer' | 'melee' | 'phys_ranged' | 'magic_ranged' | 'crafter' | 'gatherer';
+    iconCode?: string;
+  };
+  title?: string;
+  freeCompany?: string;
+  grandCompany?: string;
+  lastSynced: string;
+}
+
+export interface RelicProjectProgress {
+  id: string;
+  name: string;
+  expansion: string;
+  relicStep: string;
+  job: string;
+  requiredItems: {
+    itemId: number;
+    name: string;
+    needed: number;
+    current: number;
+  }[];
+  isCompleted: boolean;
+}
+
+export type GearSlotKey =
+  | 'main_hand'
+  | 'off_hand'
+  | 'head'
+  | 'body'
+  | 'hands'
+  | 'legs'
+  | 'feet'
+  | 'ears'
+  | 'neck'
+  | 'wrists'
+  | 'left_ring'
+  | 'right_ring'
+  | 'soul_crystal';
+
+export interface GearStatMap {
+  strength?: number;
+  dexterity?: number;
+  vitality?: number;
+  intelligence?: number;
+  mind?: number;
+  criticalHit?: number;
+  directHit?: number;
+  determination?: number;
+  tenacity?: number;
+  skillSpeed?: number;
+  spellSpeed?: number;
+  piety?: number;
+  defense?: number;
+  magicDefense?: number;
+  damage?: number;
+  blockStrength?: number;
+  blockRate?: number;
+}
+
+export interface MeldedMateria {
+  name: string;
+  stat: string;
+  value: number;
+  tier: string;
+  icon?: string;
+}
+
+export interface GearUpgradeOption {
+  targetItemName: string;
+  targetItemLevel: number;
+  targetRarity: ItemRarity;
+  tierCategory: 'Immediate Upgrade' | 'Master Crafted' | 'Tomestone Exchange' | 'Savage Raid BiS' | 'Ultimate Weapon';
+  statGains: {
+    statName: string;
+    gain: number;
+  }[];
+  whereToGet: {
+    method: string;
+    location: string;
+    npcName?: string;
+    currencyCost?: string;
+    recipeRequirements?: string;
+    dutyName?: string;
+    marketCost?: string;
+    notes?: string;
+  };
+}
+
+export interface GearItem {
+  id: string;
+  name: string;
+  slot: GearSlotKey;
+  slotLabel: string;
+  itemLevel: number;
+  equipLevel: number;
+  rarity: ItemRarity;
+  icon: string;
+  gameTag?: string; // e.g. "FFXIV"
+  shortSummary?: string; // e.g. "IL 660, STR +310, VIT +325"
+  defense?: number;
+  magicDefense?: number;
+  damage?: number;
+  blockStrength?: number;
+  stats?: GearStatMap;
+  materiaSlots?: number;
+  meldedMateria?: MeldedMateria[];
+  sourceSummary?: string;
+  upgrades?: GearUpgradeOption[];
+}
+
+export interface CharacterGearSet {
+  id: string;
+  characterName: string;
+  job: string;
+  jobAbbr: string;
+  role: 'tank' | 'healer' | 'melee' | 'phys_ranged' | 'magic_ranged';
+  level: number;
+  server: string;
+  datacenter: string;
+  title: string;
+  avatarUrl: string;
+  characterArtworkUrl: string;
+  averageItemLevel: number;
+  statsHud: {
+    hp: number;
+    mp: number;
+    str: number;
+    vit: number;
+    dex?: number;
+    int?: number;
+    mnd?: number;
+    crit: number;
+    directHit: number;
+    det: number;
+    tenacity?: number;
+    spellSpeed?: number;
+    skillSpeed?: number;
+  };
+  slots: Partial<Record<GearSlotKey, GearItem | null>>;
+}
+
