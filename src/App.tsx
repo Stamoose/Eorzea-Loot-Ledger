@@ -501,7 +501,8 @@ export default function App() {
       const rawContainerId = Number(it.containerId ?? it.ContainerId ?? it.container_id ?? it.inventoryType ?? it.InventoryType);
       const rawLoc = it.bag ?? it.Bag ?? it.bagNumber ?? it.BagNumber ?? it.page ?? it.Page ?? it.tab ?? it.Tab ?? it.location ?? it.Location ?? it.loc ?? it.Loc ?? it.container ?? it.Container ?? (isNaN(rawContainerId) ? undefined : rawContainerId) ?? 'inventory_1';
       const rawSlot = it.slot ?? it.Slot ?? it.slotIndex ?? it.SlotIndex ?? it.index ?? it.Index;
-      const loc = parseStorageLocation(rawLoc, rawSlot, isNaN(rawContainerId) ? undefined : rawContainerId);
+      const slotNum = typeof rawSlot === 'number' ? rawSlot : (rawSlot !== undefined && !isNaN(parseInt(rawSlot, 10))) ? parseInt(rawSlot, 10) : idx;
+      const loc = parseStorageLocation(rawLoc, slotNum, isNaN(rawContainerId) ? undefined : rawContainerId);
       const rawName = it.itemName ?? it.ItemName ?? it.name ?? it.Name ?? it.item?.name;
       const rawIcon = it.icon ?? it.Icon ?? it.item?.icon;
       const rawIlvl = Number(it.itemLevel ?? it.ItemLevel ?? it.ilvl ?? it.Ilvl ?? it.item?.itemLevel) || undefined;
@@ -509,11 +510,13 @@ export default function App() {
       const itemObj = resolveItemSynchronous(itemId, rawName, isHQ, rawIcon, rawIlvl, rawCategory);
       const qty = Math.min(9999, Math.max(1, Number(it.quantity ?? it.Quantity ?? it.qty ?? it.Qty ?? it.count ?? it.Count) || 1));
       return {
-        id: `cloud-sync-${loc}-${itemId}-${isHQ ? 'hq' : 'nq'}-${idx}`,
+        id: `cloud-sync-${loc}-${itemId}-${isHQ ? 'hq' : 'nq'}-${slotNum}-${idx}`,
         itemId: itemId,
         item: itemObj,
         quantity: qty,
         location: loc,
+        slotIndex: slotNum,
+        retainerName: it.retainerName || it.RetainerName,
         isHQ: isHQ,
         lastUpdated: new Date().toISOString(),
       };

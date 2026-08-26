@@ -1,46 +1,50 @@
-import React, { useState, useRef } from 'react';
+import React, { useState } from 'react';
 import {
   Radio,
-  Activity,
   X,
-  Clock,
-  FileText,
-  Upload,
+  Copy,
+  Check,
   CheckCircle2,
-  Trash2,
-  Play,
   Sparkles,
-  RefreshCw,
-  FolderSync,
-  Box,
+  Code2,
+  Terminal,
+  Server,
+  Zap,
   Sword,
   FlaskConical,
   PackageCheck,
   Compass,
+  Download,
+  BookOpen,
+  FolderArchive,
+  FileCode,
 } from 'lucide-react';
 import { RelayConnectionStatus } from '../types/relay';
-import { SIMULATION_PRESETS } from '../services/liveRelayService';
+import { generatePluginZipBlob } from '../utils/pluginPackage';
 
 export interface AttachedFileInfo {
   name: string;
+  size?: number;
+  lastModified?: number;
   itemCount: number;
-  lastSyncedAt: number;
+  lastSyncedAt?: number | string;
   characterName?: string;
   worldName?: string;
+  source?: string;
 }
 
-interface LiveRelayModalProps {
+export interface LiveRelayModalProps {
   isOpen: boolean;
   onClose: () => void;
   isDarkMode: boolean;
-  status: RelayConnectionStatus;
-  isJsonAttached: boolean;
-  isGameRunning: boolean;
-  attachedFile: AttachedFileInfo | null;
-  onAttachFile: (file: File) => Promise<{ success: boolean; count: number; error?: string }>;
-  onDetachFile: () => void;
-  onForcePullSnapshot?: () => Promise<{ success: boolean; count: number; character?: string; world?: string }>;
-  onImportRawText?: (text: string) => { success: boolean; count: number; error?: string };
+  status?: RelayConnectionStatus;
+  isJsonAttached?: boolean;
+  isGameRunning?: boolean;
+  attachedFile?: any;
+  onAttachFile?: (file: File) => Promise<{ success: boolean; count: number; error?: string }>;
+  onDetachFile?: () => void;
+  onForcePullSnapshot?: () => void;
+  onImportRawText?: (text: string) => void;
   onTriggerGamePulse?: () => void;
   onTriggerSimulation?: (presetId: string) => void;
   onSimulateLoot?: (item: { itemId: number; itemName: string; quantity: number; location: string; isHQ?: boolean }) => void;
@@ -50,82 +54,61 @@ export const LiveRelayModal: React.FC<LiveRelayModalProps> = ({
   isOpen,
   onClose,
   isDarkMode,
-  status,
-  isJsonAttached,
-  isGameRunning,
-  attachedFile,
-  onAttachFile,
-  onDetachFile,
   onTriggerSimulation,
-  onSimulateLoot,
 }) => {
+  const isCloudHost = typeof window !== 'undefined' && !window.location.hostname.includes('localhost') && !window.location.hostname.includes('127.0.0.1');
+  const [activeTab, setActiveTab] = useState<'status' | 'setup' | 'simulate'>('setup');
+  const [copiedEndpoint, setCopiedEndpoint] = useState(false);
+  const [copiedCommand, setCopiedCommand] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
-  const [dragActive, setDragActive] = useState(false);
-  const [isScanningWorkspace, setIsScanningWorkspace] = useState(false);
-  const fileDropRef = useRef<HTMLInputElement>(null);
+  const [isDownloading, setIsDownloading] = useState(false);
+  const [selectedEndpointType, setSelectedEndpointType] = useState<'cloud' | 'local'>(isCloudHost ? 'cloud' : 'local');
 
   if (!isOpen) return null;
 
-  const isFullyActive = isJsonAttached && isGameRunning;
-  const isRunningStatus = isFullyActive || status === 'in_game_active' || status === 'simulated' || isGameRunning;
+  const currentOrigin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000';
+  const cloudEndpoint = `${currentOrigin}/api/relay/push`;
+  const localhostEndpoint = 'http://localhost:3000/api/relay/push';
+  const displayEndpoint = selectedEndpointType === 'cloud' ? cloudEndpoint : localhostEndpoint;
 
-  const handleStartFilePicker = () => {
-    if (fileDropRef.current) {
-      fileDropRef.current.click();
-    }
+  const slashCommand = '/loot sync';
+
+  const handleCopyEndpoint = (textToCopy: string) => {
+    navigator.clipboard.writeText(textToCopy);
+    setCopiedEndpoint(true);
+    setTimeout(() => setCopiedEndpoint(false), 2500);
   };
 
-  const handleFileInputChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const handleCopyCommand = () => {
+    navigator.clipboard.writeText(slashCommand);
+    setCopiedCommand(true);
+    setTimeout(() => setCopiedCommand(false), 2500);
+  };
+
+  const handleRunSimulation = (presetId: string, name: string) => {
+    onTriggerSimulation?.(presetId);
+    setFeedback(`⚡ Ingested live game packet: ${name}! Check your inventory.`);
+    setTimeout(() => setFeedback(null), 4000);
+  };
+
+  const handleDownloadPluginZip = async () => {
+    setIsDownloading(true);
     try {
-      const res = await onAttachFile(file);
-      if (res.success) {
-        setFeedback(`✅ Attached ${file.name} with ${res.count} items!`);
-        setTimeout(() => setFeedback(null), 4000);
-      } else {
-        setFeedback(`⚠️ ${res.error || 'Failed to read file'}`);
-      }
+      const blob = await generatePluginZipBlob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'Eorzea Loot Ledger.zip';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      setFeedback('✅ "Eorzea Loot Ledger.zip" downloaded! Extract it directly into your project folder.');
     } catch (err: any) {
-      setFeedback(`❌ Error loading file: ${err.message}`);
-    }
-    e.target.value = '';
-  };
-
-  const handleFileDrop = async (e: React.DragEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setDragActive(false);
-    const file = e.dataTransfer.files?.[0];
-    if (!file) return;
-    try {
-      const res = await onAttachFile(file);
-      if (res.success) {
-        setFeedback(`✅ Attached ${file.name} with ${res.count} items!`);
-        setTimeout(() => setFeedback(null), 4000);
-      } else {
-        setFeedback(`⚠️ ${res.error || 'Failed to read file'}`);
-      }
-    } catch (err: any) {
-      setFeedback(`❌ Error loading file: ${err.message}`);
-    }
-  };
-
-  const handleScanWorkspace = async () => {
-    setIsScanningWorkspace(true);
-    try {
-      const res = await fetch('/api/relay/scan-workspace', { method: 'POST' });
-      const data = await res.json();
-      if (data.success && data.found) {
-        setFeedback(`✅ Scanned & synced ${data.count} items from ./inventory.json (${data.character || 'Warrior of Light'})!`);
-      } else {
-        setFeedback(`ℹ️ No inventory.json found in the workspace root directory.`);
-      }
-    } catch (e: any) {
-      setFeedback(`⚠️ Workspace scan notice: ${e.message}`);
+      console.error('Failed to generate zip:', err);
+      setFeedback('⚠️ Failed to package zip file.');
     } finally {
-      setIsScanningWorkspace(false);
-      setTimeout(() => setFeedback(null), 5000);
+      setIsDownloading(false);
     }
   };
 
@@ -145,31 +128,19 @@ export const LiveRelayModal: React.FC<LiveRelayModalProps> = ({
           }`}
         >
           <div className="flex items-center gap-3">
-            <div
-              className={`w-10 h-10 rounded-xl flex items-center justify-center font-bold shadow-md transition-all ${
-                isRunningStatus
-                  ? 'bg-emerald-500 text-black shadow-[0_0_15px_rgba(16,185,129,0.4)]'
-                  : 'bg-cyan-500 text-black shadow-[0_0_15px_rgba(6,182,212,0.3)]'
-              }`}
-            >
+            <div className="w-10 h-10 rounded-xl bg-cyan-500 text-black flex items-center justify-center font-bold shadow-[0_0_15px_rgba(6,182,212,0.3)] flex-shrink-0">
               <Radio className="w-5 h-5 animate-pulse" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h2 className="text-base font-bold tracking-tight">Desktop Companion & Game Sync</h2>
-                <span
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
-                    isRunningStatus
-                      ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40 shadow-[0_0_8px_rgba(16,185,129,0.2)]'
-                      : 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40'
-                  }`}
-                >
+                <h2 className="text-base font-bold tracking-tight">Dalamud In-Game Live Sync Relay</h2>
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border bg-emerald-500/20 text-emerald-300 border-emerald-500/40 shadow-[0_0_8px_rgba(16,185,129,0.2)]">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                  Connected & Running
+                  Relay Active (Port 3000)
                 </span>
               </div>
               <p className={`text-xs ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                Background memory watcher is active and listening for FFXIV bag & retainer updates.
+                Streams live player bags, chocobo saddlebag, and retainers straight from XIVLauncher / Dalamud.
               </p>
             </div>
           </div>
@@ -181,6 +152,52 @@ export const LiveRelayModal: React.FC<LiveRelayModalProps> = ({
             }`}
           >
             <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Tab Navigation */}
+        <div
+          className={`px-6 pt-3 border-b flex items-center gap-4 flex-shrink-0 ${
+            isDarkMode ? 'bg-[#07090E]/60 border-cyan-950/60' : 'bg-slate-100/60 border-slate-200'
+          }`}
+        >
+          <button
+            type="button"
+            onClick={() => setActiveTab('setup')}
+            className={`pb-3 text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 border-b-2 transition-all cursor-pointer ${
+              activeTab === 'setup'
+                ? 'border-cyan-400 text-cyan-400'
+                : 'border-transparent text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Code2 className="w-4 h-4" />
+            Plugin Setup & Source Code
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('status')}
+            className={`pb-3 text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 border-b-2 transition-all cursor-pointer ${
+              activeTab === 'status'
+                ? 'border-cyan-400 text-cyan-400'
+                : 'border-transparent text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Server className="w-4 h-4" />
+            Relay Status & Endpoints
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('simulate')}
+            className={`pb-3 text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 border-b-2 transition-all cursor-pointer ${
+              activeTab === 'simulate'
+                ? 'border-cyan-400 text-cyan-400'
+                : 'border-transparent text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Sparkles className="w-4 h-4" />
+            Live Event Simulator
           </button>
         </div>
 
@@ -197,298 +214,311 @@ export const LiveRelayModal: React.FC<LiveRelayModalProps> = ({
         {/* Modal Body */}
         <div className="p-6 space-y-6 overflow-y-auto flex-1 custom-scrollbar">
           
-          {/* Status & Diagnostic Matrix */}
-          <div
-            className={`p-4 rounded-xl border space-y-3 ${
-              isDarkMode ? 'bg-[#07090E] border-cyan-950/80' : 'bg-slate-50 border-slate-200'
-            }`}
-          >
-            <div className="flex items-center justify-between">
-              <span className={`text-[11px] font-bold uppercase tracking-wider ${isDarkMode ? 'text-cyan-400' : 'text-slate-700'}`}>
-                Engine Diagnostics
-              </span>
-              <span className="text-xs font-mono font-semibold text-emerald-400 flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                Service Active (5s Polling)
-              </span>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
-              <div className={`p-2.5 rounded-lg border ${isDarkMode ? 'bg-[#0B101B] border-cyan-950/60' : 'bg-white border-slate-200'}`}>
-                <div className="text-[10px] text-slate-400 font-mono uppercase">Background Service</div>
-                <div className="font-bold text-emerald-400 mt-0.5 flex items-center gap-1">
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  Running (Silent)
-                </div>
-              </div>
-
-              <div className={`p-2.5 rounded-lg border ${isDarkMode ? 'bg-[#0B101B] border-cyan-950/60' : 'bg-white border-slate-200'}`}>
-                <div className="text-[10px] text-slate-400 font-mono uppercase">Target Process</div>
-                <div className="font-bold text-slate-200 mt-0.5 flex items-center gap-1">
-                  <Activity className="w-3.5 h-3.5 text-cyan-400" />
-                  ffxiv_dx11.exe
-                </div>
-              </div>
-
-              <div className={`p-2.5 rounded-lg border ${isDarkMode ? 'bg-[#0B101B] border-cyan-950/60' : 'bg-white border-slate-200'}`}>
-                <div className="text-[10px] text-slate-400 font-mono uppercase">Monitored Storage</div>
-                <div className="font-bold text-amber-300 mt-0.5 flex items-center gap-1">
-                  <Box className="w-3.5 h-3.5" />
-                  Bags, Retainers, Saddlebag
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Web App Simulator Section */}
-          <div
-            className={`p-4 rounded-xl border space-y-3 ${
-              isDarkMode ? 'bg-[#07090E]/60 border-cyan-950/60' : 'bg-slate-50 border-slate-200'
-            }`}
-          >
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="text-xs font-bold uppercase tracking-wider text-cyan-400 flex items-center gap-1.5">
-                  <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
-                  Interactive Game Event Simulator (Web Preview Testing)
-                </h3>
-                <p className={`text-[11px] mt-0.5 ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
-                  Trigger real in-game event packets to test how the UI updates in real-time:
-                </p>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => onTriggerSimulation?.('dungeon_loot')}
-                className={`p-2.5 rounded-lg border text-left flex items-start gap-2.5 transition-all hover:scale-[1.01] active:scale-[0.99] cursor-pointer ${
-                  isDarkMode
-                    ? 'bg-[#0B101B] hover:bg-[#121927] border-cyan-950/80 hover:border-cyan-500/50 text-slate-200'
-                    : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-800'
-                }`}
-              >
-                <div className="w-7 h-7 rounded-md bg-amber-500/20 text-amber-400 flex items-center justify-center flex-shrink-0 mt-0.5">
-                  <Sword className="w-4 h-4" />
-                </div>
-                <div>
-                  <div className="font-bold text-xs">Simulate Boss Chest</div>
-                  <div className="text-[10px] text-slate-400">Loot 1x Wings of Resolve Totem + 2x Ra'Kaznar Ingot</div>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => onTriggerSimulation?.('gather_nodes')}
-                className={`p-2.5 rounded-lg border text-left flex items-start gap-2.5 transition-all hover:scale-[1.01] active:scale-[0.99] cursor-pointer ${
-                  isDarkMode
-                    ? 'bg-[#0B101B] hover:bg-[#121927] border-cyan-950/80 hover:border-cyan-500/50 text-slate-200'
-                    : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-800'
-                }`}
-              >
-                <div className="w-7 h-7 rounded-md bg-emerald-500/20 text-emerald-400 flex items-center justify-center flex-shrink-0 mt-0.5">
-                  <Compass className="w-4 h-4" />
-                </div>
-                <div>
-                  <div className="font-bold text-xs">Simulate Gathering Run</div>
-                  <div className="text-[10px] text-slate-400">Mine +15x Mythrite Sand into Bag 2</div>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => onTriggerSimulation?.('potions_crafted')}
-                className={`p-2.5 rounded-lg border text-left flex items-start gap-2.5 transition-all hover:scale-[1.01] active:scale-[0.99] cursor-pointer ${
-                  isDarkMode
-                    ? 'bg-[#0B101B] hover:bg-[#121927] border-cyan-950/80 hover:border-cyan-500/50 text-slate-200'
-                    : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-800'
-                }`}
-              >
-                <div className="w-7 h-7 rounded-md bg-indigo-500/20 text-indigo-400 flex items-center justify-center flex-shrink-0 mt-0.5">
-                  <FlaskConical className="w-4 h-4" />
-                </div>
-                <div>
-                  <div className="font-bold text-xs">Simulate Crafting & Usage</div>
-                  <div className="text-[10px] text-slate-400">Craft +3x Grade 8 Tinctures of Strength HQ</div>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => onTriggerSimulation?.('retainer_deposit')}
-                className={`p-2.5 rounded-lg border text-left flex items-start gap-2.5 transition-all hover:scale-[1.01] active:scale-[0.99] cursor-pointer ${
-                  isDarkMode
-                    ? 'bg-[#0B101B] hover:bg-[#121927] border-cyan-950/80 hover:border-cyan-500/50 text-slate-200'
-                    : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-800'
-                }`}
-              >
-                <div className="w-7 h-7 rounded-md bg-purple-500/20 text-purple-400 flex items-center justify-center flex-shrink-0 mt-0.5">
-                  <PackageCheck className="w-4 h-4" />
-                </div>
-                <div>
-                  <div className="font-bold text-xs">Simulate Retainer Deposit</div>
-                  <div className="text-[10px] text-slate-400">Move 99x Iron Ore from Bag 1 to Retainer 1</div>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => onTriggerSimulation?.('saddlebag_store')}
-                className={`p-2.5 rounded-lg border text-left flex items-start gap-2.5 transition-all hover:scale-[1.01] active:scale-[0.99] cursor-pointer ${
-                  isDarkMode
-                    ? 'bg-[#0B101B] hover:bg-[#121927] border-cyan-950/80 hover:border-cyan-500/50 text-slate-200'
-                    : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-800'
-                }`}
-              >
-                <div className="w-7 h-7 rounded-md bg-amber-500/20 text-amber-300 flex items-center justify-center flex-shrink-0 mt-0.5">
-                  <span className="text-xs">🐥</span>
-                </div>
-                <div>
-                  <div className="font-bold text-xs">Simulate Saddlebag Stash</div>
-                  <div className="text-[10px] text-slate-400">Move 3x Scalepowder to Chocobo Saddlebag (Container 2000)</div>
-                </div>
-              </button>
-            </div>
-          </div>
-
-          {/* Local inventory.json File & Workspace Ingestion */}
-          <div
-            onDragOver={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              setDragActive(true);
-            }}
-            onDragLeave={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              setDragActive(false);
-            }}
-            onDrop={handleFileDrop}
-            className={`p-5 rounded-2xl border transition-all ${
-              dragActive
-                ? 'border-cyan-400 bg-cyan-500/10 ring-2 ring-cyan-500/30'
-                : isJsonAttached
-                ? isDarkMode
-                  ? 'bg-[#07090E] border-emerald-500/40'
-                  : 'bg-emerald-50/50 border-emerald-300'
-                : isDarkMode
-                ? 'bg-[#07090E] border-cyan-950/80 hover:border-cyan-500/40'
-                : 'bg-white border-slate-200 hover:border-amber-500/40 shadow-sm'
-            }`}
-          >
-            {isJsonAttached && attachedFile ? (
-              /* Attached State Layout */
-              <div className="space-y-4">
+          {/* TAB 1: PLUGIN SETUP & DOWNLOAD */}
+          {activeTab === 'setup' && (
+            <div className="space-y-4 text-xs">
+              {/* 1-Click Download Action */}
+              <div className={`p-4 rounded-xl border space-y-3 ${isDarkMode ? 'bg-[#07090E] border-cyan-900/80' : 'bg-slate-50 border-slate-200'}`}>
                 <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center flex-shrink-0">
-                      <FileText className="w-5 h-5" />
-                    </div>
+                  <div>
+                    <h3 className="font-bold text-sm text-cyan-400 flex items-center gap-2">
+                      <FolderArchive className="w-4 h-4" />
+                      Dalamud Plugin Source Code
+                    </h3>
+                    <p className="text-slate-300 mt-1 leading-relaxed">
+                      All C# source files are ready. You can download the source bundle below to compile in your local workspace:
+                    </p>
+                  </div>
+                  <button
+                    onClick={handleDownloadPluginZip}
+                    disabled={isDownloading}
+                    className="px-3.5 py-2 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-black font-bold text-xs flex items-center gap-1.5 transition-all shadow-md flex-shrink-0 cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    {isDownloading ? 'Packaging ZIP...' : 'Download Eorzea Loot Ledger.zip'}
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-1 font-mono text-[11px]">
+                  <div className="p-2 rounded bg-black/40 border border-cyan-950/60 flex items-center gap-1.5 text-slate-300">
+                    <FileCode className="w-3.5 h-3.5 text-cyan-400" /> Plugin.cs
+                  </div>
+                  <div className="p-2 rounded bg-black/40 border border-cyan-950/60 flex items-center gap-1.5 text-slate-300">
+                    <FileCode className="w-3.5 h-3.5 text-cyan-400" /> PluginUI.cs
+                  </div>
+                  <div className="p-2 rounded bg-black/40 border border-cyan-950/60 flex items-center gap-1.5 text-slate-300">
+                    <FileCode className="w-3.5 h-3.5 text-cyan-400" /> Configuration.cs
+                  </div>
+                  <div className="p-2 rounded bg-black/40 border border-cyan-950/60 flex items-center gap-1.5 text-slate-300">
+                    <FileCode className="w-3.5 h-3.5 text-cyan-400" /> EorzeaLootLedger.csproj
+                  </div>
+                  <div className="p-2 rounded bg-black/40 border border-cyan-950/60 flex items-center gap-1.5 text-slate-300">
+                    <FileCode className="w-3.5 h-3.5 text-cyan-400" /> EorzeaLootLedger.json
+                  </div>
+                  <div className="p-2 rounded bg-black/40 border border-cyan-950/60 flex items-center gap-1.5 text-slate-300">
+                    <FileCode className="w-3.5 h-3.5 text-cyan-400" /> README.md
+                  </div>
+                </div>
+              </div>
+
+              {/* 3 Step Build Guide */}
+              <div className={`p-4 rounded-xl border space-y-4 ${isDarkMode ? 'bg-[#07090E]/60 border-cyan-950/60' : 'bg-slate-50 border-slate-200'}`}>
+                <h3 className="font-bold text-xs uppercase tracking-wider text-slate-300 flex items-center gap-2">
+                  <BookOpen className="w-4 h-4 text-cyan-400" />
+                  3-Step Build & Setup Guide
+                </h3>
+
+                <div className="space-y-3">
+                  <div className="flex items-start gap-3">
+                    <span className="w-6 h-6 rounded-full bg-cyan-500/20 text-cyan-400 flex items-center justify-center font-bold text-xs flex-shrink-0">1</span>
                     <div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-sm font-mono text-emerald-400">{attachedFile.name}</span>
-                        <span className="px-2 py-0.5 text-[10px] font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 rounded-full flex items-center gap-1">
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                          Auto-Syncing
-                        </span>
-                      </div>
-                      <p className={`text-xs mt-0.5 ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                        {attachedFile.itemCount} items loaded • {attachedFile.characterName || 'Warrior of Light'} ({attachedFile.worldName || 'Eorzea'})
+                      <div className="font-bold text-slate-200">Create folder & Build</div>
+                      <p className="text-[11px] text-slate-400 mt-0.5">
+                        Place the downloaded files into a folder named <span className="font-mono text-cyan-300">dalamud-plugin</span> and run:
+                      </p>
+                      <pre className="bg-black/60 p-2 rounded border border-cyan-950 font-mono text-[11px] text-emerald-400 mt-1 select-all">
+                        dotnet build -c Release
+                      </pre>
+                    </div>
+                  </div>
+
+                  <div className="flex items-start gap-3">
+                    <span className="w-6 h-6 rounded-full bg-cyan-500/20 text-cyan-400 flex items-center justify-center font-bold text-xs flex-shrink-0">2</span>
+                    <div>
+                      <div className="font-bold text-slate-200">Add to Dalamud Dev Plugins</div>
+                      <p className="text-[11px] text-slate-400 mt-0.5">
+                        In FFXIV, type <span className="font-mono text-cyan-300">/xlplugins</span> $\rightarrow$ Settings $\rightarrow$ <strong>Experimental</strong> tab. Add the path to <span className="font-mono text-cyan-300">dalamud-plugin\bin\Release</span> under <strong>Dev Plugin Locations</strong>.
                       </p>
                     </div>
                   </div>
 
+                  <div className="flex items-start gap-3">
+                    <span className="w-6 h-6 rounded-full bg-cyan-500/20 text-cyan-400 flex items-center justify-center font-bold text-xs flex-shrink-0">3</span>
+                    <div>
+                      <div className="font-bold text-slate-200">Enable and Sync</div>
+                      <p className="text-[11px] text-slate-400 mt-0.5">
+                        Go to the <strong>Dev Plugins</strong> tab inside <span className="font-mono text-cyan-300">/xlplugins</span>, enable <strong>Eorzea Loot Ledger Sync</strong>, and type <span className="font-mono text-cyan-300">/loot sync</span> or <span className="font-mono text-cyan-300">/lootledger</span> in chat!
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* TAB 2: RELAY STATUS */}
+          {activeTab === 'status' && (
+            <div className="space-y-4">
+              {/* Endpoint card */}
+              <div
+                className={`p-4 rounded-xl border space-y-3 ${
+                  isDarkMode ? 'bg-[#07090E] border-cyan-950/80' : 'bg-slate-50 border-slate-200'
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <span className={`text-[11px] font-bold uppercase tracking-wider ${isDarkMode ? 'text-cyan-400' : 'text-slate-700'}`}>
+                    Active Ingest Relay Endpoint
+                  </span>
+                  <span className="text-xs font-mono font-semibold text-emerald-400 flex items-center gap-1.5">
+                    <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                    Listening for Dalamud Packets
+                  </span>
+                </div>
+
+                {/* Endpoint Switcher for Cloud vs Localhost */}
+                <div className="flex rounded-lg bg-black/50 p-1 border border-cyan-950/60 gap-1 text-[11px]">
                   <button
                     type="button"
-                    onClick={onDetachFile}
-                    title="Detach and reset file"
-                    className={`p-2 rounded-lg border transition-colors flex items-center justify-center ${
-                      isDarkMode
-                        ? 'border-cyan-950/80 text-slate-400 hover:text-rose-400 hover:border-rose-500/40 hover:bg-rose-950/20'
-                        : 'border-slate-300 text-slate-600 hover:text-rose-600 hover:border-rose-300'
+                    onClick={() => setSelectedEndpointType('cloud')}
+                    className={`flex-1 py-1.5 px-2 rounded-md font-semibold transition-all cursor-pointer ${
+                      selectedEndpointType === 'cloud'
+                        ? 'bg-cyan-500 text-black shadow-sm'
+                        : 'text-slate-400 hover:text-slate-200'
                     }`}
                   >
-                    <Trash2 className="w-4 h-4" />
+                    🌐 Current App Cloud URL {isCloudHost ? '(Active Preview)' : ''}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedEndpointType('local')}
+                    className={`flex-1 py-1.5 px-2 rounded-md font-semibold transition-all cursor-pointer ${
+                      selectedEndpointType === 'local'
+                        ? 'bg-cyan-500 text-black shadow-sm'
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    💻 Localhost (Port 3000)
                   </button>
                 </div>
 
-                <div className="pt-2 border-t border-cyan-950/60 flex items-center justify-between gap-2">
-                  <span className={`text-[11px] ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                    Drop an updated inventory.json here anytime
-                  </span>
-                  <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2">
+                  <div className="flex-1 bg-black/40 border border-cyan-950 px-3 py-2 rounded-lg font-mono text-xs text-cyan-300 select-all overflow-x-auto break-all">
+                    {displayEndpoint}
+                  </div>
+                  <button
+                    onClick={() => handleCopyEndpoint(displayEndpoint)}
+                    className={`px-3 py-2 rounded-lg text-xs font-semibold border flex items-center gap-1.5 transition-colors cursor-pointer flex-shrink-0 ${
+                      isDarkMode
+                        ? 'border-cyan-950/80 bg-[#121927] hover:bg-[#182337] text-slate-200'
+                        : 'border-slate-300 bg-white hover:bg-slate-100 text-slate-800'
+                    }`}
+                  >
+                    {copiedEndpoint ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5 text-cyan-400" />}
+                    {copiedEndpoint ? 'Copied!' : 'Copy Endpoint'}
+                  </button>
+                </div>
+
+                <p className="text-[11px] text-slate-400">
+                  {selectedEndpointType === 'cloud'
+                    ? 'Use this Cloud endpoint in your in-game /lootledger window so the plugin can reach your active browser preview.'
+                    : 'Use localhost if you are running the Node.js web server locally on your own computer.'}
+                </p>
+              </div>
+
+              {/* Slash commands quick card */}
+              <div
+                className={`p-4 rounded-xl border space-y-3 ${
+                  isDarkMode ? 'bg-[#07090E]/60 border-cyan-950/60' : 'bg-slate-50 border-slate-200'
+                }`}
+              >
+                <h3 className="text-xs font-bold uppercase tracking-wider text-cyan-400 flex items-center gap-1.5">
+                  <Terminal className="w-4 h-4 text-cyan-400" />
+                  In-Game Slash Commands
+                </h3>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                  <div className={`p-3 rounded-lg border flex items-center justify-between gap-2 ${isDarkMode ? 'bg-[#0B101B] border-cyan-950/60' : 'bg-white border-slate-200'}`}>
+                    <div>
+                      <span className="font-mono font-bold text-cyan-300">/lootledger</span>
+                      <div className="text-[10px] text-slate-400">Opens the in-game relay settings window</div>
+                    </div>
+                  </div>
+
+                  <div className={`p-3 rounded-lg border flex items-center justify-between gap-2 ${isDarkMode ? 'bg-[#0B101B] border-cyan-950/60' : 'bg-white border-slate-200'}`}>
+                    <div>
+                      <span className="font-mono font-bold text-emerald-400">/loot sync</span>
+                      <div className="text-[10px] text-slate-400">Instantly pushes active bags & saddlebag</div>
+                    </div>
                     <button
-                      type="button"
-                      onClick={handleScanWorkspace}
-                      disabled={isScanningWorkspace}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold border flex items-center gap-1.5 transition-colors ${
-                        isDarkMode
-                          ? 'border-cyan-950/80 bg-[#121927] text-slate-200 hover:bg-[#182337]'
-                          : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
-                      }`}
+                      onClick={handleCopyCommand}
+                      className="p-1.5 rounded hover:bg-slate-800 text-slate-400 hover:text-white"
+                      title="Copy command"
                     >
-                      <FolderSync className={`w-3.5 h-3.5 ${isScanningWorkspace ? 'animate-spin' : ''}`} />
-                      Auto-Scan Root
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleStartFilePicker}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
-                        isDarkMode
-                          ? 'border-cyan-950/80 bg-[#121927] text-slate-200 hover:bg-[#182337]'
-                          : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
-                      }`}
-                    >
-                      Replace File
+                      {copiedCommand ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
                     </button>
                   </div>
                 </div>
               </div>
-            ) : (
-              /* Unattached State Layout */
-              <div className="flex flex-col items-center text-center py-2 px-2 space-y-3">
-                <div className="w-12 h-12 rounded-2xl bg-cyan-500/15 text-cyan-400 flex items-center justify-center shadow-inner">
-                  <FileText className="w-6 h-6" />
-                </div>
 
-                <div className="space-y-1 max-w-sm">
-                  <h4 className="font-bold text-sm text-slate-100">Direct inventory.json Ingestion</h4>
-                  <p className={`text-xs leading-relaxed ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
-                    Drop your inventory.json file here, or click to auto-scan from the workspace folder.
+              {/* Connected channels info */}
+              <div className="p-3.5 rounded-xl border border-emerald-500/30 bg-emerald-500/5 flex items-start gap-3">
+                <CheckCircle2 className="w-4 h-4 text-emerald-400 flex-shrink-0 mt-0.5" />
+                <div className="text-xs space-y-1">
+                  <span className="font-bold text-emerald-300">Server-Sent Events (SSE) Active</span>
+                  <p className="text-[11px] text-slate-300">
+                    Your browser tab is connected to <span className="font-mono text-cyan-300">/api/relay/stream</span>. 
+                    As soon as the plugin pushes inventory packets, this window updates automatically in real-time.
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* TAB 3: SIMULATOR */}
+          {activeTab === 'simulate' && (
+            <div className="space-y-4">
+              <div
+                className={`p-4 rounded-xl border space-y-3 ${
+                  isDarkMode ? 'bg-[#07090E]/60 border-cyan-950/60' : 'bg-slate-50 border-slate-200'
+                }`}
+              >
+                <div>
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-cyan-400 flex items-center gap-1.5">
+                    <Zap className="w-4 h-4 text-cyan-400" />
+                    Simulate In-Game Packets (Preview Mode)
+                  </h3>
+                  <p className={`text-[11px] mt-0.5 ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
+                    Click any scenario to simulate the exact packet payload sent by the Dalamud plugin:
                   </p>
                 </div>
 
-                <div className="flex items-center gap-3 pt-1">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
                   <button
                     type="button"
-                    onClick={handleScanWorkspace}
-                    disabled={isScanningWorkspace}
-                    className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl font-bold text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-all cursor-pointer"
+                    onClick={() => handleRunSimulation('dungeon_loot', 'Boss Chest Loot')}
+                    className={`p-2.5 rounded-lg border text-left flex items-start gap-2.5 transition-all hover:scale-[1.01] active:scale-[0.99] cursor-pointer ${
+                      isDarkMode
+                        ? 'bg-[#0B101B] hover:bg-[#121927] border-cyan-950/80 hover:border-cyan-500/50 text-slate-200'
+                        : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-800'
+                    }`}
                   >
-                    <FolderSync className={`w-3.5 h-3.5 ${isScanningWorkspace ? 'animate-spin' : ''}`} />
-                    <span>Auto-Scan Workspace</span>
+                    <div className="w-7 h-7 rounded-md bg-amber-500/20 text-amber-400 flex items-center justify-center flex-shrink-0 mt-0.5">
+                      <Sword className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <div className="font-bold text-xs">Simulate Boss Chest</div>
+                      <div className="text-[10px] text-slate-400">Loot 1x Wings of Resolve Totem + 2x Ra'Kaznar Ingot</div>
+                    </div>
                   </button>
 
                   <button
                     type="button"
-                    onClick={handleStartFilePicker}
-                    className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl font-bold text-xs bg-gradient-to-r from-cyan-500 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 text-white shadow-[0_0_15px_rgba(6,182,212,0.3)] transition-all cursor-pointer"
+                    onClick={() => handleRunSimulation('gather_nodes', 'Gathering Run')}
+                    className={`p-2.5 rounded-lg border text-left flex items-start gap-2.5 transition-all hover:scale-[1.01] active:scale-[0.99] cursor-pointer ${
+                      isDarkMode
+                        ? 'bg-[#0B101B] hover:bg-[#121927] border-cyan-950/80 hover:border-cyan-500/50 text-slate-200'
+                        : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-800'
+                    }`}
                   >
-                    <Upload className="w-3.5 h-3.5" />
-                    <span>Select inventory.json</span>
+                    <div className="w-7 h-7 rounded-md bg-emerald-500/20 text-emerald-400 flex items-center justify-center flex-shrink-0 mt-0.5">
+                      <Compass className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <div className="font-bold text-xs">Simulate Gathering Run</div>
+                      <div className="text-[10px] text-slate-400">Mine +15x Mythrite Sand into Bag 2</div>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleRunSimulation('potions_crafted', 'Crafting Tinctures')}
+                    className={`p-2.5 rounded-lg border text-left flex items-start gap-2.5 transition-all hover:scale-[1.01] active:scale-[0.99] cursor-pointer ${
+                      isDarkMode
+                        ? 'bg-[#0B101B] hover:bg-[#121927] border-cyan-950/80 hover:border-cyan-500/50 text-slate-200'
+                        : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-800'
+                    }`}
+                  >
+                    <div className="w-7 h-7 rounded-md bg-indigo-500/20 text-indigo-400 flex items-center justify-center flex-shrink-0 mt-0.5">
+                      <FlaskConical className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <div className="font-bold text-xs">Simulate Crafting & Usage</div>
+                      <div className="text-[10px] text-slate-400">Craft +3x Grade 8 Tinctures of Strength HQ</div>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleRunSimulation('retainer_deposit', 'Retainer Deposit')}
+                    className={`p-2.5 rounded-lg border text-left flex items-start gap-2.5 transition-all hover:scale-[1.01] active:scale-[0.99] cursor-pointer ${
+                      isDarkMode
+                        ? 'bg-[#0B101B] hover:bg-[#121927] border-cyan-950/80 hover:border-cyan-500/50 text-slate-200'
+                        : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-800'
+                    }`}
+                  >
+                    <div className="w-7 h-7 rounded-md bg-purple-500/20 text-purple-400 flex items-center justify-center flex-shrink-0 mt-0.5">
+                      <PackageCheck className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <div className="font-bold text-xs">Simulate Retainer Deposit</div>
+                      <div className="text-[10px] text-slate-400">Move 99x Iron Ore from Bag 1 to Retainer 1</div>
+                    </div>
                   </button>
                 </div>
               </div>
-            )}
+            </div>
+          )}
 
-            <input
-              ref={fileDropRef}
-              type="file"
-              accept=".json,.csv,.txt,.log"
-              className="hidden"
-              onChange={handleFileInputChange}
-            />
-          </div>
         </div>
 
         {/* Modal Footer */}
@@ -500,13 +530,13 @@ export const LiveRelayModal: React.FC<LiveRelayModalProps> = ({
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
             <span className="text-emerald-300 font-medium">
-              Connected & Running • Auto-Syncing Bags
+              Relay Ready • Listening for Dalamud packets on :3000
             </span>
           </div>
 
           <button
             onClick={onClose}
-            className={`px-4 py-1.5 rounded-xl font-semibold text-xs border transition-colors ${
+            className={`px-4 py-1.5 rounded-xl font-semibold text-xs border transition-colors cursor-pointer ${
               isDarkMode
                 ? 'border-cyan-950/80 bg-[#121927] text-slate-200 hover:bg-[#182337]'
                 : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-100'

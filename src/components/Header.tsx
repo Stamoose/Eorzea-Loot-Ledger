@@ -102,57 +102,51 @@ export const Header: React.FC<HeaderProps> = ({
 
           {/* Center / Action Buttons */}
           <div className="flex items-center gap-2 sm:gap-3">
-            {/* Live In-Game Relay / Desktop Companion Status Action Button */}
+            {/* Live In-Game Relay (Dalamud) Status Action Button */}
             <button
               id="live-relay-trigger-btn"
               onClick={onOpenLiveRelay}
               className={`group flex items-center gap-2 px-3.5 py-1.5 text-xs font-semibold rounded-xl border transition-all cursor-pointer shadow-sm ${
-                isGreenActive || relayStatus === 'in_game_active' || relayStatus === 'simulated'
+                relayStatus === 'in_game_active' || relayStatus === 'simulated'
                   ? 'bg-emerald-950/70 hover:bg-emerald-900/80 border-emerald-500/60 text-emerald-300 shadow-[0_0_15px_rgba(16,185,129,0.3)] ring-1 ring-emerald-500/40'
-                  : isJsonAttached || relayStatus === 'in_game_synced' || isGameRunning
-                  ? 'bg-emerald-950/40 hover:bg-emerald-900/50 border-emerald-500/40 text-emerald-300 shadow-[0_0_10px_rgba(16,185,129,0.2)]'
-                  : isDarkMode
-                  ? 'bg-[#0B101B] hover:bg-[#101726] border-cyan-900/50 hover:border-cyan-500/50 text-cyan-300 shadow-sm'
-                  : 'bg-emerald-50/80 hover:bg-emerald-100 border-emerald-300 text-emerald-900'
+                  : 'bg-cyan-950/40 hover:bg-cyan-900/50 border-cyan-500/40 text-cyan-300 shadow-[0_0_10px_rgba(6,182,212,0.15)]'
               }`}
-              title="Desktop Companion Status: Connected & Running (Click to open Live Diagnostics & Game Simulator)"
+              title="Dalamud Plugin Live Relay (Click to view endpoints, setup guide & simulator)"
             >
               <span
                 className={`w-2 h-2 rounded-full flex-shrink-0 ${
-                  isGreenActive || relayStatus === 'in_game_active' || relayStatus === 'simulated'
+                  relayStatus === 'in_game_active' || relayStatus === 'simulated'
                     ? 'bg-emerald-400 animate-pulse ring-2 ring-emerald-400/40'
-                    : isJsonAttached || isGameRunning
-                    ? 'bg-emerald-400'
-                    : 'bg-emerald-400/80'
+                    : 'bg-cyan-400 animate-pulse'
                 }`}
               />
               <Radio
                 className={`w-3.5 h-3.5 flex-shrink-0 ${
-                  isGreenActive || relayStatus === 'in_game_active' || relayStatus === 'simulated'
+                  relayStatus === 'in_game_active' || relayStatus === 'simulated'
                     ? 'animate-pulse text-emerald-400'
-                    : 'text-emerald-400'
+                    : 'text-cyan-400'
                 }`}
               />
               <div className="flex flex-col text-left leading-tight hidden sm:flex">
-                <span className="font-bold text-[11px] text-emerald-300">
-                  Connected & Running
+                <span className="font-bold text-[11px] text-slate-100">
+                  Dalamud Live Relay
                 </span>
-                <span className="text-[9px] font-mono text-emerald-400/80">
-                  {isGreenActive || relayStatus === 'in_game_active' || relayStatus === 'simulated'
-                    ? 'Live Watching Bags'
-                    : isJsonAttached
-                    ? `${inventory.length} Slots Synced`
-                    : 'Watching for FFXIV'}
+                <span className="text-[9px] font-mono text-cyan-300">
+                  {relayStatus === 'in_game_active'
+                    ? 'In-Game Synced'
+                    : relayStatus === 'simulated'
+                    ? 'Simulated Stream'
+                    : 'Listening on :3000'}
                 </span>
               </div>
               <span
                 className={`text-[10px] px-2 py-0.5 rounded font-mono uppercase font-bold tracking-tight ${
-                  isGreenActive || relayStatus === 'in_game_active' || relayStatus === 'simulated'
+                  relayStatus === 'in_game_active' || relayStatus === 'simulated'
                     ? 'bg-emerald-500/30 text-emerald-200 border border-emerald-500/40'
-                    : 'bg-emerald-500/20 text-emerald-300'
+                    : 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/30'
                 }`}
               >
-                {isGreenActive || relayStatus === 'in_game_active' ? 'Active' : relayStatus === 'simulated' ? 'Sim' : 'Live'}
+                {relayStatus === 'in_game_active' ? 'Active' : relayStatus === 'simulated' ? 'Sim' : 'Ready'}
               </span>
               <ChevronRight className="w-3 h-3 opacity-60 group-hover:translate-x-0.5 group-hover:opacity-100 transition-all text-current hidden md:inline" />
             </button>

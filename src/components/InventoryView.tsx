@@ -96,7 +96,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
   const [filterGoalsOnly, setFilterGoalsOnly] = useState(false);
   const [filterHighValue, setFilterHighValue] = useState(false);
   const [filterHQOnly, setFilterHQOnly] = useState(false);
-  const [sortBy, setSortBy] = useState<'pinned' | 'quantity' | 'progress' | 'ilvl' | 'value'>('pinned');
+  const [sortBy, setSortBy] = useState<'pinned' | 'slot' | 'quantity' | 'progress' | 'ilvl' | 'value'>('pinned');
   const [isPasting, setIsPasting] = useState(false);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
 
@@ -175,10 +175,21 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
       .sort((a, b) => {
         if (!a?.item || !b?.item) return 0;
 
+        if (sortBy === 'slot') {
+          const slotA = typeof a.slotIndex === 'number' ? a.slotIndex : 999;
+          const slotB = typeof b.slotIndex === 'number' ? b.slotIndex : 999;
+          if (slotA !== slotB) return slotA - slotB;
+          return a.location.localeCompare(b.location);
+        }
+
         // Always prioritize pinned if sorting by pinned
         if (sortBy === 'pinned') {
           if (a.isPinned && !b.isPinned) return -1;
           if (!a.isPinned && b.isPinned) return 1;
+          // Sub-sort by in-game slot order
+          const slotA = typeof a.slotIndex === 'number' ? a.slotIndex : 999;
+          const slotB = typeof b.slotIndex === 'number' ? b.slotIndex : 999;
+          if (slotA !== slotB) return slotA - slotB;
         }
 
         if (sortBy === 'quantity') {
@@ -386,6 +397,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                 }`}
               >
                 <option value="pinned">Pinned First</option>
+                <option value="slot">In-Game Bag Slot (1-35)</option>
                 <option value="quantity">Highest Quantity</option>
                 <option value="progress">Goal Progress (%)</option>
                 <option value="ilvl">Item Level (iLvl)</option>
@@ -619,6 +631,13 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                       </h4>
                       <p className={`text-[11px] truncate mt-0.5 ${isDarkMode ? 'text-slate-400' : 'text-slate-400'}`}>
                         Location: <span className="font-semibold">{LOCATION_TABS.find((t) => t.id === slot.location)?.label || slot.location}</span>
+                        {typeof slot.slotIndex === 'number' && (
+                          <span className={`ml-1.5 px-1.5 py-0.2 rounded text-[10px] font-mono ${
+                            isDarkMode ? 'bg-cyan-950/70 text-cyan-300 border border-cyan-800/40' : 'bg-slate-100 text-slate-700'
+                          }`}>
+                            Slot #{slot.slotIndex + 1}
+                          </span>
+                        )}
                       </p>
                     </div>
                   </div>

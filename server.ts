@@ -638,6 +638,58 @@ function extractAllInventoryItems(payload: any): any[] {
     });
   });
 
+  // Direct ZIP download endpoint for Dalamud Plugin source files
+  app.get('/api/plugin/download-zip', async (_req, res) => {
+    try {
+      const JSZipModule = await import('jszip');
+      const JSZipConstructor = (JSZipModule.default || JSZipModule) as any;
+      const zip = new JSZipConstructor();
+
+      const pluginDir = path.join(process.cwd(), 'dalamud-plugin');
+      if (!fs.existsSync(pluginDir)) {
+        return res.status(404).json({ error: 'Plugin directory not found' });
+      }
+
+      const fileList = ['Configuration.cs', 'EorzeaLootLedger.csproj', 'EorzeaLootLedger.json', 'Plugin.cs', 'PluginUI.cs', 'README.md'];
+      const folder = zip.folder('dalamud-plugin');
+
+      for (const fileName of fileList) {
+        const fullPath = path.join(pluginDir, fileName);
+        if (fs.existsSync(fullPath)) {
+          const content = fs.readFileSync(fullPath, 'utf-8');
+          folder?.file(fileName, content);
+        }
+      }
+
+      const zipBuffer = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
+
+      res.setHeader('Content-Type', 'application/zip');
+      res.setHeader('Content-Disposition', 'attachment; filename="Eorzea Loot Ledger.zip"');
+      res.setHeader('Content-Length', zipBuffer.length);
+      res.send(zipBuffer);
+    } catch (err: any) {
+      console.error('Failed to create plugin zip:', err);
+      if (!res.headersSent) res.status(500).json({ error: err.message });
+    }
+  });
+
+  // Direct JSON endpoint fallback
+  app.get('/api/plugin/download', (_req, res) => {
+    const pluginDir = path.join(process.cwd(), 'dalamud-plugin');
+    if (!fs.existsSync(pluginDir)) {
+      return res.status(404).json({ error: 'Plugin directory not found' });
+    }
+    const files: Record<string, string> = {};
+    const fileList = ['Configuration.cs', 'EorzeaLootLedger.csproj', 'EorzeaLootLedger.json', 'Plugin.cs', 'PluginUI.cs', 'README.md'];
+    for (const f of fileList) {
+      const fullPath = path.join(pluginDir, f);
+      if (fs.existsSync(fullPath)) {
+        files[f] = fs.readFileSync(fullPath, 'utf-8');
+      }
+    }
+    res.json({ success: true, files });
+  });
+
   // Safe Lazy Gemini Initialization
   let aiClient: GoogleGenAI | null = null;
   function getAI() {

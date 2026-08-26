@@ -16983,7 +16983,6 @@ const RAW_CATALOG: RawItemDef[] = [
       }
     }
   },
-
 ];
 
 export const FFXIV_DATABASE: FFXIVItem[] = RAW_CATALOG as FFXIVItem[];
@@ -16991,4 +16990,4 @@ export const FFXIV_DATABASE: FFXIVItem[] = RAW_CATALOG as FFXIVItem[];
 export const INITIAL_DEFAULT_INVENTORY: InventorySlot[] = FFXIV_DATABASE.slice(0, 36).map((item, idx) => ({
   id: `inv-init-${idx + 1}`,
   itemId: item.id,
- xœTÏKÃ@…ïù+ÞÅv·†`¬½D¢ *(RBO!È˜â`»Ñìø£‚ÿ»YÛƒÞæ›÷ñDy›&ÀëyÝˆŸ,(µÏ•|1.ãw¤OÙV¼ùŸ¦0â>q„Ž‘[Ì0·(ÇF	ËÕ¡­%ÅË&ìõ9Ê²ÄIÔ6}K*½/`ê©øwöÚ»‡|šâžFäÜ†©‹0°’xF³T£GßêêÆÖû­³æw†‚®_)»ž?p=žÆfÚßT÷•â;cÓäÛÚóä  ÿÿ Ë®U
+  xœTMKÃPE÷ùwcû^ÁX»I‰‚¸¨ H	]…P¦yCl_4oü¨à7±]ØÝœ¹‡{EyGÀÛ;yÝgþ“¥ú¥oÆ5RÜà‘ô9Ù‰7§i#îg˜á©ÅS‹éÐ(a±<¶Õäoy±Äh„ƒ>Ežç¸´m[“Jë3˜r,þƒ½¶Ý~ŽcüÃË9·å5t¬$ž»Þ¬@EïQÃÇº²²åaëªú›¡ «WGÊ.ƒçOÜõ§±‰¶÷ÅS¡øÆØ8ú±vý  ÿÿ ©Tè

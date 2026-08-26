@@ -116,6 +116,8 @@ export interface InventorySlot {
   quantity: number;
   isHQ: boolean;
   location: StorageLocation;
+  slotIndex?: number;
+  retainerName?: string;
   targetGoalQuantity?: number;
   purposeNote?: string;
   isPinned?: boolean;
