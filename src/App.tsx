@@ -627,6 +627,37 @@ export default function App() {
     return { success: false, count: 0 };
   };
 
+  // Helper to scan workspace files for inventory.json and auto-apply
+  const handleScanWorkspace = async (): Promise<{ success: boolean; found: boolean; count: number; character?: string; world?: string; file?: string; message?: string }> => {
+    try {
+      const res = await fetch(`/api/relay/scan-workspace?t=${Date.now()}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+      });
+      const data = await res.json();
+      if (data.success && data.found && data.snapshot) {
+        applyFullInventorySnapshot(data.snapshot, 'Scanned Workspace JSON');
+        return {
+          success: true,
+          found: true,
+          count: data.itemCount || data.snapshot.items?.length || 0,
+          character: data.character || data.snapshot.character,
+          world: data.world || data.snapshot.world,
+          file: data.file,
+        };
+      }
+      return {
+        success: data.success || false,
+        found: data.found || false,
+        count: 0,
+        message: data.message || 'No inventory.json found in workspace',
+      };
+    } catch (e: any) {
+      console.warn('Scan workspace error:', e);
+      return { success: false, found: false, count: 0, message: e.message };
+    }
+  };
+
   // Poll server for new telemetry events & snapshot changes
   const pollServerTelemetry = async () => {
     try {
@@ -881,7 +912,7 @@ export default function App() {
 
   // Auto-connect to Cloud Live Stream and Direct Local Bridge on mount
   useEffect(() => {
-    fetchLatestServerSnapshot();
+    fetchLatestServerSnapshot(true);
     connectLiveWebSocket();
     connectDirectLocalBridge();
     return () => {
@@ -1750,6 +1781,7 @@ export default function App() {
         onAttachFile={handleAttachFile}
         onDetachFile={handleDetachFile}
         onForcePullSnapshot={() => fetchLatestServerSnapshot(true)}
+        onScanWorkspace={handleScanWorkspace}
         onImportRawText={handleImportRawInventory}
         onTriggerGamePulse={handleTriggerGamePulse}
         onTriggerSimulation={handleTriggerSimulation}

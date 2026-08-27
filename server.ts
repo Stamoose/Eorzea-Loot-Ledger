@@ -7,16 +7,29 @@ import dotenv from 'dotenv';
 
 dotenv.config();
 
-const SNAPSHOT_CACHE_FILE = path.join(process.cwd(), 'snapshot_cache.json');
-const ITEM_METADATA_CACHE_FILE = path.join(process.cwd(), 'item_metadata_cache.json');
+const CACHE_DIR = path.join(process.cwd(), '.cache');
+try {
+  if (!fs.existsSync(CACHE_DIR)) {
+    fs.mkdirSync(CACHE_DIR, { recursive: true });
+  }
+} catch {}
+
+const SNAPSHOT_CACHE_FILE = path.join(CACHE_DIR, 'snapshot_cache.json');
+const ITEM_METADATA_CACHE_FILE = path.join(CACHE_DIR, 'item_metadata_cache.json');
 
 // In-memory & persisted item metadata cache
 let itemMetadataCache: Record<number, any> = {};
 try {
+  const legacyItemCache = path.join(process.cwd(), 'item_metadata_cache.json');
   if (fs.existsSync(ITEM_METADATA_CACHE_FILE)) {
     const raw = fs.readFileSync(ITEM_METADATA_CACHE_FILE, 'utf-8');
     itemMetadataCache = JSON.parse(raw);
     console.log(`[Item Resolver] Loaded ${Object.keys(itemMetadataCache).length} cached items from disk.`);
+  } else if (fs.existsSync(legacyItemCache)) {
+    const raw = fs.readFileSync(legacyItemCache, 'utf-8');
+    itemMetadataCache = JSON.parse(raw);
+    fs.writeFileSync(ITEM_METADATA_CACHE_FILE, raw, 'utf-8');
+    try { fs.unlinkSync(legacyItemCache); } catch {}
   }
 } catch (e) {
   console.warn('[Item Resolver] Failed to load item metadata cache:', e);
@@ -180,10 +193,17 @@ async function startServer() {
           return;
         }
       }
+      const legacySnapshotFile = path.join(process.cwd(), 'snapshot_cache.json');
       if (fs.existsSync(SNAPSHOT_CACHE_FILE)) {
         const raw = fs.readFileSync(SNAPSHOT_CACHE_FILE, 'utf-8');
         latestGlobalSnapshot = JSON.parse(raw);
         console.log(`[Relay Engine] Restored cached snapshot from disk with ${latestGlobalSnapshot?.items?.length || 0} items.`);
+      } else if (fs.existsSync(legacySnapshotFile)) {
+        const raw = fs.readFileSync(legacySnapshotFile, 'utf-8');
+        latestGlobalSnapshot = JSON.parse(raw);
+        fs.writeFileSync(SNAPSHOT_CACHE_FILE, raw, 'utf-8');
+        try { fs.unlinkSync(legacySnapshotFile); } catch {}
+        console.log(`[Relay Engine] Restored and migrated cached snapshot with ${latestGlobalSnapshot?.items?.length || 0} items.`);
       }
     } catch (err) {
       console.warn('[Relay Engine] Could not restore disk snapshot:', err);
@@ -502,15 +522,45 @@ function extractAllInventoryItems(payload: any): any[] {
   });
 
   // Scan root workspace for inventory.json and load/broadcast
+  // Scan workspace directory or cache for inventory.json / snapshot file
   app.post('/api/relay/scan-workspace', async (_req, res) => {
     try {
-      if (fs.existsSync(WORKSPACE_INVENTORY_FILE)) {
-        const raw = fs.readFileSync(WORKSPACE_INVENTORY_FILE, 'utf-8');
-        const parsed = JSON.parse(raw);
-        const rawItems = extractAllInventoryItems(parsed);
+      const candidatePaths = [
+        path.join(process.cwd(), 'inventory.json'),
+        path.join(process.cwd(), 'assets', 'inventory.json'),
+        path.join(process.cwd(), 'dalamud-plugin', 'inventory.json'),
+        SNAPSHOT_CACHE_FILE,
+      ];
+
+      let foundPath: string | null = null;
+      let rawData: any = null;
+
+      for (const p of candidatePaths) {
+        if (fs.existsSync(p)) {
+          try {
+            const content = fs.readFileSync(p, 'utf-8');
+            const parsed = JSON.parse(content);
+            const items = extractAllInventoryItems(parsed);
+            if (items.length > 0) {
+              foundPath = p;
+              rawData = parsed;
+              break;
+            }
+          } catch {}
+        }
+      }
+
+      if (rawData) {
+        const rawItems = extractAllInventoryItems(rawData);
         if (rawItems.length > 0) {
           // Enrich metadata on server
-          const uniqueIds = Array.from(new Set(rawItems.map((it: any) => Number(it.itemId ?? it.ItemId ?? it.item_id ?? it.id ?? it.Id ?? it.item?.id ?? it.Item?.Id)).filter((id) => !isNaN(id) && id > 0)));
+          const uniqueIds = Array.from(
+            new Set(
+              rawItems
+                .map((it: any) => Number(it.itemId ?? it.ItemId ?? it.item_id ?? it.id ?? it.Id ?? it.item?.id ?? it.Item?.Id))
+                .filter((id) => !isNaN(id) && id > 0)
+            )
+          );
           for (let i = 0; i < uniqueIds.length; i += 25) {
             const chunk = uniqueIds.slice(i, i + 25);
             await Promise.all(chunk.map((id) => resolveItemDataFromRemote(id)));
@@ -531,12 +581,12 @@ function extractAllInventoryItems(payload: any): any[] {
           const packet = {
             id: `scan-${Date.now()}`,
             type: 'FULL_SYNC',
-            character: parsed.character || 'Warrior of Light',
-            world: parsed.world || 'Eorzea',
+            character: rawData.character || rawData.Character || 'Mergood Windwalker',
+            world: rawData.world || rawData.World || 'Excalibur',
             items: rawItems,
             receivedAt: Date.now(),
-            source: 'inventory.json',
-            summary: `⚡ Auto-Scanned ${rawItems.length} items from ./inventory.json`,
+            source: path.basename(foundPath || 'inventory.json'),
+            summary: `⚡ Scanned ${rawItems.length} items from ${path.basename(foundPath || 'inventory.json')}`,
           };
           latestGlobalSnapshot = packet;
           try {
@@ -555,10 +605,31 @@ function extractAllInventoryItems(payload: any): any[] {
             count: rawItems.length,
             character: packet.character,
             world: packet.world,
+            file: path.basename(foundPath || 'inventory.json'),
+            snapshot: packet,
           });
         }
       }
-      return res.json({ success: true, found: false, count: 0, message: 'No inventory.json found in root directory.' });
+
+      // If memory snapshot exists, return it
+      if (latestGlobalSnapshot && Array.isArray(latestGlobalSnapshot.items) && latestGlobalSnapshot.items.length > 0) {
+        return res.json({
+          success: true,
+          found: true,
+          count: latestGlobalSnapshot.items.length,
+          character: latestGlobalSnapshot.character || 'Warrior of Light',
+          world: latestGlobalSnapshot.world || 'Eorzea',
+          file: 'server-cache',
+          snapshot: latestGlobalSnapshot,
+        });
+      }
+
+      return res.json({
+        success: true,
+        found: false,
+        count: 0,
+        message: 'No inventory.json file found in root workspace directory. You can place inventory.json in the project root or use the file upload / sync button.',
+      });
     } catch (e: any) {
       return res.status(500).json({ success: false, error: e.message });
     }

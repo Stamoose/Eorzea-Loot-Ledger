@@ -138,7 +138,7 @@ namespace EorzeaLootLedger
         }
 
         // Native Hook: Territory / Zone Changed
-        private void OnTerritoryChanged(ushort territoryId)
+        private void OnTerritoryChanged(uint territoryId)
         {
             if (Configuration.AutoSyncOnZoneChange && ClientState.IsLoggedIn)
             {
