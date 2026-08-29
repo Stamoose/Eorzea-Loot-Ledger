@@ -69,6 +69,17 @@ export interface RelayLogEntry {
   status: 'success' | 'warning' | 'info' | 'error';
 }
 
+export interface AttachedFileInfo {
+  name: string;
+  size?: number;
+  lastModified?: number;
+  itemCount: number;
+  lastSyncedAt?: number | string;
+  characterName?: string;
+  worldName?: string;
+  source?: string;
+}
+
 export interface LiveLootToast {
   id: string;
   type: 'loot' | 'used' | 'moved' | 'goal_reached' | 'currency';

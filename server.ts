@@ -429,35 +429,18 @@ function extractAllInventoryItems(payload: any): any[] {
 
     console.log(`[Relay Ingest] Received ${packetType} for channel [${channel}] from ${charName} (${worldName}) with ${itemsCount} items.`);
 
-    // Server-side fast enrichment: resolve any unnamed items (Item #...) immediately
-    if (itemsCount > 0) {
-      const itemsToEnrich = items.filter((it: any) => {
-        const rawName = it.itemName ?? it.ItemName ?? it.name ?? it.Name ?? it.item?.name;
-        return !rawName || rawName.startsWith('Item #');
-      });
-
-      if (itemsToEnrich.length > 0) {
-        const uniqueIdsToEnrich = Array.from(new Set(itemsToEnrich.map((it: any) => Number(it.itemId ?? it.ItemId ?? it.item_id ?? it.id ?? it.Id ?? it.item?.id ?? it.Item?.Id))));
-        // Process in chunks of 25
-        for (let i = 0; i < uniqueIdsToEnrich.length; i += 25) {
-          const chunk = uniqueIdsToEnrich.slice(i, i + 25);
-          await Promise.all(chunk.map((id) => resolveItemDataFromRemote(id)));
-        }
-
-        // Apply resolved metadata to items
-        items.forEach((it: any) => {
-          const rawId = Number(it.itemId ?? it.ItemId ?? it.item_id ?? it.id ?? it.Id ?? it.item?.id ?? it.Item?.Id);
-          if (rawId && itemMetadataCache[rawId]) {
-            const cached = itemMetadataCache[rawId];
-            if (!it.itemName || it.itemName.startsWith('Item #')) it.itemName = cached.name;
-            if (!it.name || it.name.startsWith('Item #')) it.name = cached.name;
-            if (!it.icon) it.icon = cached.icon;
-            if (!it.itemLevel) it.itemLevel = cached.itemLevel;
-            if (!it.category) it.category = cached.category;
-          }
-        });
+    // Instant metadata resolution from cache
+    items.forEach((it: any) => {
+      const rawId = Number(it.itemId ?? it.ItemId ?? it.item_id ?? it.id ?? it.Id ?? it.item?.id ?? it.Item?.Id);
+      if (rawId && itemMetadataCache[rawId]) {
+        const cached = itemMetadataCache[rawId];
+        if (!it.itemName || it.itemName.startsWith('Item #')) it.itemName = cached.name;
+        if (!it.name || it.name.startsWith('Item #')) it.name = cached.name;
+        if (!it.icon) it.icon = cached.icon;
+        if (!it.itemLevel) it.itemLevel = cached.itemLevel;
+        if (!it.category) it.category = cached.category;
       }
-    }
+    });
 
     const packet = {
       ...body,
@@ -477,7 +460,7 @@ function extractAllInventoryItems(payload: any): any[] {
         : `📡 In-Game Telemetry: ${body.summary || body.Summary || body.message || body.Message || packetType}`,
     };
 
-    // Cache latest full snapshot for real in-game events
+    // Cache latest full snapshot for real in-game events immediately
     if (packet.type === 'FULL_SYNC' || packet.type === 'INVENTORY_SNAPSHOT' || itemsCount > 0) {
       latestGlobalSnapshot = packet;
       try {
@@ -499,7 +482,7 @@ function extractAllInventoryItems(payload: any): any[] {
     history.push(packet);
     if (history.length > 50) history.shift();
 
-    // Broadcast to ALL connected SSE clients
+    // Broadcast immediately to ALL connected SSE clients
     let recipientCount = 0;
     sseClients.forEach((client) => {
       try {
@@ -510,6 +493,7 @@ function extractAllInventoryItems(payload: any): any[] {
       }
     });
 
+    // Respond immediately to game plugin so it never times out
     res.json({
       success: true,
       channel,
@@ -519,6 +503,66 @@ function extractAllInventoryItems(payload: any): any[] {
       broadcastedTo: recipientCount,
       timestamp: Date.now(),
     });
+
+    // Background asynchronous enrichment for unnamed items
+    if (itemsCount > 0) {
+      const itemsToEnrich = items.filter((it: any) => {
+        const rawName = it.itemName ?? it.ItemName ?? it.name ?? it.Name ?? it.item?.name;
+        return !rawName || rawName.startsWith('Item #');
+      });
+
+      if (itemsToEnrich.length > 0) {
+        setImmediate(async () => {
+          try {
+            const uniqueIdsToEnrich = Array.from(
+              new Set(itemsToEnrich.map((it: any) => Number(it.itemId ?? it.ItemId ?? it.item_id ?? it.id ?? it.Id ?? it.item?.id ?? it.Item?.Id)))
+            ).filter((id) => id > 0 && !itemMetadataCache[id]);
+
+            if (uniqueIdsToEnrich.length > 0) {
+              for (let i = 0; i < uniqueIdsToEnrich.length; i += 20) {
+                const chunk = uniqueIdsToEnrich.slice(i, i + 20);
+                await Promise.all(chunk.map((id) => resolveItemDataFromRemote(id)));
+              }
+
+              // Update snapshot items with resolved metadata
+              items.forEach((it: any) => {
+                const rawId = Number(it.itemId ?? it.ItemId ?? it.item_id ?? it.id ?? it.Id ?? it.item?.id ?? it.Item?.Id);
+                if (rawId && itemMetadataCache[rawId]) {
+                  const cached = itemMetadataCache[rawId];
+                  if (!it.itemName || it.itemName.startsWith('Item #')) it.itemName = cached.name;
+                  if (!it.name || it.name.startsWith('Item #')) it.name = cached.name;
+                  if (!it.icon) it.icon = cached.icon;
+                  if (!it.itemLevel) it.itemLevel = cached.itemLevel;
+                  if (!it.category) it.category = cached.category;
+                }
+              });
+
+              if (latestGlobalSnapshot && latestGlobalSnapshot.id === packet.id) {
+                latestGlobalSnapshot.items = items;
+                try {
+                  fs.writeFileSync(SNAPSHOT_CACHE_FILE, JSON.stringify(latestGlobalSnapshot), 'utf-8');
+                } catch {}
+
+                // Broadcast metadata-enriched snapshot update
+                const enrichedPacket = {
+                  ...latestGlobalSnapshot,
+                  id: `enriched-${Date.now()}`,
+                  type: 'FULL_SYNC',
+                  summary: `⚡ Enriched ${itemsCount} items for ${charName}`,
+                };
+                sseClients.forEach((client) => {
+                  try {
+                    client.res.write(`data: ${JSON.stringify(enrichedPacket)}\n\n`);
+                  } catch {}
+                });
+              }
+            }
+          } catch (enrichErr) {
+            console.warn('[Background Resolver] Error resolving items:', enrichErr);
+          }
+        });
+      }
+    }
   });
 
   // Scan root workspace for inventory.json and load/broadcast

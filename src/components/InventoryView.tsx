@@ -23,6 +23,8 @@ import {
   ClipboardPaste,
   FileCode,
   Upload,
+  Zap,
+  RefreshCw,
 } from 'lucide-react';
 import { InventorySlot, StorageLocation, ItemCategory, FFXIVItem } from '../types/ffxiv';
 import { getSmartIconFallback } from '../services/ffxivApiService';
@@ -38,6 +40,7 @@ interface InventoryViewProps {
   onDeleteSlot: (slotId: string) => void;
   onOpenAddItemModal: () => void;
   onOpenLiveRelay?: () => void;
+  onForcePullSnapshot?: () => Promise<{ success: boolean; count: number; character?: string; world?: string }>;
   onClearAllItems?: () => void;
   onResetToDefaultLoadout?: () => void;
   onEnrichAndFixAll?: () => void;
@@ -81,6 +84,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
   onDeleteSlot,
   onOpenAddItemModal,
   onOpenLiveRelay,
+  onForcePullSnapshot,
   onClearAllItems,
   onResetToDefaultLoadout,
   onEnrichAndFixAll,
@@ -98,7 +102,28 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
   const [filterHQOnly, setFilterHQOnly] = useState(false);
   const [sortBy, setSortBy] = useState<'pinned' | 'slot' | 'quantity' | 'progress' | 'ilvl' | 'value'>('pinned');
   const [isPasting, setIsPasting] = useState(false);
+  const [isSyncingLive, setIsSyncingLive] = useState(false);
+  const [syncFeedback, setSyncFeedback] = useState<string | null>(null);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
+
+  const handleSyncFromGame = async () => {
+    if (!onForcePullSnapshot) return;
+    setIsSyncingLive(true);
+    try {
+      const res = await onForcePullSnapshot();
+      if (res && (res.count > 0 || res.success)) {
+        setSyncFeedback(`⚡ Synced ${res.count || inventory.length} items from ${res.character || 'game'}!`);
+      } else {
+        setSyncFeedback(`⚡ Live Relay up to date (${inventory.length} items).`);
+      }
+      setTimeout(() => setSyncFeedback(null), 3500);
+    } catch {
+      setSyncFeedback('⚠️ Sync check failed');
+      setTimeout(() => setSyncFeedback(null), 3000);
+    } finally {
+      setIsSyncingLive(false);
+    }
+  };
 
   const handleQuickPaste = async () => {
     if (!onPasteClipboard) return;
@@ -281,6 +306,18 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
             : 'bg-white border-slate-200'
         }`}
       >
+        {syncFeedback && (
+          <div className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-cyan-500/15 border border-cyan-400/50 text-cyan-300 flex items-center justify-between animate-fade-in shadow-[0_0_12px_rgba(34,211,238,0.2)]">
+            <span className="flex items-center gap-2">
+              <Zap className="w-3.5 h-3.5 text-cyan-400 animate-pulse" />
+              {syncFeedback}
+            </span>
+            <button onClick={() => setSyncFeedback(null)} className="text-cyan-400/70 hover:text-cyan-200 text-xs">
+              ✕
+            </button>
+          </div>
+        )}
+
         <div className="flex flex-col md:flex-row items-center justify-between gap-3">
           {/* Search Bar */}
           <div className="relative w-full md:w-96">
@@ -309,79 +346,17 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
 
           {/* Quick Action Tools & Sorting */}
           <div className="flex flex-wrap items-center gap-2 w-full md:w-auto justify-between md:justify-end">
-            {/* Quick Clipboard Paste */}
-            {onPasteClipboard && (
-              <button
-                onClick={handleQuickPaste}
-                disabled={isPasting}
-                className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl border transition-all ${
-                  isDarkMode
-                    ? 'bg-[#07090E] hover:bg-[#121927] border-cyan-900/50 hover:border-cyan-500/50 text-cyan-300 shadow-sm'
-                    : 'bg-slate-50 hover:bg-slate-100 border-slate-300 text-slate-700'
-                }`}
-                title="Paste item list or JSON from clipboard"
-              >
-                <ClipboardPaste className="w-3.5 h-3.5 text-cyan-400" />
-                <span>{isPasting ? 'Pasting...' : 'Quick Paste'}</span>
-              </button>
-            )}
-
-            {/* Import JSON/Text File */}
-            {onImportRawText && (
-              <>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept=".json,.txt,.csv"
-                  onChange={handleFileUpload}
-                  className="hidden"
-                />
-                <button
-                  onClick={() => fileInputRef.current?.click()}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl border transition-all ${
-                    isDarkMode
-                      ? 'bg-[#07090E] hover:bg-[#121927] border-cyan-900/50 hover:border-cyan-500/50 text-cyan-300 shadow-sm'
-                      : 'bg-slate-50 hover:bg-slate-100 border-slate-300 text-slate-700'
-                  }`}
-                  title="Import inventory data file"
-                >
-                  <Upload className="w-3.5 h-3.5 text-cyan-400" />
-                  <span>Import</span>
-                </button>
-              </>
-            )}
-
-            {/* Reset / Sample Loadout Button */}
-            {onResetToDefaultLoadout && (
-              <button
-                onClick={onResetToDefaultLoadout}
-                className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl border transition-all ${
-                  isDarkMode
-                    ? 'bg-amber-500/10 hover:bg-amber-500/20 border-amber-500/30 text-amber-300'
-                    : 'bg-amber-50 hover:bg-amber-100 border-amber-300 text-amber-800'
-                }`}
-                title="Reset to full 11-item loadout across Bags 1-4 and Chocobo Saddlebag"
-              >
-                <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-                <span>Load Sample Loadout</span>
-              </button>
-            )}
-
-            {/* Fix / Re-Enrich Items Button */}
-            {onEnrichAndFixAll && (
-              <button
-                onClick={onEnrichAndFixAll}
-                className={`flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-xl border transition-all ${
-                  isDarkMode
-                    ? 'bg-[#07090E] hover:bg-[#121927] border-cyan-950 text-slate-300 hover:text-cyan-300'
-                    : 'bg-slate-50 hover:bg-slate-100 border-slate-300 text-slate-700'
-                }`}
-                title="Re-query Eorzea database for missing item names or icons"
-              >
-                <FileCode className="w-3.5 h-3.5 text-cyan-400" />
-                <span>Fix Names</span>
-              </button>
-            )}
+            <button
+              onClick={onOpenAddItemModal}
+              className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-xl border transition-all shadow-sm ${
+                isDarkMode
+                  ? 'bg-cyan-500 hover:bg-cyan-400 text-black border-cyan-400 font-bold shadow-[0_0_12px_rgba(6,182,212,0.3)]'
+                  : 'bg-cyan-600 hover:bg-cyan-700 text-white border-cyan-600'
+              }`}
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Add Item</span>
+            </button>
 
             {/* Sorting */}
             <div className="flex items-center gap-1.5 text-xs">

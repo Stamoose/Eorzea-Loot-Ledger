@@ -9,7 +9,7 @@ import { EncyclopediaView } from './components/EncyclopediaView';
 import { StorageAnalytics } from './components/StorageAnalytics';
 import { AiLootAdvisor } from './components/AiLootAdvisor';
 import { CharacterGearView } from './components/CharacterGearView';
-import { LiveRelayModal, AttachedFileInfo } from './components/LiveRelayModal';
+import { LiveRelayModal } from './components/LiveRelayModal';
 import { LootToastContainer } from './components/LootToastContainer';
 import { FFXIV_DATABASE, INITIAL_DEFAULT_INVENTORY } from './data/ffxivDatabase';
 import {
@@ -23,6 +23,7 @@ import {
   RelayLogEntry,
   LiveLootToast,
   InGameItemPayload,
+  AttachedFileInfo,
 } from './types/relay';
 import { resolveItemFromDatabase, SIMULATION_PRESETS } from './services/liveRelayService';
 import {
@@ -609,12 +610,15 @@ export default function App() {
         const data = await res.json();
         if (data.hasSnapshot && data.snapshot) {
           const snapshotTime = Number(data.snapshot.receivedAt || data.snapshot.timestamp || 1);
-          if (force || snapshotTime !== lastAppliedSnapshotTimeRef.current) {
+          const rawItems = data.snapshot.items || [];
+          const snapItemCount = data.itemCount || (Array.isArray(rawItems) ? rawItems.length : 0);
+
+          if (force || snapshotTime !== lastAppliedSnapshotTimeRef.current || inventory.length !== snapItemCount) {
             lastAppliedSnapshotTimeRef.current = snapshotTime;
             const applied = applyFullInventorySnapshot(data.snapshot, 'Live In-Game Sync');
             return {
               success: applied,
-              count: data.itemCount || data.snapshot.items?.length || 0,
+              count: snapItemCount,
               character: data.character || data.snapshot.character,
               world: data.world || data.snapshot.world,
             };
@@ -680,10 +684,10 @@ export default function App() {
         }
       }
 
-      // Check if global snapshot timestamp is newer than what we applied
+      // Check if global snapshot timestamp is newer than what we applied or if inventory length differs from snapshot count
       if (data.hasSnapshot && (data.snapshotTimestamp || data.snapshotItemCount > 0)) {
         const snapTime = Number(data.snapshotTimestamp || 1);
-        if (snapTime > lastAppliedSnapshotTimeRef.current) {
+        if (snapTime > lastAppliedSnapshotTimeRef.current || (data.snapshotItemCount > 0 && inventory.length !== data.snapshotItemCount)) {
           await fetchLatestServerSnapshot(true);
         }
       }
@@ -1674,6 +1678,7 @@ export default function App() {
             onDeleteSlot={handleDeleteSlot}
             onOpenAddItemModal={() => setIsAddItemModalOpen(true)}
             onOpenLiveRelay={() => setIsLiveRelayOpen(true)}
+            onForcePullSnapshot={fetchLatestServerSnapshot}
             onClearAllItems={handleClearAllItems}
             onResetToDefaultLoadout={handleResetToDefault}
             onEnrichAndFixAll={handleEnrichAndFixAll}
@@ -1769,22 +1774,13 @@ export default function App() {
         isDarkMode={isDarkMode}
       />
 
-      {/* Live In-Game Relay & Cloud Sync Modal */}
+      {/* Live In-Game Relay Modal */}
       <LiveRelayModal
         isOpen={isLiveRelayOpen}
         onClose={() => setIsLiveRelayOpen(false)}
         isDarkMode={isDarkMode}
         status={relayStatus}
-        isJsonAttached={attachedFile !== null}
         isGameRunning={isGameRunning}
-        attachedFile={attachedFile}
-        onAttachFile={handleAttachFile}
-        onDetachFile={handleDetachFile}
-        onForcePullSnapshot={() => fetchLatestServerSnapshot(true)}
-        onScanWorkspace={handleScanWorkspace}
-        onImportRawText={handleImportRawInventory}
-        onTriggerGamePulse={handleTriggerGamePulse}
-        onTriggerSimulation={handleTriggerSimulation}
       />
 
       {/* Deep Item Utility Inspector Modal */}
