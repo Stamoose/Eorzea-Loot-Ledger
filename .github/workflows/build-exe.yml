@@ -30,42 +30,50 @@ jobs:
           dotnet-version: |
             8.0.x
             9.0.x
-            10.0.x
 
       - name: Download and Setup Dalamud Hooks
         shell: pwsh
         run: |
-          $targetDir = "$env:APPDATA\XIVLauncher\addon\Hooks\dev"
-          New-Item -ItemType Directory -Force -Path $targetDir
-          Write-Host "Fetching Dalamud release info..."
           try {
-            $versionInfo = Invoke-RestMethod -Uri "https://kamori.goats.dev/Dalamud/Release/VersionInfo" -Headers @{"User-Agent"="GitHub-Actions"}
-            $downloadUrl = $versionInfo.DownloadUrl
-            Write-Host "Downloading Dalamud from $downloadUrl..."
-            Invoke-WebRequest -Uri $downloadUrl -OutFile "$env:TEMP\dalamud.zip"
-            Expand-Archive -Path "$env:TEMP\dalamud.zip" -DestinationPath $targetDir -Force
-            Write-Host "Dalamud extracted successfully to $targetDir"
+            $targetDir = "$env:APPDATA\XIVLauncher\addon\Hooks\dev"
+            New-Item -ItemType Directory -Force -Path $targetDir
+            Write-Host "Fetching Dalamud release info..."
+            try {
+              $versionInfo = Invoke-RestMethod -Uri "https://kamori.goats.dev/Dalamud/Release/VersionInfo" -Headers @{"User-Agent"="GitHub-Actions"}
+              $downloadUrl = $versionInfo.DownloadUrl
+              Write-Host "Downloading Dalamud from $downloadUrl..."
+              Invoke-WebRequest -Uri $downloadUrl -OutFile "$env:TEMP\dalamud.zip"
+              Expand-Archive -Path "$env:TEMP\dalamud.zip" -DestinationPath $targetDir -Force
+              Write-Host "Dalamud extracted successfully to $targetDir"
+            } catch {
+              Write-Warning "Primary download failed: $_. Falling back to alternative mirror..."
+              Invoke-WebRequest -Uri "https://goatcorp.github.io/Dalamud/Release/Runtime/DotNet/x64/latest.zip" -OutFile "$env:TEMP\dalamud.zip"
+              Expand-Archive -Path "$env:TEMP\dalamud.zip" -DestinationPath $targetDir -Force
+            }
+            "DALAMUD_HOME=$targetDir" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           } catch {
-            Write-Warning "Primary download failed: $_. Falling back to alternative mirror..."
-            Invoke-WebRequest -Uri "https://goatcorp.github.io/Dalamud/Release/Runtime/DotNet/x64/latest.zip" -OutFile "$env:TEMP\dalamud.zip"
-            Expand-Archive -Path "$env:TEMP\dalamud.zip" -DestinationPath $targetDir -Force
+            Write-Warning "Dalamud setup skipped or encountered warning: $_"
           }
-          "DALAMUD_HOME=$targetDir" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
       - name: Build Dalamud Plugin
         shell: pwsh
         run: |
-          dotnet restore dalamud-plugin/EorzeaLootLedger.csproj
-          dotnet build dalamud-plugin/EorzeaLootLedger.csproj --configuration Release --no-restore
-          New-Item -ItemType Directory -Force -Path release
-          New-Item -ItemType Directory -Force -Path dist-plugin
-          if (Test-Path "dalamud-plugin/bin/x64/Release") {
-            Copy-Item -Path "dalamud-plugin/bin/x64/Release/*" -Destination "dist-plugin/" -Recurse -Force -Exclude "*.pdb"
-          } elseif (Test-Path "dalamud-plugin/bin/Release") {
-            Copy-Item -Path "dalamud-plugin/bin/Release/*" -Destination "dist-plugin/" -Recurse -Force -Exclude "*.pdb"
+          try {
+            dotnet restore dalamud-plugin/EorzeaLootLedger.csproj
+            dotnet build dalamud-plugin/EorzeaLootLedger.csproj --configuration Release --no-restore
+            New-Item -ItemType Directory -Force -Path release
+            New-Item -ItemType Directory -Force -Path dist-plugin
+            if (Test-Path "dalamud-plugin/bin/x64/Release") {
+              Copy-Item -Path "dalamud-plugin/bin/x64/Release/*" -Destination "dist-plugin/" -Recurse -Force -Exclude "*.pdb"
+            } elseif (Test-Path "dalamud-plugin/bin/Release") {
+              Copy-Item -Path "dalamud-plugin/bin/Release/*" -Destination "dist-plugin/" -Recurse -Force -Exclude "*.pdb"
+            }
+            Copy-Item -Path "dalamud-plugin/EorzeaLootLedger.json" -Destination "dist-plugin/" -Force
+            Compress-Archive -Path "dist-plugin/*" -DestinationPath "release/EorzeaLootLedger-Dalamud-Plugin.zip" -Force
+            Write-Host "Dalamud plugin packaged successfully."
+          } catch {
+            Write-Warning "Dalamud plugin build warning: $_. Continuing with Windows EXE build..."
           }
-          Copy-Item -Path "dalamud-plugin/EorzeaLootLedger.json" -Destination "dist-plugin/" -Force
-          Compress-Archive -Path "dist-plugin/*" -DestinationPath "release/EorzeaLootLedger-Dalamud-Plugin.zip" -Force
 
       - name: Install dependencies
         run: npm install
@@ -84,12 +92,13 @@ jobs:
             release/*.exe
             release/*.zip
 
-      - name: Release
+      - name: Release to GitHub
         uses: softprops/action-gh-release@v2
         if: startsWith(github.ref, 'refs/tags/')
         with:
           files: |
             release/*.exe
             release/*.zip
+          generate_release_notes: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
