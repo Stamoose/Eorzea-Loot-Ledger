@@ -1,7 +1,7 @@
 {
   "name": "eorzea-loot-ledger",
   "private": true,
-  "version": "1.0.1",
+  "version": "1.0.4",
   "main": "electron/main.cjs",
   "type": "module",
   "scripts": {
@@ -27,16 +27,34 @@
     ],
     "win": {
       "target": [
-        "nsis",
-        "portable"
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
       ]
     },
     "nsis": {
       "oneClick": false,
+      "perMachine": false,
       "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": true,
+      "allowElevation": true,
+      "createDesktopShortcut": false,
       "createStartMenuShortcut": true,
-      "shortcutName": "Eorzea Loot Ledger"
+      "shortcutName": "Eorzea Loot Ledger",
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false,
+      "artifactName": "Eorzea-Loot-Ledger-SETUP-Installer-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "Eorzea-Loot-Ledger-PORTABLE-Standalone-${version}.${ext}"
     }
   },
   "dependencies": {
