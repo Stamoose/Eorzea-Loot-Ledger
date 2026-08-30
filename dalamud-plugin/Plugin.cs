@@ -497,17 +497,19 @@ namespace EorzeaLootLedger
                     try
                     {
                         var retManager = RetainerManager.Instance();
-                        if (retManager != null && retManager->Ready != 0)
+                        if (retManager != null)
                         {
-                            var activeRet = retManager->GetActiveRetainer();
-                            if (activeRet != null)
+                            var count = retManager->GetRetainerCount();
+                            for (uint r = 0; r < count && r < 10; r++)
                             {
-                                retainerName = activeRet->Name.ToString();
-                                for (int i = 0; i < 10; i++)
+                                var ret = retManager->GetRetainer(r);
+                                if (ret != null && ret->RetainerId != 0)
                                 {
-                                    if (retManager->Retainers[i].RetainerId == activeRet->RetainerId)
+                                    var name = ret->Name.ToString();
+                                    if (!string.IsNullOrWhiteSpace(name))
                                     {
-                                        retainerIndex = i;
+                                        retainerName = name;
+                                        retainerIndex = (int)r;
                                         break;
                                     }
                                 }
