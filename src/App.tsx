@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Header } from './components/Header';
 import { InventoryView } from './components/InventoryView';
 import { LodestoneSyncModal } from './components/LodestoneSyncModal';
@@ -11,6 +11,8 @@ import { CharacterGearView } from './components/CharacterGearView';
 import { LiveRelayModal } from './components/LiveRelayModal';
 import { LootToastContainer } from './components/LootToastContainer';
 import { AtmosphericBackdrop } from './components/AtmosphericBackdrop';
+import { UpdateNotificationModal } from './components/UpdateNotificationModal';
+import { checkGitHubForUpdates, AppReleaseInfo } from './services/updateService';
 import { FFXIV_DATABASE, INITIAL_DEFAULT_INVENTORY } from './data/ffxivDatabase';
 import {
   FFXIVItem,
@@ -135,6 +137,35 @@ export default function App() {
   const [isSyncModalOpen, setIsSyncModalOpen] = useState(false);
   const [isAiAdvisorOpen, setIsAiAdvisorOpen] = useState(false);
   const [isLiveRelayOpen, setIsLiveRelayOpen] = useState(false);
+  const [isUpdateModalOpen, setIsUpdateModalOpen] = useState(false);
+
+  // GitHub Release Update State & Periodic 20-minute polling
+  const [releaseInfo, setReleaseInfo] = useState<AppReleaseInfo | null>(null);
+  const [isCheckingUpdate, setIsCheckingUpdate] = useState<boolean>(false);
+
+  const performUpdateCheck = useCallback(async () => {
+    setIsCheckingUpdate(true);
+    try {
+      const latest = await checkGitHubForUpdates();
+      if (latest) {
+        setReleaseInfo(latest);
+      }
+    } finally {
+      setIsCheckingUpdate(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    // Initial check on startup
+    performUpdateCheck();
+
+    // Poll GitHub every 20 minutes (20 * 60 * 1000 ms)
+    const interval = setInterval(() => {
+      performUpdateCheck();
+    }, 20 * 60 * 1000);
+
+    return () => clearInterval(interval);
+  }, [performUpdateCheck]);
 
   // Live Relay & Real-Time Sync State
   const [syncChannel, setSyncChannel] = useState<string>(() => {
@@ -1568,6 +1599,8 @@ export default function App() {
         isGameRunning={isGameRunning}
         attachedFileName={attachedFile?.name}
         lastSyncedAt={attachedFile?.lastSyncedAt || lastInGameActivityTimeRef.current}
+        releaseInfo={releaseInfo}
+        onOpenUpdateModal={() => setIsUpdateModalOpen(true)}
       />
 
       {/* Main Container Body */}
@@ -1678,6 +1711,15 @@ export default function App() {
         character={character}
         isDarkMode={isDarkMode}
         initialPrompt={aiAdvisorPrompt}
+      />
+
+      {/* Update Notification Modal */}
+      <UpdateNotificationModal
+        isOpen={isUpdateModalOpen}
+        onClose={() => setIsUpdateModalOpen(false)}
+        releaseInfo={releaseInfo}
+        isChecking={isCheckingUpdate}
+        onManualCheck={performUpdateCheck}
       />
     </div>
   );

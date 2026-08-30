@@ -24,6 +24,20 @@ jobs:
         with:
           node-version: 22
 
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            9.0.x
+
+      - name: Build Dalamud Plugin
+        shell: pwsh
+        run: |
+          dotnet build dalamud-plugin/EorzeaLootLedger.csproj --configuration Release
+          New-Item -ItemType Directory -Force -Path release
+          Compress-Archive -Path "dalamud-plugin/*" -DestinationPath "release/EorzeaLootLedger-Dalamud-Plugin.zip" -Force
+
       - name: Install dependencies
         run: npm install
 
@@ -36,13 +50,17 @@ jobs:
       - name: Upload Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: Eorzea-Loot-Ledger-Windows
-          path: release/*.exe
+          name: Eorzea-Loot-Ledger-Windows-Bundle
+          path: |
+            release/*.exe
+            release/*.zip
 
       - name: Release
         uses: softprops/action-gh-release@v2
         if: startsWith(github.ref, 'refs/tags/')
         with:
-          files: release/*.exe
+          files: |
+            release/*.exe
+            release/*.zip
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

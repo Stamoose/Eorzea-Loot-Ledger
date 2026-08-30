@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { LodestoneCharacter, InventorySlot } from '../types/ffxiv';
 import { RelayConnectionStatus } from '../types/relay';
+import { AppReleaseInfo, CURRENT_APP_VERSION } from '../services/updateService';
 
 interface HeaderProps {
   character: LodestoneCharacter;
@@ -30,6 +31,8 @@ interface HeaderProps {
   isGameRunning?: boolean;
   attachedFileName?: string;
   lastSyncedAt?: number | string;
+  releaseInfo?: AppReleaseInfo | null;
+  onOpenUpdateModal?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -45,6 +48,8 @@ export const Header: React.FC<HeaderProps> = ({
   isGameRunning = false,
   attachedFileName,
   lastSyncedAt,
+  releaseInfo,
+  onOpenUpdateModal,
 }) => {
   const isDarkMode = true;
   const totalItemsCount = inventory.reduce((acc, curr) => acc + curr.quantity, 0);
@@ -84,6 +89,33 @@ export const Header: React.FC<HeaderProps> = ({
                 }`}>
                   Dawntrail 7.1
                 </span>
+                
+                {/* Version badge button */}
+                <button
+                  id="header-version-badge-btn"
+                  onClick={onOpenUpdateModal}
+                  className={`flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-mono border transition-all cursor-pointer ${
+                    releaseInfo?.hasUpdate
+                      ? 'bg-amber-950/90 text-amber-200 border-amber-400/90 shadow-[0_0_14px_rgba(251,191,36,0.5)] ring-1 ring-amber-400/60 hover:bg-amber-900/90 hover:scale-105'
+                      : 'bg-slate-900/90 text-slate-300 hover:text-cyan-300 border-slate-700/80 hover:border-cyan-500/50'
+                  }`}
+                  title={releaseInfo?.hasUpdate ? `Update v${releaseInfo.version} is available! Click to view patch notes & download.` : `Installed version v${CURRENT_APP_VERSION}. Click to check for updates.`}
+                >
+                  {releaseInfo?.hasUpdate ? (
+                    <span className="relative flex h-2 w-2">
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
+                      <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-400 shadow-[0_0_6px_#fbbf24]"></span>
+                    </span>
+                  ) : (
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                  )}
+                  <span className="font-semibold">v{CURRENT_APP_VERSION}</span>
+                  {releaseInfo?.hasUpdate && (
+                    <span className="px-1.5 py-0.2 rounded-md font-extrabold text-[9px] bg-amber-500/30 border border-amber-400 text-amber-300 uppercase tracking-wider animate-pulse shadow-[0_0_8px_rgba(251,191,36,0.6)]">
+                      NEW
+                    </span>
+                  )}
+                </button>
               </div>
               <p className={`text-[11px] tracking-wide ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
                 FFXIV Loot, Utility & Lodestone Inventory Tracker
@@ -100,44 +132,54 @@ export const Header: React.FC<HeaderProps> = ({
               className={`group flex items-center gap-2 px-3.5 py-1.5 text-xs font-semibold rounded-xl border transition-all cursor-pointer shadow-sm ${
                 relayStatus === 'in_game_active' || relayStatus === 'simulated'
                   ? 'bg-emerald-950/70 hover:bg-emerald-900/80 border-emerald-500/60 text-emerald-300 shadow-[0_0_15px_rgba(16,185,129,0.3)] ring-1 ring-emerald-500/40'
-                  : 'bg-cyan-950/40 hover:bg-cyan-900/50 border-cyan-500/40 text-cyan-300 shadow-[0_0_10px_rgba(6,182,212,0.15)]'
+                  : 'bg-amber-950/40 hover:bg-amber-900/60 border-amber-500/50 text-amber-300 shadow-[0_0_12px_rgba(251,191,36,0.2)] ring-1 ring-amber-500/30'
               }`}
-              title="Dalamud Plugin Live Relay (Click to view endpoints, setup guide & simulator)"
+              title={
+                relayStatus === 'in_game_active' || relayStatus === 'simulated'
+                  ? 'Dalamud Live Relay: Connected & actively syncing'
+                  : 'Dalamud Live Relay: Waiting for FFXIV in-game connection'
+              }
             >
               <span
                 className={`w-2 h-2 rounded-full flex-shrink-0 ${
                   relayStatus === 'in_game_active' || relayStatus === 'simulated'
                     ? 'bg-emerald-400 animate-pulse ring-2 ring-emerald-400/40'
-                    : 'bg-cyan-400 animate-pulse'
+                    : 'bg-amber-400 animate-pulse ring-2 ring-amber-400/40'
                 }`}
               />
               <Radio
                 className={`w-3.5 h-3.5 flex-shrink-0 ${
                   relayStatus === 'in_game_active' || relayStatus === 'simulated'
                     ? 'animate-pulse text-emerald-400'
-                    : 'text-cyan-400'
+                    : 'text-amber-400'
                 }`}
               />
               <div className="flex flex-col text-left leading-tight hidden sm:flex">
                 <span className="font-bold text-[11px] text-slate-100">
                   Dalamud Live Relay
                 </span>
-                <span className="text-[9px] font-mono text-cyan-300">
+                <span
+                  className={`text-[9px] font-mono ${
+                    relayStatus === 'in_game_active' || relayStatus === 'simulated'
+                      ? 'text-emerald-300'
+                      : 'text-amber-300/90'
+                  }`}
+                >
                   {relayStatus === 'in_game_active'
                     ? 'In-Game Synced'
                     : relayStatus === 'simulated'
                     ? 'Simulated Stream'
-                    : 'Listening on :3000'}
+                    : 'Waiting for Game'}
                 </span>
               </div>
               <span
                 className={`text-[10px] px-2 py-0.5 rounded font-mono uppercase font-bold tracking-tight ${
                   relayStatus === 'in_game_active' || relayStatus === 'simulated'
-                    ? 'bg-emerald-500/30 text-emerald-200 border border-emerald-500/40'
-                    : 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/30'
+                    ? 'bg-emerald-500/30 text-emerald-200 border border-emerald-500/40 shadow-[0_0_8px_rgba(16,185,129,0.2)]'
+                    : 'bg-amber-500/20 text-amber-300 border border-amber-500/40 shadow-[0_0_8px_rgba(251,191,36,0.25)]'
                 }`}
               >
-                {relayStatus === 'in_game_active' ? 'Active' : relayStatus === 'simulated' ? 'Sim' : 'Ready'}
+                {relayStatus === 'in_game_active' ? 'LIVE' : relayStatus === 'simulated' ? 'SIM' : 'WAITING'}
               </span>
               <ChevronRight className="w-3 h-3 opacity-60 group-hover:translate-x-0.5 group-hover:opacity-100 transition-all text-current hidden md:inline" />
             </button>
