@@ -20,7 +20,6 @@ import { FFXIVItemIcon } from './FFXIVItemIcon';
 interface RelicAndQuestPlannerProps {
   inventory: InventorySlot[];
   onSelectItem: (item: FFXIVItem) => void;
-  onQuickAddRequirement: (itemId: number, countNeeded: number, note: string) => void;
   isDarkMode: boolean;
 }
 
@@ -180,7 +179,6 @@ const PROJECTS: PlannerProject[] = [
 export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
   inventory,
   onSelectItem,
-  onQuickAddRequirement,
   isDarkMode,
 }) => {
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
@@ -395,23 +393,15 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                             </span>{' '}
                             / {req.needed}
                           </div>
-
-                          {currentInBags < req.needed && (
-                            <button
-                              onClick={() =>
-                                onQuickAddRequirement(
-                                  req.itemId,
-                                  req.needed,
-                                  `For ${project.title}`
-                                )
-                              }
-                              className={`text-[10px] font-semibold mt-0.5 block transition-colors ${
-                                isDarkMode ? 'text-cyan-400 hover:text-cyan-300' : 'text-sky-600 hover:text-sky-500'
-                              }`}
-                            >
-                              + Track Goal in Bag
-                            </button>
-                          )}
+                          <div className="text-[10px] opacity-75 font-medium mt-0.5">
+                            {currentInBags >= req.needed ? (
+                              <span className="text-emerald-400 font-bold">✓ Completed</span>
+                            ) : (
+                              <span className={isDarkMode ? 'text-slate-400' : 'text-slate-500'}>
+                                {req.needed - currentInBags} remaining
+                              </span>
+                            )}
+                          </div>
                         </div>
                       </div>
                     );

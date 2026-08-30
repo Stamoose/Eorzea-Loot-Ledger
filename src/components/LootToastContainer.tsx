@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { LiveLootToast } from '../types/relay';
-import { Sparkles, ArrowRight, CheckCircle, PackageMinus, PackagePlus, X } from 'lucide-react';
+import { Sparkles, ArrowRight, CheckCircle, PackageMinus, PackagePlus, X, Trash2 } from 'lucide-react';
 import { FFXIVItemIcon } from './FFXIVItemIcon';
 
 interface LootToastContainerProps {
@@ -14,11 +14,45 @@ export const LootToastContainer: React.FC<LootToastContainerProps> = ({
   onDismiss,
   isDarkMode,
 }) => {
+  // Auto-dismiss safety timer for all toasts (3.5 seconds max life)
+  useEffect(() => {
+    if (toasts.length === 0) return;
+    const now = Date.now();
+    const timers = toasts.map((t) => {
+      const age = now - t.timestamp;
+      const remaining = Math.max(500, 3500 - age);
+      return setTimeout(() => {
+        onDismiss(t.id);
+      }, remaining);
+    });
+
+    return () => {
+      timers.forEach(clearTimeout);
+    };
+  }, [toasts, onDismiss]);
+
   if (toasts.length === 0) return null;
 
   return (
     <div className="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm pointer-events-none">
-      {toasts.map((toast) => (
+      {toasts.length > 1 && (
+        <div className="flex justify-end pointer-events-auto mb-0.5">
+          <button
+            onClick={() => {
+              toasts.forEach((t) => onDismiss(t.id));
+            }}
+            className={`text-[10px] px-2 py-0.5 rounded-md font-medium flex items-center gap-1 border transition-colors ${
+              isDarkMode
+                ? 'bg-[#181822] text-[#9494A6] hover:text-white border-[#272736]'
+                : 'bg-white text-slate-500 hover:text-slate-900 border-slate-200 shadow-xs'
+            }`}
+          >
+            <Trash2 className="w-2.5 h-2.5" />
+            <span>Dismiss All ({toasts.length})</span>
+          </button>
+        </div>
+      )}
+      {toasts.slice(0, 3).map((toast) => (
         <div
           key={toast.id}
           className={`pointer-events-auto flex items-start gap-3 p-3.5 rounded-xl border shadow-xl transition-all animate-bounce-short ${

@@ -105,9 +105,27 @@ export type StorageLocation =
   | 'saddlebag'
   | 'retainer_1'
   | 'retainer_2'
+  | 'retainer_3'
+  | 'retainer_4'
+  | 'retainer_5'
+  | 'retainer_6'
+  | 'retainer_7'
+  | 'retainer_8'
+  | 'retainer_9'
+  | 'retainer_10'
   | 'armory_chest'
   | 'glamour_dresser'
   | 'fc_chest';
+
+export interface RetainerInfo {
+  id: string;
+  name: string;
+  location: StorageLocation;
+  job?: string;
+  level?: number;
+  gil?: number;
+  totalSlots: number;
+}
 
 export interface InventorySlot {
   id: string;
@@ -140,6 +158,11 @@ export interface LodestoneCharacter {
   title?: string;
   freeCompany?: string;
   grandCompany?: string;
+  jobs?: {
+    name: string;
+    level: number;
+    role?: 'tank' | 'healer' | 'melee' | 'phys_ranged' | 'magic_ranged' | 'crafter' | 'gatherer';
+  }[];
   lastSynced: string;
 }
 

@@ -34,7 +34,18 @@ export interface InGameItemPayload {
   location?: StorageLocation;
   destinationLocation?: StorageLocation;
   slotIndex?: number;
+  retainerName?: string;
   marketPrice?: number;
+}
+
+export interface RelayRetainerSummary {
+  id?: string;
+  name: string;
+  location: StorageLocation;
+  job?: string;
+  level?: number;
+  gil?: number;
+  itemCount?: number;
 }
 
 export interface RelayPacket {
@@ -47,6 +58,7 @@ export interface RelayPacket {
   data: {
     items?: InGameItemPayload[];
     item?: InGameItemPayload;
+    retainers?: RelayRetainerSummary[];
     currency?: {
       gil?: number;
       gcSeals?: number;

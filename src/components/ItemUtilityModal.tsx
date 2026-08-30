@@ -8,10 +8,6 @@ import {
   Hammer,
   Award,
   BookOpen,
-  CheckCircle,
-  Plus,
-  Minus,
-  Trash2,
   Tag,
   Pin,
   TrendingUp,
@@ -32,8 +28,6 @@ interface ItemUtilityModalProps {
   item: FFXIVItem | null;
   inventorySlot?: InventorySlot | null;
   onUpdateInventorySlot?: (updatedSlot: InventorySlot) => void;
-  onRemoveFromInventory?: (slotId: string) => void;
-  onAddToInventory?: (item: FFXIVItem, quantity: number, location: StorageLocation, isHQ: boolean, targetGoal?: number, note?: string) => void;
   currentWorld: string;
   isDarkMode: boolean;
 }
@@ -46,6 +40,14 @@ const STORAGE_LOCATIONS: { id: StorageLocation; label: string }[] = [
   { id: 'saddlebag', label: 'Chocobo Saddlebag' },
   { id: 'retainer_1', label: 'Retainer 1' },
   { id: 'retainer_2', label: 'Retainer 2' },
+  { id: 'retainer_3', label: 'Retainer 3' },
+  { id: 'retainer_4', label: 'Retainer 4' },
+  { id: 'retainer_5', label: 'Retainer 5' },
+  { id: 'retainer_6', label: 'Retainer 6' },
+  { id: 'retainer_7', label: 'Retainer 7' },
+  { id: 'retainer_8', label: 'Retainer 8' },
+  { id: 'retainer_9', label: 'Retainer 9' },
+  { id: 'retainer_10', label: 'Retainer 10' },
   { id: 'armory_chest', label: 'Armory Chest' },
   { id: 'glamour_dresser', label: 'Glamour Dresser' },
 ];
@@ -56,8 +58,6 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
   item,
   inventorySlot,
   onUpdateInventorySlot,
-  onRemoveFromInventory,
-  onAddToInventory,
   currentWorld,
   isDarkMode,
 }) => {
@@ -174,23 +174,28 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
 
   const currentItem = displayItem || item!;
 
-  const handleSaveInventory = () => {
+  const handleUpdateSlotField = (updates: Partial<InventorySlot>) => {
     if (inventorySlot && onUpdateInventorySlot) {
-      onUpdateInventorySlot({
+      const updated: InventorySlot = {
         ...inventorySlot,
         item: currentItem,
-        quantity,
-        isHQ,
-        location,
-        targetGoalQuantity: targetGoal > 0 ? targetGoal : undefined,
-        purposeNote,
-        isPinned,
+        quantity: inventorySlot.quantity,
+        isHQ: updates.isHQ !== undefined ? updates.isHQ : isHQ,
+        location: updates.location !== undefined ? updates.location : location,
+        targetGoalQuantity:
+          updates.targetGoalQuantity !== undefined
+            ? updates.targetGoalQuantity > 0
+              ? updates.targetGoalQuantity
+              : undefined
+            : targetGoal > 0
+            ? targetGoal
+            : undefined,
+        purposeNote: updates.purposeNote !== undefined ? updates.purposeNote : purposeNote,
+        isPinned: updates.isPinned !== undefined ? updates.isPinned : isPinned,
         lastUpdated: new Date().toISOString(),
-      });
-    } else if (onAddToInventory) {
-      onAddToInventory(currentItem, quantity, location, isHQ, targetGoal > 0 ? targetGoal : undefined, purposeNote);
+      };
+      onUpdateInventorySlot(updated);
     }
-    onClose();
   };
 
   const getVerdictStyle = (verdict: VerdictType) => {
@@ -392,16 +397,18 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
             💰 Market Board
           </button>
 
-          <button
-            onClick={() => setActiveTab('inventory')}
-            className={`px-3 py-2.5 text-xs font-semibold border-b-2 transition-all whitespace-nowrap ${
-              activeTab === 'inventory'
-                ? isDarkMode ? 'border-cyan-400 text-cyan-300 shadow-[0_2px_10px_rgba(6,182,212,0.3)]' : 'border-amber-600 text-amber-600'
-                : isDarkMode ? 'border-transparent text-slate-400 hover:text-slate-200' : 'border-transparent text-slate-400 hover:text-slate-700'
-            }`}
-          >
-            🎒 Track & Goals
-          </button>
+          {inventorySlot && (
+            <button
+              onClick={() => setActiveTab('inventory')}
+              className={`px-3 py-2.5 text-xs font-semibold border-b-2 transition-all whitespace-nowrap ${
+                activeTab === 'inventory'
+                  ? isDarkMode ? 'border-cyan-400 text-cyan-300 shadow-[0_2px_10px_rgba(6,182,212,0.3)]' : 'border-amber-600 text-amber-600'
+                  : isDarkMode ? 'border-transparent text-slate-400 hover:text-slate-200' : 'border-transparent text-slate-400 hover:text-slate-700'
+              }`}
+            >
+              🎒 Track & Goals
+            </button>
+          )}
         </div>
 
         {/* Modal Content */}
@@ -732,128 +739,119 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
                 Manage Bag Placement & Goals
               </h4>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {/* Quantity Controls */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                {/* In-Game Quantity Indicator (Read-only, synced from live game) */}
                 <div>
                   <label className={`block text-xs font-semibold mb-1.5 ${isDarkMode ? 'text-[#E0E0E6]' : 'text-slate-700'}`}>
-                    Tracked Count
+                    Live In-Game Quantity
                   </label>
-                  <div className="flex items-center gap-2">
-                    <button
-                      onClick={() => setQuantity((prev) => Math.max(0, prev - 10))}
-                      className={`px-2.5 py-1.5 rounded-lg border text-xs font-mono font-bold ${
-                        isDarkMode ? 'border-[#272734] bg-[#16161E] hover:bg-[#1E1E28] text-[#E0E0E6]' : 'border-slate-300 bg-slate-100 hover:bg-slate-200'
-                      }`}
-                    >
-                      -10
-                    </button>
-                    <button
-                      onClick={() => setQuantity((prev) => Math.max(0, prev - 1))}
-                      className={`p-1.5 rounded-lg border ${
-                        isDarkMode ? 'border-[#272734] bg-[#16161E] hover:bg-[#1E1E28] text-[#E0E0E6]' : 'border-slate-300 bg-slate-100 hover:bg-slate-200'
-                      }`}
-                    >
-                      <Minus className="w-4 h-4" />
-                    </button>
-                    <input
-                      type="number"
-                      value={quantity}
-                      onChange={(e) => setQuantity(Math.max(0, parseInt(e.target.value) || 0))}
-                      className={`w-20 text-center py-1.5 font-mono font-bold text-sm rounded-lg border outline-none ${
-                        isDarkMode ? 'bg-[#16161E] border-[#272734] text-[#E5C358]' : 'bg-white border-slate-300 text-amber-700'
-                      }`}
-                    />
-                    <button
-                      onClick={() => setQuantity((prev) => prev + 1)}
-                      className={`p-1.5 rounded-lg border ${
-                        isDarkMode ? 'border-[#272734] bg-[#16161E] hover:bg-[#1E1E28] text-[#E0E0E6]' : 'border-slate-300 bg-slate-100 hover:bg-slate-200'
-                      }`}
-                    >
-                      <Plus className="w-4 h-4" />
-                    </button>
-                    <button
-                      onClick={() => setQuantity((prev) => prev + 10)}
-                      className={`px-2.5 py-1.5 rounded-lg border text-xs font-mono font-bold ${
-                        isDarkMode ? 'border-[#272734] bg-[#16161E] hover:bg-[#1E1E28] text-[#E0E0E6]' : 'border-slate-300 bg-slate-100 hover:bg-slate-200'
-                      }`}
-                    >
-                      +10
-                    </button>
+                  <div className={`flex items-center gap-2 px-3 py-2 rounded-lg border font-mono ${
+                    isDarkMode ? 'border-[#272734] bg-[#16161E]' : 'border-slate-300 bg-slate-100'
+                  } min-h-[38px]`}>
+                    <span className={`text-sm font-bold ${isDarkMode ? 'text-amber-300' : 'text-amber-700'}`}>
+                      {inventorySlot?.quantity || quantity}
+                    </span>
+                    <span className={`text-xs ${isDarkMode ? 'text-[#9494A6]' : 'text-slate-400'}`}>
+                      units {currentItem.stackSize > 1 ? `(Max ${currentItem.stackSize})` : '(Single)'}
+                    </span>
+                    {inventorySlot?.isHQ && (
+                      <span className="ml-auto px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 font-bold text-[10px] border border-amber-500/30">
+                        HQ
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {/* In-Game Storage Location (Read-only, synced from live game) */}
+                <div>
+                  <label className={`block text-xs font-semibold mb-1.5 ${isDarkMode ? 'text-[#E0E0E6]' : 'text-slate-700'}`}>
+                    In-Game Storage Location
+                  </label>
+                  <div className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-xs font-medium ${
+                    isDarkMode ? 'border-[#272734] bg-[#16161E] text-slate-200' : 'border-slate-300 bg-slate-100 text-slate-800'
+                  } min-h-[38px]`}>
+                    <span className="truncate">
+                      {inventorySlot?.retainerName
+                        ? `Retainer: ${inventorySlot.retainerName}`
+                        : (STORAGE_LOCATIONS.find((loc) => loc.id === (inventorySlot?.location || location))?.label || inventorySlot?.location || location)}
+                    </span>
+                    {typeof inventorySlot?.slotIndex === 'number' && (
+                      <span className={`ml-auto px-1.5 py-0.5 rounded font-mono text-[10px] ${
+                        isDarkMode ? 'bg-cyan-950/80 text-cyan-300 border border-cyan-800/40' : 'bg-slate-200 text-slate-700'
+                      }`}>
+                        Slot #{inventorySlot.slotIndex + 1}
+                      </span>
+                    )}
                   </div>
                 </div>
 
                 {/* Target Goal Quantity */}
                 <div>
-                  <label className={`block text-xs font-semibold mb-1.5 ${isDarkMode ? 'text-[#E0E0E6]' : 'text-slate-700'}`}>
-                    Goal Target Quantity (Optional)
+                  <label className={`block text-xs font-semibold mb-1.5 flex items-center justify-between ${
+                    isDarkMode ? 'text-[#E0E0E6]' : 'text-slate-700'
+                  }`}>
+                    <span>Target Goal (Auto-Saved)</span>
                   </label>
                   <div className="flex items-center gap-2">
                     <input
                       type="number"
-                      placeholder="e.g. 99 for mount, 15 for relic"
+                      placeholder="e.g. 99 for mount"
                       value={targetGoal || ''}
-                      onChange={(e) => setTargetGoal(Math.max(0, parseInt(e.target.value) || 0))}
+                      onChange={(e) => {
+                        const val = Math.max(0, parseInt(e.target.value) || 0);
+                        setTargetGoal(val);
+                        handleUpdateSlotField({ targetGoalQuantity: val > 0 ? val : undefined });
+                      }}
                       className={`w-full px-3 py-1.5 text-sm rounded-lg border outline-none ${
                         isDarkMode ? 'bg-[#16161E] border-[#272734] text-[#E0E0E6]' : 'bg-white border-slate-300 text-slate-900'
                       }`}
                     />
                     {targetGoal > 0 && (
                       <button
-                        onClick={() => setTargetGoal(0)}
-                        className="text-xs text-rose-400 hover:text-rose-300 px-2 py-1"
+                        onClick={() => {
+                          setTargetGoal(0);
+                          handleUpdateSlotField({ targetGoalQuantity: undefined });
+                        }}
+                        className="text-xs text-rose-400 hover:text-rose-300 px-2 py-1 font-semibold"
                       >
                         Clear
                       </button>
                     )}
                   </div>
                 </div>
+              </div>
 
-                {/* Storage Location */}
-                <div>
-                  <label className={`block text-xs font-semibold mb-1.5 ${isDarkMode ? 'text-[#E0E0E6]' : 'text-slate-700'}`}>
-                    Storage Location
-                  </label>
-                  <select
-                    value={location}
-                    onChange={(e) => setLocation(e.target.value as StorageLocation)}
-                    className={`w-full px-3 py-2 text-xs rounded-lg border outline-none ${
-                      isDarkMode ? 'bg-[#16161E] border-[#272734] text-[#E0E0E6]' : 'bg-white border-slate-300 text-slate-900'
-                    }`}
-                  >
-                    {STORAGE_LOCATIONS.map((loc) => (
-                      <option key={loc.id} value={loc.id}>
-                        {loc.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                {/* Quality & Pin Toggle */}
-                <div className="flex items-center gap-4 pt-4">
-                  {currentItem.canBeHQ && (
-                    <label className="flex items-center gap-2 cursor-pointer text-xs font-semibold">
-                      <input
-                        type="checkbox"
-                        checked={isHQ}
-                        onChange={(e) => setIsHQ(e.target.checked)}
-                        className="w-4 h-4 text-[#C9A227] rounded accent-[#C9A227]"
-                      />
-                      <span>High Quality (HQ)</span>
-                    </label>
-                  )}
-
+              {/* Quality & Pin Toggle */}
+              <div className="flex items-center gap-4 pt-1">
+                {currentItem.canBeHQ && (
                   <label className="flex items-center gap-2 cursor-pointer text-xs font-semibold">
                     <input
                       type="checkbox"
-                      checked={isPinned}
-                      onChange={(e) => setIsPinned(e.target.checked)}
+                      checked={isHQ}
+                      onChange={(e) => {
+                        setIsHQ(e.target.checked);
+                        handleUpdateSlotField({ isHQ: e.target.checked });
+                      }}
                       className="w-4 h-4 text-[#C9A227] rounded accent-[#C9A227]"
                     />
-                    <span className="flex items-center gap-1">
-                      <Pin className="w-3 h-3 text-[#E5C358]" /> Pin Item to Top
-                    </span>
+                    <span>High Quality (HQ)</span>
                   </label>
-                </div>
+                )}
+
+                <label className="flex items-center gap-2 cursor-pointer text-xs font-semibold">
+                  <input
+                    type="checkbox"
+                    checked={isPinned}
+                    onChange={(e) => {
+                      setIsPinned(e.target.checked);
+                      handleUpdateSlotField({ isPinned: e.target.checked });
+                    }}
+                    className="w-4 h-4 text-[#C9A227] rounded accent-[#C9A227]"
+                  />
+                  <span className="flex items-center gap-1">
+                    <Pin className="w-3 h-3 text-[#E5C358]" /> Pin Item to Top
+                  </span>
+                </label>
               </div>
 
               {/* Custom Purpose Notes */}
@@ -864,7 +862,10 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
                 <textarea
                   rows={2}
                   value={purposeNote}
-                  onChange={(e) => setPurposeNote(e.target.value)}
+                  onChange={(e) => {
+                    setPurposeNote(e.target.value);
+                    handleUpdateSlotField({ purposeNote: e.target.value });
+                  }}
                   placeholder="e.g. Save for Saturday raid night, or turn in 6 to Margrat for Weekly reset."
                   className={`w-full px-3 py-2 text-xs rounded-lg border outline-none ${
                     isDarkMode ? 'bg-[#16161E] border-[#272734] text-[#E0E0E6]' : 'bg-white border-slate-300 text-slate-900'
@@ -873,52 +874,6 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
               </div>
             </div>
           )}
-        </div>
-
-        {/* Modal Footer */}
-        <div
-          className={`flex items-center justify-between px-6 py-4 border-t ${
-            isDarkMode ? 'border-cyan-950/80 bg-[#07090E]/90' : 'border-slate-100 bg-slate-50'
-          }`}
-        >
-          {inventorySlot && onRemoveFromInventory ? (
-            <button
-              onClick={() => {
-                onRemoveFromInventory(inventorySlot.id);
-                onClose();
-              }}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg text-rose-400 hover:bg-rose-500/15 border border-transparent hover:border-rose-500/30 transition-all"
-            >
-              <Trash2 className="w-4 h-4" />
-              <span>Remove from Tracker</span>
-            </button>
-          ) : (
-            <div />
-          )}
-
-          <div className="flex items-center gap-3">
-            <button
-              onClick={onClose}
-              className={`px-4 py-2 text-xs font-semibold rounded-xl border transition-colors ${
-                isDarkMode
-                  ? 'border-cyan-950/80 hover:bg-[#121927] text-slate-300'
-                  : 'border-slate-300 hover:bg-slate-100 text-slate-700'
-              }`}
-            >
-              Cancel
-            </button>
-            <button
-              onClick={handleSaveInventory}
-              className={`flex items-center gap-1.5 px-5 py-2 text-xs font-bold rounded-xl shadow-lg transition-all ${
-                isDarkMode
-                  ? 'bg-gradient-to-r from-cyan-500 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 text-white shadow-[0_0_15px_rgba(6,182,212,0.3)]'
-                  : 'bg-amber-600 hover:bg-amber-500 text-white'
-              }`}
-            >
-              <CheckCircle className="w-4 h-4" />
-              <span>{inventorySlot ? 'Update Inventory Slot' : 'Save to Inventory'}</span>
-            </button>
-          </div>
         </div>
       </div>
     </div>

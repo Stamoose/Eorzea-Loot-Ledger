@@ -73,7 +73,7 @@ export function getSmartIconFallback(name: string, itemId?: number): string {
 }
 
 // Category mapping helper
-export function mapItemUICategoryToAppCategory(categoryName?: string, itemName?: string): ItemCategory {
+export function mapItemUICategoryToAppCategory(categoryInput?: string | number, itemName?: string): ItemCategory {
   const n = (itemName || '').toLowerCase();
 
   // Explicit FFXIV Gear Role & Equipment Keywords
@@ -180,17 +180,42 @@ export function mapItemUICategoryToAppCategory(categoryName?: string, itemName?:
     n.includes('astrometer') ||
     n.includes('shield');
 
+  // Handle numeric Lumina ItemUICategory row IDs if passed as numbers or numeric strings
+  const numCat = typeof categoryInput === 'number' ? categoryInput : (typeof categoryInput === 'string' && /^\d+$/.test(categoryInput.trim())) ? parseInt(categoryInput.trim(), 10) : NaN;
+  if (!isNaN(numCat)) {
+    if ((numCat >= 1 && numCat <= 43) || (numCat >= 84 && numCat <= 112) || numCat === 62) {
+      return 'Gear & Glamour';
+    }
+    if (numCat === 44 || numCat === 46) {
+      return 'Food & Tincture';
+    }
+    if (numCat === 58 || numCat === 59 || numCat === 60) {
+      return 'Materia & Catalyst';
+    }
+    if (numCat >= 45 && numCat <= 56) {
+      return 'Crafting Material';
+    }
+    if (numCat === 61 || numCat === 63 || numCat === 85) {
+      if (n.includes('totem') || n.includes('feather') || n.includes('coffer') || n.includes('holosleeve') || n.includes('recording')) return 'Raid Totem & Token';
+      if (n.includes('nuts') || n.includes('voucher') || n.includes('scrip') || n.includes('poetics') || n.includes('coin') || n.includes('tomestone')) return 'Currency & Scrip';
+      if (n.includes('meteorite') || n.includes('scalepowder') || n.includes('crystal sand') || n.includes('raw emotion') || n.includes('singing cluster') || n.includes('memory')) return 'Relic Weapon Material';
+      return 'Miscellany & Salvage';
+    }
+  }
+
+  const categoryName = typeof categoryInput === 'string' ? categoryInput : '';
+
   if (!categoryName) {
     if (n.includes('totem') || n.includes('feather') || n.includes('coffer') || n.includes('holosleeve') || n.includes('recording')) return 'Raid Totem & Token';
     if (n.includes('materia')) return 'Materia & Catalyst';
-    if (n.includes('nuts') || n.includes('voucher') || n.includes('scrip') || n.includes('poetics')) return 'Currency & Scrip';
-    if (n.includes('meteorite') || n.includes('scalepowder') || n.includes('crystal sand') || n.includes('raw emotion') || n.includes('singing cluster')) return 'Relic Weapon Material';
+    if (n.includes('nuts') || n.includes('voucher') || n.includes('scrip') || n.includes('poetics') || n.includes('coin') || n.includes('tomestone')) return 'Currency & Scrip';
+    if (n.includes('meteorite') || n.includes('scalepowder') || n.includes('crystal sand') || n.includes('raw emotion') || n.includes('singing cluster') || n.includes('memory')) return 'Relic Weapon Material';
     if (n.includes('tincture') || n.includes('potion') || n.includes('draught') || n.includes('soup') || n.includes('tea') || n.includes('meal') || n.includes('food')) return 'Food & Tincture';
     if (isGearByName) return 'Gear & Glamour';
     return 'Crafting Material';
   }
 
-  const cat = categoryName.toLowerCase();
+  const cat = String(categoryName).toLowerCase();
   if (
     cat.includes('weapon') ||
     cat.includes('arm') ||
@@ -215,7 +240,7 @@ export function mapItemUICategoryToAppCategory(categoryName?: string, itemName?:
   if (cat.includes('materia') || cat.includes('catalyst') || cat.includes('crystal')) {
     return 'Materia & Catalyst';
   }
-  if (cat.includes('currency') || cat.includes('token') || cat.includes('scrip')) {
+  if (cat.includes('currency') || cat.includes('token') || cat.includes('scrip') || cat.includes('coin') || cat.includes('tomestone')) {
     return 'Currency & Scrip';
   }
   if (
@@ -263,12 +288,12 @@ export function parseStorageLocation(
     if ((containerId >= 1000 && containerId <= 1013) || (containerId >= 3200 && containerId <= 3400)) {
       return 'armory_chest';
     }
-    // Retainers: 10000..10006 (Retainer 1 pages 1..7), 10007..10013 (Retainer 2 pages 1..7)
-    if (containerId >= 10000 && containerId <= 10006) {
-      return 'retainer_1';
-    }
-    if (containerId >= 10007 && containerId <= 10013) {
-      return 'retainer_2';
+    // Retainers 1 through 10
+    // Container range 10000..10069 (10 retainers * 7 inventory tabs each)
+    if (containerId >= 10000 && containerId <= 10069) {
+      const retainerIndex = Math.floor((containerId - 10000) / 7) + 1; // 1..10
+      const locKey = `retainer_${Math.min(10, Math.max(1, retainerIndex))}` as StorageLocation;
+      return locKey;
     }
     // Free Company Chest: 20000..20004
     if (containerId >= 20000 && containerId <= 20004) {
@@ -328,30 +353,19 @@ export function parseStorageLocation(
       return 'fc_chest';
     }
 
-    // Retainer 1 vs Retainer 2
-    if (
-      locStr.includes('retainer 1') ||
-      locStr.includes('retainer1') ||
-      locStr.includes('retainer_1') ||
-      locStr.includes('retainer-1') ||
-      locStr.includes('retainer a') ||
-      locStr === 'r1'
-    ) {
-      return 'retainer_1';
+    // Retainers 1 through 10 regex/keyword check
+    const retainerMatch = locStr.match(/retainer\s*([0-9]+)|r([0-9]+)/i);
+    if (retainerMatch) {
+      const num = parseInt(retainerMatch[1] || retainerMatch[2], 10);
+      if (num >= 1 && num <= 10) {
+        return `retainer_${num}` as StorageLocation;
+      }
     }
-    if (
-      locStr.includes('retainer 2') ||
-      locStr.includes('retainer2') ||
-      locStr.includes('retainer_2') ||
-      locStr.includes('retainer-2') ||
-      locStr.includes('retainer b') ||
-      locStr === 'r2'
-    ) {
-      return 'retainer_2';
-    }
-    if (locStr.startsWith('retainer') || locStr.includes('retainer:')) {
+
+    if (locStr.startsWith('retainer') || locStr.includes('retainer:') || locStr.includes('retainer')) {
       if (!retainerMap.has(locStr)) {
-        const nextRetainer: StorageLocation = retainerMap.size % 2 === 0 ? 'retainer_1' : 'retainer_2';
+        const nextNum = (retainerMap.size % 10) + 1;
+        const nextRetainer: StorageLocation = `retainer_${nextNum}` as StorageLocation;
         retainerMap.set(locStr, nextRetainer);
       }
       return retainerMap.get(locStr) || 'retainer_1';
@@ -515,7 +529,7 @@ export function resolveItemSynchronous(
   isHQ: boolean = false,
   fallbackIcon?: string,
   fallbackIlvl?: number,
-  fallbackCategory?: string
+  fallbackCategory?: string | number
 ): FFXIVItem {
   const hasSpecificName = Boolean(fallbackName && fallbackName.trim() !== '' && !fallbackName.startsWith('Item #'));
 
@@ -721,22 +735,44 @@ export async function fetchLiveItemData(itemId: number, itemName?: string, dataC
       }
     }
 
-    // 4. Query Universalis for real live market prices
+    // 4. Query Universalis for real live market prices (avoid querying for known untradable tokens/currencies)
     let marketPrice = 0;
     let isTradable = false;
 
-    if (resolvedId && resolvedId > 100) {
+    const n = (resolvedName || itemName || '').toLowerCase();
+    const isUntradableKeyword =
+      n.includes('totem') ||
+      n.includes('feather') ||
+      n.includes('scrip') ||
+      n.includes('poetics') ||
+      n.includes('nuts') ||
+      n.includes('voucher') ||
+      n.includes('coin') ||
+      n.includes('tomestone') ||
+      n.includes('memory of') ||
+      n.includes('soul of the') ||
+      n.includes('crystal sand') ||
+      n.includes('raw emotion') ||
+      n.includes('singing cluster') ||
+      n.includes('meteorite') ||
+      n.includes('holosleeve') ||
+      n.includes('recording') ||
+      n.includes('unidentified') ||
+      n.includes('manderville') ||
+      n.includes('dark matter');
+
+    if (!isUntradableKeyword && resolvedId && resolvedId > 100) {
       try {
-        const uniRes = await fetch(`https://universalis.app/api/v2/${dataCenter}/${resolvedId}`);
-        if (uniRes.ok) {
-          const uniData = await uniRes.json();
+        const proxyRes = await fetch(`/api/market/price?itemId=${resolvedId}&world=${encodeURIComponent(dataCenter)}`).catch(() => null);
+        if (proxyRes && proxyRes.ok) {
+          const uniData = await proxyRes.json();
           if (uniData && (uniData.minPrice || uniData.currentAveragePrice || uniData.averagePrice)) {
             isTradable = true;
             marketPrice = Math.round(uniData.minPrice || uniData.currentAveragePrice || uniData.averagePrice || 0);
           }
         }
       } catch (e) {
-        // Universalis offline or untradable
+        // Untradable or offline
       }
     }
 

@@ -5,6 +5,8 @@ import {
   Plus,
   Minus,
   Pin,
+  Target,
+  Star,
   Sparkles,
   Award,
   Hammer,
@@ -33,35 +35,106 @@ import { FFXIVItemIcon } from './FFXIVItemIcon';
 interface InventoryViewProps {
   inventory: InventorySlot[];
   onSelectItem: (item: FFXIVItem, slot: InventorySlot) => void;
-  onUpdateSlotQuantity: (slotId: string, delta: number) => void;
-  onSetSlotQuantity: (slotId: string, quantity: number) => void;
+  onUpdateSlotQuantity?: (slotId: string, delta: number) => void;
+  onSetSlotQuantity?: (slotId: string, quantity: number) => void;
   onTogglePin: (slotId: string) => void;
+  onToggleGoal?: (slotId: string) => void;
   onMoveLocation: (slotId: string, newLocation: StorageLocation) => void;
   onDeleteSlot: (slotId: string) => void;
-  onOpenAddItemModal: () => void;
   onOpenLiveRelay?: () => void;
   onForcePullSnapshot?: () => Promise<{ success: boolean; count: number; character?: string; world?: string }>;
   onClearAllItems?: () => void;
-  onResetToDefaultLoadout?: () => void;
   onEnrichAndFixAll?: () => void;
-  onAddSampleSaddlebagItems?: () => void;
   onPasteClipboard?: () => Promise<{ success: boolean; count: number; error?: string }>;
   onImportRawText?: (text: string) => { success: boolean; count: number; error?: string };
   relayStatus?: string;
   isDarkMode: boolean;
 }
 
-const LOCATION_TABS: { id: StorageLocation | 'all'; label: string; icon: string }[] = [
-  { id: 'all', label: 'All Bags', icon: '🎒' },
-  { id: 'inventory_1', label: 'Bag 1', icon: '1️⃣' },
-  { id: 'inventory_2', label: 'Bag 2', icon: '2️⃣' },
-  { id: 'inventory_3', label: 'Bag 3', icon: '3️⃣' },
-  { id: 'inventory_4', label: 'Bag 4', icon: '4️⃣' },
-  { id: 'saddlebag', label: 'Chocobo Saddlebag', icon: '🐥' },
-  { id: 'retainer_1', label: 'Retainer 1', icon: '👤' },
-  { id: 'retainer_2', label: 'Retainer 2', icon: '👥' },
-  { id: 'armory_chest', label: 'Armory & Glamour', icon: '👗' },
-];
+// Helper to determine authentic FFXIV visual rarity framing & glows
+const getRarityVisuals = (slot: InventorySlot, isDarkMode: boolean) => {
+  const rawRarity = slot.item.rarity || 'common';
+  const verdict = slot.item.utility?.verdict;
+  const name = slot.item.name || '';
+  
+  let effectiveRarity: 'relic' | 'rare' | 'uncommon' | 'aetherial' | 'common' = 'common';
+  if (
+    rawRarity === 'relic' ||
+    verdict === 'relic_essential' ||
+    name.includes('Relic') ||
+    name.includes('Manderville') ||
+    name.includes('Resistance') ||
+    name.includes('Anima') ||
+    name.includes('Zodiac')
+  ) {
+    effectiveRarity = 'relic';
+  } else if (rawRarity === 'rare' || verdict === 'raid_exchange' || slot.item.category === 'Raid Totem & Token') {
+    effectiveRarity = 'rare';
+  } else if (rawRarity === 'uncommon' || verdict === 'gc_turnin') {
+    effectiveRarity = 'uncommon';
+  } else if (rawRarity === 'aetherial' || verdict === 'high_value_craft') {
+    effectiveRarity = 'aetherial';
+  }
+
+  if (slot.isPinned) {
+    return {
+      effectiveRarity,
+      cardClass: isDarkMode
+        ? 'bg-gradient-to-b from-amber-950/25 via-[#0B101B] to-[#0B101B] border-amber-400/70 shadow-[0_0_20px_rgba(245,158,11,0.18)] ring-1 ring-amber-400/30'
+        : 'bg-amber-50/70 border-amber-300 shadow-amber-100 ring-1 ring-amber-300/40',
+      badgeClass: isDarkMode ? 'bg-amber-500/20 text-amber-300 border-amber-400/40' : 'bg-amber-100 text-amber-800 border-amber-300',
+      label: 'Pinned',
+    };
+  }
+
+  switch (effectiveRarity) {
+    case 'relic':
+      return {
+        effectiveRarity,
+        cardClass: isDarkMode
+          ? 'bg-gradient-to-b from-purple-950/20 via-[#0B101B] to-[#0B101B] border-purple-500/45 hover:border-purple-400 shadow-[0_0_15px_rgba(168,85,247,0.12)] hover:shadow-[0_0_25px_rgba(168,85,247,0.25)]'
+          : 'bg-white border-purple-200 hover:border-purple-400 shadow-sm hover:shadow-md',
+        badgeClass: isDarkMode ? 'bg-purple-950/80 text-purple-300 border-purple-500/40' : 'bg-purple-100 text-purple-800 border-purple-200',
+        label: 'Relic Tier',
+      };
+    case 'rare':
+      return {
+        effectiveRarity,
+        cardClass: isDarkMode
+          ? 'bg-gradient-to-b from-blue-950/20 via-[#0B101B] to-[#0B101B] border-blue-500/45 hover:border-cyan-400 shadow-[0_0_15px_rgba(59,130,246,0.12)] hover:shadow-[0_0_25px_rgba(6,182,212,0.25)]'
+          : 'bg-white border-blue-200 hover:border-blue-400 shadow-sm hover:shadow-md',
+        badgeClass: isDarkMode ? 'bg-blue-950/80 text-cyan-300 border-cyan-500/40' : 'bg-sky-100 text-sky-800 border-sky-200',
+        label: 'Rare',
+      };
+    case 'uncommon':
+      return {
+        effectiveRarity,
+        cardClass: isDarkMode
+          ? 'bg-gradient-to-b from-emerald-950/20 via-[#0B101B] to-[#0B101B] border-emerald-500/45 hover:border-emerald-400 shadow-[0_0_15px_rgba(16,185,129,0.12)] hover:shadow-[0_0_25px_rgba(16,185,129,0.25)]'
+          : 'bg-white border-emerald-200 hover:border-emerald-400 shadow-sm hover:shadow-md',
+        badgeClass: isDarkMode ? 'bg-emerald-950/80 text-emerald-300 border-emerald-500/40' : 'bg-emerald-100 text-emerald-800 border-emerald-200',
+        label: 'Uncommon',
+      };
+    case 'aetherial':
+      return {
+        effectiveRarity,
+        cardClass: isDarkMode
+          ? 'bg-gradient-to-b from-amber-950/20 via-[#0B101B] to-[#0B101B] border-amber-500/45 hover:border-amber-400 shadow-[0_0_15px_rgba(245,158,11,0.12)] hover:shadow-[0_0_25px_rgba(245,158,11,0.25)]'
+          : 'bg-white border-amber-200 hover:border-amber-400 shadow-sm hover:shadow-md',
+        badgeClass: isDarkMode ? 'bg-amber-950/80 text-amber-300 border-amber-500/40' : 'bg-amber-100 text-amber-800 border-amber-200',
+        label: 'Mastercraft',
+      };
+    default:
+      return {
+        effectiveRarity,
+        cardClass: isDarkMode
+          ? 'bg-[#0B101B]/85 border-cyan-950/70 hover:border-cyan-500/50 hover:shadow-[0_0_20px_rgba(34,211,238,0.15)] backdrop-blur-md'
+          : 'bg-white border-slate-200 hover:border-slate-300 shadow-sm hover:shadow-md',
+        badgeClass: isDarkMode ? 'bg-[#07090E] text-slate-400 border-cyan-950/80' : 'bg-slate-100 text-slate-600 border-slate-200',
+        label: 'Standard',
+      };
+  }
+};
 
 const CATEGORY_CHIPS = [
   'All',
@@ -80,15 +153,13 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
   onUpdateSlotQuantity,
   onSetSlotQuantity,
   onTogglePin,
+  onToggleGoal,
   onMoveLocation,
   onDeleteSlot,
-  onOpenAddItemModal,
   onOpenLiveRelay,
   onForcePullSnapshot,
   onClearAllItems,
-  onResetToDefaultLoadout,
   onEnrichAndFixAll,
-  onAddSampleSaddlebagItems,
   onPasteClipboard,
   onImportRawText,
   relayStatus,
@@ -100,11 +171,53 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
   const [filterGoalsOnly, setFilterGoalsOnly] = useState(false);
   const [filterHighValue, setFilterHighValue] = useState(false);
   const [filterHQOnly, setFilterHQOnly] = useState(false);
-  const [sortBy, setSortBy] = useState<'pinned' | 'slot' | 'quantity' | 'progress' | 'ilvl' | 'value'>('pinned');
+  const [sortBy, setSortBy] = useState<'pinned' | 'slot' | 'quantity' | 'progress' | 'ilvl' | 'value'>('slot');
   const [isPasting, setIsPasting] = useState(false);
   const [isSyncingLive, setIsSyncingLive] = useState(false);
   const [syncFeedback, setSyncFeedback] = useState<string | null>(null);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
+
+  // Dynamic Location Tabs based on detected retainers & custom names
+  const locationTabs = useMemo(() => {
+    const tabs: { id: StorageLocation | 'all'; label: string; icon: string }[] = [
+      { id: 'all', label: 'All Bags', icon: '🎒' },
+      { id: 'inventory_1', label: 'Bag 1', icon: '1️⃣' },
+      { id: 'inventory_2', label: 'Bag 2', icon: '2️⃣' },
+      { id: 'inventory_3', label: 'Bag 3', icon: '3️⃣' },
+      { id: 'inventory_4', label: 'Bag 4', icon: '4️⃣' },
+      { id: 'saddlebag', label: 'Chocobo Saddlebag', icon: '🐥' },
+    ];
+
+    let maxRetainerFound = 2;
+    const retainerCustomNames = new Map<number, string>();
+
+    inventory.forEach((slot) => {
+      if (slot.location?.startsWith('retainer_')) {
+        const num = parseInt(slot.location.replace('retainer_', ''), 10);
+        if (!isNaN(num)) {
+          if (num > maxRetainerFound) maxRetainerFound = Math.min(10, num);
+          if (slot.retainerName && !retainerCustomNames.has(num)) {
+            retainerCustomNames.set(num, slot.retainerName);
+          }
+        }
+      }
+    });
+
+    const retainerIcons = ['👤', '👥', '🧙', '🛡️', '🏹', '⚔️', '📦', '🗝️', '💎', '🏺'];
+
+    for (let i = 1; i <= maxRetainerFound; i++) {
+      const customName = retainerCustomNames.get(i);
+      const label = customName ? customName : `Retainer ${i}`;
+      tabs.push({
+        id: `retainer_${i}` as StorageLocation,
+        label,
+        icon: retainerIcons[(i - 1) % retainerIcons.length] || '👤',
+      });
+    }
+
+    tabs.push({ id: 'armory_chest', label: 'Armory & Glamour', icon: '👗' });
+    return tabs;
+  }, [inventory]);
 
   const handleSyncFromGame = async () => {
     if (!onForcePullSnapshot) return;
@@ -264,7 +377,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
         isDarkMode ? 'border-cyan-950/50' : 'border-slate-200/50'
       }`}>
         <div className="flex space-x-1.5 min-w-max p-1">
-          {LOCATION_TABS.map((tab) => {
+          {locationTabs.map((tab) => {
             const count = locationCounts[tab.id] || 0;
             const isSelected = selectedLocation === tab.id;
             return (
@@ -346,17 +459,26 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
 
           {/* Quick Action Tools & Sorting */}
           <div className="flex flex-wrap items-center gap-2 w-full md:w-auto justify-between md:justify-end">
-            <button
-              onClick={onOpenAddItemModal}
-              className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-xl border transition-all shadow-sm ${
-                isDarkMode
-                  ? 'bg-cyan-500 hover:bg-cyan-400 text-black border-cyan-400 font-bold shadow-[0_0_12px_rgba(6,182,212,0.3)]'
-                  : 'bg-cyan-600 hover:bg-cyan-700 text-white border-cyan-600'
-              }`}
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Add Item</span>
-            </button>
+            {/* Clear / Reset Button */}
+            {onClearAllItems && (
+              <button
+                id="clear-inventory-btn"
+                onClick={() => {
+                  onClearAllItems();
+                  setSyncFeedback('🗑️ All inventory slots cleared!');
+                  setTimeout(() => setSyncFeedback(null), 4000);
+                }}
+                className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl border transition-all cursor-pointer ${
+                  isDarkMode
+                    ? 'bg-rose-950/40 hover:bg-rose-900/60 text-rose-300 border-rose-800/60 hover:border-rose-500 shadow-sm'
+                    : 'bg-rose-50 hover:bg-rose-100 text-rose-700 border-rose-300'
+                }`}
+                title="Clear all items from inventory"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Clear All</span>
+              </button>
+            )}
 
             {/* Sorting */}
             <div className="flex items-center gap-1.5 text-xs">
@@ -371,27 +493,14 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                     : 'bg-white border-slate-300 text-slate-800'
                 }`}
               >
-                <option value="pinned">Pinned First</option>
                 <option value="slot">In-Game Bag Slot (1-35)</option>
+                <option value="pinned">Pinned First</option>
                 <option value="quantity">Highest Quantity</option>
                 <option value="progress">Goal Progress (%)</option>
                 <option value="ilvl">Item Level (iLvl)</option>
                 <option value="value">Est. Total Market Gil</option>
               </select>
             </div>
-
-            {/* Add Item Button */}
-            <button
-              onClick={onOpenAddItemModal}
-              className={`flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold rounded-xl shadow-md transition-all ${
-                isDarkMode
-                  ? 'bg-gradient-to-r from-amber-400 to-[#C9A227] hover:from-amber-300 hover:to-[#D8B339] text-[#07090E] shadow-[0_0_12px_rgba(201,162,39,0.3)]'
-                  : 'bg-amber-600 hover:bg-amber-500 text-white'
-              }`}
-            >
-              <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
-              <span>Add Item</span>
-            </button>
           </div>
         </div>
 
@@ -476,55 +585,35 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
 
           <div className="space-y-1">
             <h3 className="font-bold text-base text-slate-100">
-              {selectedLocation === 'saddlebag' ? 'Chocobo Saddlebag is Empty' : 'No Items in This Bag'}
+              {searchQuery
+                ? 'No Items Match Your Search'
+                : selectedLocation === 'saddlebag'
+                ? 'Chocobo Saddlebag is Empty'
+                : 'No Items in This Bag'}
             </h3>
             <p className={`text-xs max-w-md mx-auto ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
               {searchQuery
                 ? `No inventory items matched "${searchQuery}". Try clearing search filters.`
                 : selectedLocation === 'saddlebag'
-                ? 'Your Chocobo Saddlebag has 70 slots ready for extra field supplies like Dark Matter, Hi-Cordials, and Materia!'
-                : 'Your inventory tracker is empty for this bag. Add loot items from the database or load the sample loadout!'}
+                ? 'Your Chocobo Saddlebag is currently empty. Items will automatically appear here when opened in-game.'
+                : 'This bag is currently empty. Items will automatically appear here when synced from your in-game inventory.'}
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
-            {selectedLocation === 'saddlebag' && onAddSampleSaddlebagItems && (
+          {searchQuery && (
+            <div className="flex justify-center pt-2">
               <button
-                onClick={onAddSampleSaddlebagItems}
-                className={`px-4 py-2 rounded-xl text-xs font-bold shadow-md transition-all ${
-                  isDarkMode
-                    ? 'bg-gradient-to-r from-amber-400 to-[#C9A227] hover:from-amber-300 hover:to-[#D8B339] text-[#07090E] shadow-[0_0_12px_rgba(201,162,39,0.3)]'
-                    : 'bg-amber-600 hover:bg-amber-500 text-white'
-                }`}
-              >
-                ⚡ Load Saddlebag Supplies
-              </button>
-            )}
-
-            <button
-              onClick={onOpenAddItemModal}
-              className={`px-4 py-2 rounded-xl text-xs font-semibold border transition-all ${
-                isDarkMode
-                  ? 'bg-[#07090E] hover:bg-[#121927] border-cyan-900/50 hover:border-cyan-500/50 text-cyan-300'
-                  : 'bg-white hover:bg-slate-100 border-slate-300 text-slate-700'
-              }`}
-            >
-              + Add Item to {selectedLocation === 'saddlebag' ? 'Saddlebag' : 'Bag'}
-            </button>
-
-            {onResetToDefaultLoadout && (
-              <button
-                onClick={onResetToDefaultLoadout}
+                onClick={() => setSearchQuery('')}
                 className={`px-4 py-2 rounded-xl text-xs font-semibold border transition-all ${
                   isDarkMode
-                    ? 'bg-[#07090E] hover:bg-[#121927] border-cyan-950 text-slate-400 hover:text-slate-200'
-                    : 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-600'
+                    ? 'bg-[#07090E] hover:bg-[#121927] border-cyan-900/50 hover:border-cyan-500/50 text-cyan-300'
+                    : 'bg-white hover:bg-slate-100 border-slate-300 text-slate-700'
                 }`}
               >
-                Restore Full 11-Item Loadout
+                Clear Search Filter
               </button>
-            )}
-          </div>
+            </div>
+          )}
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
@@ -532,42 +621,66 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
             const hasGoal = (slot.targetGoalQuantity || 0) > 0;
             const progress = hasGoal ? Math.min(100, Math.round((slot.quantity / (slot.targetGoalQuantity || 1)) * 100)) : 0;
             const isCompleted = hasGoal && slot.quantity >= (slot.targetGoalQuantity || 0);
+            const rarityVisuals = getRarityVisuals(slot, isDarkMode);
 
             return (
               <div
                 key={slot.id}
-                className={`group relative p-4 rounded-2xl border transition-all duration-300 hover:shadow-2xl flex flex-col justify-between ${
-                  isDarkMode
-                    ? slot.isPinned
-                      ? 'bg-gradient-to-b from-amber-950/20 via-[#0B101B] to-[#0B101B] border-amber-400/60 shadow-[0_0_20px_rgba(245,158,11,0.15)]'
-                      : 'bg-[#0B101B]/85 border-cyan-950/70 hover:border-cyan-500/50 hover:shadow-[0_0_20px_rgba(34,211,238,0.15)] backdrop-blur-md'
-                    : slot.isPinned
-                    ? 'bg-amber-50/70 border-amber-300 shadow-amber-100'
-                    : 'bg-white border-slate-200 hover:border-slate-300'
-                }`}
+                className={`group relative p-4 rounded-2xl border transition-all duration-300 hover:shadow-2xl flex flex-col justify-between ${rarityVisuals.cardClass}`}
               >
-                {/* Pin Button in top-right */}
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onTogglePin(slot.id);
-                  }}
-                  className={`absolute top-3.5 right-3.5 p-1.5 rounded-lg transition-all ${
-                    slot.isPinned
-                      ? isDarkMode ? 'text-amber-300 bg-amber-500/20 border border-amber-400/30' : 'text-amber-600 bg-amber-100'
-                      : 'text-slate-500 hover:text-slate-200 opacity-0 group-hover:opacity-100 hover:bg-slate-800'
-                  }`}
-                  title={slot.isPinned ? 'Unpin item' : 'Pin to top'}
-                >
-                  <Pin className="w-3.5 h-3.5" />
-                </button>
+                {/* Top-Right Quick Actions Cluster: Star/Goal Toggle + Pin */}
+                <div className="absolute top-3.5 right-3.5 flex items-center gap-1.5 z-10">
+                  {/* Quick Goal Target Button */}
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onToggleGoal?.(slot.id);
+                    }}
+                    className={`p-1.5 rounded-lg transition-all ${
+                      hasGoal
+                        ? isDarkMode
+                          ? 'text-cyan-300 bg-cyan-500/20 border border-cyan-400/40 shadow-[0_0_8px_rgba(6,182,212,0.3)]'
+                          : 'text-sky-700 bg-sky-100 border border-sky-300'
+                        : isDarkMode
+                        ? 'text-slate-500 hover:text-cyan-300 opacity-0 group-hover:opacity-100 hover:bg-[#121927] border border-transparent hover:border-cyan-800/40'
+                        : 'text-slate-400 hover:text-sky-600 opacity-0 group-hover:opacity-100 hover:bg-slate-100 border border-transparent hover:border-slate-300'
+                    }`}
+                    title={
+                      hasGoal
+                        ? `Target Goal: ${slot.quantity}/${slot.targetGoalQuantity} (Click to remove)`
+                        : 'Set as Active Quest / Crafting Goal'
+                    }
+                  >
+                    <Target className="w-3.5 h-3.5" />
+                  </button>
+
+                  {/* Pin to Top Button */}
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onTogglePin(slot.id);
+                    }}
+                    className={`p-1.5 rounded-lg transition-all ${
+                      slot.isPinned
+                        ? isDarkMode
+                          ? 'text-amber-300 bg-amber-500/20 border border-amber-400/40 shadow-[0_0_8px_rgba(245,158,11,0.3)]'
+                          : 'text-amber-700 bg-amber-100 border border-amber-300'
+                        : isDarkMode
+                        ? 'text-slate-500 hover:text-amber-300 opacity-0 group-hover:opacity-100 hover:bg-[#121927] border border-transparent hover:border-cyan-800/40'
+                        : 'text-slate-400 hover:text-amber-600 opacity-0 group-hover:opacity-100 hover:bg-slate-100 border border-transparent hover:border-slate-300'
+                    }`}
+                    title={slot.isPinned ? 'Unpin item' : 'Pin to top of list'}
+                  >
+                    <Pin className="w-3.5 h-3.5" />
+                  </button>
+                </div>
 
                 {/* Top Item Summary Area (Clickable to open Utility Inspector) */}
                 <div
                   onClick={() => onSelectItem(slot.item, slot)}
                   className="cursor-pointer space-y-3"
                 >
-                  <div className="flex items-start gap-3 pr-6">
+                  <div className="flex items-start gap-3 pr-14">
                     {/* Item Icon */}
                     <div className="relative group-hover:scale-105 transition-transform duration-200">
                       <FFXIVItemIcon
@@ -581,7 +694,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                     </div>
 
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5 mb-0.5">
+                      <div className="flex items-center flex-wrap gap-1.5 mb-0.5">
                         {(slot.item.category === 'Gear & Glamour' || (slot.item.equipLevel && slot.item.equipLevel > 0)) ? (
                           <span className={`text-[10px] font-mono font-bold px-1.5 py-0.2 rounded-md border ${
                             isDarkMode ? 'bg-cyan-950/80 text-cyan-300 border-cyan-500/40' : 'bg-slate-100 text-slate-700 border-slate-300'
@@ -595,8 +708,16 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                             {slot.item.category}
                           </span>
                         )}
-                        <span className={`text-[10px] truncate ${isDarkMode ? 'text-slate-400' : 'text-slate-400'}`}>
-                          {slot.item.category === 'Gear & Glamour' ? 'Equipment' : (slot.item.stackSize > 1 ? `Max ${slot.item.stackSize}` : 'Single Slot')}
+
+                        {/* Rarity Tier indicator if special */}
+                        {rarityVisuals.effectiveRarity !== 'common' && (
+                          <span className={`text-[10px] font-semibold px-1.5 py-0.2 rounded-md border ${rarityVisuals.badgeClass}`}>
+                            {rarityVisuals.label}
+                          </span>
+                        )}
+
+                        <span className={`text-[10px] truncate ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                          {slot.item.category === 'Gear & Glamour' ? 'Equipment' : (slot.item.stackSize > 1 ? `Max ${slot.item.stackSize}` : 'Single')}
                         </span>
                       </div>
                       <h4 className={`font-bold text-sm leading-snug truncate transition-colors ${
@@ -604,8 +725,8 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                       }`}>
                         {slot.item.name}
                       </h4>
-                      <p className={`text-[11px] truncate mt-0.5 ${isDarkMode ? 'text-slate-400' : 'text-slate-400'}`}>
-                        Location: <span className="font-semibold">{LOCATION_TABS.find((t) => t.id === slot.location)?.label || slot.location}</span>
+                      <p className={`text-[11px] truncate mt-0.5 ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                        Location: <span className="font-semibold">{slot.retainerName ? `Retainer: ${slot.retainerName}` : (locationTabs.find((t) => t.id === slot.location)?.label || slot.location)}</span>
                         {typeof slot.slotIndex === 'number' && (
                           <span className={`ml-1.5 px-1.5 py-0.2 rounded text-[10px] font-mono ${
                             isDarkMode ? 'bg-cyan-950/70 text-cyan-300 border border-cyan-800/40' : 'bg-slate-100 text-slate-700'
@@ -658,7 +779,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                   {hasGoal && (
                     <div className="space-y-1.5 pt-1">
                       <div className="flex items-center justify-between text-[11px]">
-                        <span className={isDarkMode ? 'text-slate-400' : 'text-slate-400'}>
+                        <span className={isDarkMode ? 'text-slate-400' : 'text-slate-500'}>
                           Goal: <strong className={isDarkMode ? 'text-slate-100' : 'text-slate-700'}>{slot.quantity}</strong> / {slot.targetGoalQuantity}
                         </span>
                         <span className={`font-mono font-bold ${isCompleted ? 'text-emerald-400' : 'text-cyan-300'}`}>
@@ -681,69 +802,72 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                   )}
                 </div>
 
-                {/* Bottom Inline Quantity & Location Toolbar */}
+                {/* Bottom Live Stack Count & Market Valuation Area */}
                 <div className={`pt-3 mt-3 border-t flex items-center justify-between gap-2 ${
                   isDarkMode ? 'border-cyan-950/60' : 'border-slate-200/50'
                 }`}>
-                  {/* Quantity Stepper */}
-                  <div className={`flex items-center gap-1 p-1 rounded-xl border ${
-                    isDarkMode ? 'bg-[#07090E] border-cyan-950/80' : 'bg-slate-100 border-slate-200'
-                  }`}>
-                    <button
-                      onClick={() => onUpdateSlotQuantity(slot.id, -1)}
-                      className={`p-1 rounded-lg transition-colors ${
-                        isDarkMode ? 'hover:bg-cyan-950/50 text-slate-300 hover:text-cyan-300' : 'hover:bg-slate-200 text-slate-700'
-                      }`}
-                      title="Minus 1"
-                    >
-                      <Minus className="w-3.5 h-3.5" />
-                    </button>
-                    
-                    <span className={`font-mono font-bold text-xs px-2 min-w-[32px] text-center ${
-                      isDarkMode ? 'text-amber-300' : 'text-amber-700'
+                  {/* In-Game Live Count Badge */}
+                  <div className="flex items-center gap-2">
+                    <div className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg border font-mono ${
+                      isDarkMode ? 'bg-[#07090E] border-cyan-950/80' : 'bg-slate-100 border-slate-200'
                     }`}>
-                      {slot.quantity}
-                    </span>
-
-                    <button
-                      onClick={() => onUpdateSlotQuantity(slot.id, 1)}
-                      className={`p-1 rounded-lg transition-colors ${
-                        isDarkMode ? 'hover:bg-cyan-950/50 text-slate-300 hover:text-cyan-300' : 'hover:bg-slate-200 text-slate-700'
-                      }`}
-                      title="Add 1"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                    </button>
-
-                    <button
-                      onClick={() => onUpdateSlotQuantity(slot.id, 5)}
-                      className={`px-1.5 py-0.5 rounded-lg text-[10px] font-mono font-bold transition-colors ${
-                        isDarkMode
-                          ? 'bg-cyan-950/60 hover:bg-cyan-900/60 text-cyan-300 border border-cyan-500/30'
-                          : 'bg-slate-200 hover:bg-slate-300 text-slate-600'
-                      }`}
-                      title="Add 5"
-                    >
-                      +5
-                    </button>
+                      <span className={`text-[10px] font-semibold uppercase tracking-wider ${
+                        isDarkMode ? 'text-slate-400' : 'text-slate-500'
+                      }`}>
+                        Qty
+                      </span>
+                      <span className={`font-bold text-xs ${
+                        isDarkMode ? 'text-amber-300' : 'text-amber-700'
+                      }`}>
+                        {slot.quantity.toLocaleString()}
+                      </span>
+                      {slot.item.stackSize > 1 && (
+                        <span className={`text-[10px] ${
+                          isDarkMode ? 'text-slate-500' : 'text-slate-400'
+                        }`}>
+                          / {slot.item.stackSize}
+                        </span>
+                      )}
+                    </div>
+                    {slot.isHQ && (
+                      <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[10px] font-bold font-mono">
+                        HQ
+                      </span>
+                    )}
                   </div>
 
-                  {/* Market Board Quick Price Tag */}
-                  <div className="text-right">
+                  {/* Market Board / Universalis Valuation & Freshness Area */}
+                  <div className="text-right flex flex-col items-end">
                     {slot.item.utility?.marketBoard?.isTradable ? (
                       <>
-                        <span className={`text-[10px] block ${isDarkMode ? 'text-slate-400' : 'text-slate-400'}`}>Est. Market:</span>
-                        <span className="font-mono font-bold text-xs text-amber-300">
+                        <div className="flex items-center gap-1">
+                          <TrendingUp className="w-3 h-3 text-emerald-400 flex-shrink-0" />
+                          <span className={`text-[10px] font-medium ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                            Est. Total Gil
+                          </span>
+                        </div>
+                        <span className="font-mono font-bold text-xs text-amber-300 leading-tight mt-0.5">
                           {(((slot.item.utility.marketBoard.marketEstimateGil ?? 0) * slot.quantity)).toLocaleString()} Gil
                         </span>
+                        <div className="flex items-center gap-1 text-[9px] font-mono mt-0.5">
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                          <span className={isDarkMode ? 'text-cyan-400/80' : 'text-sky-600 font-semibold'}>
+                            universalis.app
+                          </span>
+                        </div>
                       </>
                     ) : (
                       <>
-                        <span className={`text-[10px] block ${isDarkMode ? 'text-slate-400' : 'text-slate-400'}`}>Tradability:</span>
-                        <span className={`font-mono text-xs ${isDarkMode ? 'text-slate-500' : 'text-slate-400'}`}>
+                        <span className={`text-[10px] font-medium ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                          Tradability
+                        </span>
+                        <span className={`font-mono text-xs ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
                           {slot.item.utility?.marketBoard?.vendorSellPrice
-                            ? `${(slot.item.utility.marketBoard.vendorSellPrice * slot.quantity).toLocaleString()} Gil (NPC)`
+                            ? `${(slot.item.utility.marketBoard.vendorSellPrice * slot.quantity).toLocaleString()} Gil`
                             : 'Untradable'}
+                        </span>
+                        <span className="text-[9px] text-slate-500 font-mono mt-0.5">
+                          {slot.item.utility?.marketBoard?.vendorSellPrice ? 'NPC Vendor Only' : 'Soulbound / Quest'}
                         </span>
                       </>
                     )}

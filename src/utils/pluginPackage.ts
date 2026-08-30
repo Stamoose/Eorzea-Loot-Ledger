@@ -675,7 +675,7 @@ namespace EorzeaLootLedger
                     }
                 }
 
-                // 3. Retainers (All 7 pages of active retainer)
+                // 3. Retainers (All active retainers with custom in-game names)
                 if (Configuration.IncludeRetainers)
                 {
                     var retainerTypes = new[]
@@ -688,6 +688,32 @@ namespace EorzeaLootLedger
                         (InventoryType.RetainerPage6, 125),
                         (InventoryType.RetainerPage7, 150),
                     };
+
+                    // Access in-game RetainerManager for custom retainer names
+                    var retainerManager = FFXIVClientStructs.FFXIV.Client.Game.RetainerManager.Instance();
+                    string activeRetainerName = string.Empty;
+                    int activeRetainerIndex = 1;
+
+                    if (retainerManager != null)
+                    {
+                        var count = retainerManager->GetRetainerCount();
+                        for (uint r = 0; r < count && r < 10; r++)
+                        {
+                            var ret = retainerManager->GetRetainer(r);
+                            if (ret != null && ret->RetainerId != 0)
+                            {
+                                var name = ret->Name.ToString();
+                                if (!string.IsNullOrWhiteSpace(name))
+                                {
+                                    activeRetainerName = name;
+                                    activeRetainerIndex = (int)r + 1;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+
+                    var locKey = $"retainer_{activeRetainerIndex}";
 
                     foreach (var (retType, slotOffset) in retainerTypes)
                     {
@@ -704,7 +730,8 @@ namespace EorzeaLootLedger
                                 itemId = (int)item->ItemId,
                                 quantity = (int)item->Quantity,
                                 isHQ = (item->Flags & InventoryItem.ItemFlags.HighQuality) != 0,
-                                location = "retainer_1",
+                                location = locKey,
+                                retainerName = !string.IsNullOrWhiteSpace(activeRetainerName) ? activeRetainerName : $"Retainer {activeRetainerIndex}",
                                 slot = slot + slotOffset
                             });
                         }

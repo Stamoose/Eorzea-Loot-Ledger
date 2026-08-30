@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import Markdown from 'react-markdown';
 import {
   X,
   Bot,
@@ -8,8 +9,11 @@ import {
   Coins,
   Shield,
   Award,
-  Layers,
-  HelpCircle,
+  Trash2,
+  Zap,
+  Package,
+  MapPin,
+  Flame,
 } from 'lucide-react';
 import { InventorySlot, LodestoneCharacter } from '../types/ffxiv';
 
@@ -42,11 +46,7 @@ export const AiLootAdvisor: React.FC<AiLootAdvisorProps> = ({
   >([
     {
       role: 'assistant',
-      text: `Kupo! Welcome to Tataru & Cid's Ironworks Inventory Advisory, **${character.name}**!
-I can analyze everything in your current bags and give you exact recommendations:
-• **Keep vs Sell**: Tell you what is precious relic fuel vs what is safe to sell for Gil or GC seals.
-• **Farming Routes**: The fastest way to gather missing materials or tomestones.
-• **Dawntrail Savage Prep**: How to optimize your raid tokens and crafted sets!`,
+      text: `### 📋 Scion Ledger Initialized\n\nKupo! Welcome to Tataru & Cid's Ironworks Inventory Advisory, **${character.name}**!\n\nI can analyze everything in your current bags and provide exact recommendations:\n\n* **Keep vs Sell**: Identify precious relic weapon catalysts vs items safe to sell for Gil or GC seals.\n* **Farming Routes**: The fastest way to gather missing materials, tomestones, or tokens.\n* **Dawntrail Savage Prep**: Optimize your raid tokens, extreme totems, and crafted gear!`,
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     },
   ]);
@@ -77,16 +77,45 @@ I can analyze everything in your current bags and give you exact recommendations
     setIsLoading(true);
 
     try {
-      // Simplified inventory representation to send to AI
+      const locationLabels: Record<string, string> = {
+        inventory_1: 'Inventory 1',
+        inventory_2: 'Inventory 2',
+        inventory_3: 'Inventory 3',
+        inventory_4: 'Inventory 4',
+        saddlebag: 'Chocobo Saddlebag',
+        retainer_1: 'Retainer 1',
+        retainer_2: 'Retainer 2',
+        retainer_3: 'Retainer 3',
+        retainer_4: 'Retainer 4',
+        retainer_5: 'Retainer 5',
+        retainer_6: 'Retainer 6',
+        retainer_7: 'Retainer 7',
+        retainer_8: 'Retainer 8',
+        retainer_9: 'Retainer 9',
+        retainer_10: 'Retainer 10',
+        armory_chest: 'Armoury Chest',
+        glamour_dresser: 'Glamour Dresser',
+        fc_chest: 'Free Company Chest',
+      };
+
+      // Rich inventory representation for comprehensive audit
       const inventorySnapshot = inventory.map((s) => ({
         name: s.item.name,
         quantity: s.quantity,
         isHQ: s.isHQ,
         category: s.item.category,
-        location: s.location,
+        location: locationLabels[s.location] || s.location,
         targetGoal: s.targetGoalQuantity,
         verdict: s.item.utility.verdict,
+        verdictLabel: s.item.utility.verdictLabel,
         verdictReason: s.item.utility.verdictReason,
+        expansion: s.item.utility.expansion,
+        isTradable: s.item.utility.marketBoard?.isTradable,
+        marketEstimateGil: s.item.utility.marketBoard?.marketEstimateGil,
+        vendorSellPrice: s.item.utility.marketBoard?.vendorSellPrice,
+        tradeIns: s.item.utility.tradeIns?.map((t) => `${t.npc} in ${t.location} (${t.costsCount} costs for ${t.rewardItem})`),
+        quests: s.item.utility.quests?.map((q) => `${q.questName} (${q.type})`),
+        crafting: s.item.utility.crafting?.map((c) => `${c.recipeName} (${c.job} Lv${c.level})`),
         note: s.purposeNote,
       }));
 
@@ -125,13 +154,156 @@ I can analyze everything in your current bags and give you exact recommendations
     }
   };
 
+  // Helper to render high-visibility FFXIV urgency badges and labels
+  const renderFormattedStrong = (children: React.ReactNode) => {
+    const rawText = React.Children.toArray(children)
+      .map((c) => (typeof c === 'string' ? c : ''))
+      .join('')
+      .trim();
+
+    const upper = rawText.toUpperCase().replace(/[\[\]]/g, '').trim();
+
+    // 1. Critical / Immediate Action / Urgent
+    if (
+      upper === 'EXCHANGE IMMEDIATELY' ||
+      upper === 'URGENT' ||
+      upper === 'USE NOW' ||
+      upper === 'CRITICAL' ||
+      upper === 'HIGH PRIORITY'
+    ) {
+      return (
+        <span
+          className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[11px] font-bold tracking-wider uppercase border align-middle ${
+            isDarkMode
+              ? 'bg-rose-500/25 text-rose-200 border-rose-400/50 shadow-[0_0_12px_rgba(244,63,94,0.35)]'
+              : 'bg-rose-100 text-rose-800 border-rose-300'
+          }`}
+        >
+          <Zap className="w-3.5 h-3.5 text-rose-400 animate-pulse flex-shrink-0" />
+          {rawText}
+        </span>
+      );
+    }
+
+    // 2. Keep / Saddlebag / Essential Relic Materials
+    if (
+      upper === 'KEEP' ||
+      upper === 'KEEP / SADDLEBAG' ||
+      upper === 'KEEP / MOVE TO SADDLEBAG' ||
+      upper === 'MOVE TO SADDLEBAG' ||
+      upper === 'HOARD' ||
+      upper === 'ESSENTIAL PROGRESSION'
+    ) {
+      return (
+        <span
+          className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[11px] font-bold tracking-wider uppercase border align-middle ${
+            isDarkMode
+              ? 'bg-cyan-500/25 text-cyan-200 border-cyan-400/50 shadow-[0_0_12px_rgba(6,182,212,0.3)]'
+              : 'bg-cyan-100 text-cyan-800 border-cyan-300'
+          }`}
+        >
+          <Shield className="w-3.5 h-3.5 text-cyan-300 flex-shrink-0" />
+          {rawText}
+        </span>
+      );
+    }
+
+    // 3. Sell on Market Board
+    if (
+      upper === 'SELL ON MARKET BOARD' ||
+      upper === 'SELL ON MARKET' ||
+      upper === 'SELL MB' ||
+      upper === 'MARKET BOARD'
+    ) {
+      return (
+        <span
+          className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[11px] font-bold tracking-wider uppercase border align-middle ${
+            isDarkMode
+              ? 'bg-amber-500/25 text-amber-200 border-amber-400/50 shadow-[0_0_12px_rgba(245,158,11,0.3)]'
+              : 'bg-amber-100 text-amber-800 border-amber-300'
+          }`}
+        >
+          <Coins className="w-3.5 h-3.5 text-amber-300 flex-shrink-0" />
+          {rawText}
+        </span>
+      );
+    }
+
+    // 4. Grand Company Turn-in (Seals)
+    if (
+      upper === 'GC TURN-IN' ||
+      upper === 'GC TURN IN' ||
+      upper === 'GRAND COMPANY' ||
+      upper === 'GC SEALS' ||
+      upper === 'EXPERT DELIVERY'
+    ) {
+      return (
+        <span
+          className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[11px] font-bold tracking-wider uppercase border align-middle ${
+            isDarkMode
+              ? 'bg-purple-500/25 text-purple-200 border-purple-400/50 shadow-[0_0_12px_rgba(168,85,247,0.3)]'
+              : 'bg-purple-100 text-purple-800 border-purple-300'
+          }`}
+        >
+          <Award className="w-3.5 h-3.5 text-purple-300 flex-shrink-0" />
+          {rawText}
+        </span>
+      );
+    }
+
+    // 5. Vendor / Discard
+    if (
+      upper === 'VENDOR' ||
+      upper === 'DISCARD' ||
+      upper === 'SAFE TO VENDOR' ||
+      upper === 'TRASH'
+    ) {
+      return (
+        <span
+          className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[11px] font-semibold tracking-wider uppercase border align-middle ${
+            isDarkMode
+              ? 'bg-slate-800/90 text-slate-300 border-slate-700'
+              : 'bg-slate-200 text-slate-700 border-slate-300'
+          }`}
+        >
+          <Trash2 className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
+          {rawText}
+        </span>
+      );
+    }
+
+    // 6. Section labels: "Verdict:" or "Details:"
+    if (upper === 'VERDICT:' || upper === 'VERDICT') {
+      return (
+        <span className="text-cyan-400 font-bold uppercase tracking-wider text-[11px] mr-1.5 inline-block">
+          Verdict:
+        </span>
+      );
+    }
+
+    if (upper === 'DETAILS:' || upper === 'DETAILS') {
+      return (
+        <span className="text-slate-400 font-semibold tracking-wider text-[11px] mr-1.5 inline-block">
+          Details:
+        </span>
+      );
+    }
+
+    // Default High-Contrast Bold Text
+    return (
+      <strong className={`font-bold ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
+        {children}
+      </strong>
+    );
+  };
+
   return (
     <div
       id="ai-advisor-drawer"
       className="fixed inset-0 z-50 flex items-center justify-end bg-black/80 backdrop-blur-sm animate-fade-in"
     >
       <div
-        className={`relative w-full max-w-xl h-full shadow-2xl border-l flex flex-col transition-all duration-300 ${
+        className={`relative w-full max-w-2xl h-full shadow-2xl border-l flex flex-col transition-all duration-300 ${
           isDarkMode
             ? 'bg-[#0B101B]/95 border-cyan-950/80 backdrop-blur-2xl text-slate-200 shadow-[0_0_50px_rgba(0,0,0,0.8)]'
             : 'bg-white border-slate-200 text-slate-900'
@@ -152,11 +324,13 @@ I can analyze everything in your current bags and give you exact recommendations
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="text-sm font-bold text-slate-100">Tataru's Inventory Optimizer</h2>
-                <span className={`text-[10px] font-semibold px-2 py-0.2 rounded-full border ${
-                  isDarkMode
-                    ? 'bg-cyan-950/80 text-cyan-300 border-cyan-500/40 shadow-[0_0_8px_rgba(6,182,212,0.2)]'
-                    : 'bg-amber-500/20 text-amber-900 border-amber-400'
-                }`}>
+                <span
+                  className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
+                    isDarkMode
+                      ? 'bg-cyan-950/80 text-cyan-300 border-cyan-500/40 shadow-[0_0_8px_rgba(6,182,212,0.2)]'
+                      : 'bg-amber-500/20 text-amber-900 border-amber-400'
+                  }`}
+                >
                   Ironworks AI
                 </span>
               </div>
@@ -169,7 +343,9 @@ I can analyze everything in your current bags and give you exact recommendations
           <button
             onClick={onClose}
             className={`p-1.5 rounded-lg transition-colors ${
-              isDarkMode ? 'hover:bg-[#121927] text-slate-400 hover:text-slate-100' : 'hover:bg-slate-200 text-slate-600'
+              isDarkMode
+                ? 'hover:bg-[#121927] text-slate-400 hover:text-slate-100'
+                : 'hover:bg-slate-200 text-slate-600'
             }`}
           >
             <X className="w-5 h-5" />
@@ -177,35 +353,112 @@ I can analyze everything in your current bags and give you exact recommendations
         </div>
 
         {/* Chat History Messages */}
-        <div className="flex-1 p-6 overflow-y-auto space-y-4">
+        <div className="flex-1 p-6 overflow-y-auto space-y-5">
           {messages.map((m, idx) => (
             <div
               key={idx}
               className={`flex gap-3 ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}
             >
               {m.role === 'assistant' && (
-                <div className={`w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0 mt-0.5 border ${
-                  isDarkMode ? 'bg-cyan-950/60 border-cyan-500/40 text-cyan-300 shadow-[0_0_10px_rgba(6,182,212,0.2)]' : 'bg-amber-500/20 border-amber-500/30 text-amber-700'
-                }`}>
-                  <Bot className="w-4 h-4" />
+                <div
+                  className={`w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0 mt-1 border ${
+                    isDarkMode
+                      ? 'bg-cyan-950/70 border-cyan-500/40 text-cyan-300 shadow-[0_0_12px_rgba(6,182,212,0.25)]'
+                      : 'bg-amber-500/20 border-amber-500/30 text-amber-700'
+                  }`}
+                >
+                  <Bot className="w-4.5 h-4.5" />
                 </div>
               )}
 
               <div
-                className={`max-w-[85%] p-4 rounded-2xl text-xs leading-relaxed space-y-2 ${
+                className={`max-w-[92%] p-5 rounded-2xl leading-relaxed space-y-3 ${
                   m.role === 'user'
                     ? isDarkMode
-                      ? 'bg-gradient-to-r from-cyan-600 to-indigo-600 text-white font-medium rounded-br-none shadow-[0_0_15px_rgba(6,182,212,0.25)]'
-                      : 'bg-sky-600 text-white rounded-br-none shadow-sm'
+                      ? 'bg-gradient-to-r from-cyan-600 to-indigo-600 text-white font-medium rounded-br-none shadow-[0_0_15px_rgba(6,182,212,0.25)] text-sm'
+                      : 'bg-sky-600 text-white rounded-br-none shadow-sm text-sm'
                     : isDarkMode
-                    ? 'bg-[#07090E] border border-cyan-950/80 text-slate-200 rounded-bl-none shadow-md'
+                    ? 'bg-[#07090E] border border-cyan-950/90 text-slate-200 rounded-bl-none shadow-xl'
                     : 'bg-slate-50 border border-slate-200 text-slate-900 rounded-bl-none shadow-sm'
                 }`}
               >
-                <div className="whitespace-pre-wrap font-sans">{m.text}</div>
+                {m.role === 'user' ? (
+                  <div className="whitespace-pre-wrap font-sans text-sm">{m.text}</div>
+                ) : (
+                  <div className="markdown-body text-[13.5px] leading-relaxed">
+                    <Markdown
+                      components={{
+                        h1: ({ children }) => (
+                          <h1 className="text-base font-bold text-cyan-300 mt-4 mb-2 pb-1 border-b border-cyan-900/60">
+                            {children}
+                          </h1>
+                        ),
+                        h2: ({ children }) => (
+                          <h2 className="text-sm font-bold text-cyan-200 mt-5 mb-2.5 pb-1 border-b border-cyan-900/50">
+                            {children}
+                          </h2>
+                        ),
+                        h3: ({ children }) => (
+                          <div className="mt-5 mb-3 first:mt-0 p-2.5 rounded-xl bg-cyan-950/40 border border-cyan-500/25 flex items-center gap-2 text-[13.5px] font-bold text-cyan-200 shadow-sm">
+                            <Sparkles className="w-4 h-4 text-cyan-400 flex-shrink-0" />
+                            <span>{children}</span>
+                          </div>
+                        ),
+                        h4: ({ children }) => (
+                          <h4 className="text-xs font-bold text-amber-300 uppercase tracking-wider mt-4 mb-2 flex items-center gap-1.5">
+                            <Flame className="w-3.5 h-3.5 text-amber-400" />
+                            {children}
+                          </h4>
+                        ),
+                        p: ({ children }) => (
+                          <p className="mb-3.5 last:mb-0 text-[13px] leading-relaxed text-slate-200">
+                            {children}
+                          </p>
+                        ),
+                        ul: ({ children }) => (
+                          <ul className="space-y-2.5 my-2.5 pl-0 list-none [&_ul]:my-1.5 [&_ul]:pl-3 [&_ul]:space-y-1">{children}</ul>
+                        ),
+                        ol: ({ children }) => (
+                          <ol className="space-y-2 my-2.5 list-decimal pl-5 marker:text-cyan-400 text-[13px]">
+                            {children}
+                          </ol>
+                        ),
+                        li: ({ children }) => (
+                          <li className="text-[13px] leading-relaxed text-slate-200 bg-[#0B101B]/70 border border-cyan-950/60 rounded-xl p-3 hover:border-cyan-500/30 transition-colors [&_li]:bg-transparent [&_li]:border-0 [&_li]:p-0.5 [&_li]:rounded-none">
+                            <div className="flex items-start gap-2.5">
+                              <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 mt-2 flex-shrink-0 shadow-[0_0_6px_rgba(6,182,212,0.8)]" />
+                              <div className="flex-1 space-y-1.5">{children}</div>
+                            </div>
+                          </li>
+                        ),
+                        strong: ({ children }) => renderFormattedStrong(children),
+                        em: ({ children }) => (
+                          <em className="text-cyan-300/90 italic font-medium">{children}</em>
+                        ),
+                        hr: () => (
+                          <hr className="my-5 border-0 h-px bg-gradient-to-r from-transparent via-cyan-500/30 to-transparent" />
+                        ),
+                        blockquote: ({ children }) => (
+                          <blockquote className="my-3 pl-3.5 border-l-2 border-cyan-500/50 text-slate-300 italic text-[12.5px] bg-cyan-950/20 py-1 rounded-r-lg">
+                            {children}
+                          </blockquote>
+                        ),
+                      }}
+                    >
+                      {m.text}
+                    </Markdown>
+                  </div>
+                )}
+
                 <div
-                  className={`text-[10px] text-right ${
-                    m.role === 'user' ? (isDarkMode ? 'text-cyan-200' : 'text-sky-200') : (isDarkMode ? 'text-slate-400' : 'text-slate-400')
+                  className={`text-[10px] text-right pt-1 border-t ${
+                    m.role === 'user'
+                      ? isDarkMode
+                        ? 'text-cyan-200 border-cyan-500/20'
+                        : 'text-sky-200 border-sky-500/20'
+                      : isDarkMode
+                      ? 'text-slate-500 border-cyan-950/50'
+                      : 'text-slate-400 border-slate-200'
                   }`}
                 >
                   {m.timestamp}
@@ -215,26 +468,40 @@ I can analyze everything in your current bags and give you exact recommendations
           ))}
 
           {isLoading && (
-            <div className={`flex items-center gap-2 text-xs italic ${isDarkMode ? 'text-slate-400' : 'text-slate-400'}`}>
-              <RefreshCw className="w-4 h-4 text-cyan-400 animate-spin" />
-              <span>Tataru is consulting the Scion ledger...</span>
+            <div
+              className={`flex items-center gap-2.5 p-3 rounded-xl border max-w-sm ${
+                isDarkMode
+                  ? 'bg-[#07090E] border-cyan-950 text-slate-300'
+                  : 'bg-slate-100 border-slate-200 text-slate-700'
+              }`}
+            >
+              <RefreshCw className="w-4 h-4 text-cyan-400 animate-spin flex-shrink-0" />
+              <span className="text-xs font-medium">Tataru is consulting the Scion ledger...</span>
             </div>
           )}
         </div>
 
         {/* Quick Suggestion Prompts */}
-        <div className={`p-4 border-t ${isDarkMode ? 'border-cyan-950/80 bg-[#07090E]/60' : 'border-slate-100 bg-slate-50/70'}`}>
-          <div className={`flex items-center gap-1.5 text-[11px] font-semibold mb-2 ${isDarkMode ? 'text-slate-400' : 'text-slate-400'}`}>
+        <div
+          className={`p-4 border-t ${
+            isDarkMode ? 'border-cyan-950/80 bg-[#07090E]/60' : 'border-slate-100 bg-slate-50/70'
+          }`}
+        >
+          <div
+            className={`flex items-center gap-1.5 text-[11px] font-semibold mb-2.5 ${
+              isDarkMode ? 'text-slate-400' : 'text-slate-500'
+            }`}
+          >
             <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
             <span>Quick Suggestions:</span>
           </div>
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex flex-wrap gap-2">
             {QUICK_PROMPTS.map((prompt, i) => (
               <button
                 key={i}
                 onClick={() => handleSendMessage(prompt)}
                 disabled={isLoading}
-                className={`text-[11px] px-2.5 py-1 rounded-xl border text-left transition-all ${
+                className={`text-[11.5px] px-3 py-1.5 rounded-xl border text-left transition-all ${
                   isDarkMode
                     ? 'bg-[#07090E] hover:bg-[#121927] hover:border-cyan-500/50 border-cyan-950/70 text-slate-300'
                     : 'bg-white hover:bg-slate-100 border-slate-200 text-slate-700'
@@ -248,7 +515,7 @@ I can analyze everything in your current bags and give you exact recommendations
 
         {/* Input Bar */}
         <div
-          className={`p-4 border-t flex items-center gap-2 ${
+          className={`p-4 border-t flex items-center gap-2.5 ${
             isDarkMode ? 'border-cyan-950/80 bg-[#07090E]' : 'border-slate-100 bg-white'
           }`}
         >
@@ -258,7 +525,7 @@ I can analyze everything in your current bags and give you exact recommendations
             onChange={(e) => setInputQuery(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && handleSendMessage()}
             placeholder="Ask Tataru about any FFXIV loot or farming question..."
-            className={`flex-1 px-4 py-2.5 text-xs rounded-xl border outline-none transition-all ${
+            className={`flex-1 px-4 py-2.5 text-xs sm:text-sm rounded-xl border outline-none transition-all ${
               isDarkMode
                 ? 'bg-[#0B101B] border-cyan-950/80 focus:border-cyan-400 focus:shadow-[0_0_15px_rgba(6,182,212,0.25)] text-slate-100 placeholder-slate-500'
                 : 'bg-slate-50 border-slate-300 focus:border-amber-500 text-slate-900 placeholder-slate-400'
@@ -267,7 +534,7 @@ I can analyze everything in your current bags and give you exact recommendations
           <button
             onClick={() => handleSendMessage()}
             disabled={!inputQuery.trim() || isLoading}
-            className={`p-2.5 rounded-xl font-bold transition-all shadow-md flex-shrink-0 disabled:opacity-40 ${
+            className={`p-2.5 sm:px-4 rounded-xl font-bold transition-all shadow-md flex-shrink-0 disabled:opacity-40 flex items-center gap-1.5 ${
               isDarkMode
                 ? 'bg-gradient-to-r from-cyan-500 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 text-white shadow-[0_0_15px_rgba(6,182,212,0.3)]'
                 : 'bg-amber-500 hover:bg-amber-400 text-slate-950'
@@ -280,3 +547,4 @@ I can analyze everything in your current bags and give you exact recommendations
     </div>
   );
 };
+

@@ -1,11 +1,7 @@
 import React from 'react';
 import {
   Sparkles,
-  Sun,
-  Moon,
-  Plus,
   RefreshCw,
-  Search,
   Bot,
   Layers,
   Award,
@@ -24,16 +20,16 @@ interface HeaderProps {
   inventory: InventorySlot[];
   activeTab: 'inventory' | 'gear' | 'relic_planner' | 'encyclopedia' | 'analytics';
   setActiveTab: (tab: 'inventory' | 'gear' | 'relic_planner' | 'encyclopedia' | 'analytics') => void;
-  isDarkMode: boolean;
-  toggleDarkMode: () => void;
+  isDarkMode?: boolean;
+  toggleDarkMode?: () => void;
   onOpenSyncModal: () => void;
-  onOpenAddItemModal: () => void;
   onOpenAiAdvisor: () => void;
   onOpenLiveRelay: () => void;
   relayStatus: RelayConnectionStatus;
   isJsonAttached?: boolean;
   isGameRunning?: boolean;
   attachedFileName?: string;
+  lastSyncedAt?: number | string;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -41,17 +37,16 @@ export const Header: React.FC<HeaderProps> = ({
   inventory,
   activeTab,
   setActiveTab,
-  isDarkMode,
-  toggleDarkMode,
   onOpenSyncModal,
-  onOpenAddItemModal,
   onOpenAiAdvisor,
   onOpenLiveRelay,
   relayStatus,
   isJsonAttached = false,
   isGameRunning = false,
   attachedFileName,
+  lastSyncedAt,
 }) => {
+  const isDarkMode = true;
   const totalItemsCount = inventory.reduce((acc, curr) => acc + curr.quantity, 0);
   const totalGoalsActive = inventory.filter((item) => (item.targetGoalQuantity || 0) > 0).length;
 
@@ -61,11 +56,7 @@ export const Header: React.FC<HeaderProps> = ({
   return (
     <header
       id="app-header"
-      className={`border-b sticky top-0 z-30 transition-all duration-200 ${
-        isDarkMode
-          ? 'bg-[#07090E]/90 border-cyan-950/60 text-slate-100 backdrop-blur-xl shadow-[0_4px_30px_rgba(0,0,0,0.6)]'
-          : 'bg-white/95 border-slate-200 text-slate-800 backdrop-blur-md shadow-sm'
-      }`}
+      className="border-b sticky top-0 z-30 transition-all duration-200 bg-[#07090E]/90 border-cyan-950/60 text-slate-100 backdrop-blur-xl shadow-[0_4px_30px_rgba(0,0,0,0.6)]"
     >
       {/* Top Bar */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -166,20 +157,6 @@ export const Header: React.FC<HeaderProps> = ({
               <span className="hidden md:inline font-medium">Tataru AI</span>
             </button>
 
-            {/* Add Item Button */}
-            <button
-              id="add-item-trigger-btn"
-              onClick={onOpenAddItemModal}
-              className={`flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold rounded-xl shadow-md transition-all ${
-                isDarkMode
-                  ? 'bg-gradient-to-r from-amber-400 to-[#C9A227] hover:from-amber-300 hover:to-[#D8B339] text-[#07090E] shadow-[0_0_15px_rgba(201,162,39,0.3)] hover:scale-[1.02]'
-                  : 'bg-amber-600 hover:bg-amber-500 text-white'
-              }`}
-            >
-              <Plus className="w-4 h-4 stroke-[2.5]" />
-              <span className="hidden sm:inline">Track Item</span>
-            </button>
-
             {/* Lodestone Character Badge */}
             <button
               id="character-sync-btn"
@@ -221,20 +198,6 @@ export const Header: React.FC<HeaderProps> = ({
               <RefreshCw className={`w-3.5 h-3.5 transition-colors ml-0.5 ${
                 isDarkMode ? 'text-slate-400 hover:text-cyan-400' : 'text-slate-400 hover:text-sky-500'
               }`} />
-            </button>
-
-            {/* Theme Toggle Button */}
-            <button
-              id="theme-toggle-btn"
-              onClick={toggleDarkMode}
-              className={`p-2 rounded-xl border transition-colors ${
-                isDarkMode
-                  ? 'bg-[#0B101B] border-cyan-950/80 text-amber-300 hover:bg-[#101726] hover:text-amber-200'
-                  : 'bg-slate-100 border-slate-200 text-slate-700 hover:bg-slate-200'
-              }`}
-              aria-label="Toggle dark/light theme"
-            >
-              {isDarkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
           </div>
         </div>
@@ -352,14 +315,18 @@ export const Header: React.FC<HeaderProps> = ({
           </nav>
 
           {/* Quick Summary Pill on right */}
-          <div className="hidden lg:flex items-center gap-3 text-xs">
+          <div className="hidden lg:flex items-center gap-2.5 text-xs">
             <span className={isDarkMode ? 'text-slate-400' : 'text-slate-500'} title="Occupied slots across all storage locations and total cumulative item quantity">
               Tracked: <strong className={isDarkMode ? 'text-slate-100' : 'text-slate-800'}>{inventory.length} Slots</strong> <span className="opacity-75">({totalItemsCount} Total Items)</span>
             </span>
-            <span className={isDarkMode ? 'text-slate-700' : 'text-slate-400'}>•</span>
-            <span className={isDarkMode ? 'text-slate-400' : 'text-slate-500'}>
-              Character: <strong className={isDarkMode ? 'text-amber-300' : 'text-amber-600'}>{character.name} ({character.server})</strong>
-            </span>
+            {totalGoalsActive > 0 && (
+              <>
+                <span className={isDarkMode ? 'text-slate-700' : 'text-slate-400'}>•</span>
+                <span className={isDarkMode ? 'text-purple-300' : 'text-purple-700'}>
+                  <strong>{totalGoalsActive} Active Goals</strong>
+                </span>
+              </>
+            )}
           </div>
         </div>
       </div>

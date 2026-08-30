@@ -15,27 +15,49 @@ import {
   ExternalLink,
   Plus,
   RefreshCw,
-  Eye,
-  Sliders,
-  User,
-  Layers,
   ShoppingBag,
-  Bell,
   X,
-  Menu,
   Camera,
   UserCheck,
+  Target,
+  Flame,
+  Activity,
+  Milestone,
+  Gauge,
+  Layers,
+  CircleDot,
 } from 'lucide-react';
-import { LodestoneCharacter, GearItem, GearSlotKey, GearUpgradeOption, CharacterGearSet } from '../types/ffxiv';
-import { PRESET_GEAR_SETS, getGearSetForCharacter, buildDynamicGearSetFromLodestone } from '../data/gearDatabase';
+import { LodestoneCharacter, GearItem, GearSlotKey, GearUpgradeOption, CharacterGearSet, MeldedMateria } from '../types/ffxiv';
+import { buildDynamicGearSetFromLodestone } from '../data/gearDatabase';
 
 interface CharacterGearViewProps {
   character: LodestoneCharacter;
   isDarkMode: boolean;
-  onNavigateToTab: (tab: 'inventory' | 'relic_planner' | 'encyclopedia' | 'analytics') => void;
+  onNavigateToTab?: (tab: 'inventory' | 'relic_planner' | 'encyclopedia' | 'analytics') => void;
   onOpenAiAdvisorWithPrompt?: (prompt: string) => void;
   onOpenLodestoneSyncModal: () => void;
 }
+
+// Helper to determine Materia Gem Color by Stat
+export const getMateriaColor = (statName: string): { bg: string; border: string; glow: string; text: string } => {
+  const s = (statName || '').toLowerCase();
+  if (s.includes('crit')) {
+    return { bg: 'bg-cyan-400', border: 'border-cyan-300', glow: 'shadow-[0_0_8px_rgba(34,211,238,0.9)]', text: 'text-cyan-300' };
+  }
+  if (s.includes('direct') || s.includes('d.hit')) {
+    return { bg: 'bg-sky-400', border: 'border-sky-300', glow: 'shadow-[0_0_8px_rgba(56,189,248,0.9)]', text: 'text-sky-300' };
+  }
+  if (s.includes('det') || s.includes('determination')) {
+    return { bg: 'bg-purple-400', border: 'border-purple-300', glow: 'shadow-[0_0_8px_rgba(168,85,247,0.9)]', text: 'text-purple-300' };
+  }
+  if (s.includes('speed') || s.includes('skspd') || s.includes('spspd')) {
+    return { bg: 'bg-emerald-400', border: 'border-emerald-300', glow: 'shadow-[0_0_8px_rgba(52,211,153,0.9)]', text: 'text-emerald-300' };
+  }
+  if (s.includes('tenacity') || s.includes('piety')) {
+    return { bg: 'bg-amber-400', border: 'border-amber-300', glow: 'shadow-[0_0_8px_rgba(245,158,11,0.9)]', text: 'text-amber-300' };
+  }
+  return { bg: 'bg-rose-400', border: 'border-rose-300', glow: 'shadow-[0_0_8px_rgba(251,113,133,0.9)]', text: 'text-rose-300' };
+};
 
 export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
   character,
@@ -44,28 +66,17 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
   onOpenAiAdvisorWithPrompt,
   onOpenLodestoneSyncModal,
 }) => {
-  // Active selected character gear set - default to imported active profile
-  const [selectedGearSetId, setSelectedGearSetId] = useState<string>('active-imported');
-  const [displayPhotoType, setDisplayPhotoType] = useState<'portrait' | 'avatar'>('portrait');
   const [imageLoadFailed, setImageLoadFailed] = useState<boolean>(false);
 
   const activeGearSet: CharacterGearSet = useMemo(() => {
-    if (selectedGearSetId === 'active-imported' || !selectedGearSetId) {
-      return buildDynamicGearSetFromLodestone(character);
-    }
-    const foundPreset = PRESET_GEAR_SETS.find((set) => set.id === selectedGearSetId);
-    if (foundPreset) return foundPreset;
     return buildDynamicGearSetFromLodestone(character);
-  }, [selectedGearSetId, character]);
+  }, [character]);
 
   // Active hovered or selected gear slot for detail & upgrade suggestions
   const [activeSlotKey, setActiveSlotKey] = useState<GearSlotKey>('body');
   const [pinnedSlotKey, setPinnedSlotKey] = useState<GearSlotKey | null>('body');
   const [isUpgradeModalOpen, setIsUpgradeModalOpen] = useState<boolean>(false);
   const [copiedNotification, setCopiedNotification] = useState<string | null>(null);
-
-  // Sub-navigation tab inside Character Profile
-  const [subTab, setSubTab] = useState<'character' | 'gear' | 'inventory' | 'loot'>('gear');
 
   // Currently focused item
   const focusedSlot = pinnedSlotKey || activeSlotKey;
@@ -85,218 +96,92 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
     setTimeout(() => setCopiedNotification(null), 3000);
   };
 
-  const getRarityColor = (rarity: string) => {
-    switch (rarity) {
-      case 'relic':
-        return 'text-purple-400 border-purple-500/50 bg-purple-950/40';
-      case 'rare':
-        return 'text-sky-400 border-sky-500/50 bg-sky-950/40';
-      case 'uncommon':
-        return 'text-emerald-400 border-emerald-500/50 bg-emerald-950/40';
-      default:
-        return 'text-slate-300 border-slate-600/50 bg-slate-900/40';
-    }
-  };
+  // Milestone / BiS progression calculation
+  const maxPatchIL = 730; // Dawntrail 7.1 Savage BiS Cap
+  const minTierIL = 270;
+  const currentAvgIL = activeGearSet.averageItemLevel || 270;
+  const progressPercent = Math.min(100, Math.max(15, Math.round(((currentAvgIL - 100) / (maxPatchIL - 100)) * 100)));
 
   return (
     <div
       id="character-gear-screen"
-      className="relative min-h-[calc(100vh-8rem)] w-full overflow-hidden flex flex-col justify-between bg-[#07090E] text-slate-100 select-none font-sans"
+      className="relative min-h-[calc(100vh-8rem)] w-full overflow-hidden flex flex-col justify-between bg-transparent text-slate-100 select-none font-sans"
     >
-      {/* Background Scene: Gothic Dark Castle Ruins with Moonlit Night Sky and Arcane Mist */}
+      {/* Background Atmosphere Subtle Vignette */}
       <div className="absolute inset-0 pointer-events-none z-0">
-        <div
-          className="absolute inset-0 bg-cover bg-center opacity-40 mix-blend-screen scale-105"
-          style={{
-            backgroundImage: `radial-gradient(circle at 50% 40%, rgba(30, 58, 138, 0.45) 0%, rgba(10, 14, 26, 0.95) 75%, #05070B 100%), url('https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=1600&auto=format&fit=crop&q=80')`,
-          }}
-        />
-        {/* Starry Dust Overlay */}
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-blue-900/20 via-transparent to-black" />
-        {/* Soft Vignette */}
-        <div className="absolute inset-0 bg-gradient-to-t from-[#06080D] via-transparent to-[#06080D]/90" />
-      </div>
-
-      {/* Top Header Bar matching Mockup */}
-      <div className="relative z-20 border-b border-cyan-950/60 bg-[#0A0E17]/80 backdrop-blur-md px-4 sm:px-6 py-2.5">
-        <div className="max-w-7xl mx-auto flex items-center justify-between">
-          
-          {/* Left: Mobile Nav Toggle & Brand Indicator */}
-          <div className="flex items-center gap-3">
-            <button
-              id="gear-profile-menu-btn"
-              onClick={() => onNavigateToTab('inventory')}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800/60 transition-colors"
-              title="Return to Main Inventory"
-            >
-              <Menu className="w-5 h-5" />
-            </button>
-            <div className="hidden sm:flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-cyan-400 animate-pulse" />
-              <span className="text-[11px] tracking-wider uppercase font-semibold text-cyan-300/80">
-                Armory Inspection Mode
-              </span>
-            </div>
-          </div>
-
-          {/* Center: Title & Navigation Sub-Tabs matching Mockup */}
-          <div className="flex flex-col items-center">
-            <h2 className="text-xs tracking-[0.25em] uppercase font-bold text-slate-300/90 mb-1">
-              CHARACTER PROFILE
-            </h2>
-            <div className="flex items-center gap-1 sm:gap-4 text-xs font-medium">
-              <button
-                onClick={() => {
-                  setSubTab('character');
-                  onOpenLodestoneSyncModal();
-                }}
-                className={`px-3 py-1 rounded transition-all ${
-                  subTab === 'character'
-                    ? 'text-cyan-300 font-semibold border-b-2 border-cyan-400'
-                    : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                Character
-              </button>
-              <button
-                onClick={() => setSubTab('gear')}
-                className={`relative px-4 py-1 text-cyan-300 font-semibold transition-all ${
-                  subTab === 'gear'
-                    ? 'border-b-2 border-cyan-400 drop-shadow-[0_0_8px_rgba(34,211,238,0.6)]'
-                    : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                Gear
-                {/* Glowing pill underneath */}
-                <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-gradient-to-r from-transparent via-cyan-400 to-transparent" />
-              </button>
-              <button
-                onClick={() => onNavigateToTab('inventory')}
-                className="px-3 py-1 text-slate-400 hover:text-slate-200 transition-all"
-              >
-                Inventory
-              </button>
-              <button
-                onClick={() => onNavigateToTab('encyclopedia')}
-                className="px-3 py-1 text-slate-400 hover:text-slate-200 transition-all"
-              >
-                Loot
-              </button>
-            </div>
-          </div>
-
-          {/* Right: Character Switcher & Quick Actions */}
-          <div className="flex items-center gap-2">
-            {/* Character Preset / Imported Profile Selector */}
-            <div className="relative">
-              <select
-                id="gear-character-selector"
-                value={selectedGearSetId}
-                onChange={(e) => {
-                  setSelectedGearSetId(e.target.value);
-                  setImageLoadFailed(false);
-                }}
-                className="text-xs bg-[#111726] border border-cyan-500/40 text-cyan-200 rounded-lg px-2.5 py-1.5 cursor-pointer focus:outline-none focus:ring-1 focus:ring-cyan-400 shadow-inner font-medium"
-              >
-                <option value="active-imported">
-                  ⭐ {character.name} ({character.activeJob?.name || 'VPR'} Lv{character.activeJob?.level || 100}) [Active Profile]
-                </option>
-                <optgroup label="Preset Archetypes">
-                  {PRESET_GEAR_SETS.map((set) => (
-                    <option key={set.id} value={set.id}>
-                      {set.characterName} ({set.jobAbbr} Lv{set.level})
-                    </option>
-                  ))}
-                </optgroup>
-              </select>
-            </div>
-
-            <button
-              onClick={onOpenLodestoneSyncModal}
-              className="flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs bg-cyan-950/80 hover:bg-cyan-900 border border-cyan-500/30 text-cyan-300 transition-colors shadow-xs"
-              title="Import Character or Custom Photo from Lodestone"
-            >
-              <Camera className="w-3.5 h-3.5 text-cyan-400" />
-              <span className="hidden md:inline font-semibold">Import Photo</span>
-            </button>
-
-            <button
-              onClick={() => showToast('Synced latest character armory stats!')}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-cyan-300 hover:bg-slate-800/60 transition-colors"
-              title="Refresh Gear Stats"
-            >
-              <RefreshCw className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
+        <div className="absolute inset-0 bg-gradient-to-t from-[#06080D] via-transparent to-[#06080D]/60" />
       </div>
 
       {/* Main Interactive Stage */}
-      <div className="relative z-10 flex-1 max-w-7xl w-full mx-auto px-2 sm:px-6 py-4 flex flex-col items-center justify-between">
+      <div className="relative z-10 flex-1 max-w-7xl w-full mx-auto px-2 sm:px-6 py-3 flex flex-col items-center justify-between">
         
-        {/* Character Title & Job Headline */}
+        {/* Character Title, Name & Job Headline */}
         <div className="text-center my-1">
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white drop-shadow-[0_2px_12px_rgba(0,0,0,0.9)] flex items-center justify-center gap-2">
-            <span>{activeGearSet.characterName}</span>
+          {/* Character Title */}
+          {character.title ? (
+            <div className="text-xs font-semibold tracking-widest uppercase text-amber-400/90 mb-0.5 drop-shadow">
+              « {character.title} »
+            </div>
+          ) : (
+            <div className="text-xs font-medium tracking-wider text-cyan-400/75 mb-0.5">
+              « Eorzean Adventurer »
+            </div>
+          )}
+
+          {/* Character Main Name */}
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white drop-shadow-[0_2px_12px_rgba(0,0,0,0.9)] flex items-center justify-center gap-2.5">
+            <span>{character.name || activeGearSet.characterName}</span>
             <span className="inline-flex items-center gap-1 text-[11px] font-medium bg-emerald-950/80 text-emerald-300 border border-emerald-500/40 px-2 py-0.5 rounded-full shadow-xs">
               <UserCheck className="w-3 h-3 text-emerald-400" />
               Lodestone Verified
             </span>
           </h1>
-          <p className="text-xs sm:text-sm font-medium text-cyan-300/90 tracking-wide mt-0.5 drop-shadow">
-            Level {activeGearSet.level} {activeGearSet.job} <span className="text-slate-500 mx-1">|</span> {activeGearSet.server} ({activeGearSet.datacenter})
-          </p>
-          <div className="flex items-center justify-center gap-2 mt-1">
-            <span className="text-[11px] px-2 py-0.5 rounded-full bg-cyan-950/80 border border-cyan-500/30 text-cyan-300 font-mono">
-              Avg Item Level: <strong className="text-white font-bold">{activeGearSet.averageItemLevel}</strong>
+
+          {/* Current Job & Server/DataCenter Headline */}
+          <div className="flex items-center justify-center gap-2 text-xs sm:text-sm font-medium text-cyan-300/90 tracking-wide mt-1.5 drop-shadow">
+            <span className="px-3 py-1 rounded-full bg-cyan-950/70 border border-cyan-500/30 text-cyan-200 font-semibold shadow-[0_0_10px_rgba(34,211,238,0.2)]">
+              Level {character.activeJob?.level || activeGearSet.level} {character.activeJob?.name || activeGearSet.job}
             </span>
-            <span className="text-[11px] px-2 py-0.5 rounded-full bg-amber-950/60 border border-amber-500/30 text-amber-300 font-mono">
-              {activeGearSet.title}
+            <span className="text-slate-500">•</span>
+            <span className="text-slate-300 font-medium">
+              {character.server || activeGearSet.server} ({character.datacenter || activeGearSet.datacenter})
             </span>
           </div>
         </div>
 
-        {/* Center Stage: Hero Character Avatar & Symmetrical Callout Cards */}
-        <div className="relative w-full max-w-5xl flex-1 min-h-[440px] flex items-center justify-center my-2">
-          
-          {/* Summoning Sigil Magic Circle on the Floor */}
-          <div className="absolute bottom-6 left-1/2 -translate-x-1/2 w-80 sm:w-[480px] h-32 sm:h-44 pointer-events-none flex items-center justify-center">
-            {/* Glowing magic circle SVG with rotating runic effect */}
-            <div className="relative w-full h-full flex items-center justify-center">
-              {/* Outer oval ring glow */}
-              <div className="absolute inset-0 rounded-[100%] bg-gradient-to-r from-cyan-500/30 via-purple-500/35 to-blue-500/30 blur-xl animate-pulse" />
-              {/* Rotating SVG Sigil */}
-              <svg
-                viewBox="0 0 400 200"
-                className="w-full h-full text-cyan-400/70 drop-shadow-[0_0_20px_rgba(34,211,238,0.8)]"
-              >
-                <ellipse cx="200" cy="100" rx="180" ry="70" fill="none" stroke="currentColor" strokeWidth="2" strokeDasharray="6 4" />
-                <ellipse cx="200" cy="100" rx="140" ry="50" fill="none" stroke="#A855F7" strokeWidth="1.5" />
-                <ellipse cx="200" cy="100" rx="90" ry="32" fill="none" stroke="#38BDF8" strokeWidth="1" strokeDasharray="3 3" />
-                {/* Cross Sigil Lines */}
-                <line x1="20" y1="100" x2="380" y2="100" stroke="currentColor" strokeWidth="0.75" strokeOpacity="0.4" />
-                <line x1="200" y1="30" x2="200" y2="170" stroke="currentColor" strokeWidth="0.75" strokeOpacity="0.4" />
-              </svg>
-            </div>
+        {/* Center Stage: Hero Character Avatar & Symmetrical Equipment Columns */}
+        <div className="relative w-full max-w-5xl flex-1 min-h-[460px] flex items-center justify-center my-2">
+
+          {/* Ambient Glowing Pedestal & Atmospheric Floor Platform Aura */}
+          <div className="absolute -bottom-2 left-1/2 -translate-x-1/2 w-[340px] sm:w-[540px] h-36 sm:h-48 pointer-events-none flex items-center justify-center z-0">
+            {/* Wide soft radiant floor bloom with purple/pink tint */}
+            <div className="absolute inset-0 rounded-[100%] bg-gradient-to-t from-cyan-500/40 via-fuchsia-600/30 to-transparent blur-3xl animate-pulse-glow" />
+            {/* Concentrated glowing pedestal base spotlight */}
+            <div className="w-72 sm:w-[420px] h-20 sm:h-28 rounded-[100%] bg-gradient-to-r from-cyan-400/50 via-purple-400/45 to-pink-500/45 blur-2xl animate-pulse shadow-[0_0_50px_rgba(236,72,153,0.4)]" />
+            {/* Luminous ground contact reflection ellipse */}
+            <div className="w-48 sm:w-72 h-8 sm:h-12 rounded-[100%] bg-cyan-300/30 blur-lg" />
           </div>
 
-          {/* Hero Character Visual / Authentic Lodestone Portrait */}
-          <div className="relative z-10 w-64 sm:w-80 h-[380px] sm:h-[450px] flex items-center justify-center group">
-            <div className="relative w-full h-full flex items-center justify-center">
-              {/* Glowing Aura Behind Character */}
-              <div className="absolute inset-0 bg-gradient-to-t from-cyan-500/25 via-indigo-500/20 to-transparent rounded-full blur-2xl pointer-events-none" />
+          {/* Hero Character Visual / Authentic Lodestone Portrait with Rounded Glass Mask & Front Border */}
+          <div className="relative z-10 h-[390px] sm:h-[460px] aspect-[640/873] flex items-center justify-center group">
+            
+            {/* Volumetric Rotating Multi-Spectral Aura Behind Character (Radiating Freely) */}
+            <div className="absolute -inset-10 bg-[radial-gradient(circle_at_center,rgba(236,72,153,0.55)_0%,rgba(168,85,247,0.45)_35%,rgba(34,211,238,0.5)_65%,transparent_80%)] rounded-full blur-3xl pointer-events-none animate-spin-slow" />
+            <div className="absolute -inset-6 bg-[conic-gradient(from_0deg,rgba(34,211,238,0.55),rgba(168,85,247,0.6),rgba(244,114,182,0.65),rgba(59,130,246,0.5),rgba(34,211,238,0.55))] rounded-full blur-2xl pointer-events-none animate-spin-slow-reverse" />
+            <div className="absolute inset-0 bg-gradient-to-t from-cyan-400/60 via-fuchsia-500/50 to-indigo-500/40 rounded-full blur-xl pointer-events-none animate-pulse-glow" />
+
+            {/* Masked Character Container with Rounded Edges & Tight Outer Border */}
+            <div className="relative w-full h-full rounded-2xl overflow-hidden shadow-[0_4px_30px_rgba(0,0,0,0.85)] border border-cyan-400/40 group-hover:border-cyan-300/80 transition-colors duration-300">
               
-              {/* Real In-Game Character Photo from Lodestone */}
+              {/* Real In-Game Full Body Character Photo from Lodestone (Edge-to-Edge Flush Fit) */}
               <img
                 src={
                   imageLoadFailed
                     ? activeGearSet.avatarUrl || `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(activeGearSet.characterName)}`
-                    : displayPhotoType === 'portrait'
-                    ? activeGearSet.characterArtworkUrl || activeGearSet.avatarUrl
-                    : activeGearSet.avatarUrl || activeGearSet.characterArtworkUrl
+                    : activeGearSet.characterArtworkUrl || activeGearSet.avatarUrl
                 }
                 alt={activeGearSet.characterName}
-                className="max-h-full w-auto object-contain drop-shadow-[0_15px_35px_rgba(0,0,0,0.9)] filter contrast-105 brightness-105 transition-all duration-300 hover:scale-[1.02]"
+                className="w-full h-full object-cover object-center filter contrast-105 brightness-105 transition-transform duration-300 group-hover:scale-[1.03]"
                 referrerPolicy="no-referrer"
                 onError={(e) => {
                   if (!imageLoadFailed && activeGearSet.avatarUrl) {
@@ -307,42 +192,11 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
                 }}
               />
 
-              {/* Radiant Light Particles overlay */}
-              <div className="absolute inset-0 bg-gradient-to-b from-transparent via-transparent to-[#07090E]/90 pointer-events-none" />
+              {/* Subtle soft gradient highlight at the very bottom edge */}
+              <div className="absolute bottom-0 inset-x-0 h-10 bg-gradient-to-t from-[#080C16]/70 to-transparent pointer-events-none z-10" />
 
-              {/* Photo Mode Toggle Floating Pill (Hover or Touch) */}
-              <div className="absolute bottom-2 z-30 flex items-center gap-1.5 bg-[#0A0E17]/90 backdrop-blur-md px-2.5 py-1 rounded-full border border-cyan-500/40 shadow-lg opacity-90 hover:opacity-100 transition-opacity">
-                <button
-                  onClick={() => setDisplayPhotoType('portrait')}
-                  className={`text-[10px] font-semibold px-2 py-0.5 rounded-full transition-all cursor-pointer ${
-                    displayPhotoType === 'portrait'
-                      ? 'bg-cyan-500 text-slate-950 shadow-xs'
-                      : 'text-slate-400 hover:text-white'
-                  }`}
-                  title="Show Full Body Lodestone Portrait"
-                >
-                  Full Body
-                </button>
-                <button
-                  onClick={() => setDisplayPhotoType('avatar')}
-                  className={`text-[10px] font-semibold px-2 py-0.5 rounded-full transition-all cursor-pointer ${
-                    displayPhotoType === 'avatar'
-                      ? 'bg-cyan-500 text-slate-950 shadow-xs'
-                      : 'text-slate-400 hover:text-white'
-                  }`}
-                  title="Show Face Avatar"
-                >
-                  Face Avatar
-                </button>
-                <button
-                  onClick={onOpenLodestoneSyncModal}
-                  className="text-[10px] text-cyan-300 hover:text-cyan-200 border-l border-cyan-900/60 pl-1.5 flex items-center gap-0.5"
-                  title="Import from Lodestone"
-                >
-                  <Camera className="w-2.5 h-2.5" />
-                  Sync
-                </button>
-              </div>
+              {/* Front Floating Rounded Glass Frame & Highlight Rim (No dark inner shadow) */}
+              <div className="absolute inset-0 rounded-2xl border border-white/10 shadow-[inset_0_1px_1px_rgba(255,255,255,0.25)] pointer-events-none z-20" />
             </div>
           </div>
 
@@ -541,10 +395,10 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
 
         {/* Hovered / Pinned Item Upgrade Panel (Bottom Overlay Drawer) */}
         {currentItem && (
-          <div className="relative z-30 w-full max-w-4xl bg-[#0C111D]/90 backdrop-blur-xl border border-cyan-500/40 rounded-xl p-3 sm:p-4 shadow-[0_8px_32px_rgba(0,0,0,0.8)] my-2">
+          <div className="relative z-30 w-full max-w-4xl bg-[#0C111D]/95 backdrop-blur-xl border border-cyan-500/40 rounded-xl p-3 sm:p-4 shadow-[0_8px_32px_rgba(0,0,0,0.8)] my-1.5">
             <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-3 border-b border-cyan-950/60 pb-3">
               
-              {/* Item Overview */}
+              {/* Item Overview & 🌟 IDEA 3: Rich Materia Melded Tray */}
               <div className="flex items-center gap-3">
                 <div className="relative w-12 h-12 rounded-lg bg-[#0A0D15] border border-cyan-500/50 p-1 flex items-center justify-center shadow-[0_0_12px_rgba(34,211,238,0.3)]">
                   <img
@@ -567,13 +421,42 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
                       {currentItem.slotLabel}
                     </span>
                   </div>
-                  <p className="text-xs text-slate-400 flex items-center gap-2 mt-0.5">
-                    <span>Source: {currentItem.sourceSummary || 'Eorzea Gear Vendor / Dungeon'}</span>
-                    <span className="text-slate-600">•</span>
-                    <span className="text-cyan-300">
-                      Materia: {(currentItem.meldedMateria || []).length}/{currentItem.materiaSlots || 0} Melded
+                  
+                  {/* Materia Melds Display in Drawer */}
+                  <div className="flex flex-wrap items-center gap-2 mt-1">
+                    <span className="text-[11px] text-slate-400">
+                      Source: {currentItem.sourceSummary || 'Eorzea Gear Vendor / Dungeon'}
                     </span>
-                  </p>
+                    
+                    {/* Melded Gems visual pills */}
+                    {currentItem.materiaSlots && currentItem.materiaSlots > 0 ? (
+                      <div className="flex items-center gap-1.5 bg-[#090D17] border border-cyan-900/60 px-2 py-0.5 rounded-md">
+                        <span className="text-[10px] text-cyan-300 font-semibold">Materia:</span>
+                        {(currentItem.meldedMateria || []).map((m, mIdx) => {
+                          const style = getMateriaColor(m.stat || m.name);
+                          return (
+                            <span
+                              key={mIdx}
+                              className={`inline-flex items-center gap-1 text-[10px] font-mono font-bold px-1.5 py-0.2 rounded-full ${style.bg}/20 border ${style.border} ${style.text} ${style.glow}`}
+                              title={`${m.name}: +${m.value} ${m.stat}`}
+                            >
+                              <span className={`w-1.5 h-1.5 rounded-full ${style.bg} animate-pulse`} />
+                              +{m.value} {m.stat?.slice(0, 4)}
+                            </span>
+                          );
+                        })}
+                        {Array.from({ length: Math.max(0, (currentItem.materiaSlots || 0) - (currentItem.meldedMateria?.length || 0)) }).map((_, eIdx) => (
+                          <span
+                            key={eIdx}
+                            className="w-3.5 h-3.5 rounded-full border border-dashed border-slate-600 flex items-center justify-center text-[8px] text-slate-500"
+                            title="Open Materia Socket"
+                          >
+                            +
+                          </span>
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
                 </div>
               </div>
 
@@ -605,7 +488,7 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
             </div>
 
             {/* Quick Upgrade Recommendations Cards */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 sm:gap-3 mt-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 sm:gap-3 mt-2.5">
               {(currentItem.upgrades || []).length === 0 ? (
                 <div className="col-span-full py-2 px-3 rounded-lg bg-[#0E1524]/60 border border-slate-800 text-xs text-slate-400 flex items-center justify-between">
                   <span>No immediate upgrade pathways registered for this specific piece.</span>
@@ -616,7 +499,7 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
                   <div
                     key={idx}
                     onClick={() => setIsUpgradeModalOpen(true)}
-                    className="p-2.5 rounded-lg bg-[#0E1524]/90 border border-slate-700/60 hover:border-cyan-400/80 transition-all cursor-pointer group"
+                    className="p-2.5 rounded-lg bg-[#0E1524]/90 border border-slate-700/60 hover:border-cyan-400/80 transition-all cursor-pointer group shadow-sm hover:shadow-[0_0_12px_rgba(34,211,238,0.2)]"
                   >
                     <div className="flex items-center justify-between gap-1 mb-1">
                       <span className="text-[10px] font-bold uppercase tracking-wider text-cyan-400">
@@ -655,10 +538,10 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
           </div>
         )}
 
-        {/* Bottom HUD: Stats Attributes Bar (Matching Mockup HUD Exactly) */}
+        {/* Bottom HUD: Stats Attributes Bar with Glowing Meters */}
         <div
           id="gear-stats-hud"
-          className="relative z-20 w-full max-w-4xl bg-[#090D16]/90 backdrop-blur-md border border-cyan-900/50 rounded-xl px-4 py-2.5 shadow-[0_4px_24px_rgba(0,0,0,0.8)] mt-2"
+          className="relative z-20 w-full max-w-4xl bg-[#090D16]/90 backdrop-blur-md border border-cyan-900/50 rounded-xl px-4 py-2 shadow-[0_4px_24px_rgba(0,0,0,0.8)] mt-1"
         >
           <div className="grid grid-cols-4 sm:grid-cols-8 gap-3 text-center">
             
@@ -667,7 +550,7 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
               <span className="text-[10px] uppercase font-bold text-slate-400">HP</span>
               <span className="text-xs sm:text-sm font-bold text-white font-mono">{activeGearSet.statsHud.hp}</span>
               <div className="w-full h-1 bg-slate-800 rounded-full mt-1 overflow-hidden">
-                <div className="h-full bg-emerald-400 w-full rounded-full" />
+                <div className="h-full bg-emerald-400 w-full rounded-full shadow-[0_0_6px_rgba(52,211,153,0.8)]" />
               </div>
             </div>
 
@@ -676,52 +559,52 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
               <span className="text-[10px] uppercase font-bold text-slate-400">MP</span>
               <span className="text-xs sm:text-sm font-bold text-white font-mono">{activeGearSet.statsHud.mp}</span>
               <div className="w-full h-1 bg-slate-800 rounded-full mt-1 overflow-hidden">
-                <div className="h-full bg-blue-400 w-3/4 rounded-full" />
+                <div className="h-full bg-blue-400 w-3/4 rounded-full shadow-[0_0_6px_rgba(96,165,250,0.8)]" />
               </div>
             </div>
 
             {/* STR */}
             <div className="flex flex-col items-center">
               <span className="text-[10px] uppercase font-bold text-slate-400">STR</span>
-              <span className="text-xs sm:text-sm font-bold text-white font-mono">{activeGearSet.statsHud.str}</span>
+              <span className="text-xs sm:text-sm font-bold text-amber-300 font-mono">{activeGearSet.statsHud.str}</span>
               <div className="w-full h-1 bg-slate-800 rounded-full mt-1 overflow-hidden">
-                <div className="h-full bg-amber-400 w-4/5 rounded-full" />
+                <div className="h-full bg-amber-400 w-4/5 rounded-full shadow-[0_0_6px_rgba(251,191,36,0.8)]" />
               </div>
             </div>
 
             {/* VIT */}
             <div className="flex flex-col items-center">
               <span className="text-[10px] uppercase font-bold text-slate-400">VIT</span>
-              <span className="text-xs sm:text-sm font-bold text-white font-mono">{activeGearSet.statsHud.vit}</span>
+              <span className="text-xs sm:text-sm font-bold text-emerald-300 font-mono">{activeGearSet.statsHud.vit}</span>
               <div className="w-full h-1 bg-slate-800 rounded-full mt-1 overflow-hidden">
-                <div className="h-full bg-orange-400 w-4/5 rounded-full" />
+                <div className="h-full bg-emerald-400 w-4/5 rounded-full shadow-[0_0_6px_rgba(52,211,153,0.8)]" />
               </div>
             </div>
 
             {/* CRIT */}
             <div className="flex flex-col items-center">
-              <span className="text-[10px] uppercase font-bold text-slate-400">Crit</span>
-              <span className="text-xs sm:text-sm font-bold text-cyan-300 font-mono">{activeGearSet.statsHud.crit}</span>
+              <span className="text-[10px] uppercase font-bold text-cyan-400">Crit</span>
+              <span className="text-xs sm:text-sm font-bold text-cyan-300 font-mono drop-shadow-[0_0_6px_rgba(34,211,238,0.7)]">{activeGearSet.statsHud.crit}</span>
               <div className="w-full h-1 bg-slate-800 rounded-full mt-1 overflow-hidden">
-                <div className="h-full bg-cyan-400 w-2/3 rounded-full" />
+                <div className="h-full bg-cyan-400 w-2/3 rounded-full shadow-[0_0_6px_rgba(34,211,238,0.8)]" />
               </div>
             </div>
 
             {/* DIRECT HIT */}
             <div className="flex flex-col items-center">
-              <span className="text-[10px] uppercase font-bold text-slate-400">Direct Hit</span>
-              <span className="text-xs sm:text-sm font-bold text-white font-mono">{activeGearSet.statsHud.directHit}</span>
+              <span className="text-[10px] uppercase font-bold text-sky-400">Direct Hit</span>
+              <span className="text-xs sm:text-sm font-bold text-sky-300 font-mono drop-shadow-[0_0_6px_rgba(56,189,248,0.7)]">{activeGearSet.statsHud.directHit}</span>
               <div className="w-full h-1 bg-slate-800 rounded-full mt-1 overflow-hidden">
-                <div className="h-full bg-sky-400 w-1/2 rounded-full" />
+                <div className="h-full bg-sky-400 w-1/2 rounded-full shadow-[0_0_6px_rgba(56,189,248,0.8)]" />
               </div>
             </div>
 
             {/* DET */}
             <div className="flex flex-col items-center">
-              <span className="text-[10px] uppercase font-bold text-slate-400">Det</span>
-              <span className="text-xs sm:text-sm font-bold text-white font-mono">{activeGearSet.statsHud.det}</span>
+              <span className="text-[10px] uppercase font-bold text-purple-400">Det</span>
+              <span className="text-xs sm:text-sm font-bold text-purple-300 font-mono drop-shadow-[0_0_6px_rgba(168,85,247,0.7)]">{activeGearSet.statsHud.det}</span>
               <div className="w-full h-1 bg-slate-800 rounded-full mt-1 overflow-hidden">
-                <div className="h-full bg-indigo-400 w-3/5 rounded-full" />
+                <div className="h-full bg-purple-400 w-3/5 rounded-full shadow-[0_0_6px_rgba(168,85,247,0.8)]" />
               </div>
             </div>
 
@@ -734,7 +617,7 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
                 {activeGearSet.statsHud.tenacity || activeGearSet.statsHud.skillSpeed || 100}
               </span>
               <div className="w-full h-1 bg-slate-800 rounded-full mt-1 overflow-hidden">
-                <div className="h-full bg-purple-400 w-1/2 rounded-full" />
+                <div className="h-full bg-indigo-400 w-1/2 rounded-full shadow-[0_0_6px_rgba(129,140,248,0.8)]" />
               </div>
             </div>
           </div>
@@ -913,7 +796,7 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
   );
 };
 
-// Reusable Gear Callout Card Component with Leader Line style (matching Mockup)
+// Reusable Gear Callout Card Component with 🌟 IDEA 3: Glowing Materia Socket Orbs
 interface GearCalloutCardProps {
   item: GearItem;
   slotKey: GearSlotKey;
@@ -956,6 +839,10 @@ const GearCalloutCard: React.FC<GearCalloutCardProps> = ({
   const isHighlighted = isPinned || isActive;
   const slotDisplayName = SLOT_LABEL_MAP[slotKey] || item.slotLabel || slotKey;
 
+  // Compute Materia Socket Visuals
+  const totalSlots = item.materiaSlots || (item.meldedMateria ? item.meldedMateria.length : 0);
+  const meldedList = item.meldedMateria || [];
+
   return (
     <div
       onMouseEnter={onHover}
@@ -980,7 +867,7 @@ const GearCalloutCard: React.FC<GearCalloutCardProps> = ({
         />
         {/* Glowing Indicator for available upgrades */}
         {item.upgrades && item.upgrades.length > 0 && (
-          <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-[#07090E]" />
+          <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-[#07090E] shadow-[0_0_8px_rgba(52,211,153,0.9)]" />
         )}
       </div>
 

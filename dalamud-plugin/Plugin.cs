@@ -157,8 +157,9 @@ namespace EorzeaLootLedger
 
             Task.Run(async () =>
             {
+                lastInventoryChecksum = 0; // Force sync on retainer interaction
                 await Task.Delay(800); // Allow retainer container structures to populate
-                await PushInventorySnapshotAsync();
+                await PushInventorySnapshotAsync(true);
             });
         }
 
@@ -169,8 +170,9 @@ namespace EorzeaLootLedger
 
             Task.Run(async () =>
             {
+                lastInventoryChecksum = 0;
                 await Task.Delay(600); // Allow saddlebag container structures to populate
-                await PushInventorySnapshotAsync();
+                await PushInventorySnapshotAsync(true);
             });
         }
 
@@ -224,8 +226,8 @@ namespace EorzeaLootLedger
                             if (item != null && item->ItemId > 0)
                             {
                                 totalItems++;
-                                // FNV-1a hash step over slot, id, quantity, flags, and materia
-                                ulong slotVal = (ulong)i ^ ((ulong)item->ItemId << 16) ^ ((ulong)item->Quantity << 32) ^ ((ulong)item->Flags << 48);
+                                // Salt with (ulong)bag * 1000UL to ensure moving between bags triggers different checksum
+                                ulong slotVal = ((ulong)bag * 1000UL) ^ (ulong)i ^ ((ulong)item->ItemId << 16) ^ ((ulong)item->Quantity << 32) ^ ((ulong)item->Flags << 48);
                                 currentChecksum ^= slotVal;
                                 currentChecksum *= 1099511628211UL;
                             }
@@ -246,7 +248,39 @@ namespace EorzeaLootLedger
                                 var item = container->GetInventorySlot(i);
                                 if (item != null && item->ItemId > 0)
                                 {
-                                    ulong slotVal = 2000UL ^ (ulong)i ^ ((ulong)item->ItemId << 16) ^ ((ulong)item->Quantity << 32);
+                                    ulong slotVal = 20000UL ^ ((ulong)saddle * 1000UL) ^ (ulong)i ^ ((ulong)item->ItemId << 16) ^ ((ulong)item->Quantity << 32);
+                                    currentChecksum ^= slotVal;
+                                    currentChecksum *= 1099511628211UL;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (Configuration.IncludeRetainers)
+                {
+                    var retainerTypes = new[]
+                    {
+                        InventoryType.RetainerPage1,
+                        InventoryType.RetainerPage2,
+                        InventoryType.RetainerPage3,
+                        InventoryType.RetainerPage4,
+                        InventoryType.RetainerPage5,
+                        InventoryType.RetainerPage6,
+                        InventoryType.RetainerPage7,
+                    };
+
+                    foreach (var retType in retainerTypes)
+                    {
+                        var container = invManager->GetInventoryContainer(retType);
+                        if (container != null)
+                        {
+                            for (int i = 0; i < container->Size; i++)
+                            {
+                                var item = container->GetInventorySlot(i);
+                                if (item != null && item->ItemId > 0)
+                                {
+                                    ulong slotVal = 50000UL ^ ((ulong)retType * 1000UL) ^ (ulong)i ^ ((ulong)item->ItemId << 16) ^ ((ulong)item->Quantity << 32);
                                     currentChecksum ^= slotVal;
                                     currentChecksum *= 1099511628211UL;
                                 }
@@ -458,6 +492,32 @@ namespace EorzeaLootLedger
                         (InventoryType.RetainerPage7, 150),
                     };
 
+                    int retainerIndex = 0;
+                    string retainerName = "Retainer 1";
+                    try
+                    {
+                        var retManager = RetainerManager.Instance();
+                        if (retManager != null && retManager->Ready != 0)
+                        {
+                            var activeRet = retManager->GetActiveRetainer();
+                            if (activeRet != null)
+                            {
+                                retainerName = activeRet->Name.ToString();
+                                for (int i = 0; i < 10; i++)
+                                {
+                                    if (retManager->Retainers[i].RetainerId == activeRet->RetainerId)
+                                    {
+                                        retainerIndex = i;
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    catch { /* Fallback to default index 0 */ }
+
+                    string locationKey = $"retainer_{retainerIndex + 1}";
+
                     foreach (var (retType, slotOffset) in retainerTypes)
                     {
                         var container = invManager->GetInventoryContainer(retType);
@@ -473,7 +533,8 @@ namespace EorzeaLootLedger
                                 itemId = (int)item->ItemId,
                                 quantity = (int)item->Quantity,
                                 isHQ = (item->Flags & InventoryItem.ItemFlags.HighQuality) != 0,
-                                location = "retainer_1",
+                                location = locationKey,
+                                retainerName = retainerName,
                                 slot = slot + slotOffset
                             });
                         }

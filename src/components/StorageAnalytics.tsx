@@ -5,38 +5,19 @@ import {
   Shield,
   Award,
   Layers,
-  Sparkles,
-  Download,
-  Upload,
-  RefreshCw,
   HardDrive,
-  CheckCircle2,
 } from 'lucide-react';
 import { InventorySlot, StorageLocation } from '../types/ffxiv';
 
 interface StorageAnalyticsProps {
   inventory: InventorySlot[];
-  onImportBackup: (backup: InventorySlot[]) => void;
   isDarkMode: boolean;
 }
 
-const BAG_CAPACITIES: { id: StorageLocation; label: string; maxSlots: number }[] = [
-  { id: 'inventory_1', label: 'Bag 1', maxSlots: 35 },
-  { id: 'inventory_2', label: 'Bag 2', maxSlots: 35 },
-  { id: 'inventory_3', label: 'Bag 3', maxSlots: 35 },
-  { id: 'inventory_4', label: 'Bag 4', maxSlots: 35 },
-  { id: 'saddlebag', label: 'Chocobo Saddlebag', maxSlots: 70 },
-  { id: 'retainer_1', label: 'Retainer 1', maxSlots: 175 },
-  { id: 'retainer_2', label: 'Retainer 2', maxSlots: 175 },
-];
-
 export const StorageAnalytics: React.FC<StorageAnalyticsProps> = ({
   inventory,
-  onImportBackup,
   isDarkMode,
 }) => {
-  const [importStatus, setImportStatus] = React.useState<string | null>(null);
-
   // Aggregate Metrics
   const totalItemsCount = inventory.reduce((acc, curr) => acc + (curr?.quantity || 0), 0);
   const totalGilValue = inventory.reduce((acc, curr) => {
@@ -68,50 +49,48 @@ export const StorageAnalytics: React.FC<StorageAnalyticsProps> = ({
     categoryStats[cat].items += 1;
   });
 
-  // Export JSON backup
-  const handleExportJSON = () => {
-    const dataStr = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(inventory, null, 2));
-    const downloadAnchor = document.createElement('a');
-    downloadAnchor.setAttribute('href', dataStr);
-    downloadAnchor.setAttribute('download', `ffxiv-inventory-backup-${new Date().toISOString().slice(0, 10)}.json`);
-    document.body.appendChild(downloadAnchor);
-    downloadAnchor.click();
-    downloadAnchor.remove();
-  };
+  // Calculate dynamic list of all active storage locations with custom retainer names
+  const bagCapacities = React.useMemo(() => {
+    const list: { id: StorageLocation; label: string; maxSlots: number; isRetainer?: boolean }[] = [
+      { id: 'inventory_1', label: 'Bag 1', maxSlots: 35 },
+      { id: 'inventory_2', label: 'Bag 2', maxSlots: 35 },
+      { id: 'inventory_3', label: 'Bag 3', maxSlots: 35 },
+      { id: 'inventory_4', label: 'Bag 4', maxSlots: 35 },
+      { id: 'saddlebag', label: 'Chocobo Saddlebag', maxSlots: 70 },
+    ];
 
-  // Import JSON backup
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    // Find all retainers present in inventory or up to max detected retainer number (minimum 2, up to 10)
+    let maxRetainerFound = 2;
+    const retainerCustomNames = new Map<number, string>();
 
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      try {
-        const parsed = JSON.parse(event.target?.result as string);
-        if (Array.isArray(parsed)) {
-          onImportBackup(parsed);
-          setImportStatus(`Successfully restored ${parsed.length} slots from backup.`);
-          setTimeout(() => setImportStatus(null), 4000);
+    inventory.forEach((slot) => {
+      if (slot.location?.startsWith('retainer_')) {
+        const num = parseInt(slot.location.replace('retainer_', ''), 10);
+        if (!isNaN(num)) {
+          if (num > maxRetainerFound) maxRetainerFound = Math.min(10, num);
+          if (slot.retainerName && !retainerCustomNames.has(num)) {
+            retainerCustomNames.set(num, slot.retainerName);
+          }
         }
-      } catch (err) {
-        setImportStatus('Failed to parse backup JSON file.');
-        setTimeout(() => setImportStatus(null), 4000);
       }
-    };
-    reader.readAsText(file);
-  };
+    });
+
+    for (let i = 1; i <= maxRetainerFound; i++) {
+      const customName = retainerCustomNames.get(i);
+      const label = customName ? `Retainer: ${customName}` : `Retainer ${i}`;
+      list.push({
+        id: `retainer_${i}` as StorageLocation,
+        label,
+        maxSlots: 175,
+        isRetainer: true,
+      });
+    }
+
+    return list;
+  }, [inventory]);
 
   return (
     <div className="space-y-6 animate-fade-in">
-      {importStatus && (
-        <div className={`p-3 rounded-xl border flex items-center gap-2 text-xs font-semibold ${
-          isDarkMode ? 'bg-emerald-950/50 border-emerald-500/40 text-emerald-300 shadow-[0_0_15px_rgba(16,185,129,0.2)]' : 'bg-emerald-50 border-emerald-200 text-emerald-800'
-        }`}>
-          <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-          <span>{importStatus}</span>
-        </div>
-      )}
-
       {/* Top 4 KPI Metrics */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Metric 1: Total Estimated Market Gil */}
@@ -220,8 +199,8 @@ export const StorageAnalytics: React.FC<StorageAnalyticsProps> = ({
             <span className={`text-xs ${isDarkMode ? 'text-slate-400' : 'text-slate-400'}`}>140 Main Bag Slots</span>
           </div>
 
-          <div className="space-y-3.5">
-            {BAG_CAPACITIES.map((bag) => {
+          <div className="space-y-3.5 max-h-[380px] overflow-y-auto pr-1">
+            {bagCapacities.map((bag) => {
               const currentSlots = inventory.filter((s) => s.location === bag.id).length;
               const percent = Math.min(100, Math.round((currentSlots / bag.maxSlots) * 100));
 
@@ -266,7 +245,7 @@ export const StorageAnalytics: React.FC<StorageAnalyticsProps> = ({
               <span className={`text-xs ${isDarkMode ? 'text-slate-400' : 'text-slate-400'}`}>{Object.keys(categoryStats).length} Types</span>
             </div>
 
-            <div className="space-y-2 max-h-[190px] overflow-y-auto pr-1">
+            <div className="space-y-2 max-h-[300px] overflow-y-auto pr-1">
               {Object.entries(categoryStats).map(([cat, stat]) => (
                 <div
                   key={cat}
@@ -281,41 +260,6 @@ export const StorageAnalytics: React.FC<StorageAnalyticsProps> = ({
                   </div>
                 </div>
               ))}
-            </div>
-          </div>
-
-          {/* Backup & Export Actions */}
-          <div className={`pt-4 border-t space-y-2.5 ${isDarkMode ? 'border-cyan-950/60' : 'border-slate-200'}`}>
-            <h5 className={`text-xs font-bold uppercase tracking-wider ${isDarkMode ? 'text-slate-400' : 'text-slate-400'}`}>
-              Inventory Backup & Sync
-            </h5>
-            <div className="flex items-center gap-3">
-              <button
-                onClick={handleExportJSON}
-                className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border text-xs font-semibold transition-all ${
-                  isDarkMode
-                    ? 'border-cyan-500/40 bg-cyan-950/40 hover:bg-cyan-900/50 text-cyan-300 shadow-[0_0_15px_rgba(6,182,212,0.15)]'
-                    : 'border-sky-500/30 bg-sky-500/10 hover:bg-sky-500/20 text-sky-700'
-                }`}
-              >
-                <Download className="w-4 h-4" />
-                <span>Export JSON Backup</span>
-              </button>
-
-              <label className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border text-xs font-semibold cursor-pointer transition-all ${
-                isDarkMode
-                  ? 'border-cyan-950/80 bg-[#07090E] hover:bg-[#121927] hover:border-cyan-500/40 text-slate-200'
-                  : 'border-slate-300 bg-slate-100 hover:bg-slate-200 text-slate-700'
-              }`}>
-                <Upload className="w-4 h-4" />
-                <span>Restore Backup</span>
-                <input
-                  type="file"
-                  accept=".json"
-                  onChange={handleFileChange}
-                  className="hidden"
-                />
-              </label>
             </div>
           </div>
         </div>

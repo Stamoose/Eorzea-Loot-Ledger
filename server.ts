@@ -1178,58 +1178,121 @@ function extractAllInventoryItems(payload: any): any[] {
 
   // AI Loot Advisor & Farm Route Recommender
   app.post('/api/ai/analyze-loot', async (req, res) => {
-    const { prompt, items, characterJob, userQuestion } = req.body;
+    const { items, characterJob, userQuestion } = req.body;
     const ai = getAI();
 
-    // Helper to generate comprehensive dynamic inventory guidance
+    // Comprehensive local ledger audit engine if Gemini is offline or fallback is needed
     const generateLocalInventoryAdvice = () => {
       const itemList = Array.isArray(items) ? items : [];
-      const sellMb = itemList.filter((i: any) => i.verdict === 'sell_mb' || (i.category === 'Materia' && i.quantity > 5));
-      const gcTurnIn = itemList.filter((i: any) => i.verdict === 'turn_in_gc' || i.category === 'Gear');
-      const keepRelicOrCraft = itemList.filter((i: any) => i.verdict === 'keep' || i.category === 'Crafting' || i.category === 'Currency');
-      const vendorJunk = itemList.filter((i: any) => i.verdict === 'vendor' || i.verdict === 'discard');
 
-      let responseText = `### 💰 Tataru's Inventory Ledger & Recommendations\n\n`;
-      responseText += `*Analysis prepared for **${characterJob || 'Warrior of Light'}** regarding: "${userQuestion || 'Inventory Optimization'}"*\n\n`;
+      const urgentRaid = itemList.filter(
+        (i: any) =>
+          i.verdict === 'raid_exchange' ||
+          i.category === 'Raid Totem & Token' ||
+          (typeof i.name === 'string' && (i.name.includes('Holosleeve') || i.name.includes('Totem') || i.name.includes('Book') || i.name.includes('Glaze') || i.name.includes('Twine')))
+      );
 
+      const sellMb = itemList.filter(
+        (i: any) =>
+          i.verdict === 'sell_market' ||
+          i.verdict === 'high_value_craft' ||
+          i.category === 'Materia & Catalyst' ||
+          (i.isTradable && (i.marketEstimateGil || 0) >= 3000)
+      );
+
+      const gcTurnIn = itemList.filter(
+        (i: any) =>
+          i.verdict === 'gc_turnin' ||
+          i.category === 'Gear & Glamour' ||
+          (typeof i.name === 'string' && (i.name.includes('Armor') || i.name.includes('Coatee') || i.name.includes('Ring') || i.name.includes('Greaves')))
+      );
+
+      const keepRelic = itemList.filter(
+        (i: any) =>
+          i.verdict === 'relic_essential' ||
+          i.verdict === 'custom_delivery' ||
+          i.category === 'Relic Weapon Material' ||
+          i.category === 'Currency & Scrip' ||
+          (typeof i.name === 'string' && (i.name.includes('Manderville') || i.name.includes('Anima') || i.name.includes('Aethersand') || i.name.includes('Alchemical')))
+      );
+
+      const vendorDiscard = itemList.filter(
+        (i: any) =>
+          i.verdict === 'safe_vendor' ||
+          i.category === 'Miscellany & Salvage' ||
+          (!i.isTradable && !urgentRaid.includes(i) && !keepRelic.includes(i) && !gcTurnIn.includes(i))
+      );
+
+      let responseText = `### 💰 Tataru's Inventory Audit Ledger\n\n`;
+      responseText += `*Analysis prepared for **${characterJob || 'Warrior of Light'}** regarding: "${userQuestion || 'Full Bag Optimization'}"*\n\n`;
+
+      // 1. Raid Exchanges & Urgent Tokens
+      if (urgentRaid.length > 0) {
+        responseText += `### ⚡ Current Endgame Raid & Trial Tokens\n\n`;
+        urgentRaid.forEach((i: any) => {
+          const loc = i.location ? ` (${i.location})` : '';
+          const trade = Array.isArray(i.tradeIns) && i.tradeIns.length > 0 ? ` Exchange with **${i.tradeIns[0]}**.` : '';
+          responseText += `* **${i.name}** (x${i.quantity}${loc})\n`;
+          responseText += `  * **Verdict:** **EXCHANGE IMMEDIATELY**\n`;
+          responseText += `  * **Details:** ${i.verdictReason || 'High-tier raid token or extreme totem.'}${trade}\n`;
+        });
+        responseText += `\n`;
+      }
+
+      // 2. High Value Market Board Sales
       if (sellMb.length > 0) {
-        responseText += `#### 🏷️ Recommended for Market Board Sale:\n`;
+        responseText += `### 🏷️ High-Demand Market Board Items (Sell for Gil)\n\n`;
         sellMb.forEach((i: any) => {
-          responseText += `- **${i.name}** (x${i.quantity}${i.isHQ ? ' HQ' : ''}): High market trading volume / active gil demand. List during peak raid hours.\n`;
+          const loc = i.location ? ` (${i.location})` : '';
+          const gilEst = i.marketEstimateGil ? ` ~${Number(i.marketEstimateGil).toLocaleString()} Gil/unit.` : '';
+          responseText += `* **${i.name}** (x${i.quantity}${i.isHQ ? ' HQ' : ''}${loc})\n`;
+          responseText += `  * **Verdict:** **SELL ON MARKET BOARD**\n`;
+          responseText += `  * **Details:** ${i.verdictReason || 'Active market volume.'}${gilEst} List on your retainer during peak raid hours.\n`;
         });
         responseText += `\n`;
       }
 
+      // 3. Relic & Weapon Progression (KEEP)
+      if (keepRelic.length > 0) {
+        responseText += `### ⚔️ Relic Weapon Materials & Sacred Progression\n\n`;
+        keepRelic.forEach((i: any) => {
+          const loc = i.location ? ` (${i.location})` : '';
+          const quest = Array.isArray(i.quests) && i.quests.length > 0 ? ` Required for **${i.quests[0]}**.` : '';
+          responseText += `* **${i.name}** (x${i.quantity}${loc})\n`;
+          responseText += `  * **Verdict:** **KEEP / MOVE TO SADDLEBAG**\n`;
+          responseText += `  * **Details:** ${i.verdictReason || 'Essential weapon catalyst.'}${quest} Do not vendor or discard!\n`;
+        });
+        responseText += `\n`;
+      }
+
+      // 4. Grand Company Expert Delivery
       if (gcTurnIn.length > 0) {
-        responseText += `#### 🎖️ Grand Company Expert Deliveries (Seals):\n`;
+        responseText += `### 🎖️ Grand Company Expert Delivery (Seals)\n\n`;
         gcTurnIn.forEach((i: any) => {
-          responseText += `- **${i.name}** (x${i.quantity}): Turn in at your Grand Company Quartermaster for Seals to buy Ventures or Dark Matter.\n`;
+          const loc = i.location ? ` (${i.location})` : '';
+          responseText += `* **${i.name}** (x${i.quantity}${loc})\n`;
+          responseText += `  * **Verdict:** **GC TURN-IN**\n`;
+          responseText += `  * **Details:** Turn in to your Grand Company Personnel Officer for seals to buy Ventures, Dark Matter, or Relic items.\n`;
         });
         responseText += `\n`;
       }
 
-      if (keepRelicOrCraft.length > 0) {
-        responseText += `#### 📦 Crucial Relic & Master Crafting Reagents (KEEP):\n`;
-        keepRelicOrCraft.forEach((i: any) => {
-          responseText += `- **${i.name}** (x${i.quantity}): ${i.verdictReason || 'Essential crafting reagent or weapon progression material. Store in Chocobo Saddlebag.'}\n`;
+      // 5. Vendor / Discard
+      if (vendorDiscard.length > 0) {
+        responseText += `### 🗑️ Obsolete Gear & Safe to Vendor\n\n`;
+        vendorDiscard.forEach((i: any) => {
+          const loc = i.location ? ` (${i.location})` : '';
+          const vendPrice = i.vendorSellPrice ? ` (Vendor value: ${i.vendorSellPrice} Gil)` : '';
+          responseText += `* **${i.name}** (x${i.quantity}${loc})\n`;
+          responseText += `  * **Verdict:** **VENDOR**\n`;
+          responseText += `  * **Details:** ${i.verdictReason || 'Low market utility.'}${vendPrice} Safe to sell to any NPC merchant to free bag slots.\n`;
         });
         responseText += `\n`;
       }
 
-      if (vendorJunk.length > 0) {
-        responseText += `#### 🗑️ Safe to Vendor / Discard:\n`;
-        vendorJunk.forEach((i: any) => {
-          responseText += `- **${i.name}** (x${i.quantity}): Low market utility or easily re-obtainable. Vendor directly to free bag slots.\n`;
-        });
-        responseText += `\n`;
-      }
-
+      // Fallback if no items at all were tracked
       if (itemList.length === 0) {
-        responseText += `**General Bag Management Principles:**\n`;
-        responseText += `- **Materia X / XI / XII**: Keep combat materia for gear melding or pentamelding; sell excess gathering/crafting materia on the Market Board on Tuesdays (reset day).\n`;
-        responseText += `- **Outdated Tomestone Gear**: Turn in for Grand Company seals or desynthesize for crafting clusters and primal demimateria.\n`;
-        responseText += `- **Savage / Extreme Tokens**: Keep in your Chocobo Saddlebag until you have enough for your desired weapon or mount exchange.\n`;
-        responseText += `- **Raw Ores & Logs**: If not actively leveling a crafter, sell on Market Board as stacks of 99 move rapidly.\n`;
+        responseText += `*No items found in the current bag selection.* Please make sure your inventory slots are populated or synced with Lodestone!\n`;
       }
 
       responseText += `\n*Scion Accounting Note: Always check retainer market tax rates in your home city before posting high-value items!*`;
@@ -1243,16 +1306,28 @@ function extractAllInventoryItems(payload: any): any[] {
 
     try {
       const systemPrompt = `You are Tataru Taru, master accountant and coordinator for the Scions of the Seventh Dawn in Final Fantasy XIV (Dawntrail 7.0/7.1+).
-You give crisp, lively, and knowledgeable FFXIV advice about loot utility, Market Board gil optimization, and inventory space:
-- Identify if items are used for Relic Weapons (Manderville, Resistance, Anima, Zodiac, Skysteel, etc.)
-- Identify Master Crafting / Raid Consumables (Tinctures, Raid Food, 710/720 crafted gear)
-- Identify Custom Deliveries, Allied Societies, GC Expert Delivery seals, or whether they are safe to vendor/sell on Market Board.
-Keep answers formatted with clean markdown headings, bullet points, and clear actionable verdicts (KEEP / SELL ON MARKET BOARD / GC TURN-IN / VENDOR).`;
+You provide crisp, lively, and structured FFXIV loot & inventory guidance.
 
-      const promptText = `Character Info: ${characterJob || 'Level 100 All-rounder'}\nUser Query: ${userQuestion || 'Analyze my current inventory items for usefulness and tell me what to keep vs sell.'}\n\nTracked Items:\n${JSON.stringify(items || [], null, 2)}`;
+CRITICAL INSTRUCTIONS:
+- You MUST audit and categorize the user's actual tracked items provided in the list.
+- Group items into clear categories using Markdown headings:
+  ### ⚡ Current Endgame Raid & Trial Tokens (if present)
+  ### 🏷️ High-Demand Market Board Items (Sell for Gil) (if present)
+  ### ⚔️ Relic Weapon Materials & Sacred Progression (if present)
+  ### 🎖️ Grand Company Expert Delivery (Seals) (if present)
+  ### 🗑️ Obsolete Gear & Safe to Vendor (if present)
 
-      // Candidate models in order of priority & reliability
-      const candidateModels = ['gemini-3.6-flash', 'gemini-3.1-flash-lite', 'gemini-3.7-flash'];
+For every item mentioned, use this bullet format:
+* **Item Name** (xQuantity, Location)
+  * **Verdict:** **EXCHANGE IMMEDIATELY** (or **KEEP / MOVE TO SADDLEBAG**, **SELL ON MARKET BOARD**, **GC TURN-IN**, **VENDOR**)
+  * **Details:** Clear guidance including NPC names, cities/zones, coordinates, or Market Board advice.
+
+Maintain your enthusiastic Scion accountant persona while delivering precise, actionable advice.`;
+
+      const promptText = `Character: ${characterJob || 'Level 100 Warrior of Light'}\nQuestion: ${userQuestion || 'Analyze my current inventory items for usefulness and tell me what to keep vs sell.'}\n\nTracked Inventory Items:\n${JSON.stringify(items || [], null, 2)}`;
+
+      // Supported Gemini models
+      const candidateModels = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.5-pro'];
       let generatedText: string | null = null;
 
       for (const model of candidateModels) {

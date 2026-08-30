@@ -3,7 +3,6 @@ import { Header } from './components/Header';
 import { InventoryView } from './components/InventoryView';
 import { LodestoneSyncModal } from './components/LodestoneSyncModal';
 import { ItemUtilityModal } from './components/ItemUtilityModal';
-import { AddItemModal } from './components/AddItemModal';
 import { RelicAndQuestPlanner } from './components/RelicAndQuestPlanner';
 import { EncyclopediaView } from './components/EncyclopediaView';
 import { StorageAnalytics } from './components/StorageAnalytics';
@@ -11,6 +10,7 @@ import { AiLootAdvisor } from './components/AiLootAdvisor';
 import { CharacterGearView } from './components/CharacterGearView';
 import { LiveRelayModal } from './components/LiveRelayModal';
 import { LootToastContainer } from './components/LootToastContainer';
+import { AtmosphericBackdrop } from './components/AtmosphericBackdrop';
 import { FFXIV_DATABASE, INITIAL_DEFAULT_INVENTORY } from './data/ffxivDatabase';
 import {
   FFXIVItem,
@@ -52,15 +52,22 @@ const DEFAULT_CHARACTER: LodestoneCharacter = {
   freeCompany: 'Drachen Forged',
   grandCompany: 'Immortal Flames',
   activeJob: { name: 'Monk', level: 65, role: 'melee' },
+  jobs: [
+    { name: 'Monk', level: 65, role: 'melee' },
+    { name: 'Viper', level: 100, role: 'melee' },
+    { name: 'Paladin', level: 90, role: 'tank' },
+    { name: 'White Mage', level: 90, role: 'healer' },
+    { name: 'Black Mage', level: 80, role: 'magic_ranged' },
+    { name: 'Samurai', level: 70, role: 'melee' },
+    { name: 'Carpenter', level: 90, role: 'crafter' },
+    { name: 'Botanist', level: 90, role: 'gatherer' },
+  ],
   lastSynced: new Date().toISOString(),
 };
 
 export default function App() {
-  // Theme State
-  const [isDarkMode, setIsDarkMode] = useState<boolean>(() => {
-    const saved = safeGetItem('ffxiv_theme');
-    return saved ? saved === 'dark' : true;
-  });
+  // Theme State (Dark mode locked)
+  const isDarkMode = true;
 
   // Active Navigation Tab
   const [activeTab, setActiveTab] = useState<
@@ -126,7 +133,6 @@ export default function App() {
 
   // Modals state
   const [isSyncModalOpen, setIsSyncModalOpen] = useState(false);
-  const [isAddItemModalOpen, setIsAddItemModalOpen] = useState(false);
   const [isAiAdvisorOpen, setIsAiAdvisorOpen] = useState(false);
   const [isLiveRelayOpen, setIsLiveRelayOpen] = useState(false);
 
@@ -185,15 +191,11 @@ export default function App() {
     slot: InventorySlot | null;
   } | null>(null);
 
-  // Sync theme with DOM class
+  // Enforce dark theme
   useEffect(() => {
-    safeSetItem('ffxiv_theme', isDarkMode ? 'dark' : 'light');
-    if (isDarkMode) {
-      document.documentElement.classList.add('dark');
-    } else {
-      document.documentElement.classList.remove('dark');
-    }
-  }, [isDarkMode]);
+    safeSetItem('ffxiv_theme', 'dark');
+    document.documentElement.classList.add('dark');
+  }, []);
 
   // Persist Character
   useEffect(() => {
@@ -241,10 +243,6 @@ export default function App() {
   useEffect(() => {
     safeSetItem('ffxiv_relay_url', relayEndpoint);
   }, [relayEndpoint]);
-
-  const toggleDarkMode = () => {
-    setIsDarkMode((prev) => !prev);
-  };
 
   // Toast Dispatcher Helper
   const triggerLootToast = (toast: Omit<LiveLootToast, 'id' | 'timestamp'>) => {
@@ -477,6 +475,7 @@ export default function App() {
 
   const lastAppliedSnapshotTimeRef = useRef<number>(0);
   const lastInGameActivityTimeRef = useRef<number>(0);
+  const lastSyncToastTimeRef = useRef<number>(0);
   const seenEventIdsRef = useRef<Set<string>>(new Set());
 
   const applyFullInventorySnapshot = (payloadData: any, sourceLabel: string = 'Live In-Game Sync') => {
@@ -523,8 +522,16 @@ export default function App() {
       };
     });
 
-    setInventory(formatted);
-    saveInventoryToStorage(formatted);
+    // Smart Container Merge: keep locations not touched in this snapshot (preserves Retainer 1 vs Retainer 2 vs Saddlebag)
+    const incomingLocations = new Set(formatted.map((it) => it.location));
+    let mergedInventory: InventorySlot[] = [];
+
+    setInventory((prev) => {
+      const untouchedSlots = prev.filter((slot) => !incomingLocations.has(slot.location));
+      mergedInventory = [...untouchedSlots, ...formatted];
+      saveInventoryToStorage(mergedInventory);
+      return mergedInventory;
+    });
 
     // Update active character info from in-game payload
     const charName = payloadData.character || payloadData.Character || payloadData.player || payloadData.Player || payloadData.playerName || payloadData.PlayerName || 'Warrior of Light';
@@ -545,19 +552,8 @@ export default function App() {
     if (isRecent) {
       setRelayStatus('in_game_active');
       setIsGameRunning(true);
-      // Show immediate in-app toast notification for live arrivals
-      setLootToasts((prev) => [
-        {
-          id: `sync-toast-${Date.now()}`,
-          timestamp: Date.now(),
-          type: 'loot',
-          title: `⚡ Live Inventory Synced`,
-          description: `Synchronized ${formatted.length} active items directly from ${charName} (${worldName})`,
-          icon: formatted[0]?.item?.icon || 'https://assets.gamerescape.com/ffxiv/icons/020000/020001.png',
-          quantity: formatted.length,
-        },
-        ...prev.slice(0, 3),
-      ]);
+      // Option 1: Silent live sync - No intrusive toast popups on routine bag updates.
+      // Header pulsing badge and last-synced indicator reflect real-time activity seamlessly.
     } else if (Date.now() - packetTime < 90000) {
       setRelayStatus('in_game_synced');
       setIsGameRunning(true);
@@ -565,11 +561,11 @@ export default function App() {
       setRelayStatus('waiting_for_game');
     }
 
-    // Auto-update attached file info if not yet set
+    // Auto-update attached file info
     setAttachedFile((prev) => {
       const updated: AttachedFileInfo = {
         name: prev?.name || 'inventory.json',
-        itemCount: formatted.length,
+        itemCount: mergedInventory.length || formatted.length,
         lastSyncedAt: Date.now(),
         characterName: charName,
         worldName: worldName,
@@ -580,7 +576,7 @@ export default function App() {
 
     addRelayLog({
       type: 'FULL_SYNC',
-      summary: `⚡ ${sourceLabel}: Loaded ${formatted.length} active inventory items from ${charName} (${worldName})!`,
+      summary: `⚡ ${sourceLabel}: Synced ${formatted.length} slots from ${charName} (${worldName})!`,
       status: 'success',
       details: {
         character: charName,
@@ -592,8 +588,12 @@ export default function App() {
 
     // Background asynchronous enrichment for market prices and icons
     enrichInventoryItems(formatted, (enriched) => {
-      setInventory(enriched);
-      saveInventoryToStorage(enriched);
+      setInventory((curr) => {
+        const enrichedMap = new Map(enriched.map((e) => [e.id, e]));
+        const updated = curr.map((slot) => enrichedMap.get(slot.id) || slot);
+        saveInventoryToStorage(updated);
+        return updated;
+      });
     });
 
     return true;
@@ -843,55 +843,9 @@ export default function App() {
     }, 1000);
   };
 
-  // Direct Local Bridge WebSocket (Direct connection to FFXIV on user's PC)
+  // Direct Local Bridge WebSocket (disabled by default since HTTP relay on localhost:3000 is active)
   const connectDirectLocalBridge = () => {
-    if (localWsRef.current) {
-      try {
-        localWsRef.current.close();
-      } catch {}
-      localWsRef.current = null;
-    }
-
-    try {
-      const ws = new WebSocket('ws://127.0.0.1:48921/');
-      localWsRef.current = ws;
-
-      ws.onopen = () => {
-        setRelayStatus('in_game_active');
-        lastInGameActivityTimeRef.current = Date.now();
-        addRelayLog({
-          type: 'HANDSHAKE',
-          summary: '🟢 Direct Local Bridge connected (ws://127.0.0.1:48921). Real-time in-game auto-sync active!',
-          status: 'success',
-        });
-      };
-
-      ws.onmessage = (e) => {
-        try {
-          const data = JSON.parse(e.data);
-          if (data) {
-            handleIncomingPacket(data);
-          }
-        } catch (err) {
-          console.error('Error parsing direct local bridge packet:', err);
-        }
-      };
-
-      ws.onerror = () => {
-        // Direct local bridge not running if game is not launched
-      };
-
-      ws.onclose = () => {
-        localWsRef.current = null;
-        setTimeout(() => {
-          if (relayStatusRef.current !== 'disconnected') {
-            connectDirectLocalBridge();
-          }
-        }, 3000);
-      };
-    } catch {
-      setTimeout(connectDirectLocalBridge, 4000);
-    }
+    // No-op: Live syncing is handled via /api/relay and SSE stream
   };
 
   const disconnectLiveWebSocket = () => {
@@ -1390,12 +1344,9 @@ export default function App() {
     };
   }, []);
 
-  // Background probe for local bridge every 3 seconds
+  // Background probe for local bridge disabled by default (syncs via localhost:3000 relay)
   useEffect(() => {
-    const localProbeTimer = window.setInterval(() => {
-      probeLocalPluginBridge();
-    }, 3000);
-    return () => clearInterval(localProbeTimer);
+    // No direct socket needed when using localhost:3000 relay
   }, []);
 
   // Inventory Slot Handlers
@@ -1441,6 +1392,46 @@ export default function App() {
     );
   };
 
+  const handleToggleGoal = (slotId: string) => {
+    setInventory((prev) =>
+      prev.map((slot) => {
+        if (slot.id === slotId) {
+          const hasGoal = (slot.targetGoalQuantity || 0) > 0;
+          if (hasGoal) {
+            triggerLootToast({
+              type: 'goal_reached',
+              title: 'Goal Cleared',
+              description: `Removed active goal tracking for ${slot.item.name}.`,
+            });
+            return {
+              ...slot,
+              targetGoalQuantity: undefined,
+              lastUpdated: new Date().toISOString(),
+            };
+          } else {
+            const recCount =
+              slot.item.utility?.quests?.[0]?.countNeeded ||
+              slot.item.utility?.tradeIns?.[0]?.costsCount ||
+              (slot.quantity > 0 ? (slot.quantity < 5 ? 5 : slot.quantity < 10 ? 10 : slot.quantity + 5) : 10);
+
+            triggerLootToast({
+              type: 'goal_reached',
+              title: 'Goal Target Set!',
+              description: `Tracking target of ${recCount}x ${slot.item.name}.`,
+            });
+            return {
+              ...slot,
+              targetGoalQuantity: recCount,
+              purposeNote: slot.purposeNote || (slot.item.utility?.verdictLabel ? `Target: ${slot.item.utility.verdictLabel}` : undefined),
+              lastUpdated: new Date().toISOString(),
+            };
+          }
+        }
+        return slot;
+      })
+    );
+  };
+
   const handleMoveLocation = (slotId: string, newLocation: StorageLocation) => {
     setInventory((prev) =>
       prev.map((slot) => {
@@ -1462,69 +1453,15 @@ export default function App() {
     );
   };
 
-  const handleAddToInventory = (
-    item: FFXIVItem,
-    quantity: number,
-    location: StorageLocation,
-    isHQ: boolean,
-    targetGoal?: number,
-    note?: string
-  ) => {
-    // Check if slot with same item & location already exists
-    const existingIndex = inventory.findIndex(
-      (s) => s.itemId === item.id && s.location === location && s.isHQ === isHQ
-    );
-
-    if (existingIndex >= 0) {
-      setInventory((prev) =>
-        prev.map((s, idx) => {
-          if (idx === existingIndex) {
-            return {
-              ...s,
-              quantity: s.quantity + quantity,
-              targetGoalQuantity: targetGoal !== undefined ? targetGoal : s.targetGoalQuantity,
-              purposeNote: note || s.purposeNote,
-              lastUpdated: new Date().toISOString(),
-            };
-          }
-          return s;
-        })
-      );
-    } else {
-      const newSlot: InventorySlot = {
-        id: 'slot-' + Date.now() + '-' + Math.random().toString(36).substr(2, 4),
-        itemId: item.id,
-        item,
-        quantity,
-        isHQ,
-        location,
-        targetGoalQuantity: targetGoal,
-        purposeNote: note,
-        isPinned: false,
-        lastUpdated: new Date().toISOString(),
-      };
-      setInventory((prev) => [newSlot, ...prev]);
-    }
-  };
-
-  // Quick goal addition from planner
-  const handleQuickAddRequirement = (itemId: number, countNeeded: number, note: string) => {
-    const item = FFXIV_DATABASE.find((i) => i.id === itemId);
-    if (!item) return;
-
-    handleAddToInventory(item, 0, 'inventory_1', false, countNeeded, note);
-    setActiveTab('inventory');
-  };
-
-  // Quick add from encyclopedia
-  const handleQuickAddToBag = (item: FFXIVItem) => {
-    handleAddToInventory(item, 1, 'inventory_1', false, undefined, 'Added from Encyclopedia');
-  };
-
   // Clear all items from active inventory
   const handleClearAllItems = () => {
     setInventory([]);
     safeSetItem('ffxiv_inventory', '[]');
+    triggerLootToast({
+      type: 'goal_reached',
+      title: 'Inventory Cleared',
+      description: 'All slots emptied. Ready for a clean in-game push or manual item entry.',
+    });
   };
 
   // Attached File handlers
@@ -1558,25 +1495,6 @@ export default function App() {
         resolve({ success: false, count: 0, error: 'Could not read file from disk.' });
       };
       reader.readAsText(file);
-    });
-  };
-
-  const handleResetToDefault = () => {
-    const freshDefaults = INITIAL_DEFAULT_INVENTORY.map((slot) => {
-      const item = FFXIV_DATABASE.find((i) => i.id === slot.itemId) || resolveItemSynchronous(slot.itemId, undefined, slot.isHQ);
-      return {
-        ...slot,
-        isHQ: !!slot.isHQ,
-        item,
-        lastUpdated: new Date().toISOString(),
-      };
-    });
-    setInventory(freshDefaults);
-    saveInventoryToStorage(freshDefaults);
-    triggerLootToast({
-      type: 'goal_reached',
-      title: 'Reset to Full 11-Item Loadout',
-      description: 'Restored Bags 1-4 and Chocobo Saddlebag with verified item names and icons.',
     });
   };
 
@@ -1633,19 +1551,8 @@ export default function App() {
         isDarkMode ? 'bg-[#06080E] text-slate-100' : 'bg-[#F8FAFC] text-slate-900'
       }`}
     >
-      {/* Global Atmospheric Backdrop in Dark Mode */}
-      {isDarkMode && (
-        <div className="fixed inset-0 pointer-events-none z-0 overflow-hidden">
-          <div
-            className="absolute inset-0 bg-cover bg-center opacity-25 mix-blend-screen scale-105"
-            style={{
-              backgroundImage: `radial-gradient(circle at 50% 30%, rgba(14, 116, 144, 0.25) 0%, rgba(8, 47, 73, 0.35) 40%, rgba(6, 8, 14, 0.95) 80%, #06080E 100%), url('https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=1600&auto=format&fit=crop&q=80')`,
-            }}
-          />
-          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-cyan-900/15 via-transparent to-black/80" />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#06080E] via-transparent to-[#06080E]/70" />
-        </div>
-      )}
+      {/* Dynamic Thematic FFXIV Atmospheric Backdrop in Dark Mode (Custom Art per Page) */}
+      <AtmosphericBackdrop activeTab={activeTab} isDarkMode={isDarkMode} opacity={40} />
 
       {/* Top Application Header & Character Status */}
       <Header
@@ -1653,16 +1560,14 @@ export default function App() {
         inventory={inventory}
         activeTab={activeTab}
         setActiveTab={setActiveTab}
-        isDarkMode={isDarkMode}
-        toggleDarkMode={toggleDarkMode}
         onOpenSyncModal={() => setIsSyncModalOpen(true)}
-        onOpenAddItemModal={() => setIsAddItemModalOpen(true)}
         onOpenAiAdvisor={() => setIsAiAdvisorOpen(true)}
         onOpenLiveRelay={() => setIsLiveRelayOpen(true)}
         relayStatus={relayStatus}
         isJsonAttached={attachedFile !== null}
         isGameRunning={isGameRunning}
         attachedFileName={attachedFile?.name}
+        lastSyncedAt={attachedFile?.lastSyncedAt || lastInGameActivityTimeRef.current}
       />
 
       {/* Main Container Body */}
@@ -1674,15 +1579,13 @@ export default function App() {
             onUpdateSlotQuantity={handleUpdateSlotQuantity}
             onSetSlotQuantity={handleSetSlotQuantity}
             onTogglePin={handleTogglePin}
+            onToggleGoal={handleToggleGoal}
             onMoveLocation={handleMoveLocation}
             onDeleteSlot={handleDeleteSlot}
-            onOpenAddItemModal={() => setIsAddItemModalOpen(true)}
             onOpenLiveRelay={() => setIsLiveRelayOpen(true)}
             onForcePullSnapshot={fetchLatestServerSnapshot}
             onClearAllItems={handleClearAllItems}
-            onResetToDefaultLoadout={handleResetToDefault}
             onEnrichAndFixAll={handleEnrichAndFixAll}
-            onAddSampleSaddlebagItems={handleAddSampleSaddlebagItems}
             onPasteClipboard={handlePasteFromClipboard}
             onImportRawText={handleImportRawInventory}
             relayStatus={relayStatus}
@@ -1707,7 +1610,6 @@ export default function App() {
           <RelicAndQuestPlanner
             inventory={inventory}
             onSelectItem={(item) => setSelectedInspectItem({ item, slot: null })}
-            onQuickAddRequirement={handleQuickAddRequirement}
             isDarkMode={isDarkMode}
           />
         )}
@@ -1715,7 +1617,6 @@ export default function App() {
         {activeTab === 'encyclopedia' && (
           <EncyclopediaView
             onSelectItem={(item) => setSelectedInspectItem({ item, slot: null })}
-            onQuickAddToBag={handleQuickAddToBag}
             isDarkMode={isDarkMode}
           />
         )}
@@ -1723,45 +1624,6 @@ export default function App() {
         {activeTab === 'analytics' && (
           <StorageAnalytics
             inventory={inventory}
-            onImportBackup={(imported) => {
-              const sanitized = (imported || [])
-                .map((slot: any) => {
-                  if (!slot) return null;
-                  const itemId = Number(slot.itemId) || 10001;
-                  const rawName = slot.item?.name || slot.name;
-                  const cleanItem = resolveItemFromDatabase(itemId, rawName, slot.isHQ);
-
-                  return {
-                    id: slot.id || 'slot-' + Date.now() + '-' + Math.random().toString(36).substr(2, 4),
-                    itemId: cleanItem.id,
-                    item: {
-                      ...cleanItem,
-                      ...(slot.item || {}),
-                      utility: {
-                        ...cleanItem.utility,
-                        ...(slot.item?.utility || {}),
-                        marketBoard: {
-                          ...cleanItem.utility.marketBoard,
-                          ...(slot.item?.utility?.marketBoard || {}),
-                        },
-                      },
-                    },
-                    quantity: typeof slot.quantity === 'number' && !isNaN(slot.quantity) ? Math.max(1, slot.quantity) : 1,
-                    isHQ: !!slot.isHQ,
-                    location: slot.location || 'inventory_1',
-                    targetGoalQuantity: slot.targetGoalQuantity,
-                    purposeNote: slot.purposeNote,
-                    isPinned: !!slot.isPinned,
-                    lastUpdated: slot.lastUpdated || new Date().toISOString(),
-                  } as InventorySlot;
-                })
-                .filter((s): s is InventorySlot => {
-                  if (!s || !s.item || !s.item.name) return false;
-                  const nameLower = s.item.name.toLowerCase();
-                  return nameLower !== 'false' && nameLower !== 'true' && nameLower !== 'null';
-                });
-              setInventory(sanitized);
-            }}
             isDarkMode={isDarkMode}
           />
         )}
@@ -1791,8 +1653,6 @@ export default function App() {
           item={selectedInspectItem.item}
           inventorySlot={selectedInspectItem.slot}
           onUpdateInventorySlot={handleUpdateInventorySlot}
-          onRemoveFromInventory={handleDeleteSlot}
-          onAddToInventory={handleAddToInventory}
           currentWorld={character.server}
           isDarkMode={isDarkMode}
         />
@@ -1804,14 +1664,6 @@ export default function App() {
         onClose={() => setIsSyncModalOpen(false)}
         currentCharacter={character}
         onSelectCharacter={(char) => setCharacter(char)}
-        isDarkMode={isDarkMode}
-      />
-
-      {/* Add Item to Inventory Modal */}
-      <AddItemModal
-        isOpen={isAddItemModalOpen}
-        onClose={() => setIsAddItemModalOpen(false)}
-        onAddItem={handleAddToInventory}
         isDarkMode={isDarkMode}
       />
 

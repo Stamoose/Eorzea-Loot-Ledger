@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   Search,
   BookOpen,
@@ -12,14 +12,16 @@ import {
   ExternalLink,
   Tag,
   CheckCircle2,
+  Globe,
+  Loader2,
 } from 'lucide-react';
 import { FFXIV_DATABASE } from '../data/ffxivDatabase';
 import { FFXIVItem, StorageLocation } from '../types/ffxiv';
 import { FFXIVItemIcon } from './FFXIVItemIcon';
+import { searchFFXIVItemsOnline } from '../services/ffxivApiService';
 
 interface EncyclopediaViewProps {
   onSelectItem: (item: FFXIVItem) => void;
-  onQuickAddToBag: (item: FFXIVItem) => void;
   isDarkMode: boolean;
 }
 
@@ -38,22 +40,52 @@ const EXPANSIONS = ['All Expansions', 'Dawntrail', 'Endwalker', 'Shadowbringers'
 
 export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
   onSelectItem,
-  onQuickAddToBag,
   isDarkMode,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All Categories');
   const [selectedExpansion, setSelectedExpansion] = useState('All Expansions');
+  const [onlineResults, setOnlineResults] = useState<FFXIVItem[]>([]);
+  const [isSearchingOnline, setIsSearchingOnline] = useState(false);
+
+  // Debounced online search across all 40,000+ FFXIV items via XIVAPI & GarlandTools
+  useEffect(() => {
+    const trimmed = searchQuery.trim();
+    if (trimmed.length < 2) {
+      setOnlineResults([]);
+      setIsSearchingOnline(false);
+      return;
+    }
+
+    setIsSearchingOnline(true);
+    const timeout = setTimeout(async () => {
+      try {
+        const results = await searchFFXIVItemsOnline(trimmed);
+        setOnlineResults(results);
+      } catch (err) {
+        console.warn('Online item search failed:', err);
+      } finally {
+        setIsSearchingOnline(false);
+      }
+    }, 280);
+
+    return () => clearTimeout(timeout);
+  }, [searchQuery]);
 
   const filteredItems = useMemo(() => {
-    return FFXIV_DATABASE.filter((item) => {
+    // When a search query is active and online results exist, combine local + online items
+    const baseItems = searchQuery.trim().length >= 2 && onlineResults.length > 0
+      ? onlineResults
+      : FFXIV_DATABASE;
+
+    return baseItems.filter((item) => {
       if (selectedCategory !== 'All Categories' && item.category !== selectedCategory) {
         return false;
       }
       if (selectedExpansion !== 'All Expansions' && item.utility.expansion !== selectedExpansion) {
         return false;
       }
-      if (searchQuery.trim()) {
+      if (searchQuery.trim() && baseItems === FFXIV_DATABASE) {
         const q = searchQuery.toLowerCase();
         const matchName = item.name.toLowerCase().includes(q);
         const matchDesc = item.description.toLowerCase().includes(q);
@@ -64,7 +96,7 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
       }
       return true;
     });
-  }, [searchQuery, selectedCategory, selectedExpansion]);
+  }, [searchQuery, selectedCategory, selectedExpansion, onlineResults]);
 
   return (
     <div className="space-y-6 animate-fade-in">
@@ -95,19 +127,26 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
           </div>
 
           {/* Search Box */}
-          <div className="relative w-full md:w-80">
+          <div className="relative w-full md:w-88">
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search by item, quest, recipe..."
-              className={`w-full pl-9 pr-4 py-2 text-xs rounded-xl border outline-none transition-all ${
+              placeholder="Search 40,000+ FFXIV items (all expansions)..."
+              className={`w-full pl-9 pr-10 py-2.5 text-xs rounded-xl border outline-none transition-all ${
                 isDarkMode
                   ? 'bg-[#07090E] border-cyan-950/80 focus:border-cyan-400/80 focus:shadow-[0_0_12px_rgba(6,182,212,0.25)] text-slate-200 placeholder-slate-500'
                   : 'bg-white border-slate-300 focus:border-amber-500 text-slate-900 placeholder-slate-400'
               }`}
             />
-            <Search className={`w-4 h-4 absolute left-3 top-2.5 ${isDarkMode ? 'text-cyan-400' : 'text-slate-400'}`} />
+            <Search className={`w-4 h-4 absolute left-3 top-3 ${isDarkMode ? 'text-cyan-400' : 'text-slate-400'}`} />
+            {isSearchingOnline ? (
+              <Loader2 className="w-4 h-4 absolute right-3 top-3 text-cyan-400 animate-spin" />
+            ) : searchQuery.trim().length >= 2 ? (
+              <span className="absolute right-2.5 top-2 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-cyan-950/80 border border-cyan-800/40 text-cyan-300">
+                Live
+              </span>
+            ) : null}
           </div>
         </div>
 
@@ -229,7 +268,7 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
               <button
                 onClick={(e) => {
                   e.stopPropagation();
-                  onQuickAddToBag(item);
+                  onSelectItem(item);
                 }}
                 className={`flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-lg transition-colors ${
                   isDarkMode
@@ -237,8 +276,7 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
                     : 'text-amber-600 hover:text-amber-700 hover:bg-amber-500/10'
                 }`}
               >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Track in Bag</span>
+                <span>View Details →</span>
               </button>
             </div>
           </div>
