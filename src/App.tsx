@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { TitleBar } from './components/TitleBar';
 import { Header } from './components/Header';
 import { InventoryView } from './components/InventoryView';
 import { LodestoneSyncModal } from './components/LodestoneSyncModal';
@@ -42,6 +43,7 @@ import {
   safeSetItem,
   safeGetItem,
 } from './services/storageService';
+import { apiFetch, getApiUrl } from './services/apiConfig';
 
 const DEFAULT_CHARACTER: LodestoneCharacter = {
   id: '48192304',
@@ -633,7 +635,7 @@ export default function App() {
   // Helper to fetch latest snapshot directly from server
   const fetchLatestServerSnapshot = async (force: boolean = false): Promise<{ success: boolean; count: number; character?: string; world?: string }> => {
     try {
-      const res = await fetch(`/api/relay/latest?t=${Date.now()}`, {
+      const res = await apiFetch(`/api/relay/latest?t=${Date.now()}`, {
         cache: 'no-store',
         headers: { 'Cache-Control': 'no-cache' }
       });
@@ -665,7 +667,7 @@ export default function App() {
   // Helper to scan workspace files for inventory.json and auto-apply
   const handleScanWorkspace = async (): Promise<{ success: boolean; found: boolean; count: number; character?: string; world?: string; file?: string; message?: string }> => {
     try {
-      const res = await fetch(`/api/relay/scan-workspace?t=${Date.now()}`, {
+      const res = await apiFetch(`/api/relay/scan-workspace?t=${Date.now()}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
       });
@@ -696,7 +698,7 @@ export default function App() {
   // Poll server for new telemetry events & snapshot changes
   const pollServerTelemetry = async () => {
     try {
-      const res = await fetch(`/api/relay/events?t=${Date.now()}`, {
+      const res = await apiFetch(`/api/relay/events?t=${Date.now()}`, {
         cache: 'no-store',
         headers: { 'Cache-Control': 'no-cache' }
       });
@@ -815,7 +817,7 @@ export default function App() {
     setRelayStatus('waiting_for_game');
 
     // Cloud Live Stream (SSE)
-    const streamUrl = `/api/relay/stream?channel=${encodeURIComponent(syncChannel)}`;
+    const streamUrl = getApiUrl(`/api/relay/stream?channel=${encodeURIComponent(syncChannel)}`);
     addRelayLog({
       type: 'PING',
       summary: `Connecting to Cloud Live Stream for Channel [${syncChannel}]...`,
@@ -1582,6 +1584,19 @@ export default function App() {
         isDarkMode ? 'bg-[#06080E] text-slate-100' : 'bg-[#F8FAFC] text-slate-900'
       }`}
     >
+      {/* Custom Frameless Companion Title Bar */}
+      <TitleBar
+        character={character}
+        relayStatus={relayStatus}
+        isGameRunning={isGameRunning}
+        isJsonAttached={attachedFile !== null}
+        onOpenSyncModal={() => setIsSyncModalOpen(true)}
+        onOpenLiveRelay={() => setIsLiveRelayOpen(true)}
+        onOpenAiAdvisor={() => setIsAiAdvisorOpen(true)}
+        releaseInfo={releaseInfo}
+        onOpenUpdateModal={() => setIsUpdateModalOpen(true)}
+      />
+
       {/* Dynamic Thematic FFXIV Atmospheric Backdrop in Dark Mode (Custom Art per Page) */}
       <AtmosphericBackdrop activeTab={activeTab} isDarkMode={isDarkMode} opacity={40} />
 

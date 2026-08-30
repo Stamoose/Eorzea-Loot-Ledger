@@ -13,6 +13,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { LodestoneCharacter } from '../types/ffxiv';
+import { apiFetch } from '../services/apiConfig';
 
 interface LodestoneSyncModalProps {
   isOpen: boolean;
@@ -102,15 +103,31 @@ export const LodestoneSyncModal: React.FC<LodestoneSyncModalProps> = ({
     setSearchResults([]);
 
     try {
-      const res = await fetch(
-        `/api/character/search?name=${encodeURIComponent(searchName.trim())}&server=${encodeURIComponent(
-          selectedServer.trim()
-        )}`
-      );
-      if (!res.ok) {
-        throw new Error(`Search request failed with code ${res.status}`);
+      let data: any = null;
+      try {
+        const res = await apiFetch(
+          `/api/character/search?name=${encodeURIComponent(searchName.trim())}&server=${encodeURIComponent(
+            selectedServer.trim()
+          )}`
+        );
+        if (res.ok) {
+          data = await res.json();
+        }
+      } catch {}
+
+      // If local server didn't return results, try direct XIVAPI
+      if (!data || !data.Results || data.Results.length === 0) {
+        try {
+          const directXiv = await fetch(
+            `https://xivapi.com/character/search?name=${encodeURIComponent(searchName.trim())}&server=${encodeURIComponent(
+              selectedServer.trim()
+            )}&limit=10`
+          );
+          if (directXiv.ok) {
+            data = await directXiv.json();
+          }
+        } catch {}
       }
-      const data = await res.json();
 
       if (data && data.Results && data.Results.length > 0) {
         const mapped: LodestoneCharacter[] = data.Results.map((r: any) => ({
@@ -169,10 +186,24 @@ export const LodestoneSyncModal: React.FC<LodestoneSyncModalProps> = ({
     setSearchStatus(null);
 
     try {
-      const res = await fetch(`/api/character/${charId}`);
-      if (!res.ok) throw new Error(`Lodestone returned ${res.status}`);
-      const data = await res.json();
-      const char = data.Character;
+      let char: any = null;
+      try {
+        const res = await apiFetch(`/api/character/${charId}`);
+        if (res.ok) {
+          const data = await res.json();
+          char = data.Character;
+        }
+      } catch {}
+
+      if (!char) {
+        try {
+          const directRes = await fetch(`https://xivapi.com/character/${charId}`);
+          if (directRes.ok) {
+            const data = await directRes.json();
+            char = data.Character;
+          }
+        } catch {}
+      }
 
       if (char) {
         const syncedChar: LodestoneCharacter = {

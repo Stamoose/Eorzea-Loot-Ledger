@@ -146,3 +146,14 @@
   animation: hueRotatePulse 12s ease-in-out infinite;
 }
 
+/* Electron Custom Titlebar Drag Regions */
+.app-drag-region {
+  -webkit-app-region: drag;
+  user-select: none;
+}
+
+.app-no-drag {
+  -webkit-app-region: no-drag;
+}
+
+

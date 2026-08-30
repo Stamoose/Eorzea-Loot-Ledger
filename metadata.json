@@ -1,6 +1,6 @@
 {
-  "name": "Remix FFXIV Loot \u0026 Inventory Tracker",
-  "description": "Comprehensive Final Fantasy XIV loot and inventory tracking app with Lodestone character sync, quest/crafting utility inspector, bag management, and market pricing.",
+  "name": "Eorzea Loot Ledger",
+  "description": "Comprehensive Final Fantasy XIV loot and inventory tracking companion with Lodestone character sync, quest/crafting utility inspector, bag management, and live Dalamud sync.",
   "requestFramePermissions": [],
   "majorCapabilities": [
     "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"

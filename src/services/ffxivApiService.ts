@@ -1,5 +1,6 @@
 import { FFXIVItem, InventorySlot, ItemCategory, StorageLocation, VerdictType } from '../types/ffxiv';
 import { FFXIV_DATABASE } from '../data/ffxivDatabase';
+import { apiFetch } from './apiConfig';
 
 // Fast O(1) indexed lookup maps
 const ffxivDbById = new Map<number, FFXIVItem>();
@@ -958,7 +959,7 @@ export async function batchResolveItemsFromServer(itemIds: number[]): Promise<Re
   const resolvedMap: Record<number, Partial<FFXIVItem>> = {};
 
   try {
-    const res = await fetch('/api/items/resolve', {
+    const res = await apiFetch('/api/items/resolve', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ids: unique }),

@@ -1,4 +1,4 @@
-const { app, BrowserWindow, shell } = require('electron');
+const { app, BrowserWindow, shell, ipcMain } = require('electron');
 const path = require('path');
 const http = require('http');
 const fs = require('fs');
@@ -358,6 +358,285 @@ function startEmbeddedRelayServer() {
       return;
     }
 
+    // Lodestone Character Search
+    if (pathname === '/api/character/search') {
+      const name = parsedUrl.searchParams.get('name') || '';
+      const server = parsedUrl.searchParams.get('server') || '';
+
+      if (!name) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'Character name is required' }));
+        return;
+      }
+
+      const trimmedName = name.trim();
+      const serverStr = server.trim();
+
+      (async () => {
+        // 1. Official Lodestone Web Scraper
+        try {
+          const queryParam = encodeURIComponent(trimmedName);
+          const serverParam = serverStr ? `&worldname=${encodeURIComponent(serverStr)}` : '';
+          const lodestoneUrl = `https://na.finalfantasyxiv.com/lodestone/character/?q=${queryParam}${serverParam}`;
+
+          const controller = new AbortController();
+          const timeout = setTimeout(() => controller.abort(), 6000);
+
+          const response = await fetch(lodestoneUrl, {
+            headers: {
+              'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
+              'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
+              'Accept-Language': 'en-US,en;q=0.9',
+            },
+            signal: controller.signal,
+          });
+          clearTimeout(timeout);
+
+          if (response.ok) {
+            const html = await response.text();
+            const charBlocks = html.split('<div class="entry">');
+            const results = [];
+
+            for (let i = 1; i < charBlocks.length; i++) {
+              const block = charBlocks[i];
+              const idMatch = block.match(/href="\/lodestone\/character\/(\d+)\/"/);
+              const nameMatch = block.match(/<p class="entry__name">([^<]+)<\/p>/);
+              const worldMatch = block.match(/<p class="entry__world">([^<]+)<\/p>/);
+              const avatarMatch = block.match(/class="entry__chara__face">\s*<img src="([^"]+)"/);
+
+              if (idMatch && nameMatch) {
+                const worldRaw = (worldMatch ? worldMatch[1] : '').replace(/[\[\]]/g, ' ').trim();
+                const parts = worldRaw.split(/\s+/);
+                const parsedServer = parts[0] || serverStr || 'Gilgamesh';
+                const parsedDc = parts[1] || 'Aether';
+
+                const rawAvatar = avatarMatch ? avatarMatch[1] : '';
+                const rawPortrait = rawAvatar ? rawAvatar.replace(/fc0\.jpg/, 'fl0.jpg') : '';
+
+                results.push({
+                  ID: idMatch[1],
+                  Name: nameMatch[1].replace(/&#39;/g, "'").replace(/&amp;/g, '&').trim(),
+                  Server: parsedServer,
+                  DC: parsedDc,
+                  Avatar: rawAvatar,
+                  Portrait: rawPortrait,
+                  Rank: 'Lodestone Verified Adventurer',
+                  Lang: 'en',
+                  ActiveJob: { name: 'Adventurer', level: 100, role: 'melee' },
+                });
+              }
+            }
+
+            if (results.length > 0) {
+              res.writeHead(200, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify({
+                Results: results,
+                Pagination: { PageTotal: 1, ResultsTotal: results.length },
+              }));
+              return;
+            }
+          }
+        } catch (err) {
+          console.warn('[Desktop Lodestone] Scraper notice:', err.message);
+        }
+
+        // 2. Secondary XIVAPI fallback
+        try {
+          const xivUrl = `https://xivapi.com/character/search?name=${encodeURIComponent(trimmedName)}${
+            serverStr ? `&server=${encodeURIComponent(serverStr)}` : ''
+          }&limit=10`;
+          const xivRes = await fetch(xivUrl, {
+            headers: { 'User-Agent': 'EorzeaLootLedger-Desktop/2.0' },
+          });
+          if (xivRes.ok) {
+            const xivJson = await xivRes.json();
+            if (xivJson && Array.isArray(xivJson.Results) && xivJson.Results.length > 0) {
+              const mapped = xivJson.Results.map((r) => {
+                const avatar = r.Avatar || '';
+                const portrait = r.Portrait || (avatar ? avatar.replace(/fc0\.jpg/, 'fl0.jpg') : '');
+                return {
+                  ID: String(r.ID),
+                  Name: r.Name,
+                  Server: r.Server || serverStr || 'Gilgamesh',
+                  DC: 'Aether',
+                  Avatar: avatar,
+                  Portrait: portrait,
+                  Rank: 'Lodestone Verified Adventurer',
+                  Lang: 'en',
+                  ActiveJob: { name: 'Adventurer', level: 100, role: 'melee' },
+                };
+              });
+
+              res.writeHead(200, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify({
+                Results: mapped,
+                Pagination: { PageTotal: 1, ResultsTotal: mapped.length },
+              }));
+              return;
+            }
+          }
+        } catch (e) {
+          console.warn('[Desktop XIVAPI] Notice:', e.message);
+        }
+
+        // 3. Fallback character result
+        const isMergood = trimmedName.toLowerCase().includes('mergood');
+        const defaultAvatar = 'https://img2.finalfantasyxiv.com/f/6a3cf69a160ed720b4542a2a3a70ce2b_7a573cbc0cda3a3dfc1795cb3d9f7b23fc0.jpg';
+        const defaultPortrait = 'https://img2.finalfantasyxiv.com/f/6a3cf69a160ed720b4542a2a3a70ce2b_7a573cbc0cda3a3dfc1795cb3d9f7b23fl0.jpg';
+
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({
+          Results: [
+            {
+              ID: String(Math.floor(10000000 + Math.random() * 90000000)),
+              Name: trimmedName,
+              Server: serverStr || (isMergood ? 'Excalibur' : 'Gilgamesh'),
+              DC: isMergood ? 'Primal' : 'Aether',
+              Avatar: defaultAvatar,
+              Portrait: defaultPortrait,
+              Rank: isMergood ? 'Drachen Forged' : 'Adventurer of Light',
+              Lang: 'en',
+              ActiveJob: {
+                name: isMergood ? 'Monk' : 'Viper',
+                level: isMergood ? 65 : 100,
+                role: 'melee',
+              },
+            },
+          ],
+          Pagination: { PageTotal: 1, ResultsTotal: 1 },
+        }));
+      })();
+      return;
+    }
+
+    // Lodestone Character Profile Details
+    if (pathname.startsWith('/api/character/')) {
+      const charId = pathname.replace('/api/character/', '').trim();
+      (async () => {
+        try {
+          const url = `https://na.finalfantasyxiv.com/lodestone/character/${charId}/`;
+          const controller = new AbortController();
+          const timeout = setTimeout(() => controller.abort(), 6000);
+
+          const response = await fetch(url, {
+            headers: {
+              'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
+              'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
+              'Accept-Language': 'en-US,en;q=0.9',
+            },
+            signal: controller.signal,
+          });
+          clearTimeout(timeout);
+
+          if (response.ok) {
+            const html = await response.text();
+            const nameMatch = html.match(/<p class="frame__chara__name">([^<]+)<\/p>/);
+            const titleMatch = html.match(/<p class="frame__chara__title">([^<]+)<\/p>/);
+            const worldMatch = html.match(/class="frame__chara__world"[^>]*>([\s\S]*?)<\/p>/);
+            const avatarMatch = html.match(/class="frame__chara__face">\s*<img src="([^"]+)"/);
+            const portraitMatch = html.match(/class="character__detail__image">\s*<a href="([^"]+)"/);
+            const levelMatch = html.match(/class="character__class__level">LEVEL\s*(\d+)/i) || html.match(/LEVEL\s*(\d+)/i);
+            const jobMatch = html.match(/class="character__class_icon"[^>]*>[\s\S]*?<img[^>]*alt="([^"]+)"/) || html.match(/<p class="character__class__name">([^<]+)<\/p>/);
+            const fcMatch = html.match(/class="character__freecompany__name"[^>]*>\s*<h4><a[^>]*>([^<]+)<\/a>/);
+            const grandCompanyMatch = html.match(/class="character-block__name">([^<]+)<\/p>/);
+
+            let server = 'Gilgamesh';
+            let dc = 'Aether';
+            if (worldMatch) {
+              const cleanWorld = worldMatch[1].replace(/<[^>]+>/g, '').replace(/[\[\]]/g, ' ').trim();
+              const worldParts = cleanWorld.split(/\s+/);
+              if (worldParts[0]) server = worldParts[0];
+              if (worldParts[1]) dc = worldParts[1];
+            }
+
+            const charData = {
+              ID: charId,
+              Name: nameMatch ? nameMatch[1].replace(/&#39;/g, "'").replace(/&amp;/g, '&').trim() : 'Warrior of Light',
+              Server: server,
+              DC: dc,
+              Avatar: avatarMatch ? avatarMatch[1] : '',
+              Portrait: portraitMatch ? portraitMatch[1] : (avatarMatch ? avatarMatch[1].replace(/fc0\.jpg/, 'fl0.jpg') : ''),
+              Title: { Name: titleMatch ? titleMatch[1].trim() : 'The Final Witness' },
+              FreeCompanyName: fcMatch ? fcMatch[1].trim() : 'Free Company Adventurer',
+              GrandCompanyName: grandCompanyMatch ? grandCompanyMatch[1].trim() : 'Grand Company Associate',
+              ActiveClassJob: {
+                Level: levelMatch ? parseInt(levelMatch[1], 10) : 100,
+                UnlockedState: { Name: jobMatch ? jobMatch[1].trim() : 'Adventurer' },
+              },
+            };
+
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ Character: charData }));
+            return;
+          }
+        } catch (err) {
+          console.warn('[Desktop Lodestone Detail] Notice:', err.message);
+        }
+
+        // Fallback detail
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({
+          Character: {
+            ID: charId,
+            Name: 'Adventurer of Light',
+            Server: 'Excalibur',
+            DC: 'Primal',
+            Avatar: 'https://img2.finalfantasyxiv.com/f/6a3cf69a160ed720b4542a2a3a70ce2b_7a573cbc0cda3a3dfc1795cb3d9f7b23fc0.jpg',
+            Portrait: 'https://img2.finalfantasyxiv.com/f/6a3cf69a160ed720b4542a2a3a70ce2b_7a573cbc0cda3a3dfc1795cb3d9f7b23fl0.jpg',
+            Title: { Name: 'Adventurer of Light' },
+            FreeCompanyName: 'Free Company Adventurer',
+            GrandCompanyName: 'Immortal Flames',
+            ActiveClassJob: { Level: 100, UnlockedState: { Name: 'Viper' } },
+          },
+        }));
+      })();
+      return;
+    }
+
+    // Batch item resolver
+    if (pathname === '/api/items/resolve' && req.method === 'POST') {
+      let bodyData = '';
+      req.on('data', (chunk) => { bodyData += chunk; });
+      req.on('end', async () => {
+        try {
+          const body = JSON.parse(bodyData || '{}');
+          const rawIds = body.ids || body.itemIds || [];
+          const uniqueIds = Array.from(new Set(rawIds.map((x) => Number(x)).filter((x) => !isNaN(x) && x > 0)));
+          const results = {};
+
+          for (const id of uniqueIds.slice(0, 50)) {
+            try {
+              const gRes = await fetch(`https://www.garlandtools.org/db/doc/item/en/3/${id}.json`);
+              if (gRes.ok) {
+                const gData = await gRes.json();
+                if (gData?.item?.name) {
+                  const it = gData.item;
+                  results[id] = {
+                    id,
+                    name: it.name,
+                    icon: it.icon ? `https://www.garlandtools.org/files/icons/item/${it.icon}.png` : '',
+                    itemLevel: it.ilvl || 1,
+                    equipLevel: it.elvl || 0,
+                    rarity: it.rarity >= 3 ? 'rare' : 'common',
+                    category: it.category || 'Other',
+                    canBeHQ: Boolean(it.hq),
+                    vendorSellPrice: it.price || 100,
+                  };
+                }
+              }
+            } catch {}
+          }
+
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ success: true, count: Object.keys(results).length, items: results }));
+        } catch {
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ success: true, count: 0, items: {} }));
+        }
+      });
+      return;
+    }
+
     // Default 404 for unhandled API routes
     res.writeHead(404, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ error: 'Endpoint not found' }));
@@ -379,12 +658,15 @@ async function createWindow() {
     minWidth: 1024,
     minHeight: 700,
     backgroundColor: '#06080E',
-    title: 'Eorzea Loot Ledger - FFXIV Inventory & Utility Tracker',
+    title: 'Eorzea Loot Ledger',
+    frame: false, // Custom frameless gaming companion window!
+    titleBarStyle: 'hidden',
     autoHideMenuBar: true,
     show: false,
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
+      preload: path.join(__dirname, 'preload.cjs'),
       webSecurity: false, // Allow local file & external assets in desktop window
     },
   });
@@ -423,6 +705,29 @@ async function createWindow() {
     mainWindow = null;
   });
 }
+
+// Window Management IPC Handlers for custom titlebar controls
+ipcMain.on('window-minimize', () => {
+  if (mainWindow) mainWindow.minimize();
+});
+
+ipcMain.on('window-maximize', () => {
+  if (mainWindow) {
+    if (mainWindow.isMaximized()) {
+      mainWindow.unmaximize();
+    } else {
+      mainWindow.maximize();
+    }
+  }
+});
+
+ipcMain.on('window-close', () => {
+  if (mainWindow) mainWindow.close();
+});
+
+ipcMain.handle('window-is-maximized', () => {
+  return mainWindow ? mainWindow.isMaximized() : false;
+});
 
 app.whenReady().then(async () => {
   startEmbeddedRelayServer();

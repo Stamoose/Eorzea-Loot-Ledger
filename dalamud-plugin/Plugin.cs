@@ -66,7 +66,7 @@ namespace EorzeaLootLedger
 
             var cmdInfo = new CommandInfo(OnCommand)
             {
-                HelpMessage = "Opens the Eorzea Loot Ledger live sync window. Use '/loot sync' to force an instant push."
+                HelpMessage = "Opens the Eorzea Loot Ledger sync settings."
             };
 
             CommandManager.AddHandler(CommandName, cmdInfo);
@@ -114,27 +114,7 @@ namespace EorzeaLootLedger
 
         private void OnCommand(string command, string args)
         {
-            var trimmed = args.Trim().ToLowerInvariant();
-            if (trimmed == "sync" || trimmed == "push")
-            {
-                Task.Run(async () =>
-                {
-                    ChatGui.Print("[Loot Ledger] Scanning inventory and sending sync packet...");
-                    var result = await PushInventorySnapshotAsync(force: true);
-                    if (result.Success)
-                    {
-                        ChatGui.Print($"[Loot Ledger] \u2705 Synced {result.ItemCount} items to web ledger in {result.ElapsedMs}ms!");
-                    }
-                    else
-                    {
-                        ChatGui.PrintError($"[Loot Ledger] \u26A0\uFE0F Sync failed ({result.StatusMessage}): {result.ErrorDetail}");
-                    }
-                });
-            }
-            else
-            {
-                PluginUi.Visible = !PluginUi.Visible;
-            }
+            PluginUi.Visible = !PluginUi.Visible;
         }
 
         // Native Hook: Territory / Zone Changed

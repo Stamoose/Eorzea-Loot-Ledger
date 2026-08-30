@@ -38,17 +38,9 @@ Then point XIVLauncher's Dev Plugin Location to `dalamud-plugin\bin\x64\Release`
 ## 🎮 Native In-Game Hooks & Behavior
 
 - **`AddonLifecycle` Hooks**:
-  - **`InventoryRetainer`**: Instantly captures all 175 retainer slots the second you interact with a retainer bell.
+  - **`InventoryRetainer`**: Instantly captures all retainer slots the second you interact with a retainer bell.
   - **`InventoryBuddy`**: Captures Chocobo Saddlebag pages 1 & 2 the moment you open it.
   - **`InventoryLarge` / `InventoryExpansion`**: Captures expanded bag view openings.
 - **`TerritoryChanged`**: Automatically syncs bag contents after teleporting, zoning, or finishing duties/dungeons.
-- **Memory Checksum Watcher**: Runs an ultra-low-overhead (~0.002ms) FNV-1a memory hash over all 140 bag slots. If you loot, split, craft, or move an item, it debounces by 1.5 seconds and dispatches an asynchronous background push to `http://localhost:3000/api/relay/push`. Zero frame drops, zero network spam.
+- **Memory Checksum Watcher**: Runs an ultra-low-overhead (~0.002ms) FNV-1a memory hash over all bag slots. If you loot, split, craft, or move an item, it automatically debounces and dispatches a background push to your local Loot Ledger desktop app. Zero frame drops, zero network spam, 100% hands-free.
 
----
-
-## ⌨️ In-Game Commands
-
-| Command | Action |
-| :--- | :--- |
-| `/lootledger` or `/ell` | Opens the Live Sync configuration window |
-| `/loot sync` or `/ell sync` | Forces an immediate manual sync push |
