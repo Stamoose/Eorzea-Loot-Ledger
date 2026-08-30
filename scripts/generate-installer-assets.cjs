@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const zlib = require('zlib');
 
 const buildDir = path.join(__dirname, '..', 'build');
 if (!fs.existsSync(buildDir)) {
@@ -49,6 +50,70 @@ function createBmpBuffer(width, height, drawFn) {
   }
 
   return buf;
+}
+
+// CRC32 table for PNG chunk generation
+const crcTable = new Uint32Array(256);
+for (let i = 0; i < 256; i++) {
+  let c = i;
+  for (let k = 0; k < 8; k++) {
+    c = ((c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1));
+  }
+  crcTable[i] = c;
+}
+
+function crc32(buf) {
+  let crc = 0 ^ (-1);
+  for (let i = 0; i < buf.length; i++) {
+    crc = (crc >>> 8) ^ crcTable[(crc ^ buf[i]) & 0xFF];
+  }
+  return (crc ^ (-1)) >>> 0;
+}
+
+function createPngBuffer(width, height, drawFn) {
+  const rowSize = width * 4 + 1; // 1 filter byte (0) + RGBA
+  const rawData = Buffer.alloc(rowSize * height);
+  for (let y = 0; y < height; y++) {
+    const rowStart = y * rowSize;
+    rawData[rowStart] = 0; // Filter: None
+    for (let x = 0; x < width; x++) {
+      const { r, g, b, a } = drawFn(x, y, width, height);
+      const px = rowStart + 1 + x * 4;
+      rawData[px] = r;
+      rawData[px + 1] = g;
+      rawData[px + 2] = b;
+      rawData[px + 3] = a !== undefined ? a : 255;
+    }
+  }
+
+  const compressed = zlib.deflateSync(rawData);
+
+  function makeChunk(type, data) {
+    const len = Buffer.alloc(4);
+    len.writeUInt32BE(data.length, 0);
+    const typeBuf = Buffer.from(type);
+    const crcBuf = Buffer.alloc(4);
+    const crcVal = crc32(Buffer.concat([typeBuf, data]));
+    crcBuf.writeUInt32BE(crcVal, 0);
+    return Buffer.concat([len, typeBuf, data, crcBuf]);
+  }
+
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr.writeUInt8(8, 8); // 8-bit depth
+  ihdr.writeUInt8(6, 9); // RGBA
+  ihdr.writeUInt8(0, 10); // compression
+  ihdr.writeUInt8(0, 11); // filter
+  ihdr.writeUInt8(0, 12); // interlace
+
+  const pngSig = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  return Buffer.concat([
+    pngSig,
+    makeChunk('IHDR', ihdr),
+    makeChunk('IDAT', compressed),
+    makeChunk('IEND', Buffer.alloc(0))
+  ]);
 }
 
 // Generate Installer Header (150x57) - FFXIV Dark Navy & Gold Filigree Aesthetic
@@ -179,69 +244,86 @@ const sidebarBmp = createBmpBuffer(164, 314, (x, y, w, h) => {
 fs.writeFileSync(path.join(buildDir, 'installerSidebar.bmp'), sidebarBmp);
 fs.writeFileSync(path.join(buildDir, 'uninstallerSidebar.bmp'), sidebarBmp);
 
-// Generate crisp 256x256 Application Icon (.ico)
-console.log('Generating icon.ico...');
-function createIcoBuffer() {
-  const size = 64;
-  const bmp = createBmpBuffer(size, size, (x, y, w, h) => {
-    const cX = w / 2;
-    const cY = h / 2;
-    const dx = x - cX;
-    const dy = y - cY;
-    const dist = Math.hypot(dx, dy);
+// Generate Full Multi-Resolution Application Icon (.ico) (256, 128, 64, 48, 32, 16)
+console.log('Generating multi-resolution 256x256 icon.ico...');
+function drawIconPixel(x, y, w, h) {
+  const cX = w / 2;
+  const cY = h / 2;
+  const dx = x - cX;
+  const dy = y - cY;
+  const dist = Math.hypot(dx, dy);
+  const maxR = w / 2 - 1.5;
 
-    // Rounded app icon shape
-    if (dist > size / 2 - 2) {
-      return { r: 0, g: 0, b: 0 };
+  if (dist > maxR) {
+    return { r: 0, g: 0, b: 0, a: 0 }; // Transparent corners for smooth circle
+  }
+
+  // Outer Gold Filigree Ring
+  if (dist > maxR - Math.max(2, w * 0.05)) {
+    return { r: 212, g: 175, b: 55, a: 255 };
+  }
+
+  // Inner Dark Gradient
+  let r = 11 + Math.round((y / h) * 16);
+  let g = 14 + Math.round((y / h) * 20);
+  let b = 26 + Math.round((y / h) * 35);
+
+  // Crystal Aether Glow
+  const glowDist = dist / (w * 0.45);
+  if (glowDist < 1) {
+    const glow = Math.pow(1 - glowDist, 1.8);
+    r = Math.min(255, Math.round(r + 30 * glow));
+    g = Math.min(255, Math.round(g + 140 * glow));
+    b = Math.min(255, Math.round(b + 235 * glow));
+  }
+
+  // Central Crystal Diamond
+  const diamond = (Math.abs(dx * 1.3) + Math.abs(dy)) / (w * 0.28);
+  if (diamond < 1.0) {
+    if (diamond < 0.28) {
+      return { r: 255, g: 255, b: 255, a: 255 }; // Diamond white center
+    } else if (diamond < 0.7) {
+      return { r: 56, g: 189, b: 248, a: 255 }; // Cyan aether facet
+    } else {
+      return { r: 212, g: 175, b: 55, a: 255 }; // Gold rim
     }
+  }
 
-    // Outer gold border
-    if (dist > size / 2 - 5) {
-      return { r: 220, g: 180, b: 65 };
-    }
-
-    // Background gradient
-    let r = 12 + Math.round((y / h) * 15);
-    let g = 16 + Math.round((y / h) * 20);
-    let b = 28 + Math.round((y / h) * 35);
-
-    // Center Crystal Motif
-    const diamond = Math.abs(dx * 1.2) + Math.abs(dy);
-    if (diamond < 18) {
-      if (diamond < 6) return { r: 255, g: 255, b: 255 };
-      if (diamond < 12) return { r: 56, g: 189, b: 248 };
-      return { r: 212, g: 175, b: 55 };
-    }
-
-    if (dist < 24) {
-      const glow = (1 - dist / 24) * 0.4;
-      r = Math.min(255, Math.round(r + 40 * glow));
-      g = Math.min(255, Math.round(g + 140 * glow));
-      b = Math.min(255, Math.round(b + 220 * glow));
-    }
-
-    return { r, g, b };
-  });
-
-  // Wrap BMP in ICO header
-  const icoHeader = Buffer.alloc(6 + 16);
-  icoHeader.writeUInt16LE(0, 0); // Reserved
-  icoHeader.writeUInt16LE(1, 2); // Type 1 = Icon
-  icoHeader.writeUInt16LE(1, 4); // 1 Image
-
-  icoHeader.writeUInt8(size, 6); // Width
-  icoHeader.writeUInt8(size, 7); // Height
-  icoHeader.writeUInt8(0, 8); // Color count (0 = >=8bpp)
-  icoHeader.writeUInt8(0, 9); // Reserved
-  icoHeader.writeUInt16LE(1, 10); // Color planes
-  icoHeader.writeUInt16LE(24, 12); // Bits per pixel
-  icoHeader.writeUInt32LE(bmp.length, 14); // Size of image data
-  icoHeader.writeUInt32LE(22, 18); // Offset of image data (6 + 16 = 22)
-
-  return Buffer.concat([icoHeader, bmp]);
+  return { r, g, b, a: 255 };
 }
 
-fs.writeFileSync(path.join(buildDir, 'icon.ico'), createIcoBuffer());
+function createFullIcoBuffer() {
+  const sizes = [256, 128, 64, 48, 32, 16];
+  const pngs = sizes.map(s => ({ size: s, data: createPngBuffer(s, s, drawIconPixel) }));
+
+  const header = Buffer.alloc(6);
+  header.writeUInt16LE(0, 0); // Reserved
+  header.writeUInt16LE(1, 2); // Type 1 = Icon
+  header.writeUInt16LE(pngs.length, 4); // Count of images
+
+  let offset = 6 + pngs.length * 16;
+  const dirEntries = [];
+  const imageBuffers = [];
+
+  for (const item of pngs) {
+    const dir = Buffer.alloc(16);
+    dir.writeUInt8(item.size === 256 ? 0 : item.size, 0); // Width: 0 indicates 256
+    dir.writeUInt8(item.size === 256 ? 0 : item.size, 1); // Height: 0 indicates 256
+    dir.writeUInt8(0, 2); // Color palette count (0 = >=8bpp)
+    dir.writeUInt8(0, 3); // Reserved
+    dir.writeUInt16LE(1, 4); // Color planes
+    dir.writeUInt16LE(32, 6); // Bits per pixel (32-bit RGBA)
+    dir.writeUInt32LE(item.data.length, 8); // Size of image buffer
+    dir.writeUInt32LE(offset, 12); // Offset in ICO file
+    dirEntries.push(dir);
+    imageBuffers.push(item.data);
+    offset += item.data.length;
+  }
+
+  return Buffer.concat([header, ...dirEntries, ...imageBuffers]);
+}
+
+fs.writeFileSync(path.join(buildDir, 'icon.ico'), createFullIcoBuffer());
 
 // Generate Custom NSIS Script with Shortcut Options & Custom FFXIV Styling
 console.log('Generating installer.nsh...');
@@ -275,3 +357,4 @@ const nsisScript = `
 
 fs.writeFileSync(path.join(buildDir, 'installer.nsh'), nsisScript.trim());
 console.log('✅ All installer assets and custom NSIS configuration generated successfully in /build!');
+
