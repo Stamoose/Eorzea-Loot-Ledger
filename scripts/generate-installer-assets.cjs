@@ -325,33 +325,17 @@ function createFullIcoBuffer() {
 
 fs.writeFileSync(path.join(buildDir, 'icon.ico'), createFullIcoBuffer());
 
-// Generate Custom NSIS Script with Shortcut Options & Custom FFXIV Styling
+// Generate Custom NSIS Script
 console.log('Generating installer.nsh...');
 const nsisScript = `
-!include "MUI2.nsh"
+; Custom NSIS Extensions for Eorzea Loot Ledger
 
-; Custom Dark FFXIV UI Styling for NSIS Wizard
-!define MUI_BGCOLOR "0B0E14"
-!define MUI_TEXTCOLOR "E2E8F0"
-
-; Enable standard shortcut prompt macros
-!macro customHeader
+!macro customInstall
   DetailPrint "Configuring Eorzea Loot Ledger FFXIV Companion..."
 !macroend
 
-!macro customInstall
-  ; Explicitly ensure Desktop Shortcut creation support
-  CreateShortCut "$DESKTOP\\Eorzea Loot Ledger.lnk" "$INSTDIR\\Eorzea Loot Ledger.exe" "" "$INSTDIR\\Eorzea Loot Ledger.exe" 0
-  CreateDirectory "$SMPROGRAMS\\Eorzea Loot Ledger"
-  CreateShortCut "$SMPROGRAMS\\Eorzea Loot Ledger\\Eorzea Loot Ledger.lnk" "$INSTDIR\\Eorzea Loot Ledger.exe" "" "$INSTDIR\\Eorzea Loot Ledger.exe" 0
-  CreateShortCut "$SMPROGRAMS\\Eorzea Loot Ledger\\Uninstall Eorzea Loot Ledger.lnk" "$INSTDIR\\Uninstall Eorzea Loot Ledger.exe" "" "$INSTDIR\\Uninstall Eorzea Loot Ledger.exe" 0
-!macroend
-
 !macro customUnInstall
-  Delete "$DESKTOP\\Eorzea Loot Ledger.lnk"
-  Delete "$SMPROGRAMS\\Eorzea Loot Ledger\\Eorzea Loot Ledger.lnk"
-  Delete "$SMPROGRAMS\\Eorzea Loot Ledger\\Uninstall Eorzea Loot Ledger.lnk"
-  RMDir "$SMPROGRAMS\\Eorzea Loot Ledger"
+  DetailPrint "Cleaning up Eorzea Loot Ledger configuration..."
 !macroend
 `;
 
