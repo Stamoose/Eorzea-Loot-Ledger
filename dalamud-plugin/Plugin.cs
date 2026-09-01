@@ -171,7 +171,7 @@ namespace EorzeaLootLedger
             if (!Configuration.AutoSyncOnInventoryChange || !ClientState.IsLoggedIn)
                 return;
 
-            var player = ClientState.LocalPlayer;
+            var player = ObjectTable.LocalPlayer;
             if (player == null) return;
 
             if ((DateTime.UtcNow - lastPushTime).TotalSeconds < Configuration.DebounceSeconds)
