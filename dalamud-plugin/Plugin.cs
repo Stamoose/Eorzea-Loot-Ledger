@@ -171,6 +171,9 @@ namespace EorzeaLootLedger
             if (!Configuration.AutoSyncOnInventoryChange || !ClientState.IsLoggedIn)
                 return;
 
+            var player = ClientState.LocalPlayer;
+            if (player == null) return;
+
             if ((DateTime.UtcNow - lastPushTime).TotalSeconds < Configuration.DebounceSeconds)
                 return;
 
@@ -226,7 +229,7 @@ namespace EorzeaLootLedger
                         if (item != null && item->ItemId > 0)
                         {
                             totalItems++;
-                            ulong slotVal = 90000UL ^ (ulong)i ^ ((ulong)item->ItemId << 16) ^ ((ulong)item->Flags << 32) ^ ((ulong)item->Spiritbond << 48);
+                            ulong slotVal = 90000UL ^ (ulong)i ^ ((ulong)item->ItemId << 16) ^ ((ulong)item->Flags << 32) ^ ((ulong)item->SpiritbondOrCollectability << 48);
                             currentChecksum ^= slotVal;
                             currentChecksum *= 1099511628211UL;
                         }
@@ -582,7 +585,7 @@ namespace EorzeaLootLedger
                                 materiaList.Add(new
                                 {
                                     materiaId = (int)item->Materia[m],
-                                    grade = (int)item->MateriaGrade[m]
+                                    grade = (int)item->MateriaGrades[m]
                                 });
                             }
                         }
@@ -595,7 +598,7 @@ namespace EorzeaLootLedger
                             quantity = 1,
                             isHQ = (item->Flags & InventoryItem.ItemFlags.HighQuality) != 0,
                             condition = (int)item->Condition,
-                            spiritbond = (int)item->Spiritbond,
+                            spiritbond = (int)item->SpiritbondOrCollectability,
                             materia = materiaList,
                             location = "equipped"
                         };

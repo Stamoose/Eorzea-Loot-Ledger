@@ -80,11 +80,15 @@ export const FFXIVItemIcon: React.FC<FFXIVItemIconProps> = React.memo(({
     ? FFXIV_DATABASE.find((i) => i.id === itemId)
     : null;
 
-  // Detect corrupted or mismatched ore icon on non-ore item
+  // Detect corrupted or mismatched ore icon on non-ore item or broken legacy icon textures
   const isSuspectOreIcon =
     Boolean(
       icon &&
-      (icon.includes('21203') || icon.includes('021000/021203') || icon.includes('020000/020001.png')) &&
+      (icon.includes('21203') ||
+        icon.includes('021000/021203') ||
+        icon.includes('020000/020001.png') ||
+        icon.includes('031000/03152') ||
+        icon.includes('031000/03153')) &&
       category !== 'Crafting Material' &&
       (!name || !name.toLowerCase().includes('ore'))
     );

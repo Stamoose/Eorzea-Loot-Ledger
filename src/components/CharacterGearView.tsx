@@ -423,14 +423,19 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
                     </span>
                   </div>
                   
-                  {/* Materia Melds Display in Drawer */}
-                  <div className="flex flex-wrap items-center gap-2 mt-1">
+                  {/* Subline / Materia / Specialization Status in Drawer */}
+                  <div className="flex flex-wrap items-center gap-2 mt-1 min-h-[22px]">
                     <span className="text-[11px] text-slate-400">
-                      Source: {currentItem.sourceSummary || 'Eorzea Gear Vendor / Dungeon'}
+                      Source: {currentItem.slot === 'soul_crystal' ? 'Job Quest / Hall of the Novice' : (currentItem.sourceSummary || 'Eorzea Gear Vendor / Dungeon')}
                     </span>
                     
-                    {/* Melded Gems visual pills */}
-                    {currentItem.materiaSlots && currentItem.materiaSlots > 0 ? (
+                    {/* Melded Gems visual pills OR Job Stone indicator */}
+                    {currentItem.slot === 'soul_crystal' ? (
+                      <span className="inline-flex items-center gap-1 text-[10px] font-mono font-semibold px-2 py-0.5 rounded bg-cyan-950/60 border border-cyan-500/30 text-cyan-300">
+                        <Sparkles className="w-2.5 h-2.5 text-cyan-400" />
+                        Class Specialization
+                      </span>
+                    ) : currentItem.materiaSlots && currentItem.materiaSlots > 0 ? (
                       <div className="flex items-center gap-1.5 bg-[#090D17] border border-cyan-900/60 px-2 py-0.5 rounded-md">
                         <span className="text-[10px] text-cyan-300 font-semibold">Materia:</span>
                         {(currentItem.meldedMateria || []).map((m, mIdx) => {
@@ -463,23 +468,47 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
 
               {/* Action Buttons */}
               <div className="flex items-center gap-2 w-full md:w-auto justify-end">
-                <button
-                  onClick={() => setIsUpgradeModalOpen(true)}
-                  className="flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold rounded-lg bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white shadow-[0_0_15px_rgba(34,211,238,0.4)] transition-all cursor-pointer"
-                >
-                  <TrendingUp className="w-4 h-4" />
-                  <span>View Upgrade Paths ({(currentItem.upgrades || []).length})</span>
-                </button>
+                {currentItem.slot === 'soul_crystal' ? (
+                  <button
+                    onClick={() => setIsUpgradeModalOpen(true)}
+                    className="flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold rounded-lg bg-cyan-950/80 border border-cyan-500/50 hover:bg-cyan-900/80 text-cyan-300 transition-all cursor-pointer"
+                  >
+                    <Shield className="w-4 h-4 text-cyan-400" />
+                    <span>Job Crystal Details</span>
+                  </button>
+                ) : (currentItem.upgrades || []).length > 0 ? (
+                  <button
+                    onClick={() => setIsUpgradeModalOpen(true)}
+                    className="flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold rounded-lg bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white shadow-[0_0_15px_rgba(34,211,238,0.4)] transition-all cursor-pointer"
+                  >
+                    <TrendingUp className="w-4 h-4" />
+                    <span>View Upgrade Paths ({(currentItem.upgrades || []).length})</span>
+                  </button>
+                ) : (
+                  <button
+                    onClick={() => setIsUpgradeModalOpen(true)}
+                    className="flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold rounded-lg bg-slate-800/80 border border-slate-700 text-slate-300 hover:bg-slate-700/80 transition-all cursor-pointer"
+                  >
+                    <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                    <span>Peak Item Status</span>
+                  </button>
+                )}
 
                 {onOpenAiAdvisorWithPrompt && (
                   <button
                     onClick={() => {
-                      onOpenAiAdvisorWithPrompt(
-                        `How do I farm or acquire the Best-in-Slot upgrade for my ${currentItem.name} (${currentItem.slotLabel}) on ${activeGearSet.job}? Give exact locations, vendors, and fastest steps.`
-                      );
+                      if (currentItem.slot === 'soul_crystal') {
+                        onOpenAiAdvisorWithPrompt(
+                          `Tataru, what are the best opener rotations, job gauge mechanics, and master playstyles for ${activeGearSet.job}?`
+                        );
+                      } else {
+                        onOpenAiAdvisorWithPrompt(
+                          `How do I farm or acquire the Best-in-Slot upgrade for my ${currentItem.name} (${currentItem.slotLabel}) on ${activeGearSet.job}? Give exact locations, vendors, and fastest steps.`
+                        );
+                      }
                     }}
-                    className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#141B2D] border border-[#C9A227]/40 hover:border-[#E5C358] text-[#E5C358] transition-all"
-                    title="Ask Tataru AI how to get upgrade"
+                    className="flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-[#141B2D] border border-[#C9A227]/40 hover:border-[#E5C358] text-[#E5C358] transition-all"
+                    title={currentItem.slot === 'soul_crystal' ? "Ask Tataru AI for Job rotation guide" : "Ask Tataru AI how to get upgrade"}
                   >
                     <Sparkles className="w-3.5 h-3.5" />
                     <span className="hidden sm:inline">Ask Tataru</span>
@@ -488,52 +517,385 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
               </div>
             </div>
 
-            {/* Quick Upgrade Recommendations Cards */}
+            {/* Quick Upgrade Recommendations Cards (Standardized 3-Card Deck with Fixed Height to Prevent Any Layout Shift) */}
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 sm:gap-3 mt-2.5">
-              {(currentItem.upgrades || []).length === 0 ? (
-                <div className="col-span-full py-2 px-3 rounded-lg bg-[#0E1524]/60 border border-slate-800 text-xs text-slate-400 flex items-center justify-between">
-                  <span>No immediate upgrade pathways registered for this specific piece.</span>
-                  <span className="text-cyan-400 font-mono text-[11px]">Best-in-Tier or Class Stone</span>
-                </div>
-              ) : (
-                (currentItem.upgrades || []).slice(0, 3).map((upgrade, idx) => (
+              {currentItem.slot === 'soul_crystal' ? (
+                <>
+                  {/* Card 1: Specialization */}
                   <div
-                    key={idx}
                     onClick={() => setIsUpgradeModalOpen(true)}
-                    className="p-2.5 rounded-lg bg-[#0E1524]/90 border border-slate-700/60 hover:border-cyan-400/80 transition-all cursor-pointer group shadow-sm hover:shadow-[0_0_12px_rgba(34,211,238,0.2)]"
+                    className="h-[96px] p-2.5 rounded-lg bg-[#0E1524]/90 border border-cyan-500/30 hover:border-cyan-400/70 transition-all cursor-pointer flex flex-col justify-between shadow-sm group"
                   >
-                    <div className="flex items-center justify-between gap-1 mb-1">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-cyan-400">
-                        {upgrade.tierCategory}
-                      </span>
-                      <span className="text-[10px] font-mono font-bold px-1.5 py-0.2 rounded bg-cyan-950 border border-cyan-500/40 text-cyan-300">
-                        IL {upgrade.targetItemLevel}
-                      </span>
-                    </div>
-
-                    <h4 className="text-xs font-bold text-white group-hover:text-cyan-200 line-clamp-1">
-                      {upgrade.targetItemName}
-                    </h4>
-
-                    {/* Stat Gains Preview */}
-                    <div className="flex flex-wrap gap-1.5 my-1.5">
-                      {upgrade.statGains.map((sg, sIdx) => (
-                        <span
-                          key={sIdx}
-                          className="text-[10px] px-1.5 py-0.2 rounded bg-emerald-950/60 border border-emerald-500/30 text-emerald-300 font-mono font-semibold"
-                        >
-                          +{sg.gain} {sg.statName}
+                    <div>
+                      <div className="flex items-center justify-between gap-1 mb-1">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-cyan-400">
+                          Job Specialization
                         </span>
-                      ))}
+                        <span className="text-[10px] font-mono font-bold px-1.5 py-0.2 rounded bg-cyan-950 border border-cyan-500/40 text-cyan-300">
+                          Level 30+
+                        </span>
+                      </div>
+                      <h4 className="text-xs font-bold text-white group-hover:text-cyan-200 truncate">
+                        {currentItem.name}
+                      </h4>
+                      <div className="flex flex-wrap gap-1.5 my-1">
+                        <span className="text-[10px] px-1.5 py-0.2 rounded bg-cyan-950/60 border border-cyan-500/30 text-cyan-300 font-mono font-semibold">
+                          Job Discipline
+                        </span>
+                        <span className="text-[10px] px-1.5 py-0.2 rounded bg-indigo-950/60 border border-indigo-500/30 text-indigo-300 font-mono font-semibold">
+                          Lv. 100 Dawntrail
+                        </span>
+                      </div>
+                    </div>
+                    <div className="text-[10px] text-cyan-300 flex items-center gap-1 font-mono truncate">
+                      <CheckCircle2 className="w-3 h-3 text-cyan-400 flex-shrink-0" />
+                      <span>Permanent Key Soul Stone</span>
+                    </div>
+                  </div>
+
+                  {/* Card 2: Actions & Gauge */}
+                  <div
+                    onClick={() => setIsUpgradeModalOpen(true)}
+                    className="h-[96px] p-2.5 rounded-lg bg-[#0E1524]/90 border border-slate-700/60 hover:border-indigo-400/70 transition-all cursor-pointer flex flex-col justify-between shadow-sm group"
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-1 mb-1">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-400">
+                          Action Traits
+                        </span>
+                        <span className="text-[10px] font-mono font-bold px-1.5 py-0.2 rounded bg-indigo-950 border border-indigo-500/40 text-indigo-300">
+                          Gauge Active
+                        </span>
+                      </div>
+                      <h4 className="text-xs font-bold text-white group-hover:text-indigo-200 truncate">
+                        Job Gauge & Action Pool
+                      </h4>
+                      <div className="flex flex-wrap gap-1.5 my-1">
+                        <span className="text-[10px] px-1.5 py-0.2 rounded bg-indigo-950/60 border border-indigo-500/30 text-indigo-300 font-mono font-semibold">
+                          Burst Actions
+                        </span>
+                        <span className="text-[10px] px-1.5 py-0.2 rounded bg-slate-900 border border-slate-700 text-slate-300 font-mono font-semibold">
+                          Role Actions
+                        </span>
+                      </div>
+                    </div>
+                    <div className="text-[10px] text-slate-400 flex items-center gap-1 truncate">
+                      <Sparkles className="w-3 h-3 text-indigo-400 flex-shrink-0" />
+                      <span>Zero IL / No Upgrades Needed</span>
+                    </div>
+                  </div>
+
+                  {/* Card 3: Mastery Guide */}
+                  <div
+                    onClick={() => {
+                      if (onOpenAiAdvisorWithPrompt) {
+                        onOpenAiAdvisorWithPrompt(
+                          `Tataru, what are the best opener rotations, job gauge mechanics, and master playstyles for ${activeGearSet.job}?`
+                        );
+                      }
+                    }}
+                    className="h-[96px] p-2.5 rounded-lg bg-[#0E1524]/90 border border-amber-500/30 hover:border-amber-400/70 transition-all cursor-pointer flex flex-col justify-between shadow-sm group"
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-1 mb-1">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-[#E5C358]">
+                          Job Mastery
+                        </span>
+                        <span className="text-[10px] font-mono font-bold px-1.5 py-0.2 rounded bg-amber-950/80 border border-amber-500/40 text-amber-300">
+                          BiS Enabler
+                        </span>
+                      </div>
+                      <h4 className="text-xs font-bold text-white group-hover:text-amber-200 truncate">
+                        {activeGearSet.job} Master Discipline
+                      </h4>
+                      <div className="flex flex-wrap gap-1.5 my-1">
+                        <span className="text-[10px] px-1.5 py-0.2 rounded bg-amber-950/60 border border-amber-500/30 text-amber-300 font-mono font-semibold">
+                          High-End Duty Ready
+                        </span>
+                      </div>
+                    </div>
+                    <div className="text-[10px] text-[#E5C358] flex items-center gap-1 font-semibold truncate">
+                      <Sparkles className="w-3 h-3 text-amber-400 flex-shrink-0" />
+                      <span>Ask Tataru for {activeGearSet.job} Guide &rarr;</span>
+                    </div>
+                  </div>
+                </>
+              ) : (currentItem.upgrades || []).length === 0 ? (
+                <>
+                  {/* Peak Gear: Card 1 */}
+                  <div
+                    onClick={() => setIsUpgradeModalOpen(true)}
+                    className="h-[96px] p-2.5 rounded-lg bg-[#0E1524]/90 border border-emerald-500/30 hover:border-emerald-400/70 transition-all cursor-pointer flex flex-col justify-between shadow-sm group"
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-1 mb-1">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400">
+                          Peak Tier Achieved
+                        </span>
+                        <span className="text-[10px] font-mono font-bold px-1.5 py-0.2 rounded bg-emerald-950 border border-emerald-500/40 text-emerald-300">
+                          IL {currentItem.itemLevel}
+                        </span>
+                      </div>
+                      <h4 className="text-xs font-bold text-white group-hover:text-emerald-200 truncate">
+                        {currentItem.name}
+                      </h4>
+                      <div className="flex flex-wrap gap-1.5 my-1">
+                        <span className="text-[10px] px-1.5 py-0.2 rounded bg-emerald-950/60 border border-emerald-500/30 text-emerald-300 font-mono font-semibold">
+                          Best-in-Slot
+                        </span>
+                        <span className="text-[10px] px-1.5 py-0.2 rounded bg-slate-900 border border-slate-700 text-slate-300 font-mono font-semibold">
+                          Optimal Tier
+                        </span>
+                      </div>
+                    </div>
+                    <div className="text-[10px] text-emerald-300 flex items-center gap-1 font-mono truncate">
+                      <CheckCircle2 className="w-3 h-3 text-emerald-400 flex-shrink-0" />
+                      <span>Optimal Progression Tier</span>
+                    </div>
+                  </div>
+
+                  {/* Peak Gear: Card 2 */}
+                  <div
+                    onClick={() => setIsUpgradeModalOpen(true)}
+                    className="h-[96px] p-2.5 rounded-lg bg-[#0E1524]/90 border border-slate-700/60 hover:border-cyan-400/70 transition-all cursor-pointer flex flex-col justify-between shadow-sm group"
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-1 mb-1">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-cyan-400">
+                          Materia Status
+                        </span>
+                        <span className="text-[10px] font-mono font-bold px-1.5 py-0.2 rounded bg-cyan-950 border border-cyan-500/40 text-cyan-300">
+                          {currentItem.materiaSlots ? `${currentItem.meldedMateria?.length || 0}/${currentItem.materiaSlots} Melded` : 'No Sockets'}
+                        </span>
+                      </div>
+                      <h4 className="text-xs font-bold text-white group-hover:text-cyan-200 truncate">
+                        Stat Optimization
+                      </h4>
+                      <div className="flex flex-wrap gap-1.5 my-1">
+                        <span className="text-[10px] px-1.5 py-0.2 rounded bg-cyan-950/60 border border-cyan-500/30 text-cyan-300 font-mono font-semibold">
+                          Critical Hit Cap
+                        </span>
+                        <span className="text-[10px] px-1.5 py-0.2 rounded bg-indigo-950/60 border border-indigo-500/30 text-indigo-300 font-mono font-semibold">
+                          Direct Hit
+                        </span>
+                      </div>
+                    </div>
+                    <div className="text-[10px] text-slate-400 flex items-center gap-1 truncate">
+                      <Sparkles className="w-3 h-3 text-cyan-400 flex-shrink-0" />
+                      <span>Grade XI/XII Materia Optimized</span>
+                    </div>
+                  </div>
+
+                  {/* Peak Gear: Card 3 */}
+                  <div
+                    onClick={() => setIsUpgradeModalOpen(true)}
+                    className="h-[96px] p-2.5 rounded-lg bg-[#0E1524]/90 border border-slate-700/60 hover:border-slate-500 transition-all cursor-pointer flex flex-col justify-between shadow-sm group"
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-1 mb-1">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                          Next Major Tier
+                        </span>
+                        <span className="text-[10px] font-mono font-bold px-1.5 py-0.2 rounded bg-slate-900 border border-slate-700 text-slate-300">
+                          Upcoming Patch
+                        </span>
+                      </div>
+                      <h4 className="text-xs font-bold text-white group-hover:text-slate-200 truncate">
+                        Future Raid & Crafted Sets
+                      </h4>
+                      <div className="flex flex-wrap gap-1.5 my-1">
+                        <span className="text-[10px] px-1.5 py-0.2 rounded bg-slate-900 border border-slate-700 text-slate-300 font-mono font-semibold">
+                          Savage Tier
+                        </span>
+                        <span className="text-[10px] px-1.5 py-0.2 rounded bg-slate-900 border border-slate-700 text-slate-300 font-mono font-semibold">
+                          Augmented
+                        </span>
+                      </div>
+                    </div>
+                    <div className="text-[10px] text-slate-400 flex items-center gap-1 font-mono truncate">
+                      <Compass className="w-3 h-3 text-slate-400 flex-shrink-0" />
+                      <span>Check back for new patch releases</span>
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <>
+                  {/* Upgrade Card 1: Primary Upgrade */}
+                  <div
+                    onClick={() => setIsUpgradeModalOpen(true)}
+                    className="h-[96px] p-2.5 rounded-lg bg-[#0E1524]/90 border border-slate-700/60 hover:border-cyan-400/80 transition-all cursor-pointer group shadow-sm hover:shadow-[0_0_12px_rgba(34,211,238,0.2)] flex flex-col justify-between"
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-1 mb-1">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-cyan-400">
+                          {currentItem.upgrades[0].tierCategory}
+                        </span>
+                        <span className="text-[10px] font-mono font-bold px-1.5 py-0.2 rounded bg-cyan-950 border border-cyan-500/40 text-cyan-300">
+                          IL {currentItem.upgrades[0].targetItemLevel}
+                        </span>
+                      </div>
+
+                      <h4 className="text-xs font-bold text-white group-hover:text-cyan-200 truncate">
+                        {currentItem.upgrades[0].targetItemName}
+                      </h4>
+
+                      {/* Stat Gains Preview */}
+                      <div className="flex flex-wrap gap-1.5 my-1">
+                        {currentItem.upgrades[0].statGains.map((sg, sIdx) => (
+                          <span
+                            key={sIdx}
+                            className="text-[10px] px-1.5 py-0.2 rounded bg-emerald-950/60 border border-emerald-500/30 text-emerald-300 font-mono font-semibold"
+                          >
+                            +{sg.gain} {sg.statName}
+                          </span>
+                        ))}
+                      </div>
                     </div>
 
                     {/* Where to get */}
-                    <div className="text-[10px] text-slate-400 line-clamp-1 flex items-center gap-1">
+                    <div className="text-[10px] text-slate-400 truncate flex items-center gap-1">
                       <MapPin className="w-3 h-3 text-cyan-400 flex-shrink-0" />
-                      <span>{upgrade.whereToGet.location}</span>
+                      <span>{currentItem.upgrades[0].whereToGet.location}</span>
                     </div>
                   </div>
-                ))
+
+                  {/* Card 2: Upgrade 2 OR Materia Optimization */}
+                  {currentItem.upgrades[1] ? (
+                    <div
+                      onClick={() => setIsUpgradeModalOpen(true)}
+                      className="h-[96px] p-2.5 rounded-lg bg-[#0E1524]/90 border border-slate-700/60 hover:border-cyan-400/80 transition-all cursor-pointer group shadow-sm hover:shadow-[0_0_12px_rgba(34,211,238,0.2)] flex flex-col justify-between"
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-1 mb-1">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-cyan-400">
+                            {currentItem.upgrades[1].tierCategory}
+                          </span>
+                          <span className="text-[10px] font-mono font-bold px-1.5 py-0.2 rounded bg-cyan-950 border border-cyan-500/40 text-cyan-300">
+                            IL {currentItem.upgrades[1].targetItemLevel}
+                          </span>
+                        </div>
+
+                        <h4 className="text-xs font-bold text-white group-hover:text-cyan-200 truncate">
+                          {currentItem.upgrades[1].targetItemName}
+                        </h4>
+
+                        <div className="flex flex-wrap gap-1.5 my-1">
+                          {currentItem.upgrades[1].statGains.map((sg, sIdx) => (
+                            <span
+                              key={sIdx}
+                              className="text-[10px] px-1.5 py-0.2 rounded bg-emerald-950/60 border border-emerald-500/30 text-emerald-300 font-mono font-semibold"
+                            >
+                              +{sg.gain} {sg.statName}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="text-[10px] text-slate-400 truncate flex items-center gap-1">
+                        <MapPin className="w-3 h-3 text-cyan-400 flex-shrink-0" />
+                        <span>{currentItem.upgrades[1].whereToGet.location}</span>
+                      </div>
+                    </div>
+                  ) : (
+                    <div
+                      onClick={() => setIsUpgradeModalOpen(true)}
+                      className="h-[96px] p-2.5 rounded-lg bg-[#0E1524]/90 border border-slate-700/60 hover:border-emerald-400/70 transition-all cursor-pointer flex flex-col justify-between shadow-sm group"
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-1 mb-1">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400">
+                            Materia Optimization
+                          </span>
+                          <span className="text-[10px] font-mono font-bold px-1.5 py-0.2 rounded bg-emerald-950 border border-emerald-500/40 text-emerald-300">
+                            {currentItem.materiaSlots ? `${currentItem.meldedMateria?.length || 0}/${currentItem.materiaSlots} Melded` : 'Socket Cap'}
+                          </span>
+                        </div>
+                        <h4 className="text-xs font-bold text-white group-hover:text-emerald-200 truncate">
+                          Grade XI / XII Overmeld
+                        </h4>
+                        <div className="flex flex-wrap gap-1.5 my-1">
+                          <span className="text-[10px] px-1.5 py-0.2 rounded bg-cyan-950/60 border border-cyan-500/30 text-cyan-300 font-mono font-semibold">
+                            +72 Crit Hit
+                          </span>
+                          <span className="text-[10px] px-1.5 py-0.2 rounded bg-indigo-950/60 border border-indigo-500/30 text-indigo-300 font-mono font-semibold">
+                            +72 Direct Hit
+                          </span>
+                        </div>
+                      </div>
+                      <div className="text-[10px] text-slate-400 flex items-center gap-1 truncate">
+                        <Sparkles className="w-3 h-3 text-emerald-400 flex-shrink-0" />
+                        <span>Maximize secondary substat caps</span>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Card 3: Upgrade 3 OR Acquisition Vendor */}
+                  {currentItem.upgrades[2] ? (
+                    <div
+                      onClick={() => setIsUpgradeModalOpen(true)}
+                      className="h-[96px] p-2.5 rounded-lg bg-[#0E1524]/90 border border-slate-700/60 hover:border-cyan-400/80 transition-all cursor-pointer group shadow-sm hover:shadow-[0_0_12px_rgba(34,211,238,0.2)] flex flex-col justify-between"
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-1 mb-1">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-cyan-400">
+                            {currentItem.upgrades[2].tierCategory}
+                          </span>
+                          <span className="text-[10px] font-mono font-bold px-1.5 py-0.2 rounded bg-cyan-950 border border-cyan-500/40 text-cyan-300">
+                            IL {currentItem.upgrades[2].targetItemLevel}
+                          </span>
+                        </div>
+
+                        <h4 className="text-xs font-bold text-white group-hover:text-cyan-200 truncate">
+                          {currentItem.upgrades[2].targetItemName}
+                        </h4>
+
+                        <div className="flex flex-wrap gap-1.5 my-1">
+                          {currentItem.upgrades[2].statGains.map((sg, sIdx) => (
+                            <span
+                              key={sIdx}
+                              className="text-[10px] px-1.5 py-0.2 rounded bg-emerald-950/60 border border-emerald-500/30 text-emerald-300 font-mono font-semibold"
+                            >
+                              +{sg.gain} {sg.statName}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="text-[10px] text-slate-400 truncate flex items-center gap-1">
+                        <MapPin className="w-3 h-3 text-cyan-400 flex-shrink-0" />
+                        <span>{currentItem.upgrades[2].whereToGet.location}</span>
+                      </div>
+                    </div>
+                  ) : (
+                    <div
+                      onClick={() => setIsUpgradeModalOpen(true)}
+                      className="h-[96px] p-2.5 rounded-lg bg-[#0E1524]/90 border border-slate-700/60 hover:border-amber-400/70 transition-all cursor-pointer flex flex-col justify-between shadow-sm group"
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-1 mb-1">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-[#E5C358]">
+                            Exchange Route
+                          </span>
+                          <span className="text-[10px] font-mono font-bold px-1.5 py-0.2 rounded bg-amber-950/80 border border-amber-500/40 text-amber-300">
+                            Vendor
+                          </span>
+                        </div>
+                        <h4 className="text-xs font-bold text-white group-hover:text-amber-200 truncate">
+                          {currentItem.upgrades[0]?.whereToGet.method || 'Allagan Tomestone / Raid'}
+                        </h4>
+                        <div className="flex flex-wrap gap-1.5 my-1">
+                          <span className="text-[10px] px-1.5 py-0.2 rounded bg-amber-950/60 border border-amber-500/30 text-amber-300 font-mono font-semibold">
+                            Tokens & Tomestones
+                          </span>
+                        </div>
+                      </div>
+                      <div className="text-[10px] text-slate-400 flex items-center gap-1 truncate">
+                        <Compass className="w-3 h-3 text-amber-400 flex-shrink-0" />
+                        <span>{currentItem.upgrades[0]?.whereToGet.location || 'Solution Nine (X:8.7, Y:13.4)'}</span>
+                      </div>
+                    </div>
+                  )}
+                </>
               )}
             </div>
           </div>

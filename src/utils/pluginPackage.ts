@@ -779,7 +779,7 @@ namespace EorzeaLootLedger
                                 materiaList.Add(new
                                 {
                                     materiaId = (int)item->Materia[m],
-                                    grade = (int)item->MateriaGrade[m]
+                                    grade = (int)item->MateriaGrades[m]
                                 });
                             }
                         }
@@ -792,7 +792,7 @@ namespace EorzeaLootLedger
                             quantity = 1,
                             isHQ = (item->Flags & InventoryItem.ItemFlags.HighQuality) != 0,
                             condition = (int)item->Condition,
-                            spiritbond = (int)item->Spiritbond,
+                            spiritbond = (int)item->SpiritbondOrCollectability,
                             materia = materiaList,
                             location = "equipped"
                         };
