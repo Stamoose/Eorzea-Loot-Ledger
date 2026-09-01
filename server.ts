@@ -1390,25 +1390,43 @@ Maintain your enthusiastic Scion accountant persona while delivering precise, ac
 
       const promptText = `Character: ${characterJob || 'Level 100 Warrior of Light'}\nQuestion: ${userQuestion || 'Analyze my current inventory items for usefulness and tell me what to keep vs sell.'}\n\nTracked Inventory Items:\n${JSON.stringify(items || [], null, 2)}`;
 
-      // Supported Gemini models
-      const candidateModels = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.5-pro'];
+      // Supported Gemini 3 models per system guidelines
+      const candidateModels = ['gemini-3.7-flash', 'gemini-flash-latest'];
       let generatedText: string | null = null;
+
+      // Clean & compact items list so request payload is fast and fits token bounds
+      const sanitizedItems = (Array.isArray(items) ? items : []).slice(0, 150).map((i: any) => ({
+        name: i.name,
+        qty: i.quantity,
+        hq: Boolean(i.isHQ),
+        loc: i.location,
+        cat: i.category,
+        verdict: i.verdict || i.verdictLabel,
+        note: i.note,
+      }));
+
+      const compactPrompt = `Character: ${characterJob || 'Level 100 Warrior of Light'}\nQuestion: ${userQuestion || 'Analyze my current inventory items for usefulness and tell me what to keep vs sell.'}\n\nTracked Inventory Items:\n${JSON.stringify(sanitizedItems, null, 2)}`;
 
       for (const model of candidateModels) {
         try {
-          const response = await ai.models.generateContent({
+          const timeoutPromise = new Promise<null>((_, reject) =>
+            setTimeout(() => reject(new Error('AI generation timeout')), 3500)
+          );
+          const aiPromise = ai.models.generateContent({
             model,
-            contents: promptText,
+            contents: compactPrompt,
             config: {
               systemInstruction: systemPrompt,
             },
           });
+
+          const response = await Promise.race([aiPromise, timeoutPromise]);
           if (response && response.text) {
             generatedText = response.text;
             break;
           }
         } catch {
-          // Model temporarily unavailable or overloaded, proceed to next candidate
+          // Fallback to next model or local advisor
           continue;
         }
       }

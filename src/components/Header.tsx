@@ -19,6 +19,7 @@ import {
 import { LodestoneCharacter, InventorySlot } from '../types/ffxiv';
 import { RelayConnectionStatus } from '../types/relay';
 import { AppReleaseInfo, CURRENT_APP_VERSION } from '../services/updateService';
+import { formatJobName } from '../utils/jobHelper';
 
 interface HeaderProps {
   character: LodestoneCharacter;
@@ -281,7 +282,7 @@ export const Header: React.FC<HeaderProps> = ({
                 <div className="flex items-center gap-1.5 leading-none">
                   <span className="font-semibold text-xs truncate max-w-[110px] text-slate-100">{character.name}</span>
                   <span className="text-[9.5px] px-1.5 py-0.2 rounded font-mono font-bold bg-cyan-950/80 text-cyan-300 border border-cyan-500/30">
-                    Lv{character.activeJob.level} {character.activeJob.name}
+                    Lv{character.activeJob.level} {formatJobName(character.activeJob.name)}
                   </span>
                 </div>
                 <div className="text-[9.5px] leading-tight mt-0.5 text-slate-400">

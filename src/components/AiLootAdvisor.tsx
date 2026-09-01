@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Markdown from 'react-markdown';
 import {
   X,
@@ -11,11 +11,13 @@ import {
   Award,
   Trash2,
   Zap,
-  Package,
-  MapPin,
   Flame,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import { InventorySlot, LodestoneCharacter } from '../types/ffxiv';
+import { formatJobName } from '../utils/jobHelper';
+import { apiFetch } from '../services/apiConfig';
 
 interface AiLootAdvisorProps {
   isOpen: boolean;
@@ -53,8 +55,29 @@ export const AiLootAdvisor: React.FC<AiLootAdvisorProps> = ({
 
   const [inputQuery, setInputQuery] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [isSuggestionsExpanded, setIsSuggestionsExpanded] = useState(true);
+  const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  React.useEffect(() => {
+  // Auto-scroll to bottom of chat when new messages arrive
+  useEffect(() => {
+    if (isOpen) {
+      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [messages, isLoading, isOpen]);
+
+  // Escape key handler to close drawer
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && isOpen) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
+  // Initial prompt trigger
+  useEffect(() => {
     if (isOpen && initialPrompt) {
       handleSendMessage(initialPrompt);
     }
@@ -62,9 +85,164 @@ export const AiLootAdvisor: React.FC<AiLootAdvisorProps> = ({
 
   if (!isOpen) return null;
 
+  // Rich local fallback advisor if network/server is unavailable
+  const generateClientSideInventoryAdvice = (question: string): string => {
+    const itemList = Array.isArray(inventory) ? inventory : [];
+
+    const urgentRaid = itemList.filter((s) => {
+      const name = s?.item?.name || '';
+      const cat = s?.item?.category || '';
+      const verd = s?.item?.utility?.verdict;
+      return (
+        verd === 'raid_exchange' ||
+        cat === 'Raid Totem & Token' ||
+        name.includes('Holosleeve') ||
+        name.includes('Totem') ||
+        name.includes('Book') ||
+        name.includes('Glaze') ||
+        name.includes('Twine')
+      );
+    });
+
+    const sellMb = itemList.filter((s) => {
+      const verd = s?.item?.utility?.verdict;
+      const cat = s?.item?.category || '';
+      const isTradable = s?.item?.utility?.marketBoard?.isTradable;
+      const estGil = s?.item?.utility?.marketBoard?.marketEstimateGil || 0;
+      return (
+        verd === 'sell_market' ||
+        verd === 'high_value_craft' ||
+        cat === 'Materia & Catalyst' ||
+        (isTradable && estGil >= 3000)
+      );
+    });
+
+    const gcTurnIn = itemList.filter((s) => {
+      const verd = s?.item?.utility?.verdict;
+      const cat = s?.item?.category || '';
+      const name = s?.item?.name || '';
+      return (
+        verd === 'gc_turnin' ||
+        cat === 'Gear & Glamour' ||
+        name.includes('Armor') ||
+        name.includes('Coatee') ||
+        name.includes('Ring') ||
+        name.includes('Greaves')
+      );
+    });
+
+    const keepRelic = itemList.filter((s) => {
+      const verd = s?.item?.utility?.verdict;
+      const cat = s?.item?.category || '';
+      const name = s?.item?.name || '';
+      return (
+        verd === 'relic_essential' ||
+        verd === 'custom_delivery' ||
+        cat === 'Relic Weapon Material' ||
+        cat === 'Currency & Scrip' ||
+        name.includes('Manderville') ||
+        name.includes('Anima') ||
+        name.includes('Aethersand') ||
+        name.includes('Bitter Memory') ||
+        name.includes('Memoria')
+      );
+    });
+
+    const vendorDiscard = itemList.filter((s) => {
+      const verd = s?.item?.utility?.verdict;
+      const cat = s?.item?.category || '';
+      const isTradable = s?.item?.utility?.marketBoard?.isTradable;
+      return (
+        verd === 'safe_vendor' ||
+        cat === 'Miscellany & Salvage' ||
+        (!isTradable && !urgentRaid.includes(s) && !keepRelic.includes(s) && !gcTurnIn.includes(s))
+      );
+    });
+
+    const jobTitle = `Level ${character.activeJob?.level || 100} ${formatJobName(character.activeJob?.name)}`;
+    let responseText = `### 💰 Tataru's Inventory Audit Ledger\n\n`;
+    responseText += `*Analysis prepared for **${jobTitle}** on **${character.server || 'Excalibur'}** regarding: "${question}"*\n\n`;
+
+    if (urgentRaid.length > 0) {
+      responseText += `### ⚡ Current Endgame Raid & Trial Tokens\n\n`;
+      urgentRaid.slice(0, 10).forEach((s) => {
+        const item = s.item;
+        const trade = item?.utility?.tradeIns?.[0]
+          ? ` Exchange with **${item.utility.tradeIns[0].npc}** in ${item.utility.tradeIns[0].location}.`
+          : '';
+        responseText += `* **${item?.name || 'Item'}** (x${s.quantity || 1}, ${s.location || 'Bag'})\n`;
+        responseText += `  * **Verdict:** **EXCHANGE IMMEDIATELY**\n`;
+        responseText += `  * **Details:** ${item?.utility?.verdictReason || 'High-tier endgame token.'}${trade}\n`;
+      });
+      responseText += `\n`;
+    }
+
+    if (sellMb.length > 0) {
+      responseText += `### 🏷️ High-Demand Market Board Items (Sell for Gil)\n\n`;
+      sellMb.slice(0, 10).forEach((s) => {
+        const item = s.item;
+        const estGil = item?.utility?.marketBoard?.marketEstimateGil;
+        const gilStr = estGil ? ` ~${Number(estGil).toLocaleString()} Gil/unit.` : '';
+        responseText += `* **${item?.name || 'Item'}** (x${s.quantity || 1}${s.isHQ ? ' HQ' : ''}, ${s.location || 'Bag'})\n`;
+        responseText += `  * **Verdict:** **SELL ON MARKET BOARD**\n`;
+        responseText += `  * **Details:** ${item?.utility?.verdictReason || 'High market velocity.'}${gilStr} List on retainer during peak hours.\n`;
+      });
+      responseText += `\n`;
+    }
+
+    if (keepRelic.length > 0) {
+      responseText += `### ⚔️ Relic Weapon Materials & Sacred Progression\n\n`;
+      keepRelic.slice(0, 10).forEach((s) => {
+        const item = s.item;
+        const quest = item?.utility?.quests?.[0]
+          ? ` Required for **${item.utility.quests[0].questName}**.`
+          : '';
+        responseText += `* **${item?.name || 'Item'}** (x${s.quantity || 1}, ${s.location || 'Bag'})\n`;
+        responseText += `  * **Verdict:** **KEEP / MOVE TO SADDLEBAG**\n`;
+        responseText += `  * **Details:** ${item?.utility?.verdictReason || 'Essential weapon relic catalyst.'}${quest} Do not vendor!\n`;
+      });
+      responseText += `\n`;
+    }
+
+    if (gcTurnIn.length > 0) {
+      responseText += `### 🎖️ Grand Company Expert Delivery (Seals)\n\n`;
+      gcTurnIn.slice(0, 10).forEach((s) => {
+        const item = s.item;
+        responseText += `* **${item?.name || 'Item'}** (x${s.quantity || 1}, ${s.location || 'Bag'})\n`;
+        responseText += `  * **Verdict:** **GC TURN-IN**\n`;
+        responseText += `  * **Details:** Deliver to Grand Company Personnel Officer for seals to buy dark matter, ventures, or relic materials.\n`;
+      });
+      responseText += `\n`;
+    }
+
+    if (vendorDiscard.length > 0) {
+      responseText += `### 🗑️ Obsolete Gear & Safe to Vendor\n\n`;
+      vendorDiscard.slice(0, 10).forEach((s) => {
+        const item = s.item;
+        const vendPrice = item?.utility?.marketBoard?.vendorSellPrice
+          ? ` (Vendor value: ${item.utility.marketBoard.vendorSellPrice} Gil)`
+          : '';
+        responseText += `* **${item?.name || 'Item'}** (x${s.quantity || 1}, ${s.location || 'Bag'})\n`;
+        responseText += `  * **Verdict:** **VENDOR**\n`;
+        responseText += `  * **Details:** ${item?.utility?.verdictReason || 'Low market utility.'}${vendPrice} Safe to clear out bag slots.\n`;
+      });
+      responseText += `\n`;
+    }
+
+    if (itemList.length === 0) {
+      responseText += `*No items currently detected in your bags.* Open your in-game inventory with the Tataru Relay running or load your character to audit your gear!\n`;
+    }
+
+    responseText += `\n*Scion Accounting Note: Retainer market tax rates in your home city are always lowest — list high value crafts there!*`;
+    return responseText;
+  };
+
   const handleSendMessage = async (queryText?: string) => {
     const question = queryText || inputQuery;
     if (!question.trim() || isLoading) return;
+
+    // Shrink suggestions box down to a single compact row to give user full reading room
+    setIsSuggestionsExpanded(false);
 
     const userMsg = {
       role: 'user' as const,
@@ -98,57 +276,72 @@ export const AiLootAdvisor: React.FC<AiLootAdvisorProps> = ({
         fc_chest: 'Free Company Chest',
       };
 
-      // Rich inventory representation for comprehensive audit
-      const inventorySnapshot = inventory.map((s) => ({
-        name: s.item.name,
-        quantity: s.quantity,
-        isHQ: s.isHQ,
-        category: s.item.category,
-        location: locationLabels[s.location] || s.location,
-        targetGoal: s.targetGoalQuantity,
-        verdict: s.item.utility.verdict,
-        verdictLabel: s.item.utility.verdictLabel,
-        verdictReason: s.item.utility.verdictReason,
-        expansion: s.item.utility.expansion,
-        isTradable: s.item.utility.marketBoard?.isTradable,
-        marketEstimateGil: s.item.utility.marketBoard?.marketEstimateGil,
-        vendorSellPrice: s.item.utility.marketBoard?.vendorSellPrice,
-        tradeIns: s.item.utility.tradeIns?.map((t) => `${t.npc} in ${t.location} (${t.costsCount} costs for ${t.rewardItem})`),
-        quests: s.item.utility.quests?.map((q) => `${q.questName} (${q.type})`),
-        crafting: s.item.utility.crafting?.map((c) => `${c.recipeName} (${c.job} Lv${c.level})`),
-        note: s.purposeNote,
+      // Safely mapped inventory snapshot with optional chaining on every single field
+      const inventorySnapshot = (inventory || []).slice(0, 150).map((s) => ({
+        name: s?.item?.name || 'Unknown Item',
+        quantity: s?.quantity ?? 1,
+        isHQ: Boolean(s?.isHQ),
+        category: s?.item?.category || 'Miscellaneous',
+        location: locationLabels[s?.location] || s?.location || 'Inventory',
+        targetGoal: s?.targetGoalQuantity,
+        verdict: s?.item?.utility?.verdict,
+        verdictLabel: s?.item?.utility?.verdictLabel,
+        verdictReason: s?.item?.utility?.verdictReason,
+        expansion: s?.item?.utility?.expansion,
+        isTradable: s?.item?.utility?.marketBoard?.isTradable,
+        marketEstimateGil: s?.item?.utility?.marketBoard?.marketEstimateGil,
+        vendorSellPrice: s?.item?.utility?.marketBoard?.vendorSellPrice,
+        tradeIns: s?.item?.utility?.tradeIns?.map(
+          (t) => `${t?.npc || ''} in ${t?.location || ''} (${t?.costsCount || ''} for ${t?.rewardItem || ''})`
+        ),
+        quests: s?.item?.utility?.quests?.map((q) => `${q?.questName || ''} (${q?.type || ''})`),
+        crafting: s?.item?.utility?.crafting?.map((c) => `${c?.recipeName || ''} (${c?.job || ''} Lv${c?.level || ''})`),
+        note: s?.purposeNote,
       }));
 
-      const res = await fetch('/api/ai/analyze-loot', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          userQuestion: question,
-          characterJob: `Lv${character.activeJob.level} ${character.activeJob.name} on ${character.server}`,
-          items: inventorySnapshot,
-        }),
-      });
+      const characterJobFormatted = `Level ${character.activeJob?.level || 100} ${formatJobName(character.activeJob?.name)} on ${character.server || 'Excalibur'}`;
 
-      if (!res.ok) {
-        throw new Error(`Server returned error ${res.status}`);
+      let adviceText: string | null = null;
+
+      try {
+        const res = await apiFetch('/api/ai/analyze-loot', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            userQuestion: question,
+            characterJob: characterJobFormatted,
+            items: inventorySnapshot,
+          }),
+        });
+
+        if (res.ok) {
+          const data = await res.json();
+          if (data && data.advice) {
+            adviceText = data.advice;
+          }
+        }
+      } catch {
+        // Network or fetch fallback
       }
 
-      const data = await res.json();
+      // If server or network was unavailable, immediately provide the comprehensive local audit
+      if (!adviceText) {
+        adviceText = generateClientSideInventoryAdvice(question);
+      }
+
       const assistantMsg = {
         role: 'assistant' as const,
-        text: data?.advice || 'I analyzed your inventory! Everything looks well organized.',
+        text: adviceText,
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       };
       setMessages((prev) => [...prev, assistantMsg]);
-    } catch (err: any) {
-      setMessages((prev) => [
-        ...prev,
-        {
-          role: 'assistant',
-          text: `⚠️ Tataru couldn't reach the ledger right now: ${err.message}. Please check your connection or try again.`,
-          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        },
-      ]);
+    } catch {
+      const fallbackMsg = {
+        role: 'assistant' as const,
+        text: generateClientSideInventoryAdvice(question),
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      };
+      setMessages((prev) => [...prev, fallbackMsg]);
     } finally {
       setIsLoading(false);
     }
@@ -300,6 +493,11 @@ export const AiLootAdvisor: React.FC<AiLootAdvisorProps> = ({
   return (
     <div
       id="ai-advisor-drawer"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) {
+          onClose();
+        }
+      }}
       className="fixed inset-0 z-50 flex items-center justify-end bg-black/80 backdrop-blur-sm animate-fade-in"
     >
       <div
@@ -311,7 +509,7 @@ export const AiLootAdvisor: React.FC<AiLootAdvisorProps> = ({
       >
         {/* Drawer Header */}
         <div
-          className={`flex items-center justify-between px-6 py-4 border-b ${
+          className={`flex items-center justify-between px-6 py-4 border-b flex-shrink-0 ${
             isDarkMode ? 'border-cyan-950/80 bg-[#07090E]/90' : 'border-slate-100 bg-slate-50'
           }`}
         >
@@ -335,20 +533,27 @@ export const AiLootAdvisor: React.FC<AiLootAdvisorProps> = ({
                 </span>
               </div>
               <p className={`text-xs ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                Context-aware FFXIV loot advisor for {character.name}
+                Context-aware FFXIV loot advisor for {character.name} (Lv{character.activeJob?.level || 100} {formatJobName(character.activeJob?.name)})
               </p>
             </div>
           </div>
 
           <button
-            onClick={onClose}
-            className={`p-1.5 rounded-lg transition-colors ${
+            id="ai-advisor-close-btn"
+            type="button"
+            aria-label="Close Advisor"
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              onClose();
+            }}
+            className={`p-2 rounded-xl border transition-all cursor-pointer ${
               isDarkMode
-                ? 'hover:bg-[#121927] text-slate-400 hover:text-slate-100'
-                : 'hover:bg-slate-200 text-slate-600'
+                ? 'bg-[#0E1524] hover:bg-[#182338] border-cyan-950/80 hover:border-cyan-400/60 text-slate-300 hover:text-white shadow-sm'
+                : 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-700'
             }`}
           >
-            <X className="w-5 h-5" />
+            <X className="w-5 h-5 pointer-events-none" />
           </button>
         </div>
 
@@ -479,43 +684,94 @@ export const AiLootAdvisor: React.FC<AiLootAdvisorProps> = ({
               <span className="text-xs font-medium">Tataru is consulting the Scion ledger...</span>
             </div>
           )}
+
+          <div ref={messagesEndRef} />
         </div>
 
-        {/* Quick Suggestion Prompts */}
+        {/* Quick Suggestion Prompts (Collapsible Single-Row Bar) */}
         <div
-          className={`p-4 border-t ${
-            isDarkMode ? 'border-cyan-950/80 bg-[#07090E]/60' : 'border-slate-100 bg-slate-50/70'
-          }`}
+          className={`border-t flex-shrink-0 transition-all duration-200 ${
+            isDarkMode ? 'border-cyan-950/80 bg-[#07090E]/80' : 'border-slate-100 bg-slate-50/90'
+          } ${isSuggestionsExpanded ? 'p-3.5' : 'py-2 px-4'}`}
         >
-          <div
-            className={`flex items-center gap-1.5 text-[11px] font-semibold mb-2.5 ${
-              isDarkMode ? 'text-slate-400' : 'text-slate-500'
-            }`}
-          >
-            <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
-            <span>Quick Suggestions:</span>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {QUICK_PROMPTS.map((prompt, i) => (
+          {isSuggestionsExpanded ? (
+            <div>
+              <div className="flex items-center justify-between mb-2.5">
+                <div
+                  className={`flex items-center gap-1.5 text-[11px] font-semibold ${
+                    isDarkMode ? 'text-slate-300' : 'text-slate-700'
+                  }`}
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
+                  <span>Quick Suggestions:</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsSuggestionsExpanded(false)}
+                  className="flex items-center gap-1 text-[10.5px] font-medium text-slate-400 hover:text-cyan-300 px-2 py-0.5 rounded hover:bg-cyan-950/40 transition-colors"
+                  title="Collapse suggestions to save screen space"
+                >
+                  <span>Collapse</span>
+                  <ChevronDown className="w-3 h-3" />
+                </button>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {QUICK_PROMPTS.map((prompt, i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    onClick={() => handleSendMessage(prompt)}
+                    disabled={isLoading}
+                    className={`text-[11.5px] px-3 py-1.5 rounded-xl border text-left transition-all ${
+                      isDarkMode
+                        ? 'bg-[#07090E] hover:bg-[#121927] hover:border-cyan-500/50 border-cyan-950/70 text-slate-300'
+                        : 'bg-white hover:bg-slate-100 border-slate-200 text-slate-700'
+                    }`}
+                  >
+                    {prompt}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            /* Single-Row Compact Suggestions Bar with Horizontal Prompts & Re-open Toggle */
+            <div className="flex items-center justify-between gap-2 overflow-hidden">
               <button
-                key={i}
-                onClick={() => handleSendMessage(prompt)}
-                disabled={isLoading}
-                className={`text-[11.5px] px-3 py-1.5 rounded-xl border text-left transition-all ${
-                  isDarkMode
-                    ? 'bg-[#07090E] hover:bg-[#121927] hover:border-cyan-500/50 border-cyan-950/70 text-slate-300'
-                    : 'bg-white hover:bg-slate-100 border-slate-200 text-slate-700'
-                }`}
+                type="button"
+                onClick={() => setIsSuggestionsExpanded(true)}
+                className="flex items-center gap-1.5 text-[11px] font-semibold text-cyan-400 hover:text-cyan-300 transition-colors flex-shrink-0 py-0.5 px-2 rounded-lg hover:bg-cyan-950/40"
+                title="Expand quick suggestion prompts"
               >
-                {prompt}
+                <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
+                <span>Suggestions ({QUICK_PROMPTS.length})</span>
+                <ChevronUp className="w-3 h-3 text-cyan-400 ml-0.5" />
               </button>
-            ))}
-          </div>
+
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+                {QUICK_PROMPTS.map((prompt, i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    onClick={() => handleSendMessage(prompt)}
+                    disabled={isLoading}
+                    className={`text-[10.5px] px-2.5 py-1 rounded-lg border whitespace-nowrap transition-all truncate max-w-[200px] ${
+                      isDarkMode
+                        ? 'bg-[#0B101B] hover:bg-[#121927] hover:border-cyan-500/50 border-cyan-950/80 text-slate-300 hover:text-white'
+                        : 'bg-white hover:bg-slate-100 border-slate-200 text-slate-700'
+                    }`}
+                    title={prompt}
+                  >
+                    {prompt.split(':')[0] || prompt}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Input Bar */}
         <div
-          className={`p-4 border-t flex items-center gap-2.5 ${
+          className={`p-4 border-t flex items-center gap-2.5 flex-shrink-0 ${
             isDarkMode ? 'border-cyan-950/80 bg-[#07090E]' : 'border-slate-100 bg-white'
           }`}
         >
@@ -532,6 +788,7 @@ export const AiLootAdvisor: React.FC<AiLootAdvisorProps> = ({
             }`}
           />
           <button
+            type="button"
             onClick={() => handleSendMessage()}
             disabled={!inputQuery.trim() || isLoading}
             className={`p-2.5 sm:px-4 rounded-xl font-bold transition-all shadow-md flex-shrink-0 disabled:opacity-40 flex items-center gap-1.5 ${
@@ -547,4 +804,3 @@ export const AiLootAdvisor: React.FC<AiLootAdvisorProps> = ({
     </div>
   );
 };
-

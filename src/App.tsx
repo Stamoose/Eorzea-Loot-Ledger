@@ -43,6 +43,7 @@ import {
   safeGetItem,
 } from './services/storageService';
 import { apiFetch, getApiUrl } from './services/apiConfig';
+import { formatJobName } from './utils/jobHelper';
 
 const DEFAULT_CHARACTER: LodestoneCharacter = {
   id: '48192304',
@@ -98,6 +99,9 @@ export default function App() {
         if (parsed.avatar && parsed.avatar.includes('unsplash.com')) {
           parsed.avatar = DEFAULT_CHARACTER.avatar;
           parsed.portrait = DEFAULT_CHARACTER.portrait;
+        }
+        if (parsed.activeJob && parsed.activeJob.name) {
+          parsed.activeJob.name = formatJobName(parsed.activeJob.name);
         }
         return parsed;
       } catch (e) {
@@ -614,7 +618,7 @@ export default function App() {
         companyTag: companyTag !== undefined ? companyTag : (fcName || prev.companyTag),
         activeJob: {
           ...prev.activeJob,
-          name: jobName || prev.activeJob?.name || 'Monk',
+          name: formatJobName(jobName || prev.activeJob?.name || 'Monk'),
           level: jobLvl || prev.activeJob?.level || 100,
         },
         rawEquipped: Array.isArray(rawEquippedList) && rawEquippedList.length > 0 ? rawEquippedList : prev.rawEquipped,

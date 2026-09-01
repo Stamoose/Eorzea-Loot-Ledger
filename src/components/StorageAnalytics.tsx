@@ -68,8 +68,9 @@ export const StorageAnalytics: React.FC<StorageAnalyticsProps> = ({
         const num = parseInt(slot.location.replace('retainer_', ''), 10);
         if (!isNaN(num)) {
           if (num > maxRetainerFound) maxRetainerFound = Math.min(10, num);
-          if (slot.retainerName && !retainerCustomNames.has(num)) {
-            retainerCustomNames.set(num, slot.retainerName);
+          const rName = slot.retainerName?.trim();
+          if (rName && !rName.includes('Span<') && !rName.includes('System.') && rName.toLowerCase() !== 'null' && !retainerCustomNames.has(num)) {
+            retainerCustomNames.set(num, rName);
           }
         }
       }

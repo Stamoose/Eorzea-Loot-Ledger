@@ -802,7 +802,10 @@ namespace EorzeaLootLedger
                 }
 
                 string companyTag = player.CompanyTag.ToString() ?? string.Empty;
-                string jobName = player.ClassJob.Value.Name.ToString() ?? "Adventurer";
+                string rawJobName = player.ClassJob.Value.Name.ToString() ?? "Adventurer";
+                string jobName = !string.IsNullOrEmpty(rawJobName)
+                    ? System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToTitleCase(rawJobName.ToLowerInvariant())
+                    : "Paladin";
                 string jobAbbr = player.ClassJob.Value.Abbreviation.ToString() ?? "ADV";
                 string worldName = player.HomeWorld.Value.Name.ToString() ?? "Eorzea";
                 string dcName = player.HomeWorld.Value.DataCenter.Value.Name.ToString() ?? "Aether";

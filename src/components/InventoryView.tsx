@@ -64,14 +64,17 @@ const getRarityVisuals = (slot: InventorySlot, isDarkMode: boolean) => {
     name.includes('Manderville') ||
     name.includes('Resistance') ||
     name.includes('Anima') ||
-    name.includes('Zodiac')
+    name.includes('Zodiac') ||
+    name.includes('Memory of the Dying') ||
+    name.includes('Timeworn Artifact') ||
+    name.includes('Raw Emotion')
   ) {
     effectiveRarity = 'relic';
   } else if (rawRarity === 'rare' || verdict === 'raid_exchange' || slot.item.category === 'Raid Totem & Token') {
     effectiveRarity = 'rare';
   } else if (rawRarity === 'uncommon' || verdict === 'gc_turnin') {
     effectiveRarity = 'uncommon';
-  } else if (rawRarity === 'aetherial' || verdict === 'high_value_craft') {
+  } else if (rawRarity === 'aetherial') {
     effectiveRarity = 'aetherial';
   }
 
@@ -121,7 +124,7 @@ const getRarityVisuals = (slot: InventorySlot, isDarkMode: boolean) => {
           ? 'bg-gradient-to-b from-amber-950/20 via-[#0B101B] to-[#0B101B] border-amber-500/45 hover:border-amber-400 shadow-[0_0_15px_rgba(245,158,11,0.12)] hover:shadow-[0_0_25px_rgba(245,158,11,0.25)]'
           : 'bg-white border-amber-200 hover:border-amber-400 shadow-sm hover:shadow-md',
         badgeClass: isDarkMode ? 'bg-amber-950/80 text-amber-300 border-amber-500/40' : 'bg-amber-100 text-amber-800 border-amber-200',
-        label: 'Mastercraft',
+        label: 'Aetherial',
       };
     default:
       return {
@@ -130,7 +133,7 @@ const getRarityVisuals = (slot: InventorySlot, isDarkMode: boolean) => {
           ? 'bg-[#0B101B]/85 border-cyan-950/70 hover:border-cyan-500/50 hover:shadow-[0_0_20px_rgba(34,211,238,0.15)] backdrop-blur-md'
           : 'bg-white border-slate-200 hover:border-slate-300 shadow-sm hover:shadow-md',
         badgeClass: isDarkMode ? 'bg-[#07090E] text-slate-400 border-cyan-950/80' : 'bg-slate-100 text-slate-600 border-slate-200',
-        label: 'Standard',
+        label: slot.item.category === 'Crafting Material' ? 'Material' : 'Standard',
       };
   }
 };
@@ -194,8 +197,9 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
         const num = parseInt(slot.location.replace('retainer_', ''), 10);
         if (!isNaN(num)) {
           if (num > maxRetainerFound) maxRetainerFound = Math.min(10, num);
-          if (slot.retainerName && !retainerCustomNames.has(num)) {
-            retainerCustomNames.set(num, slot.retainerName);
+          const rName = slot.retainerName?.trim();
+          if (rName && !rName.includes('Span<') && !rName.includes('System.') && rName.toLowerCase() !== 'null' && !retainerCustomNames.has(num)) {
+            retainerCustomNames.set(num, rName);
           }
         }
       }

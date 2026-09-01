@@ -31,6 +31,7 @@ import {
 import { LodestoneCharacter, GearItem, GearSlotKey, GearUpgradeOption, CharacterGearSet, MeldedMateria } from '../types/ffxiv';
 import { buildDynamicGearSetFromLodestone } from '../data/gearDatabase';
 import { FFXIVItemIcon } from './FFXIVItemIcon';
+import { formatJobName } from '../utils/jobHelper';
 
 interface CharacterGearViewProps {
   character: LodestoneCharacter;
@@ -136,7 +137,7 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
           {/* Current Job & Server/DataCenter Headline */}
           <div className="flex items-center justify-center gap-2 text-xs sm:text-sm font-medium text-cyan-300/90 tracking-wide mt-1.5 drop-shadow">
             <span className="px-3 py-1 rounded-full bg-cyan-950/70 border border-cyan-500/30 text-cyan-200 font-semibold shadow-[0_0_10px_rgba(34,211,238,0.2)]">
-              Level {character.activeJob?.level ?? activeGearSet.level} {character.activeJob?.name ?? activeGearSet.job}
+              Level {character.activeJob?.level ?? activeGearSet.level} {formatJobName(character.activeJob?.name ?? activeGearSet.job)}
             </span>
             <span className="text-slate-500">•</span>
             <span className="text-slate-300 font-medium">
@@ -201,41 +202,43 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
             
             {/* 1. MAIN HAND (WEAPON) + OFF HAND (SHIELD) */}
             {activeGearSet.slots.main_hand && (
-              <div className="relative">
-                <GearCalloutCard
-                  item={activeGearSet.slots.main_hand}
-                  slotKey="main_hand"
-                  isPinned={pinnedSlotKey === 'main_hand'}
-                  isActive={activeSlotKey === 'main_hand'}
-                  align="left"
-                  hasGameTag
-                  onHover={() => handleSlotHover('main_hand')}
-                  onClick={() => handleSlotClick('main_hand')}
-                />
-                {/* Secondary Off-hand Shield button if present (e.g. Paladin) */}
-                {activeGearSet.slots.off_hand && (
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleSlotClick('off_hand');
-                    }}
-                    onMouseEnter={() => handleSlotHover('off_hand')}
-                    className={`absolute -right-3 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg border flex items-center justify-center transition-all z-30 shadow-md p-0.5 ${
-                      pinnedSlotKey === 'off_hand' || activeSlotKey === 'off_hand'
-                        ? 'border-cyan-400 bg-cyan-950/90 shadow-[0_0_12px_rgba(34,211,238,0.6)] scale-110'
-                        : 'border-slate-700 bg-[#0E1320]/90 hover:border-cyan-500/80 hover:scale-105'
-                    }`}
-                    title={`Off Hand: ${activeGearSet.slots.off_hand.name}`}
-                  >
-                    <FFXIVItemIcon
-                      icon={activeGearSet.slots.off_hand.icon}
-                      name={activeGearSet.slots.off_hand.name}
-                      itemId={typeof activeGearSet.slots.off_hand.id === 'number' ? activeGearSet.slots.off_hand.id : Number(activeGearSet.slots.off_hand.id) || undefined}
-                      isHQ={activeGearSet.slots.off_hand.isHQ}
-                      className="w-full h-full object-contain"
-                      sizeClassName="w-6 h-6"
+              <div className="flex flex-col gap-1.5 w-full">
+                {activeGearSet.slots.off_hand ? (
+                  <div className="grid grid-cols-2 gap-1.5 w-full">
+                    <GearCalloutCard
+                      item={activeGearSet.slots.main_hand}
+                      slotKey="main_hand"
+                      isPinned={pinnedSlotKey === 'main_hand'}
+                      isActive={activeSlotKey === 'main_hand'}
+                      align="left"
+                      compact
+                      hasGameTag
+                      onHover={() => handleSlotHover('main_hand')}
+                      onClick={() => handleSlotClick('main_hand')}
                     />
-                  </button>
+                    <GearCalloutCard
+                      item={activeGearSet.slots.off_hand}
+                      slotKey="off_hand"
+                      isPinned={pinnedSlotKey === 'off_hand'}
+                      isActive={activeSlotKey === 'off_hand'}
+                      align="left"
+                      compact
+                      hasGameTag
+                      onHover={() => handleSlotHover('off_hand')}
+                      onClick={() => handleSlotClick('off_hand')}
+                    />
+                  </div>
+                ) : (
+                  <GearCalloutCard
+                    item={activeGearSet.slots.main_hand}
+                    slotKey="main_hand"
+                    isPinned={pinnedSlotKey === 'main_hand'}
+                    isActive={activeSlotKey === 'main_hand'}
+                    align="left"
+                    hasGameTag
+                    onHover={() => handleSlotHover('main_hand')}
+                    onClick={() => handleSlotClick('main_hand')}
+                  />
                 )}
               </div>
             )}
@@ -435,33 +438,37 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
                         <Sparkles className="w-2.5 h-2.5 text-cyan-400" />
                         Class Specialization
                       </span>
-                    ) : currentItem.materiaSlots && currentItem.materiaSlots > 0 ? (
+                    ) : (
                       <div className="flex items-center gap-1.5 bg-[#090D17] border border-cyan-900/60 px-2 py-0.5 rounded-md">
                         <span className="text-[10px] text-cyan-300 font-semibold">Materia:</span>
-                        {(currentItem.meldedMateria || []).map((m, mIdx) => {
-                          const style = getMateriaColor(m.stat || m.name);
-                          return (
-                            <span
-                              key={mIdx}
-                              className={`inline-flex items-center gap-1 text-[10px] font-mono font-bold px-1.5 py-0.2 rounded-full ${style.bg}/20 border ${style.border} ${style.text} ${style.glow}`}
-                              title={`${m.name}: +${m.value} ${m.stat}`}
-                            >
-                              <span className={`w-1.5 h-1.5 rounded-full ${style.bg} animate-pulse`} />
-                              +{m.value} {m.stat?.slice(0, 4)}
-                            </span>
-                          );
-                        })}
-                        {Array.from({ length: Math.max(0, (currentItem.materiaSlots || 0) - (currentItem.meldedMateria?.length || 0)) }).map((_, eIdx) => (
+                        {(currentItem.meldedMateria && currentItem.meldedMateria.length > 0) ? (
+                          (currentItem.meldedMateria || []).map((m, mIdx) => {
+                            const style = getMateriaColor(m.stat || m.name);
+                            return (
+                              <span
+                                key={mIdx}
+                                className={`inline-flex items-center gap-1 text-[10px] font-mono font-bold px-1.5 py-0.2 rounded-full ${style.bg}/20 border ${style.border} ${style.text} ${style.glow}`}
+                                title={`${m.name || 'Materia'}: +${m.value || 54} ${m.stat || 'Substat'}`}
+                              >
+                                <span className={`w-1.5 h-1.5 rounded-full ${style.bg} animate-pulse`} />
+                                +{m.value || 54} {(m.stat || m.name || 'MELD').slice(0, 4)}
+                              </span>
+                            );
+                          })
+                        ) : (
+                          <span className="text-[10px] text-slate-400 font-mono italic">Ready to meld</span>
+                        )}
+                        {Array.from({ length: Math.max(0, (currentItem.materiaSlots || 2) - (currentItem.meldedMateria?.length || 0)) }).map((_, eIdx) => (
                           <span
                             key={eIdx}
-                            className="w-3.5 h-3.5 rounded-full border border-dashed border-slate-600 flex items-center justify-center text-[8px] text-slate-500"
+                            className="w-3.5 h-3.5 rounded-full border border-dashed border-cyan-700/60 flex items-center justify-center text-[8px] text-cyan-400 font-bold"
                             title="Open Materia Socket"
                           >
                             +
                           </span>
                         ))}
                       </div>
-                    ) : null}
+                    )}
                   </div>
                 </div>
               </div>
@@ -665,11 +672,13 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
                           Materia Status
                         </span>
                         <span className="text-[10px] font-mono font-bold px-1.5 py-0.2 rounded bg-cyan-950 border border-cyan-500/40 text-cyan-300">
-                          {currentItem.materiaSlots ? `${currentItem.meldedMateria?.length || 0}/${currentItem.materiaSlots} Melded` : 'No Sockets'}
+                          {`${currentItem.meldedMateria?.length || 0}/${currentItem.materiaSlots || (currentItem.meldedMateria?.length ? Math.max(currentItem.meldedMateria.length, 2) : 2)} Melded`}
                         </span>
                       </div>
                       <h4 className="text-xs font-bold text-white group-hover:text-cyan-200 truncate">
-                        Stat Optimization
+                        {currentItem.meldedMateria && currentItem.meldedMateria.length > 0
+                          ? `${currentItem.meldedMateria.length} Melded Substats`
+                          : 'Stat Optimization Ready'}
                       </h4>
                       <div className="flex flex-wrap gap-1.5 my-1">
                         <span className="text-[10px] px-1.5 py-0.2 rounded bg-cyan-950/60 border border-cyan-500/30 text-cyan-300 font-mono font-semibold">
@@ -682,7 +691,7 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
                     </div>
                     <div className="text-[10px] text-slate-400 flex items-center gap-1 truncate">
                       <Sparkles className="w-3 h-3 text-cyan-400 flex-shrink-0" />
-                      <span>Grade XI/XII Materia Optimized</span>
+                      <span>Grade XI/XII Materia Melds</span>
                     </div>
                   </div>
 
@@ -807,7 +816,7 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
                             Materia Optimization
                           </span>
                           <span className="text-[10px] font-mono font-bold px-1.5 py-0.2 rounded bg-emerald-950 border border-emerald-500/40 text-emerald-300">
-                            {currentItem.materiaSlots ? `${currentItem.meldedMateria?.length || 0}/${currentItem.materiaSlots} Melded` : 'Socket Cap'}
+                            {`${currentItem.meldedMateria?.length || 0}/${currentItem.materiaSlots || (currentItem.meldedMateria?.length ? Math.max(currentItem.meldedMateria.length, 2) : 2)} Melded`}
                           </span>
                         </div>
                         <h4 className="text-xs font-bold text-white group-hover:text-emerald-200 truncate">

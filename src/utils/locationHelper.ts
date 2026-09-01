@@ -38,9 +38,11 @@ export function getItemLocations(inventory: InventorySlot[], itemId: number): Lo
   const locationMap = new Map<string, LocationQuantity>();
 
   for (const slot of matchingSlots) {
-    const locKey = slot.retainerName ? `retainer_${slot.retainerName}` : slot.location;
-    const baseLabel = slot.retainerName
-      ? `Retainer: ${slot.retainerName}`
+    const rawRName = slot.retainerName?.trim();
+    const cleanRName = (rawRName && !rawRName.includes('Span<') && !rawRName.includes('System.') && rawRName.toLowerCase() !== 'null') ? rawRName : undefined;
+    const locKey = cleanRName ? `retainer_${cleanRName}` : slot.location;
+    const baseLabel = cleanRName
+      ? `Retainer: ${cleanRName}`
       : STORAGE_LOCATION_NAMES[slot.location] || slot.location;
 
     if (locationMap.has(locKey)) {
@@ -51,8 +53,8 @@ export function getItemLocations(inventory: InventorySlot[], itemId: number): Lo
         location: slot.location,
         label: baseLabel,
         quantity: slot.quantity,
-        isRetainer: !!slot.retainerName || slot.location.startsWith('retainer_'),
-        retainerName: slot.retainerName,
+        isRetainer: !!cleanRName || slot.location.startsWith('retainer_'),
+        retainerName: cleanRName,
         slotIndex: slot.slotIndex,
       });
     }

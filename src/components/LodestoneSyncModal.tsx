@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { LodestoneCharacter } from '../types/ffxiv';
 import { apiFetch } from '../services/apiConfig';
+import { formatJobName } from '../utils/jobHelper';
 
 interface LodestoneSyncModalProps {
   isOpen: boolean;
@@ -352,7 +353,7 @@ export const LodestoneSyncModal: React.FC<LodestoneSyncModalProps> = ({
                 </div>
                 <h3 className="font-bold text-sm sm:text-base mt-0.5 truncate text-slate-100">{currentCharacter.name}</h3>
                 <p className={`text-xs truncate ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                  {currentCharacter.server} ({currentCharacter.datacenter}) • Lv{currentCharacter.activeJob.level} {currentCharacter.activeJob.name}
+                  {currentCharacter.server} ({currentCharacter.datacenter}) • Lv{currentCharacter.activeJob.level} {formatJobName(currentCharacter.activeJob.name)}
                 </p>
               </div>
             </div>
