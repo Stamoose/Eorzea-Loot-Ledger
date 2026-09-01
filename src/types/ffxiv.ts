@@ -157,7 +157,26 @@ export interface LodestoneCharacter {
   };
   title?: string;
   freeCompany?: string;
+  companyTag?: string;
   grandCompany?: string;
+  stats?: {
+    hp?: number;
+    mp?: number;
+    str?: number;
+    vit?: number;
+    dex?: number;
+    int?: number;
+    mnd?: number;
+    crit?: number;
+    directHit?: number;
+    det?: number;
+    tenacity?: number;
+    skillSpeed?: number;
+    spellSpeed?: number;
+    piety?: number;
+  };
+  equippedGear?: Partial<Record<GearSlotKey, GearItem | null>>;
+  rawEquipped?: any[];
   jobs?: {
     name: string;
     level: number;
@@ -254,6 +273,7 @@ export interface GearItem {
   equipLevel: number;
   rarity: ItemRarity;
   icon: string;
+  isHQ?: boolean;
   gameTag?: string; // e.g. "FFXIV"
   shortSummary?: string; // e.g. "IL 660, STR +310, VIT +325"
   defense?: number;

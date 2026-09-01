@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Shield,
   Sword,
@@ -29,6 +30,7 @@ import {
 } from 'lucide-react';
 import { LodestoneCharacter, GearItem, GearSlotKey, GearUpgradeOption, CharacterGearSet, MeldedMateria } from '../types/ffxiv';
 import { buildDynamicGearSetFromLodestone } from '../data/gearDatabase';
+import { FFXIVItemIcon } from './FFXIVItemIcon';
 
 interface CharacterGearViewProps {
   character: LodestoneCharacter;
@@ -115,32 +117,26 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
       {/* Main Interactive Stage */}
       <div className="relative z-10 flex-1 max-w-7xl w-full mx-auto px-2 sm:px-6 py-3 flex flex-col items-center justify-between">
         
-        {/* Character Title, Name & Job Headline */}
+        {/* Character Title, Guild/FC, Name & Job Headline */}
         <div className="text-center my-1">
-          {/* Character Title */}
-          {character.title ? (
-            <div className="text-xs font-semibold tracking-widest uppercase text-amber-400/90 mb-0.5 drop-shadow">
-              « {character.title} »
-            </div>
-          ) : (
-            <div className="text-xs font-medium tracking-wider text-cyan-400/75 mb-0.5">
-              « Eorzean Adventurer »
-            </div>
-          )}
+          {/* Free Company / Guild Name in Yellow Gold font */}
+          <div className="flex items-center justify-center gap-2 flex-wrap mb-0.5">
+            {character.freeCompany || character.companyTag || character.title ? (
+              <span className="text-xs font-bold tracking-widest uppercase text-amber-400 drop-shadow-[0_1px_8px_rgba(251,191,36,0.35)]">
+                « {character.freeCompany || character.companyTag || character.title} »
+              </span>
+            ) : null}
+          </div>
 
           {/* Character Main Name */}
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white drop-shadow-[0_2px_12px_rgba(0,0,0,0.9)] flex items-center justify-center gap-2.5">
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white drop-shadow-[0_2px_12px_rgba(0,0,0,0.9)] flex items-center justify-center">
             <span>{character.name || activeGearSet.characterName}</span>
-            <span className="inline-flex items-center gap-1 text-[11px] font-medium bg-emerald-950/80 text-emerald-300 border border-emerald-500/40 px-2 py-0.5 rounded-full shadow-xs">
-              <UserCheck className="w-3 h-3 text-emerald-400" />
-              Lodestone Verified
-            </span>
           </h1>
 
           {/* Current Job & Server/DataCenter Headline */}
           <div className="flex items-center justify-center gap-2 text-xs sm:text-sm font-medium text-cyan-300/90 tracking-wide mt-1.5 drop-shadow">
             <span className="px-3 py-1 rounded-full bg-cyan-950/70 border border-cyan-500/30 text-cyan-200 font-semibold shadow-[0_0_10px_rgba(34,211,238,0.2)]">
-              Level {character.activeJob?.level || activeGearSet.level} {character.activeJob?.name || activeGearSet.job}
+              Level {character.activeJob?.level ?? activeGearSet.level} {character.activeJob?.name ?? activeGearSet.job}
             </span>
             <span className="text-slate-500">•</span>
             <span className="text-slate-300 font-medium">
@@ -224,18 +220,20 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
                       handleSlotClick('off_hand');
                     }}
                     onMouseEnter={() => handleSlotHover('off_hand')}
-                    className={`absolute -right-3 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg border flex items-center justify-center transition-all z-30 shadow-md ${
+                    className={`absolute -right-3 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg border flex items-center justify-center transition-all z-30 shadow-md p-0.5 ${
                       pinnedSlotKey === 'off_hand' || activeSlotKey === 'off_hand'
                         ? 'border-cyan-400 bg-cyan-950/90 shadow-[0_0_12px_rgba(34,211,238,0.6)] scale-110'
                         : 'border-slate-700 bg-[#0E1320]/90 hover:border-cyan-500/80 hover:scale-105'
                     }`}
                     title={`Off Hand: ${activeGearSet.slots.off_hand.name}`}
                   >
-                    <img
-                      src={activeGearSet.slots.off_hand.icon}
-                      alt={activeGearSet.slots.off_hand.name}
-                      className="w-6 h-6 object-contain"
-                      referrerPolicy="no-referrer"
+                    <FFXIVItemIcon
+                      icon={activeGearSet.slots.off_hand.icon}
+                      name={activeGearSet.slots.off_hand.name}
+                      itemId={typeof activeGearSet.slots.off_hand.id === 'number' ? activeGearSet.slots.off_hand.id : Number(activeGearSet.slots.off_hand.id) || undefined}
+                      isHQ={activeGearSet.slots.off_hand.isHQ}
+                      className="w-full h-full object-contain"
+                      sizeClassName="w-6 h-6"
                     />
                   </button>
                 )}
@@ -401,11 +399,14 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
               {/* Item Overview & 🌟 IDEA 3: Rich Materia Melded Tray */}
               <div className="flex items-center gap-3">
                 <div className="relative w-12 h-12 rounded-lg bg-[#0A0D15] border border-cyan-500/50 p-1 flex items-center justify-center shadow-[0_0_12px_rgba(34,211,238,0.3)]">
-                  <img
-                    src={currentItem.icon}
-                    alt={currentItem.name}
+                  <FFXIVItemIcon
+                    icon={currentItem.icon}
+                    name={currentItem.name}
+                    itemId={typeof currentItem.id === 'number' ? currentItem.id : Number(currentItem.id) || undefined}
+                    isHQ={currentItem.isHQ}
                     className="w-full h-full object-contain"
-                    referrerPolicy="no-referrer"
+                    sizeClassName="w-10 h-10"
+                    showHQBadge={currentItem.isHQ}
                   />
                   <span className="absolute -top-1.5 -right-1.5 px-1 py-0.2 rounded bg-cyan-950 border border-cyan-400 text-[9px] font-mono text-cyan-300 font-bold">
                     IL {currentItem.itemLevel}
@@ -625,8 +626,8 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
       </div>
 
       {/* Full Upgrade Paths & Location Modal */}
-      {isUpgradeModalOpen && currentItem && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
+      {isUpgradeModalOpen && currentItem && typeof document !== 'undefined' && createPortal(
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fade-in">
           <div className="relative w-full max-w-2xl bg-[#0E1422] border border-cyan-500/50 rounded-2xl p-6 shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
             
             {/* Modal Header */}
@@ -782,7 +783,8 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* Floating Toast Notification */}
@@ -859,11 +861,14 @@ const GearCalloutCard: React.FC<GearCalloutCardProps> = ({
             : 'bg-[#0A0E18]/90 border border-cyan-900/60 group-hover:border-cyan-400/80 group-hover:scale-102'
         }`}
       >
-        <img
-          src={item.icon}
-          alt={item.name}
+        <FFXIVItemIcon
+          icon={item.icon}
+          name={item.name}
+          itemId={typeof item.id === 'number' ? item.id : Number(item.id) || undefined}
+          isHQ={item.isHQ}
           className="w-full h-full object-contain"
-          referrerPolicy="no-referrer"
+          sizeClassName="w-8 h-8 sm:w-9 sm:h-9"
+          showHQBadge={item.isHQ}
         />
         {/* Glowing Indicator for available upgrades */}
         {item.upgrades && item.upgrades.length > 0 && (

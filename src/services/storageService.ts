@@ -143,7 +143,20 @@ export function loadInventoryFromStorage(): InventorySlot[] | null {
     const parsed = JSON.parse(saved);
     if (!Array.isArray(parsed) || parsed.length === 0) return null;
 
-    const rehydrated: InventorySlot[] = parsed
+    // Filter out legacy demo items (inv-init-*)
+    const nonLegacyParsed = parsed.filter((slot: any) => {
+      if (!slot) return false;
+      const id = String(slot.id || '');
+      return !id.startsWith('inv-init-');
+    });
+
+    if (nonLegacyParsed.length === 0) {
+      // All saved items were obsolete test/demo items; clear storage
+      safeSetItem(STORAGE_INVENTORY_KEY, '[]');
+      return null;
+    }
+
+    const rehydrated: InventorySlot[] = nonLegacyParsed
       .map((slot: any): InventorySlot | null => {
         if (!slot) return null;
         const itemId = Number(slot.itemId) || 10001;
@@ -262,6 +275,28 @@ export function loadInventoryFromStorage(): InventorySlot[] | null {
     return sanitizedList.length > 0 ? sanitizedList : null;
   } catch (e) {
     console.warn('Failed to parse saved inventory:', e);
+    return null;
+  }
+}
+
+const STORAGE_CHARACTER_KEY = 'ffxiv_user_character';
+
+export function saveCharacterToStorage(character: any): boolean {
+  if (!character) return false;
+  try {
+    return safeSetItem(STORAGE_CHARACTER_KEY, JSON.stringify(character));
+  } catch (e) {
+    console.warn('Failed to save character to storage:', e);
+    return false;
+  }
+}
+
+export function getSavedCharacter(): any | null {
+  try {
+    const raw = safeGetItem(STORAGE_CHARACTER_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw);
+  } catch {
     return null;
   }
 }

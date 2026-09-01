@@ -34,9 +34,8 @@ namespace EorzeaLootLedger
     {
         public string Name => "Eorzea Loot Ledger Sync";
 
-        private const string CommandName = "/lootledger";
+        private const string CommandName = "/eorzealootledger";
         private const string ShortCommandName = "/ell";
-        private const string ExtraCommandName = "/loot";
 
         [PluginService] public static IDalamudPluginInterface PluginInterface { get; private set; } = null!;
         [PluginService] public static ICommandManager CommandManager { get; private set; } = null!;
@@ -71,7 +70,6 @@ namespace EorzeaLootLedger
 
             CommandManager.AddHandler(CommandName, cmdInfo);
             CommandManager.AddHandler(ShortCommandName, cmdInfo);
-            CommandManager.AddHandler(ExtraCommandName, cmdInfo);
 
             PluginInterface.UiBuilder.Draw += DrawUI;
             PluginInterface.UiBuilder.OpenConfigUi += DrawConfigUI;
@@ -88,7 +86,7 @@ namespace EorzeaLootLedger
             // 3. Fast Low-Overhead Memory Hash Tick (1.5s Debounced)
             Framework.Update += OnFrameworkUpdate;
 
-            Log.Information("[LootLedger] Native Dalamud hooks initialized (AddonLifecycle + Memory Hash + Territory).");
+            Log.Information("[EorzeaLootLedger] Native Dalamud hooks initialized (AddonLifecycle + Memory Hash + Territory).");
         }
 
         public void Dispose()
@@ -106,7 +104,6 @@ namespace EorzeaLootLedger
 
             CommandManager.RemoveHandler(CommandName);
             CommandManager.RemoveHandler(ShortCommandName);
-            CommandManager.RemoveHandler(ExtraCommandName);
 
             PluginUi.Dispose();
             httpClient.Dispose();
@@ -187,6 +184,10 @@ namespace EorzeaLootLedger
                 var invManager = InventoryManager.Instance();
                 if (invManager == null) return;
 
+                // Salt with Job, Level, and Current HP
+                currentChecksum ^= ((ulong)player.ClassJob.RowId << 8) ^ ((ulong)player.Level << 16) ^ ((ulong)player.CurrentHp);
+                currentChecksum *= 1099511628211UL;
+
                 var bagTypes = new[]
                 {
                     InventoryType.Inventory1,
@@ -211,6 +212,23 @@ namespace EorzeaLootLedger
                                 currentChecksum ^= slotVal;
                                 currentChecksum *= 1099511628211UL;
                             }
+                        }
+                    }
+                }
+
+                // Equipped Gear Container (detect live gear swaps on the fly)
+                var equippedContainer = invManager->GetInventoryContainer(InventoryType.EquippedItems);
+                if (equippedContainer != null)
+                {
+                    for (int i = 0; i < equippedContainer->Size; i++)
+                    {
+                        var item = equippedContainer->GetInventorySlot(i);
+                        if (item != null && item->ItemId > 0)
+                        {
+                            totalItems++;
+                            ulong slotVal = 90000UL ^ (ulong)i ^ ((ulong)item->ItemId << 16) ^ ((ulong)item->Flags << 32) ^ ((ulong)item->Spiritbond << 48);
+                            currentChecksum ^= slotVal;
+                            currentChecksum *= 1099511628211UL;
                         }
                     }
                 }
@@ -526,13 +544,91 @@ namespace EorzeaLootLedger
                     }
                 }
 
+                // 4. Equipped Gear (InventoryType.EquippedItems)
+                var equippedList = new List<object>();
+                var slotKeyMap = new Dictionary<int, string>
+                {
+                    { 0, "main_hand" },
+                    { 1, "off_hand" },
+                    { 2, "head" },
+                    { 3, "body" },
+                    { 4, "hands" },
+                    { 5, "waist" },
+                    { 6, "legs" },
+                    { 7, "feet" },
+                    { 8, "ears" },
+                    { 9, "neck" },
+                    { 10, "wrists" },
+                    { 11, "right_ring" },
+                    { 12, "left_ring" },
+                    { 13, "soul_crystal" }
+                };
+
+                var equippedContainer = invManager->GetInventoryContainer(InventoryType.EquippedItems);
+                if (equippedContainer != null)
+                {
+                    for (int slot = 0; slot < equippedContainer->Size; slot++)
+                    {
+                        var item = equippedContainer->GetInventorySlot(slot);
+                        if (item == null || item->ItemId == 0) continue;
+
+                        string slotKey = slotKeyMap.ContainsKey(slot) ? slotKeyMap[slot] : $"slot_{slot}";
+
+                        var materiaList = new List<object>();
+                        for (int m = 0; m < 5; m++)
+                        {
+                            if (item->Materia[m] != 0)
+                            {
+                                materiaList.Add(new
+                                {
+                                    materiaId = (int)item->Materia[m],
+                                    grade = (int)item->MateriaGrade[m]
+                                });
+                            }
+                        }
+
+                        var gearEntry = new
+                        {
+                            itemId = (int)item->ItemId,
+                            slot = slotKey,
+                            slotIndex = slot,
+                            quantity = 1,
+                            isHQ = (item->Flags & InventoryItem.ItemFlags.HighQuality) != 0,
+                            condition = (int)item->Condition,
+                            spiritbond = (int)item->Spiritbond,
+                            materia = materiaList,
+                            location = "equipped"
+                        };
+
+                        equippedList.Add(gearEntry);
+                    }
+                }
+
+                string companyTag = player.CompanyTag.ToString() ?? string.Empty;
+                string jobName = player.ClassJob.Value.Name.ToString() ?? "Adventurer";
+                string jobAbbr = player.ClassJob.Value.Abbreviation.ToString() ?? "ADV";
+                string worldName = player.HomeWorld.Value.Name.ToString() ?? "Eorzea";
+                string dcName = player.HomeWorld.Value.DataCenter.Value.Name.ToString() ?? "Aether";
+
                 return new
                 {
                     type = "FULL_SYNC",
                     character = player.Name.TextValue,
-                    world = player.HomeWorld.Value.Name.ToString(),
+                    world = worldName,
+                    datacenter = dcName,
+                    currentWorld = player.CurrentWorld.Value.Name.ToString() ?? worldName,
+                    freeCompany = companyTag,
+                    companyTag = companyTag,
+                    job = jobName,
+                    jobAbbr = jobAbbr,
+                    level = (int)player.Level,
+                    hp = (int)player.CurrentHp,
+                    maxHp = (int)player.MaxHp,
+                    mp = (int)player.CurrentMp,
+                    maxMp = (int)player.MaxMp,
                     timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
                     source = "Dalamud_EorzeaLootLedger",
+                    equipped = equippedList,
                     items = itemsList
                 };
             }

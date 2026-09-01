@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { TitleBar } from './components/TitleBar';
 import { Header } from './components/Header';
 import { InventoryView } from './components/InventoryView';
 import { LodestoneSyncModal } from './components/LodestoneSyncModal';
@@ -14,7 +13,7 @@ import { LootToastContainer } from './components/LootToastContainer';
 import { AtmosphericBackdrop } from './components/AtmosphericBackdrop';
 import { UpdateNotificationModal } from './components/UpdateNotificationModal';
 import { checkGitHubForUpdates, AppReleaseInfo } from './services/updateService';
-import { FFXIV_DATABASE, INITIAL_DEFAULT_INVENTORY } from './data/ffxivDatabase';
+import { FFXIV_DATABASE } from './data/ffxivDatabase';
 import {
   FFXIVItem,
   InventorySlot,
@@ -90,6 +89,12 @@ export default function App() {
         if (parsed.name === 'Warrior of Light' || !parsed.name) {
           return DEFAULT_CHARACTER;
         }
+        if (parsed.freeCompany === 'Free Company Adventurer') {
+          parsed.freeCompany = DEFAULT_CHARACTER.freeCompany;
+        }
+        if (parsed.title === 'Lodestone Verified Adventurer' || parsed.title === 'Lodestone verified adventurer' || parsed.title === 'Eorzean Adventurer') {
+          parsed.title = DEFAULT_CHARACTER.title;
+        }
         if (parsed.avatar && parsed.avatar.includes('unsplash.com')) {
           parsed.avatar = DEFAULT_CHARACTER.avatar;
           parsed.portrait = DEFAULT_CHARACTER.portrait;
@@ -106,33 +111,9 @@ export default function App() {
   const [inventory, setInventory] = useState<InventorySlot[]>(() => {
     const savedInventory = loadInventoryFromStorage();
     if (savedInventory && savedInventory.length > 0) {
-      // Check if saddlebag has items; if not, supplement default saddlebag supplies
-      const hasSaddlebag = savedInventory.some((s) => s.location === 'saddlebag');
-      if (!hasSaddlebag) {
-        const saddlebagDefaults = INITIAL_DEFAULT_INVENTORY.filter((s) => s.location === 'saddlebag').map((slot) => {
-          const item = FFXIV_DATABASE.find((i) => i.id === slot.itemId) || resolveItemSynchronous(slot.itemId, undefined, slot.isHQ);
-          return {
-            ...slot,
-            isHQ: !!slot.isHQ,
-            item,
-            lastUpdated: new Date().toISOString(),
-          };
-        });
-        return [...savedInventory, ...saddlebagDefaults];
-      }
       return savedInventory;
     }
-
-    // Hydrate default slots with item data
-    return INITIAL_DEFAULT_INVENTORY.map((slot) => {
-      const item = FFXIV_DATABASE.find((i) => i.id === slot.itemId) || resolveItemSynchronous(slot.itemId, undefined, slot.isHQ);
-      return {
-        ...slot,
-        isHQ: !!slot.isHQ,
-        item,
-        lastUpdated: new Date().toISOString(),
-      };
-    });
+    return [];
   });
 
   // Modals state
@@ -224,10 +205,20 @@ export default function App() {
     slot: InventorySlot | null;
   } | null>(null);
 
-  // Enforce dark theme
+  // Enforce dark theme and purge legacy test items
   useEffect(() => {
     safeSetItem('ffxiv_theme', 'dark');
     document.documentElement.classList.add('dark');
+
+    // Automatically purge legacy test demo slots from active state and storage
+    setInventory((prev) => {
+      const cleaned = prev.filter((s) => !String(s.id).startsWith('inv-init-'));
+      if (cleaned.length !== prev.length) {
+        saveInventoryToStorage(cleaned);
+        return cleaned;
+      }
+      return prev;
+    });
   }, []);
 
   // Persist Character
@@ -567,16 +558,73 @@ export default function App() {
     });
 
     // Update active character info from in-game payload
-    const charName = payloadData.character || payloadData.Character || payloadData.player || payloadData.Player || payloadData.playerName || payloadData.PlayerName || 'Warrior of Light';
-    const worldName = payloadData.world || payloadData.World || payloadData.server || payloadData.Server || payloadData.worldName || payloadData.WorldName || 'Eorzea';
-    if (charName && charName !== 'Warrior of Light') {
-      setCharacter((prev) => ({
-        ...prev,
-        name: charName,
-        server: worldName,
-        lastSynced: new Date().toISOString(),
-      }));
+    const charName = payloadData.character || payloadData.Character || payloadData.player || payloadData.Player || payloadData.playerName || payloadData.PlayerName;
+    const worldName = payloadData.world || payloadData.World || payloadData.server || payloadData.Server || payloadData.worldName || payloadData.WorldName;
+    const dcName = payloadData.datacenter || payloadData.Datacenter || payloadData.dc || payloadData.DC;
+    const titleName = payloadData.title || payloadData.Title || payloadData.titleName;
+    const fcName = payloadData.freeCompany || payloadData.FreeCompany || payloadData.fc || payloadData.guild;
+    const companyTag = payloadData.companyTag || payloadData.CompanyTag || payloadData.freeCompanyTag;
+    const jobName = payloadData.job || payloadData.Job || payloadData.jobName;
+    const jobLvl = Number(payloadData.level || payloadData.Level);
+    const rawEquippedList = payloadData.equipped || payloadData.Equipped || payloadData.equippedGear || payloadData.EquippedGear || payloadData.equipment;
+    const statsData = payloadData.stats || (payloadData.hp ? { hp: payloadData.hp, mp: payloadData.mp } : undefined);
+
+    // Build structured equipped gear dictionary with resolved metadata & icons
+    const resolvedEquippedGear: Record<string, any> = {};
+    if (Array.isArray(rawEquippedList)) {
+      rawEquippedList.forEach((rawG: any) => {
+        const slotKey = (rawG.slot || rawG.Slot || '').toLowerCase();
+        const rawId = Number(rawG.itemId ?? rawG.ItemId ?? rawG.id ?? rawG.Id) || 1;
+        const isHQ = Boolean(rawG.isHQ ?? rawG.IsHQ ?? rawG.ishq);
+        const name = rawG.name || rawG.itemName || rawG.ItemName;
+        const icon = rawG.icon || rawG.Icon;
+        const ilvl = Number(rawG.itemLevel ?? rawG.ItemLevel ?? rawG.ilvl);
+        const category = rawG.category || rawG.Category;
+        const resolved = resolveItemSynchronous(rawId, name, isHQ, icon, ilvl, category);
+
+        if (slotKey) {
+          resolvedEquippedGear[slotKey] = {
+            id: `live-${slotKey}-${rawId}`,
+            name: resolved.name,
+            slot: slotKey,
+            slotLabel: slotKey.replace('_', ' ').toUpperCase(),
+            itemLevel: resolved.itemLevel || 710,
+            equipLevel: jobLvl || 100,
+            rarity: (resolved.rarity as any) || 'rare',
+            icon: resolved.icon,
+            isHQ: isHQ,
+            gameTag: 'FFXIV',
+            shortSummary: `IL ${resolved.itemLevel || 710} • In-Game Equipped`,
+            materiaSlots: rawG.materiaSlots || (Array.isArray(rawG.materia) ? rawG.materia.length : 2),
+            meldedMateria: Array.isArray(rawG.materia) ? rawG.materia : (rawG.meldedMateria || []),
+            upgrades: [],
+          };
+        }
+      });
     }
+
+    setCharacter((prev) => {
+      const updated: LodestoneCharacter = {
+        ...prev,
+        name: (charName && charName !== 'Warrior of Light') ? charName : prev.name,
+        server: (worldName && worldName !== 'Eorzea') ? worldName : prev.server,
+        datacenter: dcName || prev.datacenter,
+        title: titleName !== undefined ? titleName : prev.title,
+        freeCompany: fcName !== undefined ? fcName : prev.freeCompany,
+        companyTag: companyTag !== undefined ? companyTag : (fcName || prev.companyTag),
+        activeJob: {
+          ...prev.activeJob,
+          name: jobName || prev.activeJob?.name || 'Monk',
+          level: jobLvl || prev.activeJob?.level || 100,
+        },
+        rawEquipped: Array.isArray(rawEquippedList) && rawEquippedList.length > 0 ? rawEquippedList : prev.rawEquipped,
+        equippedGear: Object.keys(resolvedEquippedGear).length > 0 ? resolvedEquippedGear : prev.equippedGear,
+        stats: statsData ? { ...prev.stats, ...statsData } : prev.stats,
+        lastSynced: new Date().toISOString(),
+      };
+      safeSetItem('ffxiv_character', JSON.stringify(updated));
+      return updated;
+    });
 
     const packetTime = Number(payloadData.receivedAt || payloadData.timestamp || Date.now());
     const isRecent = Date.now() - packetTime < 45000;
@@ -1486,51 +1534,6 @@ export default function App() {
     );
   };
 
-  // Clear all items from active inventory
-  const handleClearAllItems = () => {
-    setInventory([]);
-    safeSetItem('ffxiv_inventory', '[]');
-    triggerLootToast({
-      type: 'goal_reached',
-      title: 'Inventory Cleared',
-      description: 'All slots emptied. Ready for a clean in-game push or manual item entry.',
-    });
-  };
-
-  // Attached File handlers
-  const handleAttachFile = async (file: File): Promise<{ success: boolean; count: number; error?: string }> => {
-    return new Promise((resolve) => {
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        const text = e.target?.result as string;
-        if (!text || !text.trim()) {
-          resolve({ success: false, count: 0, error: 'The selected file was empty.' });
-          return;
-        }
-        const res = handleImportRawInventory(text);
-        if (res.success) {
-          const fileInfo: AttachedFileInfo = {
-            name: file.name,
-            itemCount: res.count,
-            lastSyncedAt: Date.now(),
-            characterName: character.name,
-            worldName: character.server,
-          };
-          setAttachedFile(fileInfo);
-          safeSetItem('ffxiv_attached_file_info', JSON.stringify(fileInfo));
-          setIsGameRunning(true);
-          resolve({ success: true, count: res.count });
-        } else {
-          resolve({ success: false, count: 0, error: res.error });
-        }
-      };
-      reader.onerror = () => {
-        resolve({ success: false, count: 0, error: 'Could not read file from disk.' });
-      };
-      reader.readAsText(file);
-    });
-  };
-
   const handleEnrichAndFixAll = () => {
     enrichInventoryItems(inventory, (updated) => {
       setInventory(updated);
@@ -1540,30 +1543,6 @@ export default function App() {
       type: 'loot',
       title: 'Auto-Resolved Item Names',
       description: 'Looked up all placeholder and missing items in the Eorzean database.',
-    });
-  };
-
-  const handleAddSampleSaddlebagItems = () => {
-    const saddlebagDefaults = INITIAL_DEFAULT_INVENTORY.filter((s) => s.location === 'saddlebag').map((slot) => {
-      const item = FFXIV_DATABASE.find((i) => i.id === slot.itemId) || resolveItemSynchronous(slot.itemId, undefined, slot.isHQ);
-      return {
-        ...slot,
-        id: `slot-saddlebag-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-        isHQ: !!slot.isHQ,
-        item,
-        lastUpdated: new Date().toISOString(),
-      };
-    });
-    setInventory((prev) => {
-      const filtered = prev.filter((s) => s.location !== 'saddlebag');
-      const updated = [...filtered, ...saddlebagDefaults];
-      saveInventoryToStorage(updated);
-      return updated;
-    });
-    triggerLootToast({
-      type: 'loot',
-      title: 'Chocobo Saddlebag Populated',
-      description: 'Added Grade 8 Dark Matter, Hi-Cordials, and Competence Materia X to Saddlebag.',
     });
   };
 
@@ -1584,23 +1563,10 @@ export default function App() {
         isDarkMode ? 'bg-[#06080E] text-slate-100' : 'bg-[#F8FAFC] text-slate-900'
       }`}
     >
-      {/* Custom Frameless Companion Title Bar */}
-      <TitleBar
-        character={character}
-        relayStatus={relayStatus}
-        isGameRunning={isGameRunning}
-        isJsonAttached={attachedFile !== null}
-        onOpenSyncModal={() => setIsSyncModalOpen(true)}
-        onOpenLiveRelay={() => setIsLiveRelayOpen(true)}
-        onOpenAiAdvisor={() => setIsAiAdvisorOpen(true)}
-        releaseInfo={releaseInfo}
-        onOpenUpdateModal={() => setIsUpdateModalOpen(true)}
-      />
-
       {/* Dynamic Thematic FFXIV Atmospheric Backdrop in Dark Mode (Custom Art per Page) */}
       <AtmosphericBackdrop activeTab={activeTab} isDarkMode={isDarkMode} opacity={40} />
 
-      {/* Top Application Header & Character Status */}
+      {/* Unified Static Application Header, Character Status & Window Controls */}
       <Header
         character={character}
         inventory={inventory}
@@ -1632,7 +1598,6 @@ export default function App() {
             onDeleteSlot={handleDeleteSlot}
             onOpenLiveRelay={() => setIsLiveRelayOpen(true)}
             onForcePullSnapshot={fetchLatestServerSnapshot}
-            onClearAllItems={handleClearAllItems}
             onEnrichAndFixAll={handleEnrichAndFixAll}
             onPasteClipboard={handlePasteFromClipboard}
             onImportRawText={handleImportRawInventory}
@@ -1664,6 +1629,7 @@ export default function App() {
 
         {activeTab === 'encyclopedia' && (
           <EncyclopediaView
+            inventory={inventory}
             onSelectItem={(item) => setSelectedInspectItem({ item, slot: null })}
             isDarkMode={isDarkMode}
           />

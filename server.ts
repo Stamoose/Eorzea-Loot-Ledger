@@ -425,9 +425,41 @@ function extractAllInventoryItems(payload: any): any[] {
     const itemsCount = items.length;
     const charName = body.character || body.Character || body.player || body.Player || body.playerName || body.PlayerName || 'Warrior of Light';
     const worldName = body.world || body.World || body.server || body.Server || body.worldName || body.WorldName || 'Eorzea';
+    const dcName = body.datacenter || body.Datacenter || body.DC || body.dc || 'Aether';
+    const fcName = body.freeCompany || body.FreeCompany || body.companyTag || body.CompanyTag || body.fc || body.guild || '';
+    const titleName = body.title || body.Title || body.titleName || '';
+    const jobName = body.job || body.Job || body.jobName || '';
+    const jobAbbr = body.jobAbbr || body.JobAbbr || '';
+    const jobLevel = Number(body.level || body.Level) || undefined;
     const packetType = body.type || body.Type || (itemsCount > 0 ? 'FULL_SYNC' : 'TELEMETRY');
 
-    console.log(`[Relay Ingest] Received ${packetType} for channel [${channel}] from ${charName} (${worldName}) with ${itemsCount} items.`);
+    // Extract equipped gear list
+    const rawEquipped = Array.isArray(body.equipped)
+      ? body.equipped
+      : Array.isArray(body.Equipped)
+      ? body.Equipped
+      : Array.isArray(body.equippedGear)
+      ? body.equippedGear
+      : Array.isArray(body.equipment)
+      ? body.equipment
+      : [];
+
+    const equipped = rawEquipped.map((g: any) => {
+      const gId = Number(g.itemId ?? g.ItemId ?? g.id ?? g.Id);
+      const cached = gId && itemMetadataCache[gId] ? itemMetadataCache[gId] : null;
+      return {
+        ...g,
+        itemId: gId,
+        itemName: g.itemName || cached?.name || (gId ? `Item #${gId}` : 'Equipped Item'),
+        name: g.name || cached?.name || (gId ? `Item #${gId}` : 'Equipped Item'),
+        icon: g.icon || cached?.icon || '',
+        itemLevel: g.itemLevel || cached?.itemLevel || 710,
+        category: g.category || cached?.category || 'Armor',
+        isHQ: Boolean(g.isHQ || g.IsHQ),
+      };
+    });
+
+    console.log(`[Relay Ingest] Received ${packetType} for channel [${channel}] from ${charName} (${worldName}) with ${itemsCount} items and ${equipped.length} equipped pieces.`);
 
     // Instant metadata resolution from cache
     items.forEach((it: any) => {
@@ -449,6 +481,18 @@ function extractAllInventoryItems(payload: any): any[] {
       channel,
       character: charName,
       world: worldName,
+      datacenter: dcName,
+      freeCompany: fcName,
+      companyTag: fcName,
+      title: titleName,
+      job: jobName,
+      jobAbbr,
+      level: jobLevel,
+      hp: body.hp,
+      maxHp: body.maxHp,
+      mp: body.mp,
+      maxMp: body.maxMp,
+      equipped,
       items,
       receivedAt: Date.now(),
       summary: packetType === 'ITEM_LOOTED'
@@ -456,7 +500,7 @@ function extractAllInventoryItems(payload: any): any[] {
         : packetType === 'ITEM_USED'
         ? `⚡ In-Game Item Used: -${body.item?.quantity || body.quantity || 1}x ${body.item?.itemName || body.item?.name || (body.item?.itemId ? `Item #${body.item.itemId}` : 'Item')} (${charName})`
         : packetType === 'FULL_SYNC' || itemsCount > 0
-        ? `⚡ Live In-Game Sync: ${itemsCount} items updated from ${charName} (${worldName})`
+        ? `⚡ Live In-Game Sync: ${itemsCount} items + ${equipped.length} gear slots updated from ${charName} (${worldName})`
         : `📡 In-Game Telemetry: ${body.summary || body.Summary || body.message || body.Message || packetType}`,
     };
 
@@ -504,18 +548,24 @@ function extractAllInventoryItems(payload: any): any[] {
       timestamp: Date.now(),
     });
 
-    // Background asynchronous enrichment for unnamed items
-    if (itemsCount > 0) {
+    // Background asynchronous enrichment for unnamed items and equipped gear
+    if (itemsCount > 0 || equipped.length > 0) {
       const itemsToEnrich = items.filter((it: any) => {
         const rawName = it.itemName ?? it.ItemName ?? it.name ?? it.Name ?? it.item?.name;
         return !rawName || rawName.startsWith('Item #');
       });
 
-      if (itemsToEnrich.length > 0) {
+      const equippedToEnrich = equipped.filter((g: any) => {
+        return !g.itemName || g.itemName.startsWith('Item #') || !g.icon;
+      });
+
+      if (itemsToEnrich.length > 0 || equippedToEnrich.length > 0) {
         setImmediate(async () => {
           try {
+            const idsFromItems = itemsToEnrich.map((it: any) => Number(it.itemId ?? it.ItemId ?? it.item_id ?? it.id ?? it.Id ?? it.item?.id ?? it.Item?.Id));
+            const idsFromEquipped = equippedToEnrich.map((g: any) => Number(g.itemId ?? g.ItemId ?? g.id ?? g.Id));
             const uniqueIdsToEnrich = Array.from(
-              new Set(itemsToEnrich.map((it: any) => Number(it.itemId ?? it.ItemId ?? it.item_id ?? it.id ?? it.Id ?? it.item?.id ?? it.Item?.Id)))
+              new Set([...idsFromItems, ...idsFromEquipped])
             ).filter((id) => id > 0 && !itemMetadataCache[id]);
 
             if (uniqueIdsToEnrich.length > 0) {
@@ -537,8 +587,22 @@ function extractAllInventoryItems(payload: any): any[] {
                 }
               });
 
+              // Update equipped items with resolved metadata
+              equipped.forEach((g: any) => {
+                const rawId = Number(g.itemId ?? g.ItemId ?? g.id ?? g.Id);
+                if (rawId && itemMetadataCache[rawId]) {
+                  const cached = itemMetadataCache[rawId];
+                  if (!g.itemName || g.itemName.startsWith('Item #')) g.itemName = cached.name;
+                  if (!g.name || g.name.startsWith('Item #')) g.name = cached.name;
+                  if (!g.icon) g.icon = cached.icon;
+                  if (!g.itemLevel) g.itemLevel = cached.itemLevel;
+                  if (!g.category) g.category = cached.category;
+                }
+              });
+
               if (latestGlobalSnapshot && latestGlobalSnapshot.id === packet.id) {
                 latestGlobalSnapshot.items = items;
+                latestGlobalSnapshot.equipped = equipped;
                 try {
                   fs.writeFileSync(SNAPSHOT_CACHE_FILE, JSON.stringify(latestGlobalSnapshot), 'utf-8');
                 } catch {}
@@ -548,7 +612,7 @@ function extractAllInventoryItems(payload: any): any[] {
                   ...latestGlobalSnapshot,
                   id: `enriched-${Date.now()}`,
                   type: 'FULL_SYNC',
-                  summary: `⚡ Enriched ${itemsCount} items for ${charName}`,
+                  summary: `⚡ Enriched ${itemsCount} items + ${equipped.length} gear pieces for ${charName}`,
                 };
                 sseClients.forEach((client) => {
                   try {

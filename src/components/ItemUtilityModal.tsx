@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { FFXIVItem, InventorySlot, StorageLocation, VerdictType } from '../types/ffxiv';
 import { FFXIVItemIcon } from './FFXIVItemIcon';
+import { checkItemSafeToDiscard } from '../utils/relicProgressManager';
 
 interface ItemUtilityModalProps {
   isOpen: boolean;
@@ -417,6 +418,28 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
           {/* TAB 1: UTILITY & VERDICT */}
           {activeTab === 'utility' && (
             <div className="space-y-5">
+              {/* Relic Milestone Completed Alert (Safe to Discard) */}
+              {checkItemSafeToDiscard(currentItem.id).isSafe && (
+                <div className={`p-4 rounded-xl border flex items-start gap-3 ${
+                  isDarkMode
+                    ? 'bg-emerald-950/40 border-emerald-500/50 text-emerald-200'
+                    : 'bg-emerald-50 border-emerald-300 text-emerald-900'
+                }`}>
+                  <Shield className="w-5 h-5 text-emerald-400 mt-0.5 flex-shrink-0" />
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-[10px] font-bold px-2 py-0.2 rounded uppercase bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+                        Milestone Completed
+                      </span>
+                      <h4 className="font-bold text-xs text-emerald-300">Safe to Discard / Desynthesize</h4>
+                    </div>
+                    <p className="text-xs mt-1 leading-relaxed opacity-90">
+                      {checkItemSafeToDiscard(currentItem.id).reason}
+                    </p>
+                  </div>
+                </div>
+              )}
+
               {/* Verdict Highlight Card */}
               <div className={`p-4 rounded-xl border ${verdictStyle.bg} transition-all`}>
                 <div className="flex items-start gap-3">

@@ -741,13 +741,91 @@ namespace EorzeaLootLedger
                     }
                 }
 
+                // 4. Equipped Gear (InventoryType.EquippedItems)
+                var equippedList = new List<object>();
+                var slotKeyMap = new Dictionary<int, string>
+                {
+                    { 0, "main_hand" },
+                    { 1, "off_hand" },
+                    { 2, "head" },
+                    { 3, "body" },
+                    { 4, "hands" },
+                    { 5, "waist" },
+                    { 6, "legs" },
+                    { 7, "feet" },
+                    { 8, "ears" },
+                    { 9, "neck" },
+                    { 10, "wrists" },
+                    { 11, "right_ring" },
+                    { 12, "left_ring" },
+                    { 13, "soul_crystal" }
+                };
+
+                var equippedContainer = invManager->GetInventoryContainer(InventoryType.EquippedItems);
+                if (equippedContainer != null)
+                {
+                    for (int slot = 0; slot < equippedContainer->Size; slot++)
+                    {
+                        var item = equippedContainer->GetInventorySlot(slot);
+                        if (item == null || item->ItemId == 0) continue;
+
+                        string slotKey = slotKeyMap.ContainsKey(slot) ? slotKeyMap[slot] : $"slot_{slot}";
+
+                        var materiaList = new List<object>();
+                        for (int m = 0; m < 5; m++)
+                        {
+                            if (item->Materia[m] != 0)
+                            {
+                                materiaList.Add(new
+                                {
+                                    materiaId = (int)item->Materia[m],
+                                    grade = (int)item->MateriaGrade[m]
+                                });
+                            }
+                        }
+
+                        var gearEntry = new
+                        {
+                            itemId = (int)item->ItemId,
+                            slot = slotKey,
+                            slotIndex = slot,
+                            quantity = 1,
+                            isHQ = (item->Flags & InventoryItem.ItemFlags.HighQuality) != 0,
+                            condition = (int)item->Condition,
+                            spiritbond = (int)item->Spiritbond,
+                            materia = materiaList,
+                            location = "equipped"
+                        };
+
+                        equippedList.Add(gearEntry);
+                    }
+                }
+
+                string companyTag = player.CompanyTag.ToString() ?? string.Empty;
+                string jobName = player.ClassJob.Value.Name.ToString() ?? "Adventurer";
+                string jobAbbr = player.ClassJob.Value.Abbreviation.ToString() ?? "ADV";
+                string worldName = player.HomeWorld.Value.Name.ToString() ?? "Eorzea";
+                string dcName = player.HomeWorld.Value.DataCenter.Value.Name.ToString() ?? "Aether";
+
                 return new
                 {
                     type = "FULL_SYNC",
                     character = player.Name.TextValue,
-                    world = player.HomeWorld.Value.Name.ToString(),
+                    world = worldName,
+                    datacenter = dcName,
+                    currentWorld = player.CurrentWorld.Value.Name.ToString() ?? worldName,
+                    freeCompany = companyTag,
+                    companyTag = companyTag,
+                    job = jobName,
+                    jobAbbr = jobAbbr,
+                    level = (int)player.Level,
+                    hp = (int)player.CurrentHp,
+                    maxHp = (int)player.MaxHp,
+                    mp = (int)player.CurrentMp,
+                    maxMp = (int)player.MaxMp,
                     timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
                     source = "Dalamud_EorzeaLootLedger",
+                    equipped = equippedList,
                     items = itemsList
                 };
             }

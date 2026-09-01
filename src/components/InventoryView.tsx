@@ -15,7 +15,6 @@ import {
   BookOpen,
   ArrowUpDown,
   CheckCircle2,
-  Trash2,
   MoveRight,
   TrendingUp,
   Tag,
@@ -31,6 +30,7 @@ import {
 import { InventorySlot, StorageLocation, ItemCategory, FFXIVItem } from '../types/ffxiv';
 import { getSmartIconFallback } from '../services/ffxivApiService';
 import { FFXIVItemIcon } from './FFXIVItemIcon';
+import { checkItemSafeToDiscard } from '../utils/relicProgressManager';
 
 interface InventoryViewProps {
   inventory: InventorySlot[];
@@ -43,7 +43,6 @@ interface InventoryViewProps {
   onDeleteSlot: (slotId: string) => void;
   onOpenLiveRelay?: () => void;
   onForcePullSnapshot?: () => Promise<{ success: boolean; count: number; character?: string; world?: string }>;
-  onClearAllItems?: () => void;
   onEnrichAndFixAll?: () => void;
   onPasteClipboard?: () => Promise<{ success: boolean; count: number; error?: string }>;
   onImportRawText?: (text: string) => { success: boolean; count: number; error?: string };
@@ -158,7 +157,6 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
   onDeleteSlot,
   onOpenLiveRelay,
   onForcePullSnapshot,
-  onClearAllItems,
   onEnrichAndFixAll,
   onPasteClipboard,
   onImportRawText,
@@ -459,27 +457,6 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
 
           {/* Quick Action Tools & Sorting */}
           <div className="flex flex-wrap items-center gap-2 w-full md:w-auto justify-between md:justify-end">
-            {/* Clear / Reset Button */}
-            {onClearAllItems && (
-              <button
-                id="clear-inventory-btn"
-                onClick={() => {
-                  onClearAllItems();
-                  setSyncFeedback('🗑️ All inventory slots cleared!');
-                  setTimeout(() => setSyncFeedback(null), 4000);
-                }}
-                className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl border transition-all cursor-pointer ${
-                  isDarkMode
-                    ? 'bg-rose-950/40 hover:bg-rose-900/60 text-rose-300 border-rose-800/60 hover:border-rose-500 shadow-sm'
-                    : 'bg-rose-50 hover:bg-rose-100 text-rose-700 border-rose-300'
-                }`}
-                title="Clear all items from inventory"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>Clear All</span>
-              </button>
-            )}
-
             {/* Sorting */}
             <div className="flex items-center gap-1.5 text-xs">
               <ArrowUpDown className="w-3.5 h-3.5 text-slate-400" />
@@ -600,6 +577,18 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
             </p>
           </div>
 
+          {!searchQuery && onOpenLiveRelay && (
+            <div className="flex justify-center pt-2">
+              <button
+                onClick={onOpenLiveRelay}
+                className="flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-amber-500 to-cyan-500 hover:from-amber-400 hover:to-cyan-400 text-black shadow-lg transition-all cursor-pointer hover:scale-105"
+              >
+                <Radio className="w-4 h-4 animate-pulse" />
+                <span>Open Dalamud Live Relay Setup Guide</span>
+              </button>
+            </div>
+          )}
+
           {searchQuery && (
             <div className="flex justify-center pt-2">
               <button
@@ -622,6 +611,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
             const progress = hasGoal ? Math.min(100, Math.round((slot.quantity / (slot.targetGoalQuantity || 1)) * 100)) : 0;
             const isCompleted = hasGoal && slot.quantity >= (slot.targetGoalQuantity || 0);
             const rarityVisuals = getRarityVisuals(slot, isDarkMode);
+            const safeDiscardInfo = checkItemSafeToDiscard(slot.itemId);
 
             return (
               <div
@@ -630,6 +620,16 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
               >
                 {/* Top-Right Quick Actions Cluster: Star/Goal Toggle + Pin */}
                 <div className="absolute top-3.5 right-3.5 flex items-center gap-1.5 z-10">
+                  {/* Safe to Discard Indicator Pill */}
+                  {safeDiscardInfo.isSafe && (
+                    <span
+                      className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/50 shadow-xs"
+                      title={safeDiscardInfo.reason}
+                    >
+                      ✓ Safe to Discard
+                    </span>
+                  )}
+
                   {/* Quick Goal Target Button */}
                   <button
                     onClick={(e) => {

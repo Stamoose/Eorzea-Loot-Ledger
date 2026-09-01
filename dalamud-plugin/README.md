@@ -1,6 +1,13 @@
 # Eorzea Loot Ledger - In-Game Dalamud Plugin
 
-Official C# native plugin for **Eorzea Loot Ledger 2.0**. Hooks directly into FFXIV's native `InventoryManager`, UI `AddonLifecycle`, and client memory to stream real-time bag, saddlebag, and retainer contents straight to your Loot Ledger web interface.
+Official C# native plugin for **Eorzea Loot Ledger**. Hooks directly into FFXIV's native `InventoryManager`, UI `AddonLifecycle`, and client memory to stream real-time bag, saddlebag, and retainer contents straight to your Loot Ledger web interface.
+
+---
+
+## ⌨️ In-Game Slash Commands
+
+- `/eorzealootledger` — Opens the Eorzea Loot Ledger in-game sync settings.
+- `/ell` — Short alias for sync configuration.
 
 ---
 

@@ -27,7 +27,7 @@ namespace EorzeaLootLedger
 
             ImGui.SetNextWindowSize(new Vector2(480, 420), ImGuiCond.FirstUseEver);
             var visible = this.Visible;
-            if (ImGui.Begin("Eorzea Loot Ledger 2.0 - Live Sync Configuration", ref visible, ImGuiWindowFlags.NoCollapse))
+            if (ImGui.Begin("Eorzea Loot Ledger - Live Sync Configuration", ref visible, ImGuiWindowFlags.NoCollapse))
             {
                 ImGui.TextColored(new Vector4(0.2f, 0.8f, 1f, 1f), "Eorzea Loot Ledger In-Game Relay");
                 ImGui.Separator();

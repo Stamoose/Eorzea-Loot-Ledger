@@ -584,14 +584,6 @@ export const FFXIV_DATABASE: FFXIVItem[] = [
   },
 ];
 
-// Initial default preset inventory items for instant demo visualization
-export const INITIAL_DEFAULT_INVENTORY: InventorySlot[] = FFXIV_DATABASE.slice(0, 16).map((item, idx) => ({
-  id: `inv-init-${idx + 1}`,
-  itemId: item.id,
-  item,
-  quantity: item.stackSize > 1 ? Math.min(item.stackSize, (idx % 5 + 1) * 4) : 1,
-  isHQ: item.canBeHQ && idx % 3 === 0,
-  location: (['inventory_1', 'inventory_2', 'saddlebag', 'retainer_1'] as StorageLocation[])[idx % 4],
-  slotIndex: idx,
-  lastUpdated: new Date().toISOString(),
-}));
+// Initial default preset inventory items (empty by default)
+export const INITIAL_DEFAULT_INVENTORY: InventorySlot[] = [];
+

@@ -1993,50 +1993,49 @@ export const PRESET_GEAR_SETS: CharacterGearSet[] = [
 
 // Authentic Slot Category Icons
 export const SLOT_DEFAULT_ICONS: Record<GearSlotKey, string> = {
-  main_hand: 'https://xivapi.com/i/030000/030172_hr1.png',
-  off_hand: 'https://xivapi.com/i/030000/030201_hr1.png',
-  head: 'https://xivapi.com/i/031000/031021_hr1.png',
-  body: 'https://xivapi.com/i/031000/031022_hr1.png',
-  hands: 'https://xivapi.com/i/031000/031023_hr1.png',
-  legs: 'https://xivapi.com/i/031000/031024_hr1.png',
-  feet: 'https://xivapi.com/i/031000/031025_hr1.png',
-  soul_crystal: 'https://xivapi.com/i/062000/062102_hr1.png',
-  ears: 'https://xivapi.com/i/033000/033001_hr1.png',
-  neck: 'https://xivapi.com/i/033000/033002_hr1.png',
-  wrists: 'https://xivapi.com/i/033000/033003_hr1.png',
-  right_ring: 'https://xivapi.com/i/033000/033004_hr1.png',
-  left_ring: 'https://xivapi.com/i/033000/033004_hr1.png',
+  main_hand: 'https://xivapi.com/i/030000/030172.png',
+  off_hand: 'https://xivapi.com/i/030000/030201.png',
+  head: 'https://xivapi.com/i/031000/031021.png',
+  body: 'https://xivapi.com/i/031000/031022.png',
+  hands: 'https://xivapi.com/i/031000/031023.png',
+  legs: 'https://xivapi.com/i/031000/031024.png',
+  feet: 'https://xivapi.com/i/031000/031025.png',
+  soul_crystal: 'https://xivapi.com/i/062000/062102.png',
+  ears: 'https://xivapi.com/i/041000/041001.png',
+  neck: 'https://xivapi.com/i/041000/041002.png',
+  wrists: 'https://xivapi.com/i/041000/041003.png',
+  right_ring: 'https://xivapi.com/i/041000/041004.png',
+  left_ring: 'https://xivapi.com/i/041000/041004.png',
 };
 
 export const JOB_SOUL_CRYSTAL_ICONS: Record<string, string> = {
-  Paladin: 'https://xivapi.com/i/062000/062101_hr1.png',
-  Monk: 'https://xivapi.com/i/062000/062102_hr1.png',
-  Warrior: 'https://xivapi.com/i/062000/062103_hr1.png',
-  Dragoon: 'https://xivapi.com/i/062000/062104_hr1.png',
-  Bard: 'https://xivapi.com/i/062000/062105_hr1.png',
-  'White Mage': 'https://xivapi.com/i/062000/062106_hr1.png',
-  'Black Mage': 'https://xivapi.com/i/062000/062107_hr1.png',
-  Summoner: 'https://xivapi.com/i/062000/062108_hr1.png',
-  Scholar: 'https://xivapi.com/i/062000/062109_hr1.png',
-  Ninja: 'https://xivapi.com/i/062000/062110_hr1.png',
-  'Dark Knight': 'https://xivapi.com/i/062000/062111_hr1.png',
-  Astrologian: 'https://xivapi.com/i/062000/062112_hr1.png',
-  Machinist: 'https://xivapi.com/i/062000/062113_hr1.png',
-  Samurai: 'https://xivapi.com/i/062000/062114_hr1.png',
-  'Red Mage': 'https://xivapi.com/i/062000/062115_hr1.png',
-  Gunbreaker: 'https://xivapi.com/i/062000/062116_hr1.png',
-  Dancer: 'https://xivapi.com/i/062000/062117_hr1.png',
-  Reaper: 'https://xivapi.com/i/062000/062118_hr1.png',
-  Sage: 'https://xivapi.com/i/062000/062119_hr1.png',
-  Viper: 'https://xivapi.com/i/062000/062120_hr1.png',
-  Pictomancer: 'https://xivapi.com/i/062000/062121_hr1.png',
+  Paladin: 'https://xivapi.com/i/062000/062101.png',
+  Monk: 'https://xivapi.com/i/062000/062102.png',
+  Warrior: 'https://xivapi.com/i/062000/062103.png',
+  Dragoon: 'https://xivapi.com/i/062000/062104.png',
+  Bard: 'https://xivapi.com/i/062000/062105.png',
+  'White Mage': 'https://xivapi.com/i/062000/062106.png',
+  'Black Mage': 'https://xivapi.com/i/062000/062107.png',
+  Summoner: 'https://xivapi.com/i/062000/062108.png',
+  Scholar: 'https://xivapi.com/i/062000/062109.png',
+  Ninja: 'https://xivapi.com/i/062000/062110.png',
+  'Dark Knight': 'https://xivapi.com/i/062000/062111.png',
+  Astrologian: 'https://xivapi.com/i/062000/062112.png',
+  Machinist: 'https://xivapi.com/i/062000/062113.png',
+  Samurai: 'https://xivapi.com/i/062000/062114.png',
+  'Red Mage': 'https://xivapi.com/i/062000/062115.png',
+  Gunbreaker: 'https://xivapi.com/i/062000/062116.png',
+  Dancer: 'https://xivapi.com/i/062000/062117.png',
+  Reaper: 'https://xivapi.com/i/062000/062118.png',
+  Sage: 'https://xivapi.com/i/062000/062119.png',
+  Viper: 'https://xivapi.com/i/062000/062120.png',
+  Pictomancer: 'https://xivapi.com/i/062000/062121.png',
 };
 
 export function buildDynamicGearSetFromLodestone(character: LodestoneCharacter): CharacterGearSet {
   const job = character.activeJob?.name || 'Monk';
   const jobLower = job.toLowerCase();
-  const charName = character.name || 'Mergood Windwalker';
-  const isMergood = charName.toLowerCase().includes('mergood');
+  const charName = character.name || 'Warrior of Light';
 
   // Find the closest base archetype template
   let baseTemplate = PRESET_GEAR_SETS[1]; // default
@@ -2086,89 +2085,181 @@ export function buildDynamicGearSetFromLodestone(character: LodestoneCharacter):
   const jobAbbr = abbrMap[job] || job.substring(0, 3).toUpperCase();
   const photoUrl = character.portrait || character.avatar || 'https://img2.finalfantasyxiv.com/f/6a3cf69a160ed720b4542a2a3a70ce2b_7a573cbc0cda3a3dfc1795cb3d9f7b23fl0.jpg';
 
-  const soulCrystalIcon = JOB_SOUL_CRYSTAL_ICONS[job] || 'https://xivapi.com/i/062000/062102_hr1.png';
+  const soulCrystalIcon = JOB_SOUL_CRYSTAL_ICONS[job] || 'https://xivapi.com/i/062000/062102.png';
 
-  // Build complete 12 slots with authentic names & category-accurate icons
-  const slots: Partial<Record<GearSlotKey, GearItem>> = {
-    main_hand: {
+  // 1. Check if we have LIVE equipped gear from Dalamud sync
+  const liveEquipped = character.equippedGear || {};
+  const rawList = Array.isArray(character.rawEquipped) ? character.rawEquipped : [];
+  const hasLiveEquipped = Object.keys(liveEquipped).length > 0 || rawList.length > 0;
+
+  const slotKeyList: GearSlotKey[] = [
+    'main_hand',
+    'off_hand',
+    'head',
+    'body',
+    'hands',
+    'legs',
+    'feet',
+    'soul_crystal',
+    'ears',
+    'neck',
+    'wrists',
+    'right_ring',
+    'left_ring',
+  ];
+
+  const slots: Partial<Record<GearSlotKey, GearItem>> = {};
+
+  if (hasLiveEquipped) {
+    // Populate directly from live equipped dictionary or raw list
+    const rawBySlot: Record<string, any> = {};
+    rawList.forEach((r: any) => {
+      const k = (r.slot || r.Slot || '').toLowerCase();
+      if (k) rawBySlot[k] = r;
+    });
+
+    slotKeyList.forEach((slotKey) => {
+      const directItem = liveEquipped[slotKey];
+      const rawEntry = rawBySlot[slotKey];
+
+      if (directItem) {
+        slots[slotKey] = {
+          ...directItem,
+          slot: slotKey,
+          icon: directItem.icon || SLOT_DEFAULT_ICONS[slotKey],
+        };
+      } else if (rawEntry) {
+        const rawId = Number(rawEntry.itemId ?? rawEntry.ItemId ?? rawEntry.id);
+        const name = rawEntry.name || rawEntry.itemName || (rawId ? `Item #${rawId}` : `${job} Gear`);
+        const itemLvl = Number(rawEntry.itemLevel ?? rawEntry.ItemLevel) || 710;
+        const icon = rawEntry.icon || (rawId ? `https://www.garlandtools.org/files/icons/item/${rawId}.png` : SLOT_DEFAULT_ICONS[slotKey]);
+        const isHQ = Boolean(rawEntry.isHQ || rawEntry.IsHQ);
+
+        slots[slotKey] = {
+          id: `live-${slotKey}-${rawId}`,
+          name,
+          slot: slotKey,
+          slotLabel: slotKey.replace('_', ' ').toUpperCase(),
+          itemLevel: itemLvl,
+          equipLevel: character.activeJob?.level || 100,
+          rarity: 'rare',
+          icon,
+          isHQ,
+          gameTag: 'FFXIV',
+          shortSummary: `IL ${itemLvl} • Live In-Game Loadout`,
+          upgrades: baseTemplate.slots[slotKey]?.upgrades || [],
+        };
+      }
+    });
+
+    // Ensure soul crystal is present
+    if (!slots.soul_crystal) {
+      slots.soul_crystal = {
+        id: `${jobLower}-soul-crystal`,
+        name: `Soul of the ${job}`,
+        slot: 'soul_crystal',
+        slotLabel: 'Soul Crystal',
+        itemLevel: 1,
+        equipLevel: 30,
+        rarity: 'rare',
+        icon: soulCrystalIcon,
+        gameTag: 'FFXIV',
+        shortSummary: `Job Crystal: Master of the ${job}`,
+        upgrades: [],
+      };
+    }
+  }
+
+  // If no live equipped gear or missing slots, populate from archetype template
+  if (Object.keys(slots).length < 5) {
+    const level = character.activeJob?.level || 100;
+    const isMergood = charName.toLowerCase().includes('mergood');
+
+    slots.main_hand = {
       id: `${jobLower}-weapon`,
-      name: isMergood || jobLower.includes('monk') ? 'Augmented Shire Caestus' : baseTemplate.slots.main_hand?.name || `${job} Weapon`,
+      name: isMergood ? 'Augmented Shire Caestus' : baseTemplate.slots.main_hand?.name || `${job} Weapon`,
       slot: 'main_hand',
       slotLabel: 'Main Hand',
-      itemLevel: isMergood ? 270 : baseTemplate.slots.main_hand?.itemLevel || 710,
-      equipLevel: isMergood ? 60 : 100,
+      itemLevel: isMergood ? 270 : baseTemplate.slots.main_hand?.itemLevel || (level >= 100 ? 710 : level * 7),
+      equipLevel: level,
       rarity: 'rare',
-      icon: isMergood || jobLower.includes('monk') ? 'https://xivapi.com/i/030000/030172_hr1.png' : (baseTemplate.slots.main_hand?.icon || SLOT_DEFAULT_ICONS.main_hand),
+      icon: isMergood ? 'https://xivapi.com/i/030000/030172.png' : (baseTemplate.slots.main_hand?.icon || SLOT_DEFAULT_ICONS.main_hand),
       gameTag: 'FFXIV',
-      shortSummary: isMergood ? 'IL 270, STR +142, Crit +136' : 'IL 710, Physical Damage 138',
+      shortSummary: isMergood ? 'IL 270, STR +142, Crit +136' : `IL ${level >= 100 ? 710 : level * 7}, Primary Stat +280`,
       upgrades: baseTemplate.slots.main_hand?.upgrades || [],
-    },
-    head: {
+    };
+
+    slots.head = {
       id: `${jobLower}-head`,
-      name: isMergood || jobLower.includes('monk') ? "Augmented Shire Striker's Circlet" : baseTemplate.slots.head?.name || "Archeo Kingdom Circlet",
+      name: isMergood ? "Augmented Shire Striker's Circlet" : baseTemplate.slots.head?.name || "Archeo Kingdom Circlet",
       slot: 'head',
       slotLabel: 'Head',
-      itemLevel: isMergood ? 270 : 710,
-      equipLevel: isMergood ? 60 : 100,
+      itemLevel: isMergood ? 270 : (level >= 100 ? 710 : level * 7),
+      equipLevel: level,
       rarity: 'rare',
-      icon: 'https://xivapi.com/i/031000/031021_hr1.png',
+      icon: SLOT_DEFAULT_ICONS.head,
       gameTag: 'FFXIV',
       shortSummary: isMergood ? 'IL 270, STR +81, Crit +78' : 'IL 710, Primary +265, Crit +195',
       upgrades: baseTemplate.slots.head?.upgrades || [],
-    },
-    body: {
+    };
+
+    slots.body = {
       id: `${jobLower}-body`,
-      name: isMergood || jobLower.includes('monk') ? "Augmented Shire Striker's Cyclas" : baseTemplate.slots.body?.name || "Archeo Kingdom Gambison",
+      name: isMergood ? "Augmented Shire Striker's Cyclas" : baseTemplate.slots.body?.name || "Archeo Kingdom Gambison",
       slot: 'body',
       slotLabel: 'Body',
-      itemLevel: isMergood ? 270 : 710,
-      equipLevel: isMergood ? 60 : 100,
+      itemLevel: isMergood ? 270 : (level >= 100 ? 710 : level * 7),
+      equipLevel: level,
       rarity: 'rare',
-      icon: 'https://xivapi.com/i/031000/031022_hr1.png',
+      icon: SLOT_DEFAULT_ICONS.body,
       gameTag: 'FFXIV',
       shortSummary: isMergood ? 'IL 270, STR +132, Det +124' : 'IL 710, Primary +420, Crit +310',
       upgrades: baseTemplate.slots.body?.upgrades || [],
-    },
-    hands: {
+    };
+
+    slots.hands = {
       id: `${jobLower}-hands`,
-      name: isMergood || jobLower.includes('monk') ? "Augmented Shire Striker's Bracers" : baseTemplate.slots.hands?.name || "Quetzalli Gloves",
+      name: isMergood ? "Augmented Shire Striker's Bracers" : baseTemplate.slots.hands?.name || "Quetzalli Gloves",
       slot: 'hands',
       slotLabel: 'Hands',
-      itemLevel: isMergood ? 270 : 720,
-      equipLevel: isMergood ? 60 : 100,
+      itemLevel: isMergood ? 270 : (level >= 100 ? 720 : level * 7),
+      equipLevel: level,
       rarity: 'rare',
-      icon: 'https://xivapi.com/i/031000/031023_hr1.png',
+      icon: SLOT_DEFAULT_ICONS.hands,
       gameTag: 'FFXIV',
       shortSummary: isMergood ? 'IL 270, STR +81, Direct Hit +78' : 'IL 720, Primary +287, Det +210',
       upgrades: baseTemplate.slots.hands?.upgrades || [],
-    },
-    legs: {
+    };
+
+    slots.legs = {
       id: `${jobLower}-legs`,
-      name: isMergood || jobLower.includes('monk') ? "Augmented Shire Striker's Hose" : baseTemplate.slots.legs?.name || "Archeo Kingdom Hose",
+      name: isMergood ? "Augmented Shire Striker's Hose" : baseTemplate.slots.legs?.name || "Archeo Kingdom Hose",
       slot: 'legs',
       slotLabel: 'Legs',
-      itemLevel: isMergood ? 270 : 710,
-      equipLevel: isMergood ? 60 : 100,
+      itemLevel: isMergood ? 270 : (level >= 100 ? 710 : level * 7),
+      equipLevel: level,
       rarity: 'rare',
-      icon: 'https://xivapi.com/i/031000/031024_hr1.png',
+      icon: SLOT_DEFAULT_ICONS.legs,
       gameTag: 'FFXIV',
       shortSummary: isMergood ? 'IL 270, STR +132, Crit +128' : 'IL 710, Primary +420, Det +215',
       upgrades: baseTemplate.slots.legs?.upgrades || [],
-    },
-    feet: {
+    };
+
+    slots.feet = {
       id: `${jobLower}-feet`,
-      name: isMergood || jobLower.includes('monk') ? "Augmented Shire Striker's Thighboots" : baseTemplate.slots.feet?.name || "Archeo Kingdom Boots",
+      name: isMergood ? "Augmented Shire Striker's Thighboots" : baseTemplate.slots.feet?.name || "Archeo Kingdom Boots",
       slot: 'feet',
       slotLabel: 'Feet',
-      itemLevel: isMergood ? 270 : 710,
-      equipLevel: isMergood ? 60 : 100,
+      itemLevel: isMergood ? 270 : (level >= 100 ? 710 : level * 7),
+      equipLevel: level,
       rarity: 'rare',
-      icon: 'https://xivapi.com/i/031000/031025_hr1.png',
+      icon: SLOT_DEFAULT_ICONS.feet,
       gameTag: 'FFXIV',
       shortSummary: isMergood ? 'IL 270, STR +81, Crit +78' : 'IL 710, Primary +265, Crit +195',
       upgrades: baseTemplate.slots.feet?.upgrades || [],
-    },
-    soul_crystal: {
+    };
+
+    slots.soul_crystal = {
       id: `${jobLower}-soul-crystal`,
       name: `Soul of the ${job}`,
       slot: 'soul_crystal',
@@ -2180,89 +2271,111 @@ export function buildDynamicGearSetFromLodestone(character: LodestoneCharacter):
       gameTag: 'FFXIV',
       shortSummary: `Job Crystal: Master of the ${job}`,
       upgrades: [],
-    },
-    ears: {
+    };
+
+    slots.ears = {
       id: `${jobLower}-ears`,
-      name: isMergood || jobLower.includes('monk') ? "Augmented Shire Striker's Earrings" : baseTemplate.slots.ears?.name || "Archeo Kingdom Earring",
+      name: isMergood ? "Augmented Shire Striker's Earrings" : baseTemplate.slots.ears?.name || "Archeo Kingdom Earring",
       slot: 'ears',
       slotLabel: 'Earrings',
-      itemLevel: isMergood ? 270 : 710,
-      equipLevel: isMergood ? 60 : 100,
+      itemLevel: isMergood ? 270 : (level >= 100 ? 710 : level * 7),
+      equipLevel: level,
       rarity: 'rare',
-      icon: 'https://xivapi.com/i/033000/033001_hr1.png',
+      icon: SLOT_DEFAULT_ICONS.ears,
       gameTag: 'FFXIV',
       shortSummary: isMergood ? 'IL 270, STR +61, Crit +58' : 'IL 710, Primary +198, Crit +146',
       upgrades: baseTemplate.slots.ears?.upgrades || [],
-    },
-    neck: {
+    };
+
+    slots.neck = {
       id: `${jobLower}-neck`,
-      name: isMergood || jobLower.includes('monk') ? "Augmented Shire Striker's Necklace" : baseTemplate.slots.neck?.name || "Quetzalli Choker",
+      name: isMergood ? "Augmented Shire Striker's Necklace" : baseTemplate.slots.neck?.name || "Quetzalli Choker",
       slot: 'neck',
       slotLabel: 'Necklace',
-      itemLevel: isMergood ? 270 : 720,
-      equipLevel: isMergood ? 60 : 100,
+      itemLevel: isMergood ? 270 : (level >= 100 ? 720 : level * 7),
+      equipLevel: level,
       rarity: 'rare',
-      icon: 'https://xivapi.com/i/033000/033002_hr1.png',
+      icon: SLOT_DEFAULT_ICONS.neck,
       gameTag: 'FFXIV',
       shortSummary: isMergood ? 'IL 270, STR +61, Det +58' : 'IL 720, Primary +215, Crit +155',
       upgrades: baseTemplate.slots.neck?.upgrades || [],
-    },
-    wrists: {
+    };
+
+    slots.wrists = {
       id: `${jobLower}-wrists`,
-      name: isMergood || jobLower.includes('monk') ? "Augmented Shire Striker's Bracelet" : baseTemplate.slots.wrists?.name || "Archeo Kingdom Wristband",
+      name: isMergood ? "Augmented Shire Striker's Bracelet" : baseTemplate.slots.wrists?.name || "Archeo Kingdom Wristband",
       slot: 'wrists',
       slotLabel: 'Bracelets',
-      itemLevel: isMergood ? 270 : 710,
-      equipLevel: isMergood ? 60 : 100,
+      itemLevel: isMergood ? 270 : (level >= 100 ? 710 : level * 7),
+      equipLevel: level,
       rarity: 'rare',
-      icon: 'https://xivapi.com/i/033000/033003_hr1.png',
+      icon: SLOT_DEFAULT_ICONS.wrists,
       gameTag: 'FFXIV',
       shortSummary: isMergood ? 'IL 270, STR +61, Direct Hit +58' : 'IL 710, Primary +198, Det +146',
       upgrades: baseTemplate.slots.wrists?.upgrades || [],
-    },
-    right_ring: {
+    };
+
+    slots.right_ring = {
       id: `${jobLower}-right-ring`,
-      name: isMergood || jobLower.includes('monk') ? "Augmented Shire Striker's Ring" : baseTemplate.slots.right_ring?.name || "Archeo Kingdom Ring",
+      name: isMergood ? "Augmented Shire Striker's Ring" : baseTemplate.slots.right_ring?.name || "Archeo Kingdom Ring",
       slot: 'right_ring',
       slotLabel: 'Right Ring',
-      itemLevel: isMergood ? 270 : 710,
-      equipLevel: isMergood ? 60 : 100,
+      itemLevel: isMergood ? 270 : (level >= 100 ? 710 : level * 7),
+      equipLevel: level,
       rarity: 'rare',
-      icon: 'https://xivapi.com/i/033000/033004_hr1.png',
+      icon: SLOT_DEFAULT_ICONS.right_ring,
       gameTag: 'FFXIV',
       shortSummary: isMergood ? 'IL 270, STR +61, Crit +58' : 'IL 710, Primary +198, Crit +146',
       upgrades: baseTemplate.slots.right_ring?.upgrades || [],
-    },
-    left_ring: {
+    };
+
+    slots.left_ring = {
       id: `${jobLower}-left-ring`,
-      name: isMergood || jobLower.includes('monk') ? "Shire Striker's Ring" : baseTemplate.slots.left_ring?.name || "Quetzalli Ring",
+      name: isMergood ? "Shire Striker's Ring" : baseTemplate.slots.left_ring?.name || "Quetzalli Ring",
       slot: 'left_ring',
       slotLabel: 'Left Ring',
-      itemLevel: isMergood ? 260 : 720,
-      equipLevel: isMergood ? 60 : 100,
+      itemLevel: isMergood ? 260 : (level >= 100 ? 720 : level * 7),
+      equipLevel: level,
       rarity: 'rare',
-      icon: 'https://xivapi.com/i/033000/033004_hr1.png',
+      icon: SLOT_DEFAULT_ICONS.left_ring,
       gameTag: 'FFXIV',
       shortSummary: isMergood ? 'IL 260, STR +56, Det +54' : 'IL 720, Primary +215, Det +155',
       upgrades: baseTemplate.slots.left_ring?.upgrades || [],
-    },
-  };
-
-  if (jobLower.includes('paladin')) {
-    slots.off_hand = {
-      id: 'pld-shield',
-      name: 'Augmented Radiant Kite Shield',
-      slot: 'off_hand',
-      slotLabel: 'Off Hand',
-      itemLevel: 660,
-      equipLevel: 90,
-      rarity: 'rare',
-      icon: 'https://xivapi.com/i/030000/030201_hr1.png',
-      gameTag: 'FFXIV',
-      shortSummary: 'IL 660, Block Strength 850',
-      upgrades: [],
     };
+
+    if (jobLower.includes('paladin')) {
+      slots.off_hand = {
+        id: 'pld-shield',
+        name: 'Augmented Radiant Kite Shield',
+        slot: 'off_hand',
+        slotLabel: 'Off Hand',
+        itemLevel: level >= 100 ? 710 : 660,
+        equipLevel: level,
+        rarity: 'rare',
+        icon: SLOT_DEFAULT_ICONS.off_hand,
+        gameTag: 'FFXIV',
+        shortSummary: 'Block Strength 850',
+        upgrades: [],
+      };
+    }
   }
+
+  // Calculate dynamic average item level
+  const nonCrystalSlots = Object.entries(slots).filter(([key, s]) => key !== 'soul_crystal' && Boolean(s && s.itemLevel && s.itemLevel > 1));
+  const avgIL = nonCrystalSlots.length > 0
+    ? Math.round(nonCrystalSlots.reduce((sum, [, s]) => sum + (s?.itemLevel || 0), 0) / nonCrystalSlots.length)
+    : (baseTemplate.averageItemLevel || 715);
+
+  const statsHud = character.stats ? {
+    hp: character.stats.hp || 145000,
+    mp: character.stats.mp || 10000,
+    str: character.stats.str || 4200,
+    vit: character.stats.vit || 4600,
+    crit: character.stats.crit || 2800,
+    directHit: character.stats.directHit || 1950,
+    det: character.stats.det || 2400,
+    skillSpeed: character.stats.skillSpeed || 980,
+  } : { ...baseTemplate.statsHud };
 
   return {
     id: `lodestone-${character.id || 'active'}`,
@@ -2270,23 +2383,14 @@ export function buildDynamicGearSetFromLodestone(character: LodestoneCharacter):
     job,
     jobAbbr,
     role,
-    level: character.activeJob?.level || (isMergood ? 65 : 100),
-    server: character.server || (isMergood ? 'Excalibur' : 'Gilgamesh'),
-    datacenter: character.datacenter || (isMergood ? 'Primal' : 'Aether'),
-    title: character.title || (isMergood ? 'Drachen Forged' : 'The Final Witness'),
+    level: character.activeJob?.level || 100,
+    server: character.server || 'Gilgamesh',
+    datacenter: character.datacenter || 'Aether',
+    title: character.title || character.freeCompany || (character.companyTag ? `«${character.companyTag}»` : 'The Final Witness'),
     avatarUrl: character.avatar || photoUrl,
     characterArtworkUrl: photoUrl,
-    averageItemLevel: isMergood ? 269 : (baseTemplate.averageItemLevel || 715),
-    statsHud: isMergood ? {
-      hp: 18500,
-      mp: 10000,
-      str: 1420,
-      vit: 1540,
-      crit: 980,
-      directHit: 820,
-      det: 790,
-      skillSpeed: 640,
-    } : { ...baseTemplate.statsHud },
+    averageItemLevel: avgIL,
+    statsHud,
     slots,
   };
 }

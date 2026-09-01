@@ -1,11 +1,16 @@
 import React from 'react';
+import { createPortal } from 'react-dom';
 import {
   Radio,
   X,
   CheckCircle2,
-  BookOpen,
   Lock,
   Clock,
+  Settings,
+  FileCode,
+  Paperclip,
+  CheckCircle,
+  Sparkles,
 } from 'lucide-react';
 import { RelayConnectionStatus } from '../types/relay';
 
@@ -28,18 +33,18 @@ export const LiveRelayModal: React.FC<LiveRelayModalProps> = ({
 
   const isConnected = status === 'in_game_active' || status === 'in_game_synced' || isGameRunning;
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fade-in">
+  const modalContent = (
+    <div className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-6 bg-black/85 backdrop-blur-md animate-fade-in">
       <div
-        className={`w-full max-w-lg rounded-2xl border shadow-2xl overflow-hidden flex flex-col max-h-[90vh] transition-all duration-200 ${
+        className={`w-full max-w-xl rounded-2xl border shadow-2xl overflow-hidden flex flex-col max-h-[90vh] transition-all duration-200 ${
           isDarkMode
-            ? 'bg-[#0B101B] border-cyan-950/80 text-slate-100 shadow-[0_0_50px_rgba(0,0,0,0.8)]'
+            ? 'bg-[#0B101B] border-cyan-950/80 text-slate-100 shadow-[0_0_60px_rgba(0,0,0,0.9)]'
             : 'bg-white border-slate-200 text-slate-900'
         }`}
       >
         {/* Modal Header */}
         <div
-          className={`px-6 py-4 border-b flex items-center justify-between flex-shrink-0 ${
+          className={`px-5 py-4 border-b flex items-center justify-between flex-shrink-0 ${
             isDarkMode ? 'bg-[#07090E] border-cyan-950/80' : 'bg-slate-50 border-slate-200'
           }`}
         >
@@ -48,27 +53,29 @@ export const LiveRelayModal: React.FC<LiveRelayModalProps> = ({
               className={`w-10 h-10 rounded-xl flex items-center justify-center font-bold flex-shrink-0 ${
                 isConnected
                   ? 'bg-emerald-500 text-black shadow-[0_0_15px_rgba(16,185,129,0.4)]'
-                  : 'bg-amber-500 text-black shadow-[0_0_15px_rgba(251,191,36,0.3)]'
+                  : 'bg-gradient-to-tr from-amber-500 to-amber-300 text-black shadow-[0_0_15px_rgba(251,191,36,0.3)]'
               }`}
             >
               <Radio className={`w-5 h-5 ${isConnected ? 'animate-pulse' : ''}`} />
             </div>
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
                 <h2 className="text-base font-bold tracking-tight">Dalamud In-Game Sync</h2>
                 <span
                   className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
                     isConnected
                       ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40 shadow-[0_0_8px_rgba(16,185,129,0.2)]'
-                      : 'bg-amber-500/15 text-amber-300 border-amber-500/40 shadow-[0_0_8px_rgba(251,191,36,0.2)]'
+                      : 'bg-amber-500/15 text-amber-300 border-amber-500/40 shadow-[0_0_8px_rgba(251,191,36,0.2)] animate-pulse'
                   }`}
                 >
                   <span
                     className={`w-1.5 h-1.5 rounded-full ${
-                      isConnected ? 'bg-emerald-400 animate-pulse ring-2 ring-emerald-400/40' : 'bg-amber-400 animate-pulse ring-2 ring-amber-400/40'
+                      isConnected
+                        ? 'bg-emerald-400 animate-pulse ring-2 ring-emerald-400/40'
+                        : 'bg-amber-400 animate-pulse ring-2 ring-amber-400/40'
                     }`}
                   />
-                  {isConnected ? 'Connected & Syncing' : 'Waiting for Game'}
+                  {isConnected ? 'Connected & Streaming' : 'Waiting for Game'}
                 </span>
               </div>
               <p className={`text-xs ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
@@ -82,102 +89,146 @@ export const LiveRelayModal: React.FC<LiveRelayModalProps> = ({
             className={`p-2 rounded-lg transition-colors cursor-pointer ${
               isDarkMode ? 'hover:bg-[#121927] text-slate-400 hover:text-slate-100' : 'hover:bg-slate-200 text-slate-500'
             }`}
+            aria-label="Close modal"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Modal Body */}
-        <div className="p-6 space-y-4 overflow-y-auto flex-1 custom-scrollbar text-xs">
-          {/* Connection Status Card */}
+        <div className="p-4 sm:p-6 space-y-4 overflow-y-auto flex-1 custom-scrollbar text-xs">
+          
+          {/* Status banner */}
           {isConnected ? (
-            <div className="p-4 rounded-xl border border-emerald-500/40 bg-emerald-500/10 space-y-1.5">
-              <div className="flex items-center gap-2 text-emerald-400 font-bold text-sm">
-                <CheckCircle2 className="w-4 h-4" />
-                <span>FFXIV Client Connected & Transmitting</span>
+            <div className="p-3.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 flex items-center gap-3">
+              <CheckCircle2 className="w-5 h-5 text-emerald-400 flex-shrink-0" />
+              <div>
+                <div className="font-bold text-emerald-300 text-sm">FFXIV Client Connected & Transmitting Live</div>
+                <p className="text-slate-300 text-xs mt-0.5">
+                  Your bags, retainer inventories, and chocobo saddlebag are synchronized. Looting or crafting in-game updates this ledger automatically.
+                </p>
               </div>
-              <p className="text-slate-300 text-xs leading-relaxed">
-                Your player inventory, chocobo saddlebag, retainers, and armory are streaming live to this ledger in real time.
-              </p>
             </div>
           ) : (
-            <div className={`p-4 rounded-xl border space-y-2 ${isDarkMode ? 'bg-[#07090E] border-amber-900/40' : 'bg-amber-50/60 border-amber-200'}`}>
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-xs text-amber-300 flex items-center gap-1.5">
-                  <Clock className="w-3.5 h-3.5 text-amber-400 animate-pulse" />
-                  Waiting for In-Game Plugin
-                </span>
-                <span className="text-[11px] font-mono text-amber-400/80 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20">
-                  Ready to link
-                </span>
+            <div className="p-3.5 rounded-xl border border-amber-500/40 bg-amber-500/10 flex items-start justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <Clock className="w-5 h-5 text-amber-400 flex-shrink-0 mt-0.5 animate-pulse" />
+                <div>
+                  <div className="font-bold text-amber-300 text-sm">Waiting for In-Game Plugin</div>
+                  <p className="text-slate-300 text-xs mt-0.5">
+                    Attach the companion plugin to your launcher or plugin manager to start streaming your live inventory.
+                  </p>
+                </div>
               </div>
-              <p className={`text-xs leading-relaxed ${isDarkMode ? 'text-slate-300' : 'text-slate-600'}`}>
-                Launch Final Fantasy XIV with the companion plugin enabled to start streaming your live inventory.
-              </p>
+              <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase bg-amber-500/20 text-amber-300 border border-amber-500/30 whitespace-nowrap">
+                Ready to link
+              </span>
             </div>
           )}
 
-          {/* Quick 2-Step In-Game Activation */}
-          <div className={`p-4 rounded-xl border space-y-3.5 ${isDarkMode ? 'bg-[#07090E]/60 border-cyan-950/60' : 'bg-slate-50 border-slate-200'}`}>
-            <h3 className="font-bold text-xs uppercase tracking-wider text-slate-300 flex items-center gap-2">
-              <BookOpen className="w-4 h-4 text-cyan-400" />
-              One-Time In-Game Setup
-            </h3>
+          {/* Setup Steps Section */}
+          <div className="space-y-3">
+            <div className="flex items-center gap-2 font-bold text-xs uppercase tracking-wider text-cyan-400">
+              <Settings className="w-4 h-4" />
+              <span>Plugin Setup</span>
+            </div>
 
-            <div className="space-y-3">
+            {/* STEP 1: Identify the .dll file */}
+            <div className="p-4 rounded-xl border bg-[#07090E]/80 border-cyan-950/80 space-y-2.5">
               <div className="flex items-start gap-3">
-                <span className="w-6 h-6 rounded-full bg-cyan-500/20 text-cyan-400 flex items-center justify-center font-bold text-xs flex-shrink-0">1</span>
-                <div>
-                  <div className="font-bold text-slate-200">Add Plugin in XIVLauncher</div>
-                  <p className="text-[11px] text-slate-400 mt-0.5">
-                    In FFXIV chat, type <span className="font-mono text-cyan-300">/xlplugins</span> → <strong>Settings</strong> → <strong>Experimental</strong> tab. Add the plugin folder under <strong>Dev Plugin Locations</strong>.
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-start gap-3">
-                <span className="w-6 h-6 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold text-xs flex-shrink-0">2</span>
-                <div>
-                  <div className="font-bold text-slate-200">Toggle On & Done</div>
-                  <p className="text-[11px] text-slate-400 mt-0.5">
-                    Under the <strong>Dev Plugins</strong> tab in <span className="font-mono text-cyan-300">/xlplugins</span>, enable <strong>Eorzea Loot Ledger Sync</strong>. Your inventory will sync automatically whenever you play!
+                <span className="w-6 h-6 rounded-lg bg-gradient-to-tr from-cyan-600 to-cyan-400 text-black font-extrabold flex items-center justify-center text-xs flex-shrink-0 shadow-md">
+                  1
+                </span>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <h4 className="font-bold text-sm text-slate-100">
+                      Plugin Binary File
+                    </h4>
+                    <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-cyan-950 text-cyan-300 border border-cyan-800 flex items-center gap-1">
+                      <FileCode className="w-3 h-3 text-cyan-400" />
+                      EorzeaLootLedger.dll
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-300 mt-1 leading-relaxed">
+                    The companion plugin file to attach is <strong className="text-cyan-300 font-mono">EorzeaLootLedger.dll</strong>.
                   </p>
                 </div>
               </div>
             </div>
+
+            {/* STEP 2: Attach the .dll file in Launcher / Dalamud */}
+            <div className="p-4 rounded-xl border bg-[#07090E]/80 border-cyan-950/80 space-y-2.5">
+              <div className="flex items-start gap-3">
+                <span className="w-6 h-6 rounded-lg bg-gradient-to-tr from-cyan-600 to-cyan-400 text-black font-extrabold flex items-center justify-center text-xs flex-shrink-0 shadow-md">
+                  2
+                </span>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <h4 className="font-bold text-sm text-slate-100">
+                      Attach the .dll in Your Launcher
+                    </h4>
+                    <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-950/80 text-amber-300 border border-amber-800/80 flex items-center gap-1">
+                      <Paperclip className="w-3 h-3 text-amber-400" />
+                      Dev Plugins / Custom Plugin
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-300 mt-1 leading-relaxed">
+                    In your XIVLauncher or Dalamud custom/dev plugins configuration, browse and attach or load the <code className="text-amber-300 font-mono font-bold">EorzeaLootLedger.dll</code> file.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* STEP 3: Enable & Stream Automatically */}
+            <div className="p-4 rounded-xl border bg-[#07090E]/80 border-cyan-950/80 space-y-2.5">
+              <div className="flex items-start gap-3">
+                <span className="w-6 h-6 rounded-lg bg-gradient-to-tr from-emerald-500 to-emerald-400 text-black font-extrabold flex items-center justify-center text-xs flex-shrink-0 shadow-md">
+                  3
+                </span>
+                <div className="flex-1 min-w-0">
+                  <h4 className="font-bold text-sm text-slate-100">
+                    Enable & Launch Game
+                  </h4>
+                  <p className="text-xs text-slate-300 mt-1 leading-relaxed">
+                    Make sure the plugin is toggled <strong>Enabled</strong>. Whenever Final Fantasy XIV is running, your inventory, armory chest, saddlebag, and retainers will automatically stream and keep this ledger synchronized.
+                  </p>
+                </div>
+              </div>
+            </div>
+
           </div>
 
-          {/* Privacy Note */}
-          <div className={`p-3.5 rounded-xl border flex items-center gap-3 ${isDarkMode ? 'bg-[#07090E]/40 border-cyan-950/40' : 'bg-slate-50 border-slate-200'}`}>
+          {/* Local & Private Guarantee */}
+          <div className="p-3.5 rounded-xl border border-emerald-950/80 bg-emerald-950/20 flex items-center gap-3">
             <Lock className="w-4 h-4 text-emerald-400 flex-shrink-0" />
-            <p className="text-[11px] text-slate-400 leading-relaxed">
-              <strong>100% Local & Private:</strong> Data transfers strictly on your PC. No accounts, API keys, or cloud transfers.
+            <p className="text-[11.5px] text-slate-300 leading-relaxed">
+              <strong>100% Local & Private:</strong> Data transfers strictly on your PC via local loopback. No accounts, API keys, or cloud transfers.
             </p>
           </div>
         </div>
 
         {/* Modal Footer */}
         <div
-          className={`px-6 py-3 border-t flex items-center justify-between text-xs flex-shrink-0 ${
+          className={`px-6 py-3.5 border-t flex items-center justify-between text-xs flex-shrink-0 ${
             isDarkMode ? 'bg-[#07090E] border-cyan-950/80 text-slate-400' : 'bg-slate-50 border-slate-200 text-slate-500'
           }`}
         >
           <div className="flex items-center gap-2">
             <span
               className={`w-2 h-2 rounded-full ${
-                isConnected ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400 animate-pulse'
+                isConnected ? 'bg-emerald-400 animate-pulse ring-2 ring-emerald-400/40' : 'bg-amber-400 animate-pulse ring-2 ring-amber-400/40'
               }`}
             />
-            <span className={`font-medium ${isConnected ? 'text-emerald-300' : 'text-amber-300'}`}>
-              {isConnected ? 'Live Sync Active' : 'Waiting for FFXIV In-Game Connection'}
+            <span className={`font-semibold ${isConnected ? 'text-emerald-300' : 'text-amber-300'}`}>
+              {isConnected ? 'FFXIV In-Game Live Stream Active' : 'Waiting for FFXIV In-Game Connection'}
             </span>
           </div>
 
           <button
             onClick={onClose}
-            className={`px-4 py-1.5 rounded-xl font-semibold text-xs border transition-colors cursor-pointer ${
+            className={`px-5 py-1.5 rounded-xl font-bold text-xs border transition-colors cursor-pointer ${
               isDarkMode
-                ? 'border-cyan-950/80 bg-[#121927] text-slate-200 hover:bg-[#182337]'
+                ? 'border-cyan-950/80 bg-[#121927] text-slate-100 hover:bg-[#182337]'
                 : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-100'
             }`}
           >
@@ -187,4 +238,6 @@ export const LiveRelayModal: React.FC<LiveRelayModalProps> = ({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : null;
 };
