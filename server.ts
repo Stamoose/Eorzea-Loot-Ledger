@@ -41,6 +41,84 @@ function saveItemMetadataCache() {
   } catch {}
 }
 
+// Helper to normalize item category
+function normalizeServerCategory(rawCategory: string | undefined, itemName: string = ''): string {
+  const c = (rawCategory || '').toLowerCase().trim();
+  const n = (itemName || '').toLowerCase().trim();
+
+  if (
+    c.includes('weapon') ||
+    c.includes('arm') ||
+    c.includes('shield') ||
+    c.includes('head') ||
+    c.includes('body') ||
+    c.includes('hands') ||
+    c.includes('legs') ||
+    c.includes('feet') ||
+    c.includes('earrings') ||
+    c.includes('necklace') ||
+    c.includes('bracelets') ||
+    c.includes('ring') ||
+    c.includes('soul crystal') ||
+    c.includes('gear') ||
+    n.includes('helmet') ||
+    n.includes('helm') ||
+    n.includes('circlet') ||
+    n.includes('visor') ||
+    n.includes('visage') ||
+    n.includes('veil') ||
+    n.includes('hat') ||
+    n.includes('cap') ||
+    n.includes('beret') ||
+    n.includes('hood') ||
+    n.includes('mask') ||
+    n.includes('shield') ||
+    n.includes('buckler') ||
+    n.includes('mail') ||
+    n.includes('armor') ||
+    n.includes('armour') ||
+    n.includes('coat') ||
+    n.includes('robe') ||
+    n.includes('tunic') ||
+    n.includes('vest') ||
+    n.includes('gloves') ||
+    n.includes('gauntlets') ||
+    n.includes('boots') ||
+    n.includes('shoes') ||
+    n.includes('breeches') ||
+    n.includes('trousers') ||
+    n.includes('culottes') ||
+    n.includes('sword') ||
+    n.includes('axe') ||
+    n.includes('bow') ||
+    n.includes('spear') ||
+    n.includes('lance') ||
+    n.includes('daggers') ||
+    n.includes('dagger') ||
+    n.includes('blade') ||
+    n.includes('rapier') ||
+    n.includes('katana') ||
+    n.includes('staff') ||
+    n.includes('rod') ||
+    n.includes('cane') ||
+    n.includes('wand') ||
+    n.includes('grimoire') ||
+    n.includes('codex') ||
+    n.includes('knuckles') ||
+    n.includes('scythe') ||
+    n.includes('gun') ||
+    n.includes('gunblade')
+  ) {
+    return 'Gear & Glamour';
+  }
+  if (c.includes('token') || c.includes('totem') || c.includes('catalog')) return 'Raid Totem & Token';
+  if (c.includes('currency') || c.includes('scrip') || c.includes('coin') || c.includes('tomestone') || c.includes('voucher')) return 'Currency & Scrip';
+  if (c.includes('materia') || c.includes('catalyst') || c.includes('crystal')) return 'Materia & Catalyst';
+  if (c.includes('meal') || c.includes('medicine') || c.includes('potion') || c.includes('drink')) return 'Food & Tincture';
+  if (c.includes('material') || c.includes('part') || c.includes('metal') || c.includes('cloth') || c.includes('leather')) return 'Crafting Material';
+  return 'Crafting Material';
+}
+
 // Helper to fetch item details from XIVAPI / GarlandTools
 async function resolveItemDataFromRemote(itemId: number): Promise<any | null> {
   if (!itemId || itemId <= 0) return null;
@@ -77,7 +155,7 @@ async function resolveItemDataFromRemote(itemId: number): Promise<any | null> {
           itemLevel: it.ilvl || 1,
           equipLevel: it.elvl || 0,
           rarity: it.rarity >= 3 ? 'rare' : 'common',
-          category: it.category || (it.ilvl > 1 || it.elvl > 0 ? 'Gear & Glamour' : 'Crafting Material'),
+          category: normalizeServerCategory(typeof it.category === 'string' ? it.category : undefined, it.name),
           description: `Final Fantasy XIV item (${it.name}, ID: ${itemId})`,
           canBeHQ: Boolean(it.hq),
           vendorSellPrice: it.sell_price || it.price || 0,
@@ -119,7 +197,7 @@ async function resolveItemDataFromRemote(itemId: number): Promise<any | null> {
           itemLevel: typeof data.LevelItem === 'number' ? data.LevelItem : 1,
           equipLevel: typeof data.LevelEquip === 'number' ? data.LevelEquip : 0,
           rarity: data.Rarity === 7 ? 'relic' : data.Rarity >= 3 ? 'rare' : 'common',
-          category: data.ItemUICategory?.Name || 'Crafting Material',
+          category: normalizeServerCategory(data.ItemUICategory?.Name, data.Name),
           description: data.Description || `Final Fantasy XIV item (${data.Name}, ID: ${itemId})`,
           canBeHQ: Boolean(data.CanBeHq),
           vendorSellPrice: data.PriceLow || 0,
@@ -322,14 +400,14 @@ function extractAllInventoryItems(payload: any): any[] {
       processedKeys.add(rKey);
       if (Array.isArray(payload[rKey])) {
         payload[rKey].forEach((ret: any, rIdx: number) => {
-          const retLoc = rIdx === 0 ? 'retainer_1' : 'retainer_2';
-          const rName = ret.name || ret.Name || ret.retainerName || ret.RetainerName || (rIdx === 0 ? 'Retainer 1' : 'Retainer 2');
+          const retLoc = `retainer_${rIdx + 1}`;
+          const rName = ret.name || ret.Name || ret.retainerName || ret.RetainerName || `Retainer ${rIdx + 1}`;
           const retItems = Array.isArray(ret.items) ? ret.items : Array.isArray(ret.Items) ? ret.Items : Array.isArray(ret.inventory) ? ret.inventory : Array.isArray(ret) ? ret : [];
           for (const item of retItems) {
             if (item && typeof item === 'object') {
               collected.push({
                 ...item,
-                retainerName: rName,
+                retainerName: item.retainerName || item.RetainerName || rName,
                 location: item.location || item.Location || retLoc,
               });
             }
@@ -337,13 +415,14 @@ function extractAllInventoryItems(payload: any): any[] {
         });
       } else if (typeof payload[rKey] === 'object') {
         Object.entries(payload[rKey]).forEach(([retName, retData]: [string, any], rIdx: number) => {
-          const retLoc = rIdx === 0 ? 'retainer_1' : 'retainer_2';
+          const retLoc = `retainer_${rIdx + 1}`;
+          const rName = (retData && typeof retData === 'object' && (retData.name || retData.Name || retData.retainerName || retData.RetainerName)) || retName || `Retainer ${rIdx + 1}`;
           const retItems = Array.isArray(retData) ? retData : (retData && typeof retData === 'object' && Array.isArray(retData.items)) ? retData.items : [];
           for (const item of retItems) {
             if (item && typeof item === 'object') {
               collected.push({
                 ...item,
-                retainerName: retName,
+                retainerName: item.retainerName || item.RetainerName || rName,
                 location: item.location || item.Location || retLoc,
               });
             }

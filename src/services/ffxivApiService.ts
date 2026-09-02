@@ -145,6 +145,46 @@ export function mapItemUICategoryToAppCategory(categoryInput?: string | number, 
     n.includes('kabuto') ||
     n.includes('turban') ||
     n.includes('headdress') ||
+    n.includes('visor') ||
+    n.includes('visage') ||
+    n.includes('veil') ||
+    n.includes('bandana') ||
+    n.includes('hairpin') ||
+    n.includes('ribbon') ||
+    n.includes('tiara') ||
+    n.includes('crown') ||
+    n.includes('diadem') ||
+    n.includes('faceguard') ||
+    n.includes('blindfold') ||
+    n.includes('hat') ||
+    n.includes('cap') ||
+    n.includes('chapeau') ||
+    n.includes('bonnet') ||
+    n.includes('mitre') ||
+    n.includes('coronet') ||
+    n.includes('crest') ||
+    n.includes('horns') ||
+    n.includes('ears') ||
+    n.includes('hairband') ||
+    n.includes('snood') ||
+    n.includes('fascinator') ||
+    n.includes('wreath') ||
+    n.includes('laurel') ||
+    n.includes('cowl') ||
+    n.includes('capeline') ||
+    n.includes('fedora') ||
+    n.includes('trilby') ||
+    n.includes('pelt') ||
+    n.includes('guise') ||
+    n.includes('halfmask') ||
+    n.includes('galea') ||
+    n.includes('morion') ||
+    n.includes('celata') ||
+    n.includes('bascinet') ||
+    n.includes('kettle hat') ||
+    n.includes('pot helm') ||
+    n.includes('skullcap') ||
+    n.includes('headband') ||
     n.includes('coat') ||
     n.includes('robe') ||
     n.includes('tunic') ||
@@ -180,6 +220,10 @@ export function mapItemUICategoryToAppCategory(categoryInput?: string | number, 
     n.includes('fists') ||
     n.includes('rapier') ||
     n.includes('astrometer') ||
+    n.includes('buckler') ||
+    n.includes('scutum') ||
+    n.includes('rondache') ||
+    n.includes('target') ||
     n.includes('shield');
 
   // Specific token, raid catalog, and currency overrides
@@ -418,12 +462,16 @@ export function parseStorageLocation(
 
   // 1. High-range Container IDs (Dalamud / Lumina / Official FFXIV InventoryType Enums)
   if (!isNaN(containerId)) {
+    // Equipped Gear (InventoryType.EquippedItems = 1000)
+    if (containerId === 1000) {
+      return 'equipped';
+    }
     // Saddlebag Enums: 2000 (SaddleBag0), 2001 (SaddleBag1), 2002 (PremiumSaddleBag0), 2003 (PremiumSaddleBag1), 4000..4100
     if ((containerId >= 2000 && containerId <= 2005) || (containerId >= 4000 && containerId <= 4100)) {
       return 'saddlebag';
     }
-    // Armoury Chest Enums: 1000..1013 (MainHand, Head, Body, Hands, Legs, Feet, OffHand, Ear, Neck, Wrist, Rings, SoulCrystal), 3200..3400
-    if ((containerId >= 1000 && containerId <= 1013) || (containerId >= 3200 && containerId <= 3400)) {
+    // Armoury Chest Enums: 3200..3212 (ArmoryMainHand..ArmorySoulCrystal), 3200..3400
+    if (containerId >= 3200 && containerId <= 3400) {
       return 'armory_chest';
     }
     // Retainers 1 through 10
@@ -443,6 +491,16 @@ export function parseStorageLocation(
   if (rawLocation !== undefined && rawLocation !== null && rawLocation !== '') {
     const locStr = String(rawLocation).trim().toLowerCase();
 
+    // Equipped Gear keywords
+    if (
+      locStr === 'equipped' ||
+      locStr.startsWith('equip') ||
+      locStr === 'gear_equipped' ||
+      locStr.includes('currently_equipped')
+    ) {
+      return 'equipped';
+    }
+
     // Saddlebag keywords
     if (
       locStr.includes('saddle') ||
@@ -452,25 +510,12 @@ export function parseStorageLocation(
       return 'saddlebag';
     }
 
-    // Armoury Chest & Equipment keywords
+    // Armoury Chest keywords
     if (
       locStr.includes('armour') ||
       locStr.includes('armory') ||
-      locStr.includes('mainhand') ||
-      locStr.includes('offhand') ||
-      locStr.includes('head') ||
-      locStr.includes('body') ||
-      locStr.includes('hands') ||
-      locStr.includes('waist') ||
-      locStr.includes('legs') ||
-      locStr.includes('feet') ||
-      locStr.includes('earrings') ||
-      locStr.includes('necklace') ||
-      locStr.includes('bracelets') ||
-      locStr.includes('ring') ||
-      locStr.includes('soulcrystal') ||
-      locStr.includes('equipped') ||
-      locStr.includes('gear')
+      locStr.includes('armory_chest') ||
+      locStr.includes('armoury_chest')
     ) {
       return 'armory_chest';
     }
@@ -722,6 +767,44 @@ export function resolveItemSynchronous(
   const defaultIlvl = fallbackIlvl && fallbackIlvl > 0 ? fallbackIlvl : category === 'Gear & Glamour' ? 400 : 1;
   const expansion = getExpansionFromItemLevel(defaultIlvl);
 
+  let fallbackVerdict: any = 'raid_exchange';
+  let fallbackVerdictLabel = 'In-game Item';
+  let fallbackVerdictReason = `Auto-cataloged item (${category}).`;
+
+  if (category === 'Gear & Glamour') {
+    fallbackVerdict = 'gc_turnin';
+    fallbackVerdictLabel = isTradable ? 'Equipment / GC Seals' : 'Expert Delivery / Glamour';
+    fallbackVerdictReason = isTradable ? 'Wearable equipment — can be traded, sold, or turned in for Grand Company Seals.' : 'Untradable gear — turn in for GC Seals, place in Glamour Dresser, or desynthesize.';
+  } else if (category === 'Relic Weapon Material') {
+    fallbackVerdict = 'relic_essential';
+    fallbackVerdictLabel = 'Relic Weapon Step';
+    fallbackVerdictReason = 'Essential progression component for FFXIV Relic Weapons.';
+  } else if (category === 'Raid Totem & Token') {
+    fallbackVerdict = 'raid_exchange';
+    fallbackVerdictLabel = 'Raid Token / Exchange';
+    fallbackVerdictReason = 'Exchangeable at endgame raid vendors for weapons, gear, or mounts.';
+  } else if (category === 'Currency & Scrip') {
+    fallbackVerdict = 'currency_token';
+    fallbackVerdictLabel = 'Currency & Scrip';
+    fallbackVerdictReason = 'In-game exchange currency for crafters, gatherers, or endgame vendors.';
+  } else if (category === 'Food & Tincture') {
+    fallbackVerdict = 'food_buff';
+    fallbackVerdictLabel = 'Consumable Buff';
+    fallbackVerdictReason = 'Provides stat enhancements or raiding buffs.';
+  } else if (category === 'Materia & Catalyst') {
+    fallbackVerdict = 'materia_meld';
+    fallbackVerdictLabel = 'Materia / Melding';
+    fallbackVerdictReason = 'Used for advanced gear melding and equipment stat customization.';
+  } else if (category === 'Crafting Material') {
+    fallbackVerdict = isTradable ? 'high_value_craft' : 'raid_exchange';
+    fallbackVerdictLabel = isTradable ? 'Crafting / Market' : 'Untradable Material';
+    fallbackVerdictReason = isTradable ? 'Crafting ingredient active on the Market Board.' : 'Untradable crafting material.';
+  } else {
+    fallbackVerdict = isTradable ? 'sell_market' : 'safe_vendor';
+    fallbackVerdictLabel = isTradable ? 'Market Tradable' : 'Miscellany';
+    fallbackVerdictReason = isTradable ? 'Tradable miscellaneous item.' : 'General inventory asset.';
+  }
+
   const item: FFXIVItem = {
     id: itemId,
     name: cleanName,
@@ -736,9 +819,9 @@ export function resolveItemSynchronous(
     utility: {
       expansion,
       patchVersion: '7.0',
-      verdict: isTradable ? (category === 'Gear & Glamour' ? 'gc_turnin' : 'high_value_craft') : 'raid_exchange',
-      verdictLabel: isTradable ? (category === 'Gear & Glamour' ? 'Equipment / GC Seals' : 'Crafting / Market') : 'Quest / Exchange',
-      verdictReason: `Auto-cataloged item (${category}).`,
+      verdict: fallbackVerdict,
+      verdictLabel: fallbackVerdictLabel,
+      verdictReason: fallbackVerdictReason,
       marketBoard: {
         isTradable,
         marketEstimateGil,
@@ -932,11 +1015,19 @@ export async function fetchLiveItemData(itemId: number, itemName?: string, dataC
       description: resolvedDescription || `Final Fantasy XIV item (${resolvedName || `ID ${resolvedId}`}).`,
       utility: {
         expansion,
-        verdict: isTradable ? (isGear ? 'gc_turnin' : 'high_value_craft') : 'raid_exchange',
-        verdictLabel: isTradable ? (isGear ? 'Grand Company Supply' : 'Market Tradable') : 'Untradable Token',
-        verdictReason: isTradable
-          ? `Active on Market Board (Est: ${marketPrice.toLocaleString()} Gil)`
-          : 'Untradable in-game currency or exchange token.',
+        verdict: isGear ? 'gc_turnin' : (isTradable ? 'high_value_craft' : 'raid_exchange'),
+        verdictLabel: isGear
+          ? (isTradable ? 'Grand Company Supply / Market' : 'Expert Delivery / Glamour')
+          : (isUntradableKeyword
+            ? 'Untradable Token'
+            : (isTradable ? 'Market Tradable' : 'In-game Asset')),
+        verdictReason: isGear
+          ? (isTradable
+            ? `Active on Market Board (Est: ${marketPrice.toLocaleString()} Gil) & GC turn-in.`
+            : 'Untradable gear — turn in for GC Seals, place in Glamour Dresser, or desynthesize.')
+          : (isTradable
+            ? `Active on Market Board (Est: ${marketPrice.toLocaleString()} Gil)`
+            : 'Untradable in-game currency, token, or quest asset.'),
         marketBoard: {
           isTradable,
           marketEstimateGil: marketPrice,

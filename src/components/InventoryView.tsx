@@ -237,6 +237,10 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
     }
 
     tabs.push({ id: 'armory_chest', label: 'Armoury Storage', icon: '🛡️' });
+    const hasEquipped = inventory.some((slot) => slot.location === 'equipped');
+    if (hasEquipped) {
+      tabs.push({ id: 'equipped' as StorageLocation, label: 'Equipped Gear', icon: '⚔️' });
+    }
     return tabs;
   }, [inventory]);
 
@@ -752,8 +756,15 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                         Location: <span className="font-semibold">
                           {slot.retainerName && !slot.retainerName.includes('Span<') && !slot.retainerName.includes('System.') && slot.retainerName.toLowerCase() !== 'null'
                             ? `Retainer: ${slot.retainerName}`
-                            : (locationTabs.find((t) => t.id === slot.location)?.label || (slot.location?.startsWith('retainer_') ? `Retainer ${slot.location.replace('retainer_', '')}` : slot.location))}
+                            : (locationTabs.find((t) => t.id === slot.location)?.label || (slot.location?.startsWith('retainer_') ? `Retainer ${slot.location.replace('retainer_', '')}` : (slot.location === 'equipped' ? 'Equipped Gear' : slot.location)))}
                         </span>
+                        {slot.location === 'armory_chest' && slot.armorySlot && (
+                          <span className={`ml-1.5 px-1.5 py-0.2 rounded text-[10px] font-medium ${
+                            isDarkMode ? 'bg-amber-950/70 text-amber-300 border border-amber-800/40' : 'bg-amber-100 text-amber-800'
+                          }`}>
+                            {slot.armorySlot}
+                          </span>
+                        )}
                         {typeof slot.slotIndex === 'number' && (
                           <span className={`ml-1.5 px-1.5 py-0.2 rounded text-[10px] font-mono ${
                             isDarkMode ? 'bg-cyan-950/70 text-cyan-300 border border-cyan-800/40' : 'bg-slate-100 text-slate-700'

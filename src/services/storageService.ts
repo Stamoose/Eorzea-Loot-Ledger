@@ -17,6 +17,9 @@ export interface CompactStoredSlot {
   itemId: number;
   quantity: number;
   location: StorageLocation;
+  slotIndex?: number;
+  armorySlot?: string;
+  retainerName?: string;
   isHQ?: boolean;
   targetGoalQuantity?: number;
   purposeNote?: string;
@@ -28,6 +31,23 @@ export interface CompactStoredSlot {
   customCategory?: ItemCategory;
   customItemLevel?: number;
   customMarketPrice?: number;
+}
+
+const STORAGE_RETAINER_NAMES_KEY = 'ffxiv_retainer_names';
+
+export function saveRetainerNames(names: Record<string, string>): void {
+  try {
+    safeSetItem(STORAGE_RETAINER_NAMES_KEY, JSON.stringify(names));
+  } catch {}
+}
+
+export function loadRetainerNames(): Record<string, string> {
+  try {
+    const raw = safeGetItem(STORAGE_RETAINER_NAMES_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
 }
 
 /**
@@ -82,16 +102,33 @@ export function saveInventoryToStorage(inventory: InventorySlot[]): boolean {
   if (!Array.isArray(inventory)) return false;
 
   try {
+    // Track known custom retainer names to persist
+    const currentRetainerNames = loadRetainerNames();
+    let retainerNamesChanged = false;
+
     // Convert to compact representations
     const compactList: CompactStoredSlot[] = inventory.map((slot) => {
       const dbMatch = FFXIV_DATABASE.find((i) => i.id === slot.itemId);
       const isCustomOrEnriched = !dbMatch;
+
+      if (slot.location?.startsWith('retainer_') && slot.retainerName) {
+        const cleanName = slot.retainerName.trim();
+        if (cleanName && !cleanName.includes('Span<') && !cleanName.includes('System.') && cleanName.toLowerCase() !== 'null') {
+          if (currentRetainerNames[slot.location] !== cleanName) {
+            currentRetainerNames[slot.location] = cleanName;
+            retainerNamesChanged = true;
+          }
+        }
+      }
 
       const compact: CompactStoredSlot = {
         id: slot.id,
         itemId: slot.itemId,
         quantity: typeof slot.quantity === 'number' && !isNaN(slot.quantity) ? Math.max(1, slot.quantity) : 1,
         location: slot.location || 'inventory_1',
+        slotIndex: typeof slot.slotIndex === 'number' ? slot.slotIndex : undefined,
+        armorySlot: slot.armorySlot,
+        retainerName: slot.retainerName || currentRetainerNames[slot.location],
         isHQ: !!slot.isHQ,
         targetGoalQuantity: slot.targetGoalQuantity,
         purposeNote: slot.purposeNote,
@@ -120,6 +157,10 @@ export function saveInventoryToStorage(inventory: InventorySlot[]): boolean {
 
       return compact;
     });
+
+    if (retainerNamesChanged) {
+      saveRetainerNames(currentRetainerNames);
+    }
 
     const serialized = JSON.stringify(compactList);
     return safeSetItem(STORAGE_INVENTORY_KEY, serialized);
@@ -215,6 +256,11 @@ export function loadInventoryFromStorage(): InventorySlot[] | null {
           },
         };
 
+        const savedNames = loadRetainerNames();
+        const finalRetainerName =
+          slot.retainerName ||
+          (slot.location?.startsWith('retainer_') ? savedNames[slot.location] : undefined);
+
         return {
           id: slot.id || `slot-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
           itemId: resolvedId,
@@ -222,6 +268,9 @@ export function loadInventoryFromStorage(): InventorySlot[] | null {
           quantity: typeof slot.quantity === 'number' && !isNaN(slot.quantity) ? Math.max(1, slot.quantity) : 1,
           isHQ,
           location: slot.location || 'inventory_1',
+          slotIndex: typeof slot.slotIndex === 'number' ? slot.slotIndex : undefined,
+          armorySlot: slot.armorySlot,
+          retainerName: finalRetainerName,
           targetGoalQuantity: slot.targetGoalQuantity,
           purposeNote: slot.purposeNote,
           isPinned: !!slot.isPinned,
@@ -237,6 +286,18 @@ export function loadInventoryFromStorage(): InventorySlot[] | null {
       inventory_3: 35,
       inventory_4: 35,
       saddlebag: 70,
+      retainer_1: 245,
+      retainer_2: 245,
+      retainer_3: 245,
+      retainer_4: 245,
+      retainer_5: 245,
+      retainer_6: 245,
+      retainer_7: 245,
+      retainer_8: 245,
+      retainer_9: 245,
+      retainer_10: 245,
+      armory_chest: 500,
+      equipped: 50,
       armory_main: 35,
       armory_off: 35,
       armory_head: 35,

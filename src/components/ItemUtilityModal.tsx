@@ -50,7 +50,10 @@ const STORAGE_LOCATIONS: { id: StorageLocation; label: string }[] = [
   { id: 'retainer_9', label: 'Retainer 9' },
   { id: 'retainer_10', label: 'Retainer 10' },
   { id: 'armory_chest', label: 'Armory Chest' },
+  { id: 'equipped', label: 'Equipped Gear' },
   { id: 'glamour_dresser', label: 'Glamour Dresser' },
+  { id: 'armoire', label: 'Armoire' },
+  { id: 'fc_chest', label: 'Free Company Chest' },
 ];
 
 export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
@@ -802,6 +805,13 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
                         ? `Retainer: ${inventorySlot.retainerName}`
                         : (STORAGE_LOCATIONS.find((loc) => loc.id === (inventorySlot?.location || location))?.label || inventorySlot?.location || location)}
                     </span>
+                    {inventorySlot?.location === 'armory_chest' && inventorySlot?.armorySlot && (
+                      <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${
+                        isDarkMode ? 'bg-amber-950/80 text-amber-300 border border-amber-800/40' : 'bg-amber-100 text-amber-800'
+                      }`}>
+                        {inventorySlot.armorySlot}
+                      </span>
+                    )}
                     {typeof inventorySlot?.slotIndex === 'number' && (
                       <span className={`ml-auto px-1.5 py-0.5 rounded font-mono text-[10px] ${
                         isDarkMode ? 'bg-cyan-950/80 text-cyan-300 border border-cyan-800/40' : 'bg-slate-200 text-slate-700'

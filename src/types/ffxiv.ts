@@ -114,6 +114,7 @@ export type StorageLocation =
   | 'retainer_9'
   | 'retainer_10'
   | 'armory_chest'
+  | 'equipped'
   | 'glamour_dresser'
   | 'armoire'
   | 'fc_chest';
@@ -136,6 +137,7 @@ export interface InventorySlot {
   isHQ: boolean;
   location: StorageLocation;
   slotIndex?: number;
+  armorySlot?: string;
   retainerName?: string;
   targetGoalQuantity?: number;
   purposeNote?: string;

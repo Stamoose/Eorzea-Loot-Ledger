@@ -26,6 +26,7 @@ export const STORAGE_LOCATION_NAMES: Record<StorageLocation, string> = {
   retainer_9: 'Retainer 9',
   retainer_10: 'Retainer 10',
   armory_chest: 'Armory Chest',
+  equipped: 'Equipped Gear',
   glamour_dresser: 'Glamour Dresser',
   armoire: 'Armoire',
   fc_chest: 'Free Company Chest',
@@ -77,6 +78,11 @@ export function getLocationBadgeStyle(location: StorageLocation, isRetainer: boo
     return isDarkMode
       ? 'bg-amber-950/80 text-amber-300 border-amber-500/40 shadow-[0_0_8px_rgba(245,158,11,0.2)]'
       : 'bg-amber-50 text-amber-800 border-amber-200';
+  }
+  if (location === 'equipped') {
+    return isDarkMode
+      ? 'bg-rose-950/80 text-rose-300 border-rose-500/40 shadow-[0_0_8px_rgba(244,63,94,0.2)]'
+      : 'bg-rose-50 text-rose-800 border-rose-200';
   }
   if (location === 'armory_chest' || location === 'glamour_dresser') {
     return isDarkMode

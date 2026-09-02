@@ -21,6 +21,29 @@ export interface RelicWeaponInfo {
 // 4. Laws' Order (i510) - 15x Loathsome Memories of the Dying
 // 5. Augmented Laws' Order (i515) - 15x Timeworn Artifacts
 // 6. Blade's (i535 glowing complete) - 30x Haunting/Vexing & 15x Compact Axe/Bleak Springs/etc.
+
+// Base names of all 17 Lv.80 Resistance Weapons (Step 1)
+export const RESISTANCE_BASE_WEAPONS: Record<string, { job: string; isShield?: boolean }> = {
+  'honorbound': { job: 'Paladin' },
+  'tenacity': { job: 'Paladin', isShield: true },
+  'skullrender': { job: 'Warrior' },
+  'woeborn': { job: 'Dark Knight' },
+  'crownsguard': { job: 'Gunbreaker' },
+  'ingrimm': { job: 'White Mage' },
+  'akademos': { job: 'Scholar' },
+  'solstice': { job: 'Astrologian' },
+  'samsara': { job: 'Monk' },
+  'dreizack': { job: 'Dragoon' },
+  'honeshirazu': { job: 'Ninja' },
+  'hoshikiri': { job: 'Samurai' },
+  'brilliance': { job: 'Bard' },
+  'lawman': { job: 'Machinist' },
+  'enchufla': { job: 'Dancer' },
+  'soulscourge': { job: 'Black Mage' },
+  'espiritus': { job: 'Summoner' },
+  'talekeeper': { job: 'Red Mage' },
+};
+
 const RESISTANCE_FINAL_WEAPONS: Record<string, { job: string }> = {
   "blade's honor": { job: 'Paladin' },
   "blade's fortitude": { job: 'Paladin' },
@@ -43,84 +66,32 @@ const RESISTANCE_FINAL_WEAPONS: Record<string, { job: string }> = {
   "blade's acuity": { job: 'Red Mage' },
 };
 
-// Manderville Weapons (Endwalker Lv. 90)
-// Total 4 Steps: Manderville (i615) -> Amazing Manderville (i630) -> Majestic Manderville (i645) -> Mandervillous (i665)
-const MANDERVILLE_WEAPONS = [
-  'manderville',
-  'amazing manderville',
-  'majestic manderville',
-  'mandervillous',
-];
-
-// Anima Weapons (Heavensward Lv. 60)
-// Total 8 Steps: Animated -> Awoken -> Anima (i210) -> Hyperconductive -> Reconditioned -> Sharpened -> Complete Anima -> Lux
-const ANIMA_KEYWORDS = [
-  'animated',
-  'awoken',
-  'hyperconductive',
-  'reconditioned',
-  'sharpened',
-  'lux',
-];
-
-// Eureka Weapons (Stormblood Lv. 70)
-// Total 6 Steps: Antiquated -> Anemos -> Elemental -> Pyros -> Hydatos -> Physeos
-const EUREKA_KEYWORDS = [
-  'anemos',
-  'elemental',
-  'pyros',
-  'hydatos',
-  'physeos',
-];
-
-// Zodiac Weapons (ARR Lv. 50)
-// Zenith -> Atma -> Animus -> Novus -> Nexus -> Zodiac -> Zeta
-const ZODIAC_KEYWORDS = [
-  'zenith',
-  'atma',
-  'animus',
-  'novus',
-  'nexus',
-  'zeta',
-  'curtana',
-  'holy shield',
-  'excalibur',
-  'aegis shield',
-  'stardust rod',
-  'artemis bow',
-  'thyrus',
-  'bravura',
-  'sphairai',
-  'gae bolg',
-  'yoshimitsu',
-  'omnicodex',
-  'veil of wiyu',
-];
-
 export function identifyRelicWeapon(itemName: string): RelicWeaponInfo | null {
   if (!itemName) return null;
   const lower = itemName.toLowerCase().trim();
 
-  // 1. Resistance Weapons
+  // 1. Resistance Weapons (Lv. 80 Shadowbringers - Bozja)
+  // Step 6: Final Blade's weapon
   if (RESISTANCE_FINAL_WEAPONS[lower] || lower.startsWith("blade's ")) {
     const job = RESISTANCE_FINAL_WEAPONS[lower]?.job || 'Combat Job';
     return {
       series: 'Resistance (ShB)',
       step: 6,
       totalSteps: 6,
-      stepName: "Blade's Weapon (Final Form)",
+      stepName: "Blade's Weapon (Final Form i535)",
       isComplete: true,
       baseJob: job,
       badgeLabel: 'Resistance 6/6 (Complete)',
     };
   }
 
-  if (lower.startsWith("augmented laws' order") || lower.includes("augmented laws' order")) {
+  // Step 5: Augmented Law's Order
+  if (lower.startsWith("augmented law's order") || lower.includes("augmented law's order") || lower.startsWith("augmented laws' order") || lower.includes("augmented laws' order")) {
     return {
       series: 'Resistance (ShB)',
       step: 5,
       totalSteps: 6,
-      stepName: "Augmented Laws' Order (i515)",
+      stepName: "Augmented Law's Order (i515)",
       isComplete: false,
       baseJob: 'Combat Job',
       badgeLabel: 'Resistance 5/6',
@@ -129,49 +100,74 @@ export function identifyRelicWeapon(itemName: string): RelicWeaponInfo | null {
     };
   }
 
-  if (lower.startsWith("laws' order") || lower.includes("laws' order")) {
+  // Step 4: Law's Order
+  if (lower.startsWith("law's order") || lower.includes("law's order") || lower.startsWith("laws' order") || lower.includes("laws' order")) {
     return {
       series: 'Resistance (ShB)',
       step: 4,
       totalSteps: 6,
-      stepName: "Laws' Order (i510)",
+      stepName: "Law's Order (i510)",
       isComplete: false,
       baseJob: 'Combat Job',
       badgeLabel: 'Resistance 4/6',
-      nextStepName: "Augmented Laws' Order",
+      nextStepName: "Augmented Law's Order",
       nextMaterials: '15x Timeworn Artifacts (Delubrum Reginae / Palace of the Dead)',
     };
   }
 
+  // Step 3: Recollection (i500 Glowing)
   if (lower.includes('recollection')) {
+    const matchedBase = Object.keys(RESISTANCE_BASE_WEAPONS).find((b) => lower.includes(b));
+    const job = matchedBase ? RESISTANCE_BASE_WEAPONS[matchedBase].job : 'Combat Job';
     return {
       series: 'Resistance (ShB)',
       step: 3,
       totalSteps: 6,
       stepName: 'Recollection (i500 Glowing)',
       isComplete: false,
-      baseJob: 'Combat Job',
+      baseJob: job,
       badgeLabel: 'Resistance 3/6',
-      nextStepName: "Laws' Order",
+      nextStepName: "Law's Order",
       nextMaterials: '15x Loathsome Memories of the Dying (Castrum Lacus Litore / Crystal Tower)',
     };
   }
 
-  if (lower.startsWith('augmented ') && (lower.includes('skullrender') || lower.includes('dreizack') || lower.includes('hoshikiri') || lower.includes('akashic') || lower.includes('ingenuity') || lower.includes('honor'))) {
+  // Step 2: Augmented Resistance (i500)
+  if (lower.startsWith('augmented ')) {
+    const unaugmented = lower.replace(/^augmented\s+/, '').trim();
+    if (RESISTANCE_BASE_WEAPONS[unaugmented]) {
+      const job = RESISTANCE_BASE_WEAPONS[unaugmented].job;
+      return {
+        series: 'Resistance (ShB)',
+        step: 2,
+        totalSteps: 6,
+        stepName: 'Augmented Resistance (i500)',
+        isComplete: false,
+        baseJob: job,
+        badgeLabel: 'Resistance 2/6',
+        nextStepName: 'Recollection Form (i500 Glowing)',
+        nextMaterials: '6x Bitter Memories of the Dying (Leveling Roulette / Bozjan Front)',
+      };
+    }
+  }
+
+  // Step 1: Base Resistance Weapons (i485) - Akademos, Skullrender, Woeborn, Crownsguard, etc.
+  if (RESISTANCE_BASE_WEAPONS[lower]) {
+    const job = RESISTANCE_BASE_WEAPONS[lower].job;
     return {
       series: 'Resistance (ShB)',
-      step: 2,
+      step: 1,
       totalSteps: 6,
-      stepName: 'Augmented Resistance (i500)',
+      stepName: 'Resistance Weapon (Base i485)',
       isComplete: false,
-      baseJob: 'Combat Job',
-      badgeLabel: 'Resistance 2/6',
-      nextStepName: 'Recollection Form',
-      nextMaterials: '6x Bitter Memories of the Dying (Leveling Roulette / Bozjan Front)',
+      baseJob: job,
+      badgeLabel: 'Resistance 1/6 (Base)',
+      nextStepName: 'Augmented Resistance Weapon',
+      nextMaterials: '20x Tortured, 20x Sorrowful, & 20x Harrowing Memories of the Dying',
     };
   }
 
-  // 2. Manderville Weapons
+  // 2. Manderville Weapons (Endwalker Lv. 90)
   if (lower.startsWith('mandervillous')) {
     return {
       series: 'Manderville (EW)',
@@ -226,7 +222,7 @@ export function identifyRelicWeapon(itemName: string): RelicWeaponInfo | null {
     };
   }
 
-  // 3. Anima Weapons
+  // 3. Anima Weapons (Heavensward Lv. 60)
   if (lower.endsWith(' lux')) {
     return {
       series: 'Anima (HW)',
@@ -239,7 +235,21 @@ export function identifyRelicWeapon(itemName: string): RelicWeaponInfo | null {
     };
   }
 
-  if (lower.includes('sharpened ') && (lower.includes('anima') || lower.includes('cane') || lower.includes('rod') || lower.includes('sword') || lower.includes('axe') || lower.includes('bow'))) {
+  if (lower.startsWith('complete ') && (lower.includes('anima') || lower.includes('cane') || lower.includes('rod') || lower.includes('sword') || lower.includes('axe') || lower.includes('bow'))) {
+    return {
+      series: 'Anima (HW)',
+      step: 7,
+      totalSteps: 8,
+      stepName: 'Complete Anima (i270)',
+      isComplete: false,
+      baseJob: 'Combat Job',
+      badgeLabel: 'Anima 7/8',
+      nextStepName: 'Anima Lux (Final Form)',
+      nextMaterials: '1x Archaic Enchanted Ink & Victory Light',
+    };
+  }
+
+  if (lower.includes('sharpened ')) {
     return {
       series: 'Anima (HW)',
       step: 6,
@@ -253,7 +263,63 @@ export function identifyRelicWeapon(itemName: string): RelicWeaponInfo | null {
     };
   }
 
-  // 4. Eureka Weapons
+  if (lower.includes('reconditioned ')) {
+    return {
+      series: 'Anima (HW)',
+      step: 5,
+      totalSteps: 8,
+      stepName: 'Reconditioned Anima (i240)',
+      isComplete: false,
+      baseJob: 'Combat Job',
+      badgeLabel: 'Anima 5/8',
+      nextStepName: 'Sharpened Anima',
+      nextMaterials: 'Crystal Sand & Umbrite (Treated Crystal Sand)',
+    };
+  }
+
+  if (lower.includes('hyperconductive ')) {
+    return {
+      series: 'Anima (HW)',
+      step: 4,
+      totalSteps: 8,
+      stepName: 'Hyperconductive Anima (i230)',
+      isComplete: false,
+      baseJob: 'Combat Job',
+      badgeLabel: 'Anima 4/8',
+      nextStepName: 'Reconditioned Anima',
+      nextMaterials: '5x Aether Oil (Gift of the Archmagus quest)',
+    };
+  }
+
+  if (lower.includes('awoken')) {
+    return {
+      series: 'Anima (HW)',
+      step: 2,
+      totalSteps: 8,
+      stepName: 'Awoken Anima (i200)',
+      isComplete: false,
+      baseJob: 'Combat Job',
+      badgeLabel: 'Anima 2/8',
+      nextStepName: 'Anima Weapon (i210)',
+      nextMaterials: '10x Unidentifiable Bone/Shell/Ore/Seeds & 4 Crafted items',
+    };
+  }
+
+  if (lower.startsWith('animated ')) {
+    return {
+      series: 'Anima (HW)',
+      step: 1,
+      totalSteps: 8,
+      stepName: 'Animated Anima (Base i170)',
+      isComplete: false,
+      baseJob: 'Combat Job',
+      badgeLabel: 'Anima 1/8',
+      nextStepName: 'Awoken Anima',
+      nextMaterials: 'Dungeon Clearing: Snowcloak, Sastasha (Hard), Qarn (Hard), etc.',
+    };
+  }
+
+  // 4. Eureka Weapons (Stormblood Lv. 70)
   if (lower.includes('physeos')) {
     return {
       series: 'Eureka (SB)',
@@ -280,88 +346,223 @@ export function identifyRelicWeapon(itemName: string): RelicWeaponInfo | null {
     };
   }
 
-  // 5. Zodiac Weapons
-  if (lower.endsWith(' zeta')) {
+  if (lower.includes('pyros')) {
     return {
-      series: 'Zodiac (ARR)',
-      step: 7,
-      totalSteps: 7,
-      stepName: 'Zodiac Zeta (Final Form i135)',
-      isComplete: true,
+      series: 'Eureka (SB)',
+      step: 4,
+      totalSteps: 6,
+      stepName: 'Eureka Pyros (i385)',
+      isComplete: false,
       baseJob: 'Combat Job',
-      badgeLabel: 'Zodiac 7/7 (Complete)',
+      badgeLabel: 'Eureka 4/6',
+      nextStepName: 'Eureka Hydatos',
+      nextMaterials: 'Hydatos Crystals & Crystalline Scales',
     };
   }
 
+  if (lower.includes('elemental ') && !lower.includes('armor')) {
+    return {
+      series: 'Eureka (SB)',
+      step: 3,
+      totalSteps: 6,
+      stepName: 'Elemental Weapon (i370)',
+      isComplete: false,
+      baseJob: 'Combat Job',
+      badgeLabel: 'Eureka 3/6',
+      nextStepName: 'Eureka Pyros',
+      nextMaterials: 'Pyros Crystals & Penthesilea\'s Flames',
+    };
+  }
+
+  if (lower.includes('anemos')) {
+    return {
+      series: 'Eureka (SB)',
+      step: 2,
+      totalSteps: 6,
+      stepName: 'Eureka Anemos (i355)',
+      isComplete: false,
+      baseJob: 'Combat Job',
+      badgeLabel: 'Eureka 2/6',
+      nextStepName: 'Elemental Weapon',
+      nextMaterials: 'Pagos Crystals & Louhi\'s Ice',
+    };
+  }
+
+  // Eureka Antiquated starter weapons (i290) - All 15 combat jobs
+  if (lower.startsWith('antiquated ')) {
+    return {
+      series: 'Eureka (SB)',
+      step: 1,
+      totalSteps: 6,
+      stepName: 'Antiquated Weapon (Base i290)',
+      isComplete: false,
+      baseJob: 'Combat Job',
+      badgeLabel: 'Eureka 1/6 (Base)',
+      nextStepName: 'Eureka Anemos',
+      nextMaterials: "Anemos Crystals & Pazuzu's Feathers",
+    };
+  }
+
+  // 5. Zodiac Weapons (ARR Lv. 50 - "A Relic Reborn")
+  // Step 8: Final Zeta Form (i135)
+  if (lower.endsWith(' zeta')) {
+    return {
+      series: 'Zodiac (ARR)',
+      step: 8,
+      totalSteps: 8,
+      stepName: 'Zodiac Zeta (Final Form i135)',
+      isComplete: true,
+      baseJob: 'Combat Job',
+      badgeLabel: 'Zodiac 8/8 (Complete)',
+    };
+  }
+
+  // Step 7: Zodiac Braves (i125) - Excalibur, Aegis Shield, Ragnarok, Longinus, Yoichi Bow, etc.
+  const ZODIAC_BRAVES_WEAPONS: Record<string, string> = {
+    'excalibur': 'Paladin',
+    'aegis shield': 'Paladin',
+    'kaiser knuckles': 'Monk',
+    'ragnarok': 'Warrior',
+    'longinus': 'Dragoon',
+    'yoichi bow': 'Bard',
+    'sasuke\'s blades': 'Ninja',
+    'lilith rod': 'Black Mage',
+    'apocalypse': 'Summoner',
+    'last resort': 'Scholar',
+  };
+  if (ZODIAC_BRAVES_WEAPONS[lower]) {
+    return {
+      series: 'Zodiac (ARR)',
+      step: 7,
+      totalSteps: 8,
+      stepName: 'Zodiac Braves Weapon (i125)',
+      isComplete: false,
+      baseJob: ZODIAC_BRAVES_WEAPONS[lower],
+      badgeLabel: 'Zodiac 7/8',
+      nextStepName: 'Zodiac Zeta',
+      nextMaterials: '12x Mahatma stones (Mahatma resonance light)',
+    };
+  }
+
+  // Step 6: Relic Nexus (i115)
   if (lower.endsWith(' nexus')) {
     return {
       series: 'Zodiac (ARR)',
-      step: 5,
-      totalSteps: 7,
+      step: 6,
+      totalSteps: 8,
       stepName: 'Relic Nexus (i115)',
       isComplete: false,
       baseJob: 'Combat Job',
-      badgeLabel: 'Zodiac 5/7',
-      nextStepName: 'Zodiac Braves Weapon',
+      badgeLabel: 'Zodiac 6/8',
+      nextStepName: 'Zodiac Braves Form (i125)',
       nextMaterials: 'Dungeon Drop items & Bomb Core / Sacred Spring Water',
     };
   }
 
+  // Step 5: Relic Novus (i110)
   if (lower.endsWith(' novus')) {
     return {
       series: 'Zodiac (ARR)',
-      step: 4,
-      totalSteps: 7,
+      step: 5,
+      totalSteps: 8,
       stepName: 'Relic Novus (i110)',
       isComplete: false,
       baseJob: 'Combat Job',
-      badgeLabel: 'Zodiac 4/7',
+      badgeLabel: 'Zodiac 5/8',
       nextStepName: 'Relic Nexus',
       nextMaterials: '2,000 Light Points via Light Farming',
     };
   }
 
+  // Step 4: Relic Animus (i100)
   if (lower.endsWith(' animus')) {
     return {
       series: 'Zodiac (ARR)',
-      step: 3,
-      totalSteps: 7,
+      step: 4,
+      totalSteps: 8,
       stepName: 'Relic Animus (i100)',
       isComplete: false,
       baseJob: 'Combat Job',
-      badgeLabel: 'Zodiac 3/7',
+      badgeLabel: 'Zodiac 4/8',
       nextStepName: 'Relic Novus',
       nextMaterials: '75x Alexandrite & 75x Materia via Sphere Scroll',
     };
   }
 
+  // Step 3: Relic Atma (i90)
   if (lower.endsWith(' atma')) {
     return {
       series: 'Zodiac (ARR)',
-      step: 2,
-      totalSteps: 7,
+      step: 3,
+      totalSteps: 8,
       stepName: 'Relic Atma (i90)',
       isComplete: false,
       baseJob: 'Combat Job',
-      badgeLabel: 'Zodiac 2/7',
+      badgeLabel: 'Zodiac 3/8',
       nextStepName: 'Relic Animus',
       nextMaterials: '9x Trials of the Braves Books (100 Poetics each)',
     };
   }
 
+  // Step 2: Relic Zenith (i90 glowing)
   if (lower.endsWith(' zenith')) {
     return {
       series: 'Zodiac (ARR)',
-      step: 1,
-      totalSteps: 7,
+      step: 2,
+      totalSteps: 8,
       stepName: 'Relic Zenith (i90)',
       isComplete: false,
       baseJob: 'Combat Job',
-      badgeLabel: 'Zodiac 1/7',
+      badgeLabel: 'Zodiac 2/8',
       nextStepName: 'Relic Atma',
       nextMaterials: '12x Atma crystals from ARR FATEs',
     };
   }
 
+  // Step 1: Base Relic Weapon (i80) & Unfinished Relic Starter Weapons
+  const ZODIAC_BASE_WEAPONS: Record<string, string> = {
+    'curtana': 'Paladin',
+    'holy shield': 'Paladin',
+    'sphairai': 'Monk',
+    'bravura': 'Warrior',
+    'gae bolg': 'Dragoon',
+    'artemis bow': 'Bard',
+    'yoshimitsu': 'Ninja',
+    'stardust rod': 'Black Mage',
+    'the veil of wiyu': 'Summoner',
+    'omnilex': 'Scholar',
+  };
+
+  if (lower.startsWith('unfinished ')) {
+    const baseName = lower.replace(/^unfinished\s+/, '').trim();
+    const job = ZODIAC_BASE_WEAPONS[baseName] || 'Combat Job';
+    return {
+      series: 'Zodiac (ARR)',
+      step: 1,
+      totalSteps: 8,
+      stepName: 'Unfinished Relic (Starter Quest)',
+      isComplete: false,
+      baseJob: job,
+      badgeLabel: 'Zodiac 1/8 (Starter)',
+      nextStepName: 'Completed Base Relic (i80)',
+      nextMaterials: 'Defeat Chimera & Hydra, complete Amdapor Keep, defeat Ifrit/Garuda/Titan (Hard)',
+    };
+  }
+
+  if (ZODIAC_BASE_WEAPONS[lower]) {
+    return {
+      series: 'Zodiac (ARR)',
+      step: 1,
+      totalSteps: 8,
+      stepName: 'Base Relic Weapon (i80)',
+      isComplete: false,
+      baseJob: ZODIAC_BASE_WEAPONS[lower],
+      badgeLabel: 'Zodiac 1/8 (Base)',
+      nextStepName: 'Relic Zenith (i90)',
+      nextMaterials: '3x Thavnairian Mist (Rowena / Gerolt furnace)',
+    };
+  }
+
   return null;
 }
+
