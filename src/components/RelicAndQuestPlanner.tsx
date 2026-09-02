@@ -160,10 +160,10 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
     <div className="space-y-6 animate-fade-in">
       {/* Header Banner */}
       <div
-        className={`p-6 rounded-2xl border relative overflow-hidden shadow-md ${
+        className={`p-6 rounded-2xl border relative overflow-hidden shadow-md transition-all ${
           isDarkMode
-            ? 'bg-[#0B101B]/85 border-cyan-950/70 backdrop-blur-xl shadow-[0_4px_30px_rgba(0,0,0,0.5)]'
-            : 'bg-gradient-to-r from-amber-50 via-sky-50 to-white border-amber-100'
+            ? 'bg-gradient-to-r from-[#0C111F] via-[#1A0E2E] to-[#250F3E] border-purple-900/50 backdrop-blur-xl shadow-[0_4px_30px_rgba(168,85,247,0.2)]'
+            : 'bg-gradient-to-r from-purple-50 via-indigo-50 to-white border-purple-200'
         }`}
       >
         <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
@@ -172,18 +172,18 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
               <span className={`text-xs px-2.5 py-0.5 rounded-full font-bold border tracking-wide ${
                 isDarkMode
                   ? 'bg-purple-950/80 text-purple-300 border-purple-500/40 shadow-[0_0_10px_rgba(168,85,247,0.2)]'
-                  : 'bg-amber-500/10 text-amber-700 border-amber-500/20'
+                  : 'bg-purple-100 text-purple-800 border-purple-300'
               }`}>
                 Quest & Relic Matrix
               </span>
-              <span className={`text-xs ${isDarkMode ? 'text-cyan-400 font-medium' : 'text-slate-500'}`}>
+              <span className={`text-xs ${isDarkMode ? 'text-purple-300/80 font-medium' : 'text-slate-500'}`}>
                 • Auto-Detects Items Across All Bags & Retainers
               </span>
             </div>
-            <h2 className="text-xl font-bold tracking-tight text-slate-100">
+            <h2 className="text-xl font-bold tracking-tight text-white">
               Relic Weapon & Quest Material Planner
             </h2>
-            <p className={`text-xs max-w-2xl ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
+            <p className={`text-xs max-w-2xl ${isDarkMode ? 'text-slate-300' : 'text-slate-600'}`}>
               Scans your inventory, saddlebag, and retainers in real-time. Automatically discovers turn-in materials you own, breaks down exact bag locations, and warns you when completed relics leave safe-to-discard leftover items.
             </p>
           </div>
@@ -192,12 +192,12 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
           <div className="flex items-center gap-2.5 flex-wrap">
             <div
               className={`px-3.5 py-2 rounded-xl border flex items-center gap-3 text-xs ${
-                isDarkMode ? 'bg-[#07090E] border-cyan-950/80' : 'bg-white border-slate-200'
+                isDarkMode ? 'bg-[#0A0E1A]/90 border-purple-900/60 shadow-sm' : 'bg-white border-purple-200'
               }`}
             >
               <div>
-                <span className={`block text-[10px] uppercase font-bold ${isDarkMode ? 'text-slate-400' : 'text-slate-400'}`}>Active Goals</span>
-                <strong className={`text-sm font-mono ${isDarkMode ? 'text-purple-300' : 'text-amber-700'}`}>
+                <span className={`block text-[10px] uppercase font-bold ${isDarkMode ? 'text-purple-300' : 'text-purple-700'}`}>Active Goals</span>
+                <strong className={`text-sm font-mono ${isDarkMode ? 'text-purple-200' : 'text-purple-800'}`}>
                   {trackedIds.length + autoDiscoveredProjects.length} Projects
                 </strong>
               </div>
@@ -205,7 +205,7 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
 
             <div
               className={`px-3.5 py-2 rounded-xl border flex items-center gap-3 text-xs ${
-                isDarkMode ? 'bg-[#07090E] border-emerald-950/80' : 'bg-white border-slate-200'
+                isDarkMode ? 'bg-[#0A0E1A]/90 border-emerald-900/60 shadow-sm' : 'bg-white border-slate-200'
               }`}
             >
               <div>
@@ -219,7 +219,7 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
         </div>
 
         {/* Primary View Tab Switcher */}
-        <div className="flex flex-wrap items-center gap-2 mt-5 pt-4 border-t border-cyan-950/50">
+        <div className="flex flex-wrap items-center gap-2 mt-5 pt-4 border-t border-purple-950/60">
           <button
             onClick={() => setTabMode('active')}
             className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 ${
@@ -228,7 +228,7 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                   ? 'bg-purple-600 text-white shadow-[0_0_15px_rgba(168,85,247,0.4)]'
                   : 'bg-purple-700 text-white shadow'
                 : isDarkMode
-                ? 'bg-[#07090E] text-slate-400 hover:text-slate-200 hover:bg-[#121927] border border-cyan-950/60'
+                ? 'bg-[#07090E] text-slate-400 hover:text-slate-200 hover:bg-[#121927] border border-purple-950/60'
                 : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
             }`}
           >
@@ -244,16 +244,16 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
             className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 ${
               tabMode === 'auto_discovered'
                 ? isDarkMode
-                  ? 'bg-cyan-600 text-white shadow-[0_0_15px_rgba(6,182,212,0.4)]'
-                  : 'bg-cyan-700 text-white shadow'
+                  ? 'bg-purple-600 text-white shadow-[0_0_15px_rgba(168,85,247,0.4)]'
+                  : 'bg-purple-700 text-white shadow'
                 : isDarkMode
-                ? 'bg-[#07090E] text-cyan-400 hover:text-cyan-200 hover:bg-[#121927] border border-cyan-950/60'
-                : 'bg-white text-cyan-700 hover:bg-slate-100 border border-slate-200'
+                ? 'bg-[#07090E] text-purple-300 hover:text-purple-100 hover:bg-[#121927] border border-purple-950/60'
+                : 'bg-white text-purple-700 hover:bg-slate-100 border border-slate-200'
             }`}
           >
             <Zap className="w-3.5 h-3.5 text-amber-300 animate-pulse" />
             <span>⚡ Auto-Detected in Bags</span>
-            <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-cyan-950/80 text-cyan-200 font-mono">
+            <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-purple-950/80 text-purple-200 font-mono border border-purple-500/40">
               {autoDiscoveredProjects.length}
             </span>
           </button>
@@ -266,7 +266,7 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                   ? 'bg-emerald-600 text-white shadow-[0_0_15px_rgba(16,185,129,0.4)]'
                   : 'bg-emerald-700 text-white shadow'
                 : isDarkMode
-                ? 'bg-[#07090E] text-slate-400 hover:text-slate-200 hover:bg-[#121927] border border-cyan-950/60'
+                ? 'bg-[#07090E] text-slate-400 hover:text-slate-200 hover:bg-[#121927] border border-purple-950/60'
                 : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
             }`}
           >
@@ -282,10 +282,10 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
             className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 ${
               tabMode === 'catalog'
                 ? isDarkMode
-                  ? 'bg-amber-600 text-white shadow-[0_0_15px_rgba(245,158,11,0.4)]'
-                  : 'bg-amber-700 text-white shadow'
+                  ? 'bg-purple-600 text-white shadow-[0_0_15px_rgba(168,85,247,0.4)]'
+                  : 'bg-purple-700 text-white shadow'
                 : isDarkMode
-                ? 'bg-[#07090E] text-slate-400 hover:text-slate-200 hover:bg-[#121927] border border-cyan-950/60'
+                ? 'bg-[#07090E] text-slate-400 hover:text-slate-200 hover:bg-[#121927] border border-purple-950/60'
                 : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
             }`}
           >
@@ -308,9 +308,9 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                   selectedExpansion === exp
                     ? isDarkMode
                       ? 'bg-purple-500/25 text-purple-200 border border-purple-400/50 shadow-[0_0_10px_rgba(168,85,247,0.3)] font-bold'
-                      : 'bg-amber-600 text-white shadow'
+                      : 'bg-purple-600 text-white shadow'
                     : isDarkMode
-                    ? 'bg-[#07090E] text-slate-400 hover:bg-[#121927] hover:text-slate-200 border border-cyan-950/60'
+                    ? 'bg-[#07090E] text-slate-400 hover:bg-[#121927] hover:text-purple-200 border border-purple-950/60'
                     : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
                 }`}
               >
@@ -327,11 +327,11 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
               placeholder="Search relic, mount, NPC, or item..."
               className={`w-full pl-8 pr-7 py-1.5 text-xs rounded-xl border outline-none transition-all ${
                 isDarkMode
-                  ? 'bg-[#07090E] border-cyan-950/80 text-slate-100 placeholder-slate-500 focus:border-cyan-400'
-                  : 'bg-white border-slate-300 text-slate-800 placeholder-slate-400'
+                  ? 'bg-[#07090E] border-purple-950/80 text-slate-100 placeholder-slate-500 focus:border-purple-400 focus:ring-1 focus:ring-purple-400'
+                  : 'bg-white border-slate-300 text-slate-800 placeholder-slate-400 focus:ring-1 focus:ring-purple-400'
               }`}
             />
-            <Search className="w-3.5 h-3.5 text-cyan-400 absolute left-2.5 top-2" />
+            <Search className="w-3.5 h-3.5 text-purple-400 absolute left-2.5 top-2" />
             {searchQuery && (
               <button
                 onClick={() => setSearchQuery('')}
@@ -459,7 +459,7 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                       ? 'bg-[#0B101B]/90 border-emerald-500/60 shadow-[0_0_20px_rgba(16,185,129,0.2)] ring-1 ring-emerald-500/30'
                       : 'bg-emerald-50/60 border-emerald-300'
                     : isDarkMode
-                    ? 'bg-[#0B101B]/85 border-cyan-950/70 hover:border-purple-500/40 hover:shadow-[0_0_20px_rgba(168,85,247,0.15)] backdrop-blur-md'
+                    ? 'bg-[#0A0E1A]/90 border-purple-950/70 hover:border-purple-500/50 hover:shadow-[0_0_20px_rgba(168,85,247,0.18)] backdrop-blur-md'
                     : 'bg-white border-slate-200'
                 }`}
               >
@@ -470,7 +470,7 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                       <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md border ${
                         isDarkMode
                           ? 'bg-purple-950/70 text-purple-300 border-purple-500/40'
-                          : 'bg-amber-500/10 text-amber-700 border-amber-500/20'
+                          : 'bg-purple-100 text-purple-800 border-purple-300'
                       }`}>
                         {project.category}
                       </span>
@@ -479,7 +479,7 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                       </span>
 
                       {isAutoDiscovered && (
-                        <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md bg-cyan-950/80 text-cyan-300 border border-cyan-500/40 shadow-xs">
+                        <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md bg-purple-950/80 text-purple-300 border border-purple-500/40 shadow-xs">
                           <Zap className="w-2.5 h-2.5 text-amber-300 animate-pulse" />
                           Auto-Detected in Bags
                         </span>
@@ -512,9 +512,9 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                   </p>
 
                   <div className={`text-[11px] flex items-center gap-1.5 ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
-                    <MapPin className="w-3.5 h-3.5 text-cyan-400 flex-shrink-0" />
+                    <MapPin className="w-3.5 h-3.5 text-purple-400 flex-shrink-0" />
                     <span>
-                      Turn in to <strong className={isDarkMode ? 'text-cyan-300' : 'text-slate-800'}>{project.npc}</strong> at {project.location}
+                      Turn in to <strong className={isDarkMode ? 'text-purple-300' : 'text-slate-800'}>{project.npc}</strong> at {project.location}
                     </span>
                   </div>
                 </div>
@@ -530,19 +530,19 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                         ? 'text-emerald-400'
                         : isDarkMode
                         ? 'text-purple-300'
-                        : 'text-sky-600'
+                        : 'text-purple-700'
                     }`}>
                       {totalOwned} / {totalNeeded} ({overallPercent}%)
                     </span>
                   </div>
-                  <div className={`w-full h-2 rounded-full overflow-hidden ${isDarkMode ? 'bg-[#07090E] border border-cyan-950/60' : 'bg-slate-100'}`}>
+                  <div className={`w-full h-2 rounded-full overflow-hidden ${isDarkMode ? 'bg-[#07090E] border border-purple-950/60' : 'bg-slate-100'}`}>
                     <div
                       className={`h-full transition-all duration-300 ${
                         isCompleted
                           ? 'bg-slate-600'
                           : isFullyReady
                           ? 'bg-gradient-to-r from-emerald-400 to-teal-300 shadow-[0_0_10px_rgba(16,185,129,0.5)]'
-                          : 'bg-gradient-to-r from-purple-500 via-indigo-400 to-cyan-400 shadow-[0_0_10px_rgba(168,85,247,0.4)]'
+                          : 'bg-gradient-to-r from-purple-500 via-fuchsia-400 to-pink-400 shadow-[0_0_10px_rgba(168,85,247,0.4)]'
                       }`}
                       style={{ width: `${overallPercent}%` }}
                     />
@@ -550,9 +550,9 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                 </div>
 
                 {/* Requirements Breakdown & Multi-Location Storage Breakdown */}
-                <div className={`space-y-2 pt-2 border-t ${isDarkMode ? 'border-cyan-950/60' : 'border-slate-200'}`}>
+                <div className={`space-y-2 pt-2 border-t ${isDarkMode ? 'border-purple-950/60' : 'border-slate-200'}`}>
                   <div className="flex items-center justify-between">
-                    <h4 className={`text-[11px] font-bold uppercase tracking-wider ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                    <h4 className={`text-[11px] font-bold uppercase tracking-wider ${isDarkMode ? 'text-purple-300/80' : 'text-slate-500'}`}>
                       Required Materials & Bag Locations
                     </h4>
                   </div>
@@ -567,7 +567,7 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                         <div
                           key={req.itemId}
                           className={`p-3 rounded-xl border flex flex-col space-y-2 transition-colors ${
-                            isDarkMode ? 'bg-[#07090E] border-cyan-950/80 hover:border-cyan-500/40' : 'bg-slate-50 border-slate-200'
+                            isDarkMode ? 'bg-[#07090E] border-purple-950/80 hover:border-purple-500/40' : 'bg-slate-50 border-slate-200'
                           }`}
                         >
                           <div className="flex items-center justify-between gap-3">
@@ -584,7 +584,7 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                               />
                               <div className="min-w-0 flex-1">
                                 <div className={`font-semibold text-xs truncate transition-colors ${
-                                  isDarkMode ? 'text-slate-100 group-hover:text-cyan-300' : 'hover:text-amber-600'
+                                  isDarkMode ? 'text-slate-100 group-hover:text-purple-300' : 'hover:text-purple-700'
                                 }`}>
                                   {req.name}
                                 </div>
@@ -596,7 +596,7 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
 
                             <div className="text-right flex-shrink-0">
                               <div className="font-mono font-bold text-xs">
-                                <span className={currentInBags >= req.needed ? 'text-emerald-400' : isDarkMode ? 'text-purple-300' : 'text-amber-600'}>
+                                <span className={currentInBags >= req.needed ? 'text-emerald-400' : isDarkMode ? 'text-purple-300' : 'text-purple-700'}>
                                   {currentInBags}
                                 </span>{' '}
                                 / {req.needed}
@@ -614,7 +614,7 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                           </div>
 
                           {/* Multi-Location Inventory Breakdown Chips */}
-                          <div className="pt-1.5 border-t border-cyan-950/40 flex items-center gap-1.5 flex-wrap">
+                          <div className="pt-1.5 border-t border-purple-950/40 flex items-center gap-1.5 flex-wrap">
                             <span className="text-[10px] text-slate-400 font-medium">Stored in:</span>
                             {locations.length === 0 ? (
                               <span className="text-[10px] italic text-slate-500">0 in bags (None currently stored)</span>

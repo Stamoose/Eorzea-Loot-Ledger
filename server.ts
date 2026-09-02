@@ -906,6 +906,72 @@ function extractAllInventoryItems(payload: any): any[] {
     }
   });
 
+  // Item Search by Name Proxy & Cache (GarlandTools + XIVAPI)
+  app.get('/api/item-search', async (req, res) => {
+    const query = (req.query.q || req.query.query || req.query.name || '') as string;
+    if (!query || query.trim().length < 2) {
+      res.status(400).json({ error: 'Query string with at least 2 characters required' });
+      return;
+    }
+
+    const trimmed = query.trim().toLowerCase();
+
+    // Check memory cache first
+    for (const cached of Object.values(itemMetadataCache)) {
+      if (cached && cached.name && cached.name.toLowerCase() === trimmed) {
+        return res.json({ success: true, item: cached });
+      }
+    }
+
+    try {
+      const browserHeaders = {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+        Accept: 'application/json, text/plain, */*',
+      };
+
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 4000);
+      const searchRes = await fetch(`https://www.garlandtools.org/api/search.php?text=${encodeURIComponent(query.trim())}&lang=en&type=item`, {
+        headers: browserHeaders,
+        signal: controller.signal,
+      });
+      clearTimeout(timeout);
+
+      if (searchRes.ok) {
+        const list = await searchRes.json();
+        if (Array.isArray(list) && list.length > 0) {
+          const match = list.find((x: any) => x.obj?.n?.toLowerCase() === trimmed) || list[0];
+          if (match && match.obj) {
+            const it = match.obj;
+            const id = Number(it.i || match.id);
+            const iconNum = it.c;
+            const iconUrl = iconNum ? `https://www.garlandtools.org/files/icons/item/${iconNum}.png` : '';
+
+            const itemObj = {
+              id,
+              name: it.n,
+              icon: iconUrl,
+              itemLevel: it.l || 1,
+              category: it.t || 'Gear & Glamour',
+              rarity: it.r >= 3 ? 'rare' : 'common',
+            };
+
+            if (id > 0) {
+              itemMetadataCache[id] = itemObj;
+              saveItemMetadataCache();
+            }
+
+            return res.json({ success: true, item: itemObj, results: list.slice(0, 8) });
+          }
+        }
+      }
+    } catch (err: any) {
+      console.warn('[Item Search] Failed remote lookup:', err.message);
+    }
+
+    res.status(404).json({ success: false, error: `No item found for "${query}"` });
+  });
+
   // Batch Item Resolver (resolves all item IDs in parallel with server-side caching)
   app.post('/api/items/resolve', async (req, res) => {
     const rawIds = req.body.ids || req.body.itemIds || [];

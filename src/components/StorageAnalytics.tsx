@@ -92,12 +92,58 @@ export const StorageAnalytics: React.FC<StorageAnalyticsProps> = ({
 
   return (
     <div className="space-y-6 animate-fade-in">
+      {/* Header Banner */}
+      <div
+        className={`p-6 rounded-2xl border relative overflow-hidden shadow-md transition-all ${
+          isDarkMode
+            ? 'bg-gradient-to-r from-[#0C111F] via-[#0D1E16] to-[#0E281F] border-emerald-900/50 backdrop-blur-xl shadow-[0_4px_30px_rgba(16,185,129,0.18)]'
+            : 'bg-gradient-to-r from-emerald-50 via-teal-50 to-white border-emerald-200'
+        }`}
+      >
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <span
+                className={`text-xs px-2.5 py-0.5 rounded-full font-bold border tracking-wide ${
+                  isDarkMode
+                    ? 'bg-emerald-950/80 text-emerald-300 border-emerald-500/40 shadow-[0_0_10px_rgba(16,185,129,0.2)]'
+                    : 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                }`}
+              >
+                Vault & Market Metrics
+              </span>
+              <span className={`text-xs ${isDarkMode ? 'text-emerald-300/80' : 'text-slate-500'}`}>
+                • Multi-Retainer & Saddlebag Analysis
+              </span>
+            </div>
+            <h2 className="text-xl font-bold tracking-tight text-white">
+              Storage Capacity & Gil Valuation
+            </h2>
+            <p className={`text-xs max-w-xl ${isDarkMode ? 'text-slate-300' : 'text-slate-600'}`}>
+              Aggregate breakdown of all item categories, total estimated market board liquidity, Grand Company expert delivery seals, and bag occupancy.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <div className={`px-4 py-2 rounded-xl border flex items-center gap-3 ${
+              isDarkMode ? 'bg-[#0A0E1A]/90 border-emerald-900/60 shadow-sm' : 'bg-white border-emerald-200 shadow-xs'
+            }`}>
+              <Coins className="w-5 h-5 text-amber-400" />
+              <div>
+                <span className="block text-[10px] uppercase font-bold text-amber-300">Total Liquid Gil</span>
+                <strong className="text-sm font-mono text-amber-200">~{totalGilValue.toLocaleString()} Gil</strong>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
       {/* Top 4 KPI Metrics */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Metric 1: Total Estimated Market Gil */}
         <div
           className={`p-5 rounded-2xl border transition-all duration-300 ${
-            isDarkMode ? 'bg-[#0B101B]/85 border-cyan-950/70 hover:border-amber-500/40 hover:shadow-[0_0_20px_rgba(245,158,11,0.15)] shadow-md backdrop-blur-xl' : 'bg-white border-slate-200 shadow-sm'
+            isDarkMode ? 'bg-[#0A0E1A]/90 border-emerald-950/70 hover:border-amber-500/50 hover:shadow-[0_0_20px_rgba(245,158,11,0.2)] shadow-md backdrop-blur-xl' : 'bg-white border-slate-200 shadow-sm'
           }`}
         >
           <div className="flex items-center justify-between">
@@ -118,7 +164,7 @@ export const StorageAnalytics: React.FC<StorageAnalyticsProps> = ({
         {/* Metric 2: Grand Company Seals */}
         <div
           className={`p-5 rounded-2xl border transition-all duration-300 ${
-            isDarkMode ? 'bg-[#0B101B]/85 border-cyan-950/70 hover:border-emerald-500/40 hover:shadow-[0_0_20px_rgba(16,185,129,0.15)] shadow-md backdrop-blur-xl' : 'bg-white border-slate-200 shadow-sm'
+            isDarkMode ? 'bg-[#0A0E1A]/90 border-emerald-950/70 hover:border-emerald-500/50 hover:shadow-[0_0_20px_rgba(16,185,129,0.2)] shadow-md backdrop-blur-xl' : 'bg-white border-slate-200 shadow-sm'
           }`}
         >
           <div className="flex items-center justify-between">
@@ -139,7 +185,7 @@ export const StorageAnalytics: React.FC<StorageAnalyticsProps> = ({
         {/* Metric 3: Active Goals */}
         <div
           className={`p-5 rounded-2xl border transition-all duration-300 ${
-            isDarkMode ? 'bg-[#0B101B]/85 border-cyan-950/70 hover:border-purple-500/40 hover:shadow-[0_0_20px_rgba(168,85,247,0.15)] shadow-md backdrop-blur-xl' : 'bg-white border-slate-200 shadow-sm'
+            isDarkMode ? 'bg-[#0A0E1A]/90 border-emerald-950/70 hover:border-purple-500/50 hover:shadow-[0_0_20px_rgba(168,85,247,0.2)] shadow-md backdrop-blur-xl' : 'bg-white border-slate-200 shadow-sm'
           }`}
         >
           <div className="flex items-center justify-between">
@@ -164,17 +210,17 @@ export const StorageAnalytics: React.FC<StorageAnalyticsProps> = ({
         {/* Metric 4: Total Tracked Slots */}
         <div
           className={`p-5 rounded-2xl border transition-all duration-300 ${
-            isDarkMode ? 'bg-[#0B101B]/85 border-cyan-950/70 hover:border-cyan-500/40 hover:shadow-[0_0_20px_rgba(6,182,212,0.15)] shadow-md backdrop-blur-xl' : 'bg-white border-slate-200 shadow-sm'
+            isDarkMode ? 'bg-[#0A0E1A]/90 border-emerald-950/70 hover:border-emerald-500/50 hover:shadow-[0_0_20px_rgba(16,185,129,0.2)] shadow-md backdrop-blur-xl' : 'bg-white border-slate-200 shadow-sm'
           }`}
         >
           <div className="flex items-center justify-between">
             <span className={`text-xs font-semibold ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>Total Tracked Items</span>
-            <div className={`p-2 rounded-xl ${isDarkMode ? 'bg-cyan-950/50 text-cyan-300 border border-cyan-500/30 shadow-[0_0_10px_rgba(6,182,212,0.2)]' : 'bg-sky-500/10 text-sky-600'}`}>
+            <div className={`p-2 rounded-xl ${isDarkMode ? 'bg-emerald-950/50 text-emerald-300 border border-emerald-500/30 shadow-[0_0_10px_rgba(16,185,129,0.2)]' : 'bg-emerald-500/10 text-emerald-600'}`}>
               <Layers className="w-5 h-5" />
             </div>
           </div>
           <div className="mt-3">
-            <h3 className={`text-2xl font-bold font-mono ${isDarkMode ? 'text-cyan-300' : 'text-slate-900'}`}>
+            <h3 className={`text-2xl font-bold font-mono ${isDarkMode ? 'text-emerald-300' : 'text-slate-900'}`}>
               {totalItemsCount.toLocaleString()}{' '}
               <span className={`text-xs font-sans font-normal ${isDarkMode ? 'text-slate-400' : 'text-slate-400'}`}>Units</span>
             </h3>
@@ -189,12 +235,12 @@ export const StorageAnalytics: React.FC<StorageAnalyticsProps> = ({
         {/* Bag Occupancy Matrix */}
         <div
           className={`p-6 rounded-2xl border space-y-4 shadow-md ${
-            isDarkMode ? 'bg-[#0B101B]/85 border-cyan-950/70 backdrop-blur-xl' : 'bg-white border-slate-200 shadow-sm'
+            isDarkMode ? 'bg-[#0A0E1A]/90 border-emerald-950/70 backdrop-blur-xl' : 'bg-white border-slate-200 shadow-sm'
           }`}
         >
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <HardDrive className={`w-4 h-4 ${isDarkMode ? 'text-cyan-400' : 'text-amber-600'}`} />
+              <HardDrive className={`w-4 h-4 ${isDarkMode ? 'text-emerald-400' : 'text-emerald-600'}`} />
               <h4 className="font-bold text-sm text-slate-100">Bag Occupancy & Capacity</h4>
             </div>
             <span className={`text-xs ${isDarkMode ? 'text-slate-400' : 'text-slate-400'}`}>140 Main Bag Slots</span>
@@ -210,17 +256,17 @@ export const StorageAnalytics: React.FC<StorageAnalyticsProps> = ({
                   <div className="flex justify-between text-xs">
                     <span className={`font-medium ${isDarkMode ? 'text-slate-200' : 'text-slate-800'}`}>{bag.label}</span>
                     <span className={`font-mono ${isDarkMode ? 'text-slate-400' : 'text-slate-400'}`}>
-                      <strong className={isDarkMode ? 'text-cyan-300' : 'text-slate-700'}>{currentSlots}</strong> / {bag.maxSlots} slots ({percent}%)
+                      <strong className={isDarkMode ? 'text-emerald-300' : 'text-slate-700'}>{currentSlots}</strong> / {bag.maxSlots} slots ({percent}%)
                     </span>
                   </div>
-                  <div className={`w-full h-2 rounded-full overflow-hidden ${isDarkMode ? 'bg-[#07090E] border border-cyan-950/60' : 'bg-slate-100'}`}>
+                  <div className={`w-full h-2 rounded-full overflow-hidden ${isDarkMode ? 'bg-[#07090E] border border-emerald-950/60' : 'bg-slate-100'}`}>
                     <div
                       className={`h-full transition-all duration-300 ${
                         percent >= 90
                           ? 'bg-rose-500 shadow-[0_0_10px_rgba(244,63,94,0.5)]'
                           : percent >= 60
                           ? 'bg-amber-400 shadow-[0_0_10px_rgba(251,191,36,0.4)]'
-                          : 'bg-gradient-to-r from-cyan-500 to-indigo-400 shadow-[0_0_10px_rgba(6,182,212,0.4)]'
+                          : 'bg-gradient-to-r from-emerald-500 to-teal-400 shadow-[0_0_10px_rgba(16,185,129,0.4)]'
                       }`}
                       style={{ width: `${percent}%` }}
                     />
@@ -234,13 +280,13 @@ export const StorageAnalytics: React.FC<StorageAnalyticsProps> = ({
         {/* Category Breakdown & Backup Controls */}
         <div
           className={`p-6 rounded-2xl border space-y-4 flex flex-col justify-between shadow-md ${
-            isDarkMode ? 'bg-[#0B101B]/85 border-cyan-950/70 backdrop-blur-xl' : 'bg-white border-slate-200 shadow-sm'
+            isDarkMode ? 'bg-[#0A0E1A]/90 border-emerald-950/70 backdrop-blur-xl' : 'bg-white border-slate-200 shadow-sm'
           }`}
         >
           <div className="space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <PieChart className={`w-4 h-4 ${isDarkMode ? 'text-purple-400' : 'text-amber-600'}`} />
+                <PieChart className={`w-4 h-4 ${isDarkMode ? 'text-emerald-400' : 'text-emerald-600'}`} />
                 <h4 className="font-bold text-sm text-slate-100">Item Category Breakdown</h4>
               </div>
               <span className={`text-xs ${isDarkMode ? 'text-slate-400' : 'text-slate-400'}`}>{Object.keys(categoryStats).length} Types</span>
@@ -251,12 +297,12 @@ export const StorageAnalytics: React.FC<StorageAnalyticsProps> = ({
                 <div
                   key={cat}
                   className={`p-2.5 rounded-xl border flex items-center justify-between text-xs transition-colors ${
-                    isDarkMode ? 'bg-[#07090E] border-cyan-950/80 hover:border-cyan-500/40' : 'bg-slate-50 border-slate-200'
+                    isDarkMode ? 'bg-[#07090E] border-emerald-950/80 hover:border-emerald-500/40' : 'bg-slate-50 border-slate-200'
                   }`}
                 >
                   <span className={`font-semibold ${isDarkMode ? 'text-slate-200' : 'text-slate-700'}`}>{cat}</span>
                   <div className="text-right">
-                    <span className={`font-mono font-bold ${isDarkMode ? 'text-cyan-300' : 'text-amber-700'}`}>{stat.count} pcs</span>
+                    <span className={`font-mono font-bold ${isDarkMode ? 'text-emerald-300' : 'text-emerald-700'}`}>{stat.count} pcs</span>
                     <span className={`text-[11px] ml-2 ${isDarkMode ? 'text-slate-400' : 'text-slate-400'}`}>({stat.items} slots)</span>
                   </div>
                 </div>

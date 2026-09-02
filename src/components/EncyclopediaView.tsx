@@ -300,10 +300,10 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
     <div className="space-y-6 animate-fade-in">
       {/* Top Banner with Sub-Nav */}
       <div
-        className={`p-6 rounded-2xl border relative overflow-hidden shadow-md ${
+        className={`p-6 rounded-2xl border relative overflow-hidden shadow-md transition-all ${
           isDarkMode
-            ? 'bg-[#0B101B]/85 border-cyan-950/70 backdrop-blur-xl shadow-[0_4px_30px_rgba(0,0,0,0.5)]'
-            : 'bg-gradient-to-r from-amber-50/70 via-sky-50/50 to-white border-amber-100'
+            ? 'bg-gradient-to-r from-[#0C111F] via-[#1E150A] to-[#2B1D0A] border-amber-900/50 backdrop-blur-xl shadow-[0_4px_30px_rgba(245,158,11,0.18)]'
+            : 'bg-gradient-to-r from-amber-50 via-yellow-50 to-white border-amber-200'
         }`}
       >
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -313,37 +313,37 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
                 className={`text-xs px-2.5 py-0.5 rounded-full font-bold border tracking-wide ${
                   isDarkMode
                     ? 'bg-amber-950/80 text-amber-300 border-amber-500/40 shadow-[0_0_10px_rgba(245,158,11,0.2)]'
-                    : 'bg-amber-500/20 text-amber-600 border-amber-500/30'
+                    : 'bg-amber-500/20 text-amber-700 border-amber-500/30'
                 }`}
               >
                 Loot Hub & Tracker
               </span>
-              <span className={`text-xs ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+              <span className={`text-xs ${isDarkMode ? 'text-amber-300/80' : 'text-slate-500'}`}>
                 {wishlist.length} Tracked Targets
               </span>
             </div>
-            <h2 className="text-xl font-bold tracking-tight text-slate-100">
+            <h2 className="text-xl font-bold tracking-tight text-white">
               Loot Database & Farm Tracker
             </h2>
-            <p className={`text-xs max-w-xl ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
+            <p className={`text-xs max-w-xl ${isDarkMode ? 'text-slate-300' : 'text-slate-600'}`}>
               Search 40,000+ FFXIV items across all expansions, track your custom farming wishlists with live inventory counts, and reference endgame currency vendors.
             </p>
           </div>
 
           {/* Sub Navigation Segmented Switcher */}
-          <div className="flex items-center p-1 rounded-xl bg-[#07090E] border border-cyan-950/80 shadow-inner">
+          <div className="flex items-center p-1 rounded-xl bg-[#07090E] border border-amber-950/80 shadow-inner">
             <button
               onClick={() => setActiveTab('wishlist')}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
                 activeTab === 'wishlist'
-                  ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 shadow-[0_0_10px_rgba(245,158,11,0.25)]'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-amber-500/25 text-amber-300 border border-amber-500/50 shadow-[0_0_10px_rgba(245,158,11,0.3)] font-bold'
+                  : 'text-slate-400 hover:text-amber-200'
               }`}
             >
               <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400/20" />
               <span>Farm Wishlist</span>
               {wishlist.length > 0 && (
-                <span className="ml-1 px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-amber-950 text-amber-300 border border-amber-500/30">
+                <span className="ml-1 px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-amber-950 text-amber-300 border border-amber-500/40">
                   {wishlist.length}
                 </span>
               )}
@@ -353,11 +353,11 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
               onClick={() => setActiveTab('cheatsheet')}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
                 activeTab === 'cheatsheet'
-                  ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 shadow-[0_0_10px_rgba(6,182,212,0.25)]'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-amber-500/25 text-amber-300 border border-amber-500/50 shadow-[0_0_10px_rgba(245,158,11,0.3)] font-bold'
+                  : 'text-slate-400 hover:text-amber-200'
               }`}
             >
-              <Coins className="w-3.5 h-3.5 text-cyan-400" />
+              <Coins className="w-3.5 h-3.5 text-amber-400" />
               <span>Currency Cheat Sheet</span>
             </button>
 
@@ -365,11 +365,11 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
               onClick={() => setActiveTab('search')}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
                 activeTab === 'search'
-                  ? 'bg-purple-500/20 text-purple-300 border border-purple-500/40 shadow-[0_0_10px_rgba(168,85,247,0.25)]'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-amber-500/25 text-amber-300 border border-amber-500/50 shadow-[0_0_10px_rgba(245,158,11,0.3)] font-bold'
+                  : 'text-slate-400 hover:text-amber-200'
               }`}
             >
-              <Search className="w-3.5 h-3.5 text-purple-400" />
+              <Search className="w-3.5 h-3.5 text-amber-400" />
               <span>Item Search</span>
             </button>
           </div>
@@ -960,8 +960,16 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
       {/* MODAL: ADD / EDIT WISHLIST TARGET DIALOG (Portaled to document.body)      */}
       {/* ========================================================================= */}
       {wishlistModalItem && typeof document !== 'undefined' && createPortal(
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6 bg-black/85 backdrop-blur-md animate-fade-in">
-          <div className="relative w-full max-w-4xl max-h-[88vh] min-h-[440px] rounded-2xl bg-[#0B101B] border border-cyan-500/50 shadow-[0_0_60px_rgba(6,182,212,0.3)] flex flex-col overflow-hidden my-auto">
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6 bg-black/85 backdrop-blur-md animate-fade-in app-no-drag"
+          style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
+        >
+          <div
+            className="relative w-full max-w-4xl max-h-[88vh] min-h-[440px] rounded-2xl bg-[#0B101B] border border-cyan-500/50 shadow-[0_0_60px_rgba(6,182,212,0.3)] flex flex-col overflow-hidden my-auto app-no-drag"
+            style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
+          >
             {/* Modal Header */}
             <div className="flex items-start justify-between gap-3 shrink-0 p-4 sm:p-5 border-b border-cyan-950/80 bg-[#07090E]/90">
               <div className="flex items-center gap-3 min-w-0">

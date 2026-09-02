@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 
 interface AtmosphericBackdropProps {
-  activeTab: 'inventory' | 'gear' | 'relic_planner' | 'encyclopedia' | 'analytics';
+  activeTab: 'inventory' | 'gear' | 'glamour' | 'relic_planner' | 'encyclopedia' | 'analytics';
   isDarkMode: boolean;
   opacity?: number; // 0 to 100
 }
@@ -22,6 +22,7 @@ export const AtmosphericBackdrop: React.FC<AtmosphericBackdropProps> = ({
       {/* Full-Page Unified Procedural Vector Linework Backgrounds */}
       {activeTab === 'inventory' && <InventoryVaultArt />}
       {activeTab === 'gear' && <CrystalSanctuaryArt />}
+      {activeTab === 'glamour' && <FashionAtelierArt />}
       {activeTab === 'relic_planner' && <RelicForgeArt />}
       {activeTab === 'encyclopedia' && <GubalLibraryArt />}
       {activeTab === 'analytics' && <AstrologianObservatoryArt />}
@@ -56,28 +57,28 @@ function InventoryVaultArt() {
       >
         <defs>
           <radialGradient id="invGlowFull" cx="50%" cy="40%" r="65%">
-            <stop offset="0%" stopColor="#0284c7" stopOpacity="0.25" />
-            <stop offset="45%" stopColor="#0f172a" stopOpacity="0.1" />
+            <stop offset="0%" stopColor="#ea580c" stopOpacity="0.25" />
+            <stop offset="45%" stopColor="#431407" stopOpacity="0.12" />
             <stop offset="100%" stopColor="#06080E" stopOpacity="0" />
           </radialGradient>
           <linearGradient id="invLineGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.5" />
-            <stop offset="50%" stopColor="#0284c7" stopOpacity="0.25" />
-            <stop offset="100%" stopColor="#0f172a" stopOpacity="0.1" />
+            <stop offset="0%" stopColor="#fb923c" stopOpacity="0.55" />
+            <stop offset="50%" stopColor="#ea580c" stopOpacity="0.3" />
+            <stop offset="100%" stopColor="#7c2d12" stopOpacity="0.1" />
           </linearGradient>
         </defs>
 
         <circle cx="960" cy="450" r="850" fill="url(#invGlowFull)" />
 
         {/* Full-width Perspective Hallway Arches & Vaulted Ceiling */}
-        <g stroke="#38bdf8" opacity="0.3" strokeWidth="1.2">
+        <g stroke="#f97316" opacity="0.32" strokeWidth="1.2">
           {/* Ceiling Vault Diagonal Rib Lines radiating uniformly */}
-          <line x1="960" y1="0" x2="0" y2="1080" stroke="#0ea5e9" strokeWidth="1" />
-          <line x1="960" y1="0" x2="380" y2="1080" stroke="#0ea5e9" strokeWidth="1" />
-          <line x1="960" y1="0" x2="760" y2="1080" stroke="#0ea5e9" strokeWidth="1" strokeDasharray="6 6" />
-          <line x1="960" y1="0" x2="1160" y2="1080" stroke="#0ea5e9" strokeWidth="1" strokeDasharray="6 6" />
-          <line x1="960" y1="0" x2="1540" y2="1080" stroke="#0ea5e9" strokeWidth="1" />
-          <line x1="960" y1="0" x2="1920" y2="1080" stroke="#0ea5e9" strokeWidth="1" />
+          <line x1="960" y1="0" x2="0" y2="1080" stroke="#ea580c" strokeWidth="1" />
+          <line x1="960" y1="0" x2="380" y2="1080" stroke="#ea580c" strokeWidth="1" />
+          <line x1="960" y1="0" x2="760" y2="1080" stroke="#ea580c" strokeWidth="1" strokeDasharray="6 6" />
+          <line x1="960" y1="0" x2="1160" y2="1080" stroke="#ea580c" strokeWidth="1" strokeDasharray="6 6" />
+          <line x1="960" y1="0" x2="1540" y2="1080" stroke="#ea580c" strokeWidth="1" />
+          <line x1="960" y1="0" x2="1920" y2="1080" stroke="#ea580c" strokeWidth="1" />
 
           {/* Concentric Receding Gothic Archways */}
           <path d="M 100 1080 L 100 650 Q 960 100 1820 650 L 1820 1080" strokeWidth="1.5" />
@@ -86,31 +87,31 @@ function InventoryVaultArt() {
           <path d="M 720 1080 L 720 760 Q 960 520 1200 760 L 1200 1080" strokeDasharray="4 6" strokeWidth="1" />
 
           {/* Horizontal Flagstone Floor Grid */}
-          <line x1="0" y1="750" x2="1920" y2="750" strokeWidth="1" stroke="#0284c7" />
-          <line x1="0" y1="840" x2="1920" y2="840" strokeWidth="1.2" stroke="#0284c7" />
-          <line x1="0" y1="940" x2="1920" y2="940" strokeWidth="1.5" stroke="#0284c7" />
+          <line x1="0" y1="750" x2="1920" y2="750" strokeWidth="1" stroke="#9a3412" />
+          <line x1="0" y1="840" x2="1920" y2="840" strokeWidth="1.2" stroke="#9a3412" />
+          <line x1="0" y1="940" x2="1920" y2="940" strokeWidth="1.5" stroke="#9a3412" />
         </g>
 
         {/* Distributed Subtle Architectural & Geometric Accents */}
-        <g stroke="#f59e0b" opacity="0.3" strokeWidth="1" fill="none">
+        <g stroke="#fb923c" opacity="0.4" strokeWidth="1" fill="none">
           {/* Subtle Vault Sconces across pillars */}
-          <circle cx="300" cy="500" r="18" stroke="#38bdf8" />
-          <circle cx="520" cy="560" r="14" stroke="#38bdf8" />
-          <circle cx="1400" cy="560" r="14" stroke="#f59e0b" />
-          <circle cx="1620" cy="500" r="18" stroke="#f59e0b" />
+          <circle cx="300" cy="500" r="18" stroke="#f97316" />
+          <circle cx="520" cy="560" r="14" stroke="#f97316" />
+          <circle cx="1400" cy="560" r="14" stroke="#fb923c" />
+          <circle cx="1620" cy="500" r="18" stroke="#fb923c" />
           {/* Central Keystone Crest */}
-          <polygon points="960,180 985,220 960,260 935,220" stroke="#38bdf8" strokeWidth="1.5" />
-          <circle cx="960" cy="220" r="8" stroke="#f59e0b" />
+          <polygon points="960,180 985,220 960,260 935,220" stroke="#f97316" strokeWidth="1.5" />
+          <circle cx="960" cy="220" r="8" stroke="#fb923c" />
         </g>
 
-        {/* Ambient floating aether motes */}
+        {/* Ambient floating copper & orange motes */}
         {motes.map((m) => (
           <circle
             key={m.id}
             cx={`${m.x}%`}
             cy={`${m.y}%`}
             r={m.size}
-            fill={m.id % 2 === 0 ? '#38bdf8' : '#fbbf24'}
+            fill={m.id % 2 === 0 ? '#f97316' : '#fb923c'}
             opacity={m.opacity}
           />
         ))}
@@ -440,3 +441,77 @@ function AstrologianObservatoryArt() {
     </div>
   );
 }
+
+/** 7. Glamour & Armoire: Masked Rose Fashion Atelier & Glamour Prism Shimmer **/
+function FashionAtelierArt() {
+  const petals = useMemo(() => {
+    return Array.from({ length: 40 }).map((_, i) => ({
+      id: i,
+      x: (i * 27 + 13) % 100,
+      y: (i * 39 + 17) % 100,
+      size: (i % 3) + 1.2,
+      opacity: 0.25 + (i % 4) * 0.12,
+    }));
+  }, []);
+
+  return (
+    <div className="absolute inset-0 w-full h-full">
+      <svg
+        className="w-full h-full object-cover"
+        viewBox="0 0 1920 1080"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+        preserveAspectRatio="xMidYMid slice"
+      >
+        <defs>
+          <radialGradient id="glamourGlowFull" cx="50%" cy="45%" r="60%">
+            <stop offset="0%" stopColor="#f43f5e" stopOpacity="0.22" />
+            <stop offset="40%" stopColor="#db2777" stopOpacity="0.12" />
+            <stop offset="85%" stopColor="#06080E" stopOpacity="0" />
+          </radialGradient>
+          <linearGradient id="rosePrismGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#fb7185" stopOpacity="0.6" />
+            <stop offset="50%" stopColor="#f43f5e" stopOpacity="0.3" />
+            <stop offset="100%" stopColor="#fda4af" stopOpacity="0.1" />
+          </linearGradient>
+        </defs>
+
+        <circle cx="960" cy="500" r="850" fill="url(#glamourGlowFull)" />
+
+        {/* Fashion Studio Vector Linework (Mannequin & Prism facets) */}
+        <g stroke="#fb7185" opacity="0.3" strokeWidth="1.2" fill="none">
+          {/* Concentric Atelier Mirror Arches */}
+          <path d="M 640 1080 L 640 450 Q 960 150 1280 450 L 1280 1080" strokeWidth="1.6" />
+          <path d="M 720 1080 L 720 490 Q 960 220 1200 490 L 1200 1080" strokeDasharray="6 6" strokeWidth="1.2" />
+          <path d="M 800 1080 L 800 530 Q 960 290 1120 530 L 1120 1080" strokeWidth="1" />
+
+          {/* Symmetrical Glamour Prism Diamond Crest */}
+          <polygon points="960,260 1040,360 960,480 880,360" stroke="#f43f5e" strokeWidth="1.5" />
+          <line x1="960" y1="260" x2="960" y2="480" strokeDasharray="4 4" stroke="#fda4af" />
+          <line x1="880" y1="360" x2="1040" y2="360" strokeDasharray="4 4" stroke="#fda4af" />
+
+          {/* Sweeping Ribbon Flairs */}
+          <path d="M 200 650 Q 600 400 960 650 Q 1320 900 1720 650" stroke="#f43f5e" strokeWidth="1.2" opacity="0.5" />
+          <path d="M 200 700 Q 600 450 960 700 Q 1320 950 1720 700" strokeDasharray="8 6" stroke="#fda4af" opacity="0.35" />
+
+          {/* Tailor's Grid Floor */}
+          <line x1="0" y1="850" x2="1920" y2="850" strokeWidth="1" stroke="#f43f5e" opacity="0.4" />
+          <line x1="0" y1="940" x2="1920" y2="940" strokeWidth="1.2" stroke="#f43f5e" opacity="0.4" />
+        </g>
+
+        {/* Floating Rose/Cherry Blossom Sparkles */}
+        {petals.map((p) => (
+          <circle
+            key={p.id}
+            cx={`${p.x}%`}
+            cy={`${p.y}%`}
+            r={p.size}
+            fill={p.id % 2 === 0 ? '#fb7185' : '#fda4af'}
+            opacity={p.opacity}
+          />
+        ))}
+      </svg>
+    </div>
+  );
+}
+

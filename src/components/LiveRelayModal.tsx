@@ -34,13 +34,19 @@ export const LiveRelayModal: React.FC<LiveRelayModalProps> = ({
   const isConnected = status === 'in_game_active' || status === 'in_game_synced' || isGameRunning;
 
   const modalContent = (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-6 bg-black/85 backdrop-blur-md animate-fade-in">
+    <div
+      role="dialog"
+      aria-modal="true"
+      className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-6 bg-black/85 backdrop-blur-md animate-fade-in app-no-drag"
+      style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
+    >
       <div
-        className={`w-full max-w-xl rounded-2xl border shadow-2xl overflow-hidden flex flex-col max-h-[90vh] transition-all duration-200 ${
+        className={`w-full max-w-xl rounded-2xl border shadow-2xl overflow-hidden flex flex-col max-h-[90vh] transition-all duration-200 app-no-drag ${
           isDarkMode
             ? 'bg-[#0B101B] border-cyan-950/80 text-slate-100 shadow-[0_0_60px_rgba(0,0,0,0.9)]'
             : 'bg-white border-slate-200 text-slate-900'
         }`}
+        style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
       >
         {/* Modal Header */}
         <div

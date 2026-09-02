@@ -152,8 +152,18 @@
   user-select: none;
 }
 
-.app-no-drag {
-  -webkit-app-region: no-drag;
+.app-no-drag,
+[data-no-drag="true"],
+button,
+input,
+textarea,
+select,
+a,
+[role="button"],
+[role="dialog"],
+.modal-overlay,
+.fixed.inset-0 {
+  -webkit-app-region: no-drag !important;
 }
 
 

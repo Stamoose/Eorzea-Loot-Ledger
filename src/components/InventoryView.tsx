@@ -31,6 +31,7 @@ import { InventorySlot, StorageLocation, ItemCategory, FFXIVItem } from '../type
 import { getSmartIconFallback } from '../services/ffxivApiService';
 import { FFXIVItemIcon } from './FFXIVItemIcon';
 import { checkItemSafeToDiscard } from '../utils/relicProgressManager';
+import { identifyRelicWeapon } from '../utils/relicWeaponData';
 
 interface InventoryViewProps {
   inventory: InventorySlot[];
@@ -55,9 +56,11 @@ const getRarityVisuals = (slot: InventorySlot, isDarkMode: boolean) => {
   const rawRarity = slot.item.rarity || 'common';
   const verdict = slot.item.utility?.verdict;
   const name = slot.item.name || '';
+  const relicInfo = identifyRelicWeapon(name);
   
   let effectiveRarity: 'relic' | 'rare' | 'uncommon' | 'aetherial' | 'common' = 'common';
   if (
+    relicInfo ||
     rawRarity === 'relic' ||
     verdict === 'relic_essential' ||
     name.includes('Relic') ||
@@ -86,19 +89,31 @@ const getRarityVisuals = (slot: InventorySlot, isDarkMode: boolean) => {
         : 'bg-amber-50/70 border-amber-300 shadow-amber-100 ring-1 ring-amber-300/40',
       badgeClass: isDarkMode ? 'bg-amber-500/20 text-amber-300 border-amber-400/40' : 'bg-amber-100 text-amber-800 border-amber-300',
       label: 'Pinned',
+      relicInfo,
     };
   }
 
   switch (effectiveRarity) {
-    case 'relic':
+    case 'relic': {
+      let relicLabel = 'Relic Tier';
+      if (relicInfo) {
+        const seriesShort = relicInfo.series.replace(/ \([^)]*\)/, '');
+        relicLabel = relicInfo.isComplete
+          ? `${seriesShort} ${relicInfo.step}/${relicInfo.totalSteps} (Complete)`
+          : `${seriesShort} ${relicInfo.step}/${relicInfo.totalSteps}`;
+      }
       return {
         effectiveRarity,
         cardClass: isDarkMode
-          ? 'bg-gradient-to-b from-purple-950/20 via-[#0B101B] to-[#0B101B] border-purple-500/45 hover:border-purple-400 shadow-[0_0_15px_rgba(168,85,247,0.12)] hover:shadow-[0_0_25px_rgba(168,85,247,0.25)]'
-          : 'bg-white border-purple-200 hover:border-purple-400 shadow-sm hover:shadow-md',
-        badgeClass: isDarkMode ? 'bg-purple-950/80 text-purple-300 border-purple-500/40' : 'bg-purple-100 text-purple-800 border-purple-200',
-        label: 'Relic Tier',
+          ? 'bg-gradient-to-b from-purple-950/25 via-[#0B101B] to-[#0B101B] border-purple-500/50 hover:border-purple-400 shadow-[0_0_18px_rgba(168,85,247,0.18)] hover:shadow-[0_0_28px_rgba(168,85,247,0.3)]'
+          : 'bg-white border-purple-300 hover:border-purple-400 shadow-sm hover:shadow-md',
+        badgeClass: isDarkMode
+          ? 'bg-purple-950/90 text-purple-300 border-purple-500/50 shadow-[0_0_10px_rgba(168,85,247,0.35)]'
+          : 'bg-purple-100 text-purple-900 border-purple-300 font-semibold',
+        label: relicLabel,
+        relicInfo,
       };
+    }
     case 'rare':
       return {
         effectiveRarity,
@@ -107,6 +122,7 @@ const getRarityVisuals = (slot: InventorySlot, isDarkMode: boolean) => {
           : 'bg-white border-blue-200 hover:border-blue-400 shadow-sm hover:shadow-md',
         badgeClass: isDarkMode ? 'bg-blue-950/80 text-cyan-300 border-cyan-500/40' : 'bg-sky-100 text-sky-800 border-sky-200',
         label: 'Rare',
+        relicInfo: null,
       };
     case 'uncommon':
       return {
@@ -116,6 +132,7 @@ const getRarityVisuals = (slot: InventorySlot, isDarkMode: boolean) => {
           : 'bg-white border-emerald-200 hover:border-emerald-400 shadow-sm hover:shadow-md',
         badgeClass: isDarkMode ? 'bg-emerald-950/80 text-emerald-300 border-emerald-500/40' : 'bg-emerald-100 text-emerald-800 border-emerald-200',
         label: 'Uncommon',
+        relicInfo: null,
       };
     case 'aetherial':
       return {
@@ -125,6 +142,7 @@ const getRarityVisuals = (slot: InventorySlot, isDarkMode: boolean) => {
           : 'bg-white border-amber-200 hover:border-amber-400 shadow-sm hover:shadow-md',
         badgeClass: isDarkMode ? 'bg-amber-950/80 text-amber-300 border-amber-500/40' : 'bg-amber-100 text-amber-800 border-amber-200',
         label: 'Aetherial',
+        relicInfo: null,
       };
     default:
       return {
@@ -134,6 +152,7 @@ const getRarityVisuals = (slot: InventorySlot, isDarkMode: boolean) => {
           : 'bg-white border-slate-200 hover:border-slate-300 shadow-sm hover:shadow-md',
         badgeClass: isDarkMode ? 'bg-[#07090E] text-slate-400 border-cyan-950/80' : 'bg-slate-100 text-slate-600 border-slate-200',
         label: slot.item.category === 'Crafting Material' ? 'Material' : 'Standard',
+        relicInfo: null,
       };
   }
 };
@@ -217,7 +236,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
       });
     }
 
-    tabs.push({ id: 'armory_chest', label: 'Armory & Glamour', icon: '👗' });
+    tabs.push({ id: 'armory_chest', label: 'Armoury Storage', icon: '🛡️' });
     return tabs;
   }, [inventory]);
 
@@ -376,7 +395,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
       
       {/* Location Sub-Tabs Bar */}
       <div className={`flex items-center justify-between overflow-x-auto pb-1 gap-1 border-b ${
-        isDarkMode ? 'border-cyan-950/50' : 'border-slate-200/50'
+        isDarkMode ? 'border-orange-950/50' : 'border-slate-200/50'
       }`}>
         <div className="flex space-x-1.5 min-w-max p-1">
           {locationTabs.map((tab) => {
@@ -389,10 +408,10 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all ${
                   isSelected
                     ? isDarkMode
-                      ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-400/60 shadow-[0_0_12px_rgba(34,211,238,0.3)] font-bold'
-                      : 'bg-amber-600 text-white shadow-sm'
+                      ? 'bg-orange-500/20 text-orange-300 border border-orange-400/60 shadow-[0_0_12px_rgba(249,115,22,0.3)] font-bold'
+                      : 'bg-orange-600 text-white shadow-sm'
                     : isDarkMode
-                    ? 'bg-[#0B101B]/70 hover:bg-[#121927] text-slate-400 hover:text-slate-100 border border-cyan-950/60'
+                    ? 'bg-[#0B101B]/70 hover:bg-[#121927] text-slate-400 hover:text-slate-100 border border-orange-950/60'
                     : 'bg-white hover:bg-slate-100 text-slate-600 border border-slate-200'
                 }`}
               >
@@ -401,7 +420,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                 <span
                   className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono ${
                     isSelected
-                      ? isDarkMode ? 'bg-cyan-950 text-cyan-300 border border-cyan-500/40' : 'bg-amber-700 text-white'
+                      ? isDarkMode ? 'bg-orange-950 text-orange-300 border border-orange-500/40' : 'bg-orange-700 text-white'
                       : isDarkMode ? 'bg-[#07090E] text-slate-400' : 'bg-slate-100 text-slate-600'
                   }`}
                 >
@@ -417,17 +436,17 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
       <div
         className={`p-4 rounded-2xl border space-y-3.5 shadow-md ${
           isDarkMode
-            ? 'bg-[#0B101B]/85 border-cyan-950/70 backdrop-blur-xl shadow-[0_4px_30px_rgba(0,0,0,0.5)]'
+            ? 'bg-[#0B101B]/85 border-orange-950/70 backdrop-blur-xl shadow-[0_4px_30px_rgba(0,0,0,0.5)]'
             : 'bg-white border-slate-200'
         }`}
       >
         {syncFeedback && (
-          <div className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-cyan-500/15 border border-cyan-400/50 text-cyan-300 flex items-center justify-between animate-fade-in shadow-[0_0_12px_rgba(34,211,238,0.2)]">
+          <div className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-orange-500/15 border border-orange-400/50 text-orange-300 flex items-center justify-between animate-fade-in shadow-[0_0_12px_rgba(249,115,22,0.2)]">
             <span className="flex items-center gap-2">
-              <Zap className="w-3.5 h-3.5 text-cyan-400 animate-pulse" />
+              <Zap className="w-3.5 h-3.5 text-orange-400 animate-pulse" />
               {syncFeedback}
             </span>
-            <button onClick={() => setSyncFeedback(null)} className="text-cyan-400/70 hover:text-cyan-200 text-xs">
+            <button onClick={() => setSyncFeedback(null)} className="text-orange-400/70 hover:text-orange-200 text-xs">
               ✕
             </button>
           </div>
@@ -444,11 +463,11 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
               placeholder="Search by item, quest, recipe, or note..."
               className={`w-full pl-9 pr-8 py-2 text-xs rounded-xl border outline-none transition-all ${
                 isDarkMode
-                  ? 'bg-[#07090E]/90 border-cyan-950/80 focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400/40 text-slate-100 placeholder-slate-500'
-                  : 'bg-slate-50 border-slate-300 focus:border-amber-500 text-slate-900 placeholder-slate-400'
+                  ? 'bg-[#07090E]/90 border-orange-950/80 focus:border-orange-400 focus:ring-1 focus:ring-orange-400/40 text-slate-100 placeholder-slate-500'
+                  : 'bg-slate-50 border-slate-300 focus:border-orange-500 text-slate-900 placeholder-slate-400'
               }`}
             />
-            <Search className="w-4 h-4 text-cyan-500/70 absolute left-3 top-2.5" />
+            <Search className="w-4 h-4 text-orange-500/70 absolute left-3 top-2.5" />
             {searchQuery && (
               <button
                 onClick={() => setSearchQuery('')}
@@ -470,7 +489,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                 onChange={(e) => setSortBy(e.target.value as any)}
                 className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold border outline-none cursor-pointer ${
                   isDarkMode
-                    ? 'bg-[#07090E] border-cyan-950/80 text-slate-100 focus:border-cyan-400'
+                    ? 'bg-[#07090E] border-orange-950/80 text-slate-100 focus:border-orange-400'
                     : 'bg-white border-slate-300 text-slate-800'
                 }`}
               >
@@ -487,7 +506,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
 
         {/* Category Filter Chips & Quick Toggles */}
         <div className={`flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t ${
-          isDarkMode ? 'border-cyan-950/60' : 'border-slate-200/40'
+          isDarkMode ? 'border-orange-950/60' : 'border-slate-200/40'
         }`}>
           <div className="flex flex-wrap items-center gap-1.5">
             {CATEGORY_CHIPS.map((cat) => (
@@ -497,10 +516,10 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                 className={`px-2.5 py-1 rounded-xl text-[11px] font-semibold transition-all ${
                   selectedCategory === cat
                     ? isDarkMode
-                      ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-400/50 shadow-[0_0_10px_rgba(34,211,238,0.25)]'
-                      : 'bg-amber-100 text-amber-900 border border-amber-300 font-bold'
+                      ? 'bg-orange-500/20 text-orange-300 border border-orange-400/50 shadow-[0_0_10px_rgba(249,115,22,0.25)]'
+                      : 'bg-orange-100 text-orange-900 border border-orange-300 font-bold'
                     : isDarkMode
-                    ? 'bg-[#07090E] text-slate-400 hover:bg-[#121927] hover:text-slate-200 border border-cyan-950/60'
+                    ? 'bg-[#07090E] text-slate-400 hover:bg-[#121927] hover:text-slate-200 border border-orange-950/60'
                     : 'bg-slate-100 text-slate-600 hover:bg-slate-200 border border-slate-200'
                 }`}
               >
@@ -511,37 +530,37 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
 
           <div className="flex items-center gap-3 text-xs">
             <label className={`flex items-center gap-1.5 cursor-pointer font-medium transition-colors ${
-              isDarkMode ? 'text-slate-300 hover:text-cyan-300' : 'text-slate-600 hover:text-slate-900'
+              isDarkMode ? 'text-slate-300 hover:text-orange-300' : 'text-slate-600 hover:text-slate-900'
             }`}>
               <input
                 type="checkbox"
                 checked={filterGoalsOnly}
                 onChange={(e) => setFilterGoalsOnly(e.target.checked)}
-                className="w-3.5 h-3.5 text-cyan-400 rounded accent-cyan-400"
+                className="w-3.5 h-3.5 text-orange-400 rounded accent-orange-400"
               />
               <span>🎯 Goals Only</span>
             </label>
 
             <label className={`flex items-center gap-1.5 cursor-pointer font-medium transition-colors ${
-              isDarkMode ? 'text-slate-300 hover:text-amber-300' : 'text-slate-600 hover:text-slate-900'
+              isDarkMode ? 'text-slate-300 hover:text-orange-300' : 'text-slate-600 hover:text-slate-900'
             }`}>
               <input
                 type="checkbox"
                 checked={filterHighValue}
                 onChange={(e) => setFilterHighValue(e.target.checked)}
-                className="w-3.5 h-3.5 text-amber-400 rounded accent-amber-400"
+                className="w-3.5 h-3.5 text-orange-400 rounded accent-orange-400"
               />
               <span>💰 High Value</span>
             </label>
 
             <label className={`flex items-center gap-1.5 cursor-pointer font-medium transition-colors ${
-              isDarkMode ? 'text-slate-300 hover:text-purple-300' : 'text-slate-600 hover:text-slate-900'
+              isDarkMode ? 'text-slate-300 hover:text-orange-300' : 'text-slate-600 hover:text-slate-900'
             }`}>
               <input
                 type="checkbox"
                 checked={filterHQOnly}
                 onChange={(e) => setFilterHQOnly(e.target.checked)}
-                className="w-3.5 h-3.5 text-cyan-400 rounded accent-cyan-400"
+                className="w-3.5 h-3.5 text-orange-400 rounded accent-orange-400"
               />
               <span>✨ HQ Only</span>
             </label>
@@ -725,12 +744,16 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                         </span>
                       </div>
                       <h4 className={`font-bold text-sm leading-snug truncate transition-colors ${
-                        isDarkMode ? 'text-slate-100 group-hover:text-cyan-300' : 'text-slate-900 group-hover:text-amber-600'
+                        isDarkMode ? 'text-slate-100 group-hover:text-orange-300' : 'text-slate-900 group-hover:text-orange-600'
                       }`}>
                         {slot.item.name}
                       </h4>
                       <p className={`text-[11px] truncate mt-0.5 ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                        Location: <span className="font-semibold">{slot.retainerName ? `Retainer: ${slot.retainerName}` : (locationTabs.find((t) => t.id === slot.location)?.label || slot.location)}</span>
+                        Location: <span className="font-semibold">
+                          {slot.retainerName && !slot.retainerName.includes('Span<') && !slot.retainerName.includes('System.') && slot.retainerName.toLowerCase() !== 'null'
+                            ? `Retainer: ${slot.retainerName}`
+                            : (locationTabs.find((t) => t.id === slot.location)?.label || (slot.location?.startsWith('retainer_') ? `Retainer ${slot.location.replace('retainer_', '')}` : slot.location))}
+                        </span>
                         {typeof slot.slotIndex === 'number' && (
                           <span className={`ml-1.5 px-1.5 py-0.2 rounded text-[10px] font-mono ${
                             isDarkMode ? 'bg-cyan-950/70 text-cyan-300 border border-cyan-800/40' : 'bg-slate-100 text-slate-700'
@@ -742,32 +765,57 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                     </div>
                   </div>
 
-                  {/* Primary Utility Badge ("What it's good for") */}
-                  <div
-                    className={`px-2.5 py-1.5 rounded-xl border text-xs flex items-center justify-between transition-colors ${
-                      slot.item.utility.verdict === 'relic_essential'
-                        ? isDarkMode ? 'bg-purple-950/50 border-purple-500/40 text-purple-300 shadow-[0_0_10px_rgba(168,85,247,0.15)]' : 'bg-purple-50 border-purple-200 text-purple-800'
-                        : slot.item.utility.verdict === 'high_value_craft'
-                        ? isDarkMode ? 'bg-amber-950/50 border-amber-500/40 text-amber-300 shadow-[0_0_10px_rgba(245,158,11,0.15)]' : 'bg-amber-50 border-amber-200 text-amber-800'
-                        : slot.item.utility.verdict === 'raid_exchange'
-                        ? isDarkMode ? 'bg-cyan-950/50 border-cyan-500/40 text-cyan-300 shadow-[0_0_10px_rgba(34,211,238,0.15)]' : 'bg-sky-50 border-sky-200 text-sky-800'
-                        : slot.item.utility.verdict === 'gc_turnin'
-                        ? isDarkMode ? 'bg-emerald-950/50 border-emerald-500/40 text-emerald-300 shadow-[0_0_10px_rgba(16,185,129,0.15)]' : 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                        : isDarkMode ? 'bg-[#07090E] border-cyan-950/80 text-slate-400' : 'bg-slate-50 border-slate-200 text-slate-600'
-                    }`}
-                  >
-                    <div className="flex items-center gap-1.5 truncate">
-                      {slot.item.utility.verdict === 'relic_essential' && <Award className="w-3.5 h-3.5 flex-shrink-0 text-purple-400" />}
-                      {slot.item.utility.verdict === 'high_value_craft' && <Hammer className="w-3.5 h-3.5 flex-shrink-0 text-amber-400" />}
-                      {slot.item.utility.verdict === 'raid_exchange' && <Sparkles className="w-3.5 h-3.5 flex-shrink-0 text-cyan-400" />}
-                      {slot.item.utility.verdict === 'gc_turnin' && <Shield className="w-3.5 h-3.5 flex-shrink-0 text-emerald-400" />}
-                      {slot.item.utility.verdict === 'sell_market' && <Coins className="w-3.5 h-3.5 flex-shrink-0 text-amber-400" />}
-                      <span className="font-semibold truncate">{slot.item.utility.verdictLabel}</span>
+                  {/* Relic Progression Stage Callout if identified relic weapon */}
+                  {rarityVisuals.relicInfo && (
+                    <div className={`px-2.5 py-1.5 rounded-xl border text-xs flex items-center justify-between transition-colors ${
+                      isDarkMode
+                        ? 'bg-purple-950/60 border-purple-500/50 text-purple-200 shadow-[0_0_12px_rgba(168,85,247,0.2)]'
+                        : 'bg-purple-50 border-purple-200 text-purple-900'
+                    }`}>
+                      <div className="flex items-center gap-1.5 truncate">
+                        <Award className="w-3.5 h-3.5 flex-shrink-0 text-purple-400 animate-pulse" />
+                        <span className="font-semibold truncate">
+                          {rarityVisuals.relicInfo.series}: {rarityVisuals.relicInfo.stepName}
+                        </span>
+                      </div>
+                      <span className={`text-[10px] font-mono font-bold px-1.5 py-0.2 rounded border flex-shrink-0 ${
+                        rarityVisuals.relicInfo.isComplete
+                          ? 'bg-emerald-950 text-emerald-300 border-emerald-500/50'
+                          : 'bg-purple-900/80 text-purple-200 border-purple-400/40'
+                      }`}>
+                        {rarityVisuals.relicInfo.step}/{rarityVisuals.relicInfo.totalSteps} {rarityVisuals.relicInfo.isComplete ? '★ Max' : 'Steps'}
+                      </span>
                     </div>
-                    <span className="text-[10px] opacity-75 font-mono ml-1 flex-shrink-0">
-                      View info &rarr;
-                    </span>
-                  </div>
+                  )}
+
+                  {/* Primary Utility Badge ("What it's good for") */}
+                  {!rarityVisuals.relicInfo && (
+                    <div
+                      className={`px-2.5 py-1.5 rounded-xl border text-xs flex items-center justify-between transition-colors ${
+                        slot.item.utility.verdict === 'relic_essential'
+                          ? isDarkMode ? 'bg-purple-950/50 border-purple-500/40 text-purple-300 shadow-[0_0_10px_rgba(168,85,247,0.15)]' : 'bg-purple-50 border-purple-200 text-purple-800'
+                          : slot.item.utility.verdict === 'high_value_craft'
+                          ? isDarkMode ? 'bg-amber-950/50 border-amber-500/40 text-amber-300 shadow-[0_0_10px_rgba(245,158,11,0.15)]' : 'bg-amber-50 border-amber-200 text-amber-800'
+                          : slot.item.utility.verdict === 'raid_exchange'
+                          ? isDarkMode ? 'bg-cyan-950/50 border-cyan-500/40 text-cyan-300 shadow-[0_0_10px_rgba(34,211,238,0.15)]' : 'bg-sky-50 border-sky-200 text-sky-800'
+                          : slot.item.utility.verdict === 'gc_turnin'
+                          ? isDarkMode ? 'bg-emerald-950/50 border-emerald-500/40 text-emerald-300 shadow-[0_0_10px_rgba(16,185,129,0.15)]' : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                          : isDarkMode ? 'bg-[#07090E] border-cyan-950/80 text-slate-400' : 'bg-slate-50 border-slate-200 text-slate-600'
+                      }`}
+                    >
+                      <div className="flex items-center gap-1.5 truncate">
+                        {slot.item.utility.verdict === 'relic_essential' && <Award className="w-3.5 h-3.5 flex-shrink-0 text-purple-400" />}
+                        {slot.item.utility.verdict === 'high_value_craft' && <Hammer className="w-3.5 h-3.5 flex-shrink-0 text-amber-400" />}
+                        {slot.item.utility.verdict === 'raid_exchange' && <Sparkles className="w-3.5 h-3.5 flex-shrink-0 text-cyan-400" />}
+                        {slot.item.utility.verdict === 'gc_turnin' && <Shield className="w-3.5 h-3.5 flex-shrink-0 text-emerald-400" />}
+                        {slot.item.utility.verdict === 'sell_market' && <Coins className="w-3.5 h-3.5 flex-shrink-0 text-amber-400" />}
+                        <span className="font-semibold truncate">{slot.item.utility.verdictLabel}</span>
+                      </div>
+                      <span className="text-[10px] opacity-75 font-mono ml-1 flex-shrink-0">
+                        View info &rarr;
+                      </span>
+                    </div>
+                  )}
 
                   {/* Purpose Note / Quest Goal Tag */}
                   {slot.purposeNote && (

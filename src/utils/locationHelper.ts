@@ -27,6 +27,7 @@ export const STORAGE_LOCATION_NAMES: Record<StorageLocation, string> = {
   retainer_10: 'Retainer 10',
   armory_chest: 'Armory Chest',
   glamour_dresser: 'Glamour Dresser',
+  armoire: 'Armoire',
   fc_chest: 'Free Company Chest',
 };
 

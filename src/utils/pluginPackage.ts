@@ -699,10 +699,21 @@ namespace EorzeaLootLedger
                         var activeRet = retainerManager->GetActiveRetainer();
                         if (activeRet != null && activeRet->RetainerId != 0)
                         {
-                            var name = activeRet->Name.ToString();
-                            if (!string.IsNullOrWhiteSpace(name))
+                            try
                             {
-                                activeRetainerName = name;
+                                byte[] rawBytes = activeRet->Name.ToArray();
+                                int nullPos = System.Array.IndexOf(rawBytes, (byte)0);
+                                int byteLen = nullPos >= 0 ? nullPos : rawBytes.Length;
+                                string decodedName = System.Text.Encoding.UTF8.GetString(rawBytes, 0, byteLen).Trim();
+
+                                if (!string.IsNullOrWhiteSpace(decodedName) && !decodedName.StartsWith("System."))
+                                {
+                                    activeRetainerName = decodedName;
+                                }
+                            }
+                            catch
+                            {
+                                activeRetainerName = string.Empty;
                             }
 
                             for (int i = 0; i < 10; i++)

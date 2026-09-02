@@ -6,6 +6,7 @@ import { ItemUtilityModal } from './components/ItemUtilityModal';
 import { RelicAndQuestPlanner } from './components/RelicAndQuestPlanner';
 import { EncyclopediaView } from './components/EncyclopediaView';
 import { StorageAnalytics } from './components/StorageAnalytics';
+import { GlamourView } from './components/GlamourView';
 import { AiLootAdvisor } from './components/AiLootAdvisor';
 import { CharacterGearView } from './components/CharacterGearView';
 import { LiveRelayModal } from './components/LiveRelayModal';
@@ -75,7 +76,7 @@ export default function App() {
 
   // Active Navigation Tab
   const [activeTab, setActiveTab] = useState<
-    'inventory' | 'gear' | 'relic_planner' | 'encyclopedia' | 'analytics'
+    'inventory' | 'gear' | 'relic_planner' | 'encyclopedia' | 'glamour' | 'analytics'
   >('inventory');
 
   // AI Advisor Prompt State
@@ -1635,6 +1636,14 @@ export default function App() {
           <EncyclopediaView
             inventory={inventory}
             onSelectItem={(item) => setSelectedInspectItem({ item, slot: null })}
+            isDarkMode={isDarkMode}
+          />
+        )}
+
+        {activeTab === 'glamour' && (
+          <GlamourView
+            inventory={inventory}
+            onSelectItem={(item, slot) => setSelectedInspectItem({ item, slot })}
             isDarkMode={isDarkMode}
           />
         )}

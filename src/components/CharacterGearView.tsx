@@ -32,6 +32,7 @@ import { LodestoneCharacter, GearItem, GearSlotKey, GearUpgradeOption, Character
 import { buildDynamicGearSetFromLodestone } from '../data/gearDatabase';
 import { FFXIVItemIcon } from './FFXIVItemIcon';
 import { formatJobName } from '../utils/jobHelper';
+import { resolveMateriaInfo } from '../utils/materiaHelper';
 
 interface CharacterGearViewProps {
   character: LodestoneCharacter;
@@ -200,47 +201,30 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
           {/* LEFT COLUMN: Main Hand Weapon & Left-Side Armor (Main Hand, Head, Body, Hands, Legs, Feet) */}
           <div className="absolute left-1 sm:left-4 md:left-6 top-1/2 -translate-y-1/2 flex flex-col gap-2 sm:gap-2.5 z-20 max-w-[220px] sm:max-w-[280px] md:max-w-[320px] w-full">
             
-            {/* 1. MAIN HAND (WEAPON) + OFF HAND (SHIELD) */}
+            {/* 1. MAIN HAND (WEAPON) */}
             {activeGearSet.slots.main_hand && (
-              <div className="flex flex-col gap-1.5 w-full">
-                {activeGearSet.slots.off_hand ? (
-                  <div className="grid grid-cols-2 gap-1.5 w-full">
-                    <GearCalloutCard
-                      item={activeGearSet.slots.main_hand}
-                      slotKey="main_hand"
-                      isPinned={pinnedSlotKey === 'main_hand'}
-                      isActive={activeSlotKey === 'main_hand'}
-                      align="left"
-                      compact
-                      hasGameTag
-                      onHover={() => handleSlotHover('main_hand')}
-                      onClick={() => handleSlotClick('main_hand')}
-                    />
-                    <GearCalloutCard
-                      item={activeGearSet.slots.off_hand}
-                      slotKey="off_hand"
-                      isPinned={pinnedSlotKey === 'off_hand'}
-                      isActive={activeSlotKey === 'off_hand'}
-                      align="left"
-                      compact
-                      hasGameTag
-                      onHover={() => handleSlotHover('off_hand')}
-                      onClick={() => handleSlotClick('off_hand')}
-                    />
-                  </div>
-                ) : (
-                  <GearCalloutCard
-                    item={activeGearSet.slots.main_hand}
-                    slotKey="main_hand"
-                    isPinned={pinnedSlotKey === 'main_hand'}
-                    isActive={activeSlotKey === 'main_hand'}
-                    align="left"
-                    hasGameTag
-                    onHover={() => handleSlotHover('main_hand')}
-                    onClick={() => handleSlotClick('main_hand')}
-                  />
-                )}
-              </div>
+              <GearCalloutCard
+                item={activeGearSet.slots.main_hand}
+                slotKey="main_hand"
+                isPinned={pinnedSlotKey === 'main_hand'}
+                isActive={activeSlotKey === 'main_hand'}
+                align="left"
+                onHover={() => handleSlotHover('main_hand')}
+                onClick={() => handleSlotClick('main_hand')}
+              />
+            )}
+
+            {/* OFF HAND (SHIELD / SECONDARY) */}
+            {activeGearSet.slots.off_hand && (
+              <GearCalloutCard
+                item={activeGearSet.slots.off_hand}
+                slotKey="off_hand"
+                isPinned={pinnedSlotKey === 'off_hand'}
+                isActive={activeSlotKey === 'off_hand'}
+                align="left"
+                onHover={() => handleSlotHover('off_hand')}
+                onClick={() => handleSlotClick('off_hand')}
+              />
             )}
 
             {/* 2. HEAD SLOT */}
@@ -443,15 +427,19 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
                         <span className="text-[10px] text-cyan-300 font-semibold">Materia:</span>
                         {(currentItem.meldedMateria && currentItem.meldedMateria.length > 0) ? (
                           (currentItem.meldedMateria || []).map((m, mIdx) => {
-                            const style = getMateriaColor(m.stat || m.name);
+                            const resolved = resolveMateriaInfo(m);
+                            const val = resolved?.value ?? m.value ?? 54;
+                            const statName = resolved?.stat || m.stat || 'Substat';
+                            const statAbbr = resolved?.statAbbr || (m.stat || m.name || 'MELD').slice(0, 4);
+                            const style = resolved?.colorClass || getMateriaColor(statName);
                             return (
                               <span
                                 key={mIdx}
                                 className={`inline-flex items-center gap-1 text-[10px] font-mono font-bold px-1.5 py-0.2 rounded-full ${style.bg}/20 border ${style.border} ${style.text} ${style.glow}`}
-                                title={`${m.name || 'Materia'}: +${m.value || 54} ${m.stat || 'Substat'}`}
+                                title={`${resolved?.name || m.name || 'Materia'}: +${val} ${statName}`}
                               >
                                 <span className={`w-1.5 h-1.5 rounded-full ${style.bg} animate-pulse`} />
-                                +{m.value || 54} {(m.stat || m.name || 'MELD').slice(0, 4)}
+                                +{val} {statAbbr}
                               </span>
                             );
                           })
@@ -637,7 +625,7 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
                     <div>
                       <div className="flex items-center justify-between gap-1 mb-1">
                         <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400">
-                          Peak Tier Achieved
+                          {currentItem.itemLevel >= 730 ? 'Peak Tier Achieved' : 'Equipment Level'}
                         </span>
                         <span className="text-[10px] font-mono font-bold px-1.5 py-0.2 rounded bg-emerald-950 border border-emerald-500/40 text-emerald-300">
                           IL {currentItem.itemLevel}
@@ -648,16 +636,16 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
                       </h4>
                       <div className="flex flex-wrap gap-1.5 my-1">
                         <span className="text-[10px] px-1.5 py-0.2 rounded bg-emerald-950/60 border border-emerald-500/30 text-emerald-300 font-mono font-semibold">
-                          Best-in-Slot
+                          {currentItem.itemLevel >= 730 ? 'Best-in-Slot' : `Tier IL ${currentItem.itemLevel}`}
                         </span>
                         <span className="text-[10px] px-1.5 py-0.2 rounded bg-slate-900 border border-slate-700 text-slate-300 font-mono font-semibold">
-                          Optimal Tier
+                          {currentItem.rarity === 'relic' ? 'Relic Weapon' : 'Active Gear'}
                         </span>
                       </div>
                     </div>
                     <div className="text-[10px] text-emerald-300 flex items-center gap-1 font-mono truncate">
                       <CheckCircle2 className="w-3 h-3 text-emerald-400 flex-shrink-0" />
-                      <span>Optimal Progression Tier</span>
+                      <span>{currentItem.itemLevel >= 730 ? 'Optimal Progression Tier' : 'Equipped Gear Piece'}</span>
                     </div>
                   </div>
 
@@ -677,21 +665,37 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
                       </div>
                       <h4 className="text-xs font-bold text-white group-hover:text-cyan-200 truncate">
                         {currentItem.meldedMateria && currentItem.meldedMateria.length > 0
-                          ? `${currentItem.meldedMateria.length} Melded Substats`
-                          : 'Stat Optimization Ready'}
+                          ? currentItem.meldedMateria.map((m) => {
+                              const r = resolveMateriaInfo(m);
+                              return `+${r?.value ?? m.value ?? 54} ${r?.statAbbr || 'Stat'}`;
+                            }).join(', ')
+                          : 'Open Sockets Available'}
                       </h4>
                       <div className="flex flex-wrap gap-1.5 my-1">
-                        <span className="text-[10px] px-1.5 py-0.2 rounded bg-cyan-950/60 border border-cyan-500/30 text-cyan-300 font-mono font-semibold">
-                          Critical Hit Cap
-                        </span>
-                        <span className="text-[10px] px-1.5 py-0.2 rounded bg-indigo-950/60 border border-indigo-500/30 text-indigo-300 font-mono font-semibold">
-                          Direct Hit
-                        </span>
+                        {currentItem.meldedMateria && currentItem.meldedMateria.length > 0 ? (
+                          currentItem.meldedMateria.slice(0, 2).map((m, idx) => {
+                            const r = resolveMateriaInfo(m);
+                            return (
+                              <span key={idx} className="text-[10px] px-1.5 py-0.2 rounded bg-cyan-950/60 border border-cyan-500/30 text-cyan-300 font-mono font-semibold truncate">
+                                +{r?.value ?? m.value ?? 54} {r?.statAbbr || r?.stat || 'Stat'}
+                              </span>
+                            );
+                          })
+                        ) : (
+                          <>
+                            <span className="text-[10px] px-1.5 py-0.2 rounded bg-cyan-950/60 border border-cyan-500/30 text-cyan-300 font-mono font-semibold">
+                              Ready to Meld
+                            </span>
+                            <span className="text-[10px] px-1.5 py-0.2 rounded bg-slate-900 border border-slate-700 text-slate-400 font-mono font-semibold">
+                              {currentItem.materiaSlots || 2} Open Sockets
+                            </span>
+                          </>
+                        )}
                       </div>
                     </div>
                     <div className="text-[10px] text-slate-400 flex items-center gap-1 truncate">
                       <Sparkles className="w-3 h-3 text-cyan-400 flex-shrink-0" />
-                      <span>Grade XI/XII Materia Melds</span>
+                      <span>{currentItem.meldedMateria?.length ? 'Melded Stat Boosts Active' : 'Materia Melds Available'}</span>
                     </div>
                   </div>
 
@@ -998,8 +1002,16 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
 
       {/* Full Upgrade Paths & Location Modal */}
       {isUpgradeModalOpen && currentItem && typeof document !== 'undefined' && createPortal(
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fade-in">
-          <div className="relative w-full max-w-2xl bg-[#0E1422] border border-cyan-500/50 rounded-2xl p-6 shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fade-in app-no-drag"
+          style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
+        >
+          <div
+            className="relative w-full max-w-2xl bg-[#0E1422] border border-cyan-500/50 rounded-2xl p-6 shadow-2xl overflow-hidden max-h-[90vh] flex flex-col app-no-drag"
+            style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
+          >
             
             {/* Modal Header */}
             <div className="flex items-center justify-between pb-4 border-b border-cyan-950/80">
@@ -1262,11 +1274,6 @@ const GearCalloutCard: React.FC<GearCalloutCardProps> = ({
           {item.itemLevel > 1 && (
             <span className="text-[8px] sm:text-[9px] font-mono font-bold text-amber-300">
               IL {item.itemLevel}
-            </span>
-          )}
-          {hasGameTag && (
-            <span className="text-[8px] font-bold px-1 rounded bg-slate-800 text-slate-300">
-              FFXIV
             </span>
           )}
         </div>

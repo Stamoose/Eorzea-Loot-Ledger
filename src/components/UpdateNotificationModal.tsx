@@ -34,12 +34,16 @@ export function UpdateNotificationModal({
   return (
     <div
       id="update-modal-backdrop"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fade-in"
+      role="dialog"
+      aria-modal="true"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fade-in app-no-drag"
+      style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
       onClick={onClose}
     >
       <div
         id="update-modal-container"
-        className="relative w-full max-w-lg overflow-hidden rounded-2xl border border-cyan-500/30 bg-[#0B0F19] text-slate-100 shadow-2xl shadow-cyan-950/50"
+        className="relative w-full max-w-lg overflow-hidden rounded-2xl border border-cyan-500/30 bg-[#0B0F19] text-slate-100 shadow-2xl shadow-cyan-950/50 app-no-drag"
+        style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="h-1.5 w-full bg-gradient-to-r from-[#C9A227] via-cyan-400 to-[#38BDF8]" />

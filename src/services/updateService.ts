@@ -1,7 +1,7 @@
 // Update checker service for Eorzea Loot Ledger
 // Checks GitHub releases for Stamoose/Eorzea-Loot-Ledger
 
-export const CURRENT_APP_VERSION = '1.0.8';
+export const CURRENT_APP_VERSION = '1.0.9';
 export const GITHUB_REPO = 'Stamoose/Eorzea-Loot-Ledger';
 
 export interface AppReleaseInfo {

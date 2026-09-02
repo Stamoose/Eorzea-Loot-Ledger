@@ -115,6 +115,7 @@ export type StorageLocation =
   | 'retainer_10'
   | 'armory_chest'
   | 'glamour_dresser'
+  | 'armoire'
   | 'fc_chest';
 
 export interface RetainerInfo {

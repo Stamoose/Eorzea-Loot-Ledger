@@ -258,12 +258,16 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
   return (
     <div
       id="item-utility-modal"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm animate-fade-in"
+      role="dialog"
+      aria-modal="true"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm animate-fade-in app-no-drag"
+      style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
     >
       <div
-        className={`relative w-full max-w-3xl rounded-2xl shadow-2xl border overflow-hidden transition-all duration-300 max-h-[92vh] flex flex-col ${
+        className={`relative w-full max-w-3xl rounded-2xl shadow-2xl border overflow-hidden transition-all duration-300 max-h-[92vh] flex flex-col app-no-drag ${
           isDarkMode ? 'bg-[#0B101B]/95 border-cyan-950/80 backdrop-blur-2xl text-slate-100 shadow-[0_0_50px_rgba(0,0,0,0.8)]' : 'bg-white border-slate-200 text-slate-900'
         }`}
+        style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
       >
         {/* Modal Header */}
         <div

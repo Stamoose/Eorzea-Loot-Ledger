@@ -1,6 +1,7 @@
 import { FFXIVItem, InventorySlot, ItemCategory, StorageLocation, VerdictType } from '../types/ffxiv';
 import { FFXIV_DATABASE } from '../data/ffxivDatabase';
 import { apiFetch } from './apiConfig';
+import { identifyRelicWeapon } from '../utils/relicWeaponData';
 
 // Fast O(1) indexed lookup maps
 const ffxivDbById = new Map<number, FFXIVItem>();
@@ -181,6 +182,75 @@ export function mapItemUICategoryToAppCategory(categoryInput?: string | number, 
     n.includes('astrometer') ||
     n.includes('shield');
 
+  // Specific token, raid catalog, and currency overrides
+  const isRaidToken =
+    n.includes('catalog') ||
+    n.includes('totem') ||
+    n.includes('feather') ||
+    n.includes('coffer') ||
+    n.includes('holosleeve') ||
+    n.includes('recording') ||
+    n.includes('deltascape') ||
+    n.includes('sigmascape') ||
+    n.includes('alphascape') ||
+    n.includes('edengate') ||
+    n.includes('edengrace') ||
+    n.includes('edenmorn') ||
+    n.includes('edenpromise') ||
+    n.includes('asphodelos') ||
+    n.includes('abyssos') ||
+    n.includes('anabaseios') ||
+    n.includes('light-heavy') ||
+    n.includes('cruiser') ||
+    n.includes('puppet\'s coin') ||
+    n.includes('copied coin') ||
+    n.includes('breach coin') ||
+    n.includes('aglaia coin') ||
+    n.includes('euphrosyne coin') ||
+    n.includes('thaleia coin');
+
+  const isRelicMat =
+    n.includes('meteorite') ||
+    n.includes('scalepowder') ||
+    n.includes('crystal sand') ||
+    n.includes('raw emotion') ||
+    n.includes('singing cluster') ||
+    n.includes('memory of the dying') ||
+    n.includes('timeworn artifact') ||
+    n.includes('compact axilite') ||
+    n.includes('amplifying achondrite') ||
+    n.includes('complementary chondrite');
+
+  const isCurrencyOrVoucher =
+    n.includes('voucher') ||
+    n.includes('bicolor') ||
+    n.includes('nuts') ||
+    n.includes('scrip') ||
+    n.includes('poetics') ||
+    n.includes('coin') ||
+    n.includes('tomestone') ||
+    n.includes('token') ||
+    n.includes('ticket');
+
+  const isFishingOrSeafood =
+    n.includes('fish') ||
+    n.includes('seafood') ||
+    n.includes('bait') ||
+    n.includes('lure') ||
+    n.includes('jig') ||
+    n.includes('minnow') ||
+    n.includes('salmon') ||
+    n.includes('trout') ||
+    n.includes('crab') ||
+    n.includes('squid') ||
+    n.includes('shrimp') ||
+    n.includes('clam');
+
+  if (isRaidToken) return 'Raid Totem & Token';
+  if (isRelicMat) return 'Relic Weapon Material';
+  if (isCurrencyOrVoucher) return 'Currency & Scrip';
+  if (isFishingOrSeafood && !n.includes('rod') && !n.includes('tackle')) return 'Crafting Material';
+
   // Handle numeric Lumina ItemUICategory row IDs if passed as numbers or numeric strings
   const numCat = typeof categoryInput === 'number' ? categoryInput : (typeof categoryInput === 'string' && /^\d+$/.test(categoryInput.trim())) ? parseInt(categoryInput.trim(), 10) : NaN;
   if (!isNaN(numCat)) {
@@ -197,9 +267,9 @@ export function mapItemUICategoryToAppCategory(categoryInput?: string | number, 
       return 'Crafting Material';
     }
     if (numCat === 61 || numCat === 63 || numCat === 85) {
-      if (n.includes('totem') || n.includes('feather') || n.includes('coffer') || n.includes('holosleeve') || n.includes('recording')) return 'Raid Totem & Token';
-      if (n.includes('nuts') || n.includes('voucher') || n.includes('scrip') || n.includes('poetics') || n.includes('coin') || n.includes('tomestone')) return 'Currency & Scrip';
-      if (n.includes('meteorite') || n.includes('scalepowder') || n.includes('crystal sand') || n.includes('raw emotion') || n.includes('singing cluster') || n.includes('memory')) return 'Relic Weapon Material';
+      if (isRaidToken) return 'Raid Totem & Token';
+      if (isCurrencyOrVoucher) return 'Currency & Scrip';
+      if (isRelicMat) return 'Relic Weapon Material';
       return 'Miscellany & Salvage';
     }
   }
@@ -207,18 +277,20 @@ export function mapItemUICategoryToAppCategory(categoryInput?: string | number, 
   const categoryName = typeof categoryInput === 'string' ? categoryInput : '';
 
   if (!categoryName) {
-    if (n.includes('totem') || n.includes('feather') || n.includes('coffer') || n.includes('holosleeve') || n.includes('recording')) return 'Raid Totem & Token';
+    if (isRaidToken) return 'Raid Totem & Token';
     if (n.includes('materia')) return 'Materia & Catalyst';
-    if (n.includes('nuts') || n.includes('voucher') || n.includes('scrip') || n.includes('poetics') || n.includes('coin') || n.includes('tomestone')) return 'Currency & Scrip';
-    if (n.includes('meteorite') || n.includes('scalepowder') || n.includes('crystal sand') || n.includes('raw emotion') || n.includes('singing cluster') || n.includes('memory')) return 'Relic Weapon Material';
+    if (isCurrencyOrVoucher) return 'Currency & Scrip';
+    if (isRelicMat) return 'Relic Weapon Material';
     if (n.includes('tincture') || n.includes('potion') || n.includes('draught') || n.includes('soup') || n.includes('tea') || n.includes('meal') || n.includes('food')) return 'Food & Tincture';
-    if (isGearByName) return 'Gear & Glamour';
+    if (isGearByName && !isFishingOrSeafood) return 'Gear & Glamour';
     return 'Crafting Material';
   }
 
   const cat = String(categoryName).toLowerCase();
+  if (cat.includes('token') || cat.includes('catalog')) return 'Raid Totem & Token';
+  if (cat.includes('currency') || cat.includes('scrip') || cat.includes('coin') || cat.includes('tomestone') || cat.includes('voucher')) return 'Currency & Scrip';
   if (
-    cat.includes('weapon') ||
+    (cat.includes('weapon') ||
     cat.includes('arm') ||
     cat.includes('shield') ||
     cat.includes('head') ||
@@ -231,7 +303,7 @@ export function mapItemUICategoryToAppCategory(categoryInput?: string | number, 
     cat.includes('bracelets') ||
     cat.includes('ring') ||
     cat.includes('soul crystal') ||
-    isGearByName
+    isGearByName) && !isFishingOrSeafood && !isRaidToken
   ) {
     return 'Gear & Glamour';
   }
@@ -240,9 +312,6 @@ export function mapItemUICategoryToAppCategory(categoryInput?: string | number, 
   }
   if (cat.includes('materia') || cat.includes('catalyst') || cat.includes('crystal')) {
     return 'Materia & Catalyst';
-  }
-  if (cat.includes('currency') || cat.includes('token') || cat.includes('scrip') || cat.includes('coin') || cat.includes('tomestone')) {
-    return 'Currency & Scrip';
   }
   if (
     cat.includes('lumber') ||
@@ -262,6 +331,74 @@ export function mapItemUICategoryToAppCategory(categoryInput?: string | number, 
   }
 
   return 'Miscellany & Salvage';
+}
+
+export function getItemRarityVisuals(
+  itemName: string,
+  rawRarity?: string,
+  itemLevel?: number,
+  isDarkMode: boolean = true
+) {
+  const relicInfo = identifyRelicWeapon(itemName);
+  let effectiveRarity = rawRarity || 'common';
+
+  if (relicInfo) {
+    effectiveRarity = 'relic';
+  } else if (rawRarity === 'relic' || (itemName && (itemName.includes('Relic') || itemName.includes('Manderville') || itemName.includes('Resistance') || itemName.includes('Anima') || itemName.includes('Zodiac')))) {
+    effectiveRarity = 'relic';
+  }
+
+  if (effectiveRarity === 'relic' || relicInfo) {
+    const label = relicInfo ? relicInfo.badgeLabel : 'Relic Tier';
+    return {
+      effectiveRarity: 'relic',
+      relicInfo,
+      badgeClass: isDarkMode
+        ? 'bg-fuchsia-950/80 text-fuchsia-300 border border-fuchsia-500/50 shadow-[0_0_10px_rgba(217,70,239,0.3)]'
+        : 'bg-fuchsia-100 text-fuchsia-900 border border-fuchsia-300 shadow-xs',
+      cardClass: isDarkMode
+        ? 'bg-gradient-to-b from-fuchsia-950/25 via-[#0B101B] to-[#0B101B] border-fuchsia-500/50 hover:border-fuchsia-400 shadow-[0_0_16px_rgba(217,70,239,0.15)] hover:shadow-[0_0_24px_rgba(217,70,239,0.3)]'
+        : 'bg-white border-fuchsia-300 hover:border-fuchsia-400 shadow-sm hover:shadow-md',
+      label,
+    };
+  }
+
+  if (effectiveRarity === 'rare') {
+    return {
+      effectiveRarity: 'rare',
+      badgeClass: isDarkMode
+        ? 'bg-blue-950/80 text-cyan-300 border border-cyan-500/40'
+        : 'bg-sky-100 text-sky-800 border border-sky-200',
+      cardClass: isDarkMode
+        ? 'bg-gradient-to-b from-blue-950/20 via-[#0B101B] to-[#0B101B] border-blue-500/45 hover:border-cyan-400 shadow-[0_0_15px_rgba(59,130,246,0.12)]'
+        : 'bg-white border-blue-200 hover:border-blue-400 shadow-sm',
+      label: 'Rare',
+    };
+  }
+
+  if (effectiveRarity === 'uncommon') {
+    return {
+      effectiveRarity: 'uncommon',
+      badgeClass: isDarkMode
+        ? 'bg-emerald-950/80 text-emerald-300 border border-emerald-500/40'
+        : 'bg-emerald-100 text-emerald-800 border border-emerald-200',
+      cardClass: isDarkMode
+        ? 'bg-gradient-to-b from-emerald-950/20 via-[#0B101B] to-[#0B101B] border-emerald-500/45 hover:border-emerald-400 shadow-[0_0_15px_rgba(16,185,129,0.12)]'
+        : 'bg-white border-emerald-200 hover:border-emerald-400 shadow-sm',
+      label: 'Uncommon',
+    };
+  }
+
+  return {
+    effectiveRarity: 'common',
+    badgeClass: isDarkMode
+      ? 'bg-[#07090E] text-slate-400 border border-cyan-950/80'
+      : 'bg-slate-100 text-slate-600 border border-slate-200',
+    cardClass: isDarkMode
+      ? 'bg-[#0B101B]/85 border-cyan-950/70 hover:border-cyan-500/50 backdrop-blur-md'
+      : 'bg-white border-slate-200 hover:border-slate-300 shadow-sm',
+    label: (itemLevel && itemLevel > 1) ? `iLv ${itemLevel}` : 'Standard',
+  };
 }
 
 // Map storage locations from Allagan Tools, Dalamud, or CSV

@@ -80,15 +80,21 @@ export const FFXIVItemIcon: React.FC<FFXIVItemIconProps> = React.memo(({
     ? FFXIV_DATABASE.find((i) => i.id === itemId)
     : null;
 
-  // Detect corrupted or mismatched ore icon on non-ore item or broken legacy icon textures
-  const isSuspectOreIcon =
+  // Detect corrupted, generic UI icons (060000 series are UI/crafting actions), mismatched ore icons or broken legacy icon textures
+  const isSuspectIcon =
     Boolean(
       icon &&
       (icon.includes('21203') ||
         icon.includes('021000/021203') ||
         icon.includes('020000/020001.png') ||
         icon.includes('031000/03152') ||
-        icon.includes('031000/03153')) &&
+        icon.includes('031000/03153') ||
+        icon.includes('/060000/') ||
+        icon.includes('/061000/') ||
+        icon.includes('/062000/') ||
+        icon.includes('/063000/') ||
+        icon.includes('/064000/') ||
+        icon.includes('/065000/')) &&
       category !== 'Crafting Material' &&
       (!name || !name.toLowerCase().includes('ore'))
     );
@@ -97,14 +103,14 @@ export const FFXIVItemIcon: React.FC<FFXIVItemIconProps> = React.memo(({
   const nameCacheKey = (name || '').toLowerCase();
   const cachedUrl = dynamicIconCache.get(cacheKey) || dynamicIconCache.get(nameCacheKey) || null;
 
-  const validPropIcon = icon && icon.trim() !== '' && !icon.includes('020000/020001.png') && !isSuspectOreIcon && !permanentlyFailedIconUrls.has(icon) ? icon : null;
+  const validPropIcon = icon && icon.trim() !== '' && !icon.includes('020000/020001.png') && !isSuspectIcon && !permanentlyFailedIconUrls.has(icon) ? icon : null;
   const initialUrl = (dbMatch?.icon && !permanentlyFailedIconUrls.has(dbMatch.icon) ? dbMatch.icon : null) || validPropIcon || (cachedUrl && !permanentlyFailedIconUrls.has(cachedUrl) ? cachedUrl : null);
   const [activeUrl, setActiveUrl] = useState<string | null>(initialUrl);
 
   // Sync if props change
   useEffect(() => {
     const directUrl = (dbMatch?.icon && !permanentlyFailedIconUrls.has(dbMatch.icon) ? dbMatch.icon : null)
-      || (icon && icon.trim() !== '' && !icon.includes('020000/020001.png') && !isSuspectOreIcon && !permanentlyFailedIconUrls.has(icon) ? icon : null)
+      || (icon && icon.trim() !== '' && !icon.includes('020000/020001.png') && !isSuspectIcon && !permanentlyFailedIconUrls.has(icon) ? icon : null)
       || (cachedUrl && !permanentlyFailedIconUrls.has(cachedUrl) ? cachedUrl : null);
     
     if (directUrl && directUrl !== activeUrl && !permanentlyFailedIconUrls.has(directUrl)) {
@@ -112,9 +118,9 @@ export const FFXIVItemIcon: React.FC<FFXIVItemIconProps> = React.memo(({
       setTriedAltCdn(false);
       setFailedUrl(null);
     }
-  }, [icon, itemId, name, isSuspectOreIcon, dbMatch?.icon, cacheKey, cachedUrl, activeUrl]);
+  }, [icon, itemId, name, isSuspectIcon, dbMatch?.icon, cacheKey, cachedUrl, activeUrl]);
 
-  // Background resolution for custom items without icons
+  // Background resolution for custom items without icons or with invalid icons
   useEffect(() => {
     if (activeUrl && !permanentlyFailedIconUrls.has(activeUrl)) return;
     if ((!name || name.length < 2) && (!itemId || itemId <= 0)) return;
@@ -154,7 +160,26 @@ export const FFXIVItemIcon: React.FC<FFXIVItemIconProps> = React.memo(({
           } catch {}
         }
 
-        // 2. GarlandTools text search
+        // 2. Try server-side name search endpoint
+        if (name && !name.startsWith('Item #')) {
+          try {
+            const searchApiRes = await fetch(`/api/item-search?name=${encodeURIComponent(name)}`);
+            if (searchApiRes.ok) {
+              const searchObj = await searchApiRes.json();
+              if (searchObj && searchObj.item && searchObj.item.icon && !permanentlyFailedIconUrls.has(searchObj.item.icon)) {
+                dynamicIconCache.set(cacheKey, searchObj.item.icon);
+                dynamicIconCache.set(nameCacheKey, searchObj.item.icon);
+                if (isMounted) {
+                  setDynamicIcon(searchObj.item.icon);
+                  setActiveUrl(searchObj.item.icon);
+                }
+                return;
+              }
+            }
+          } catch {}
+        }
+
+        // 3. GarlandTools client-side text search fallback
         if (name && !name.startsWith('Item #')) {
           const res = await fetch(`https://www.garlandtools.org/api/search.php?text=${encodeURIComponent(name)}&lang=en&type=item`);
           if (res.ok) {

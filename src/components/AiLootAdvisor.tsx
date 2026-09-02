@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import Markdown from 'react-markdown';
 import {
   X,
@@ -490,32 +491,37 @@ export const AiLootAdvisor: React.FC<AiLootAdvisorProps> = ({
     );
   };
 
-  return (
+  const modalContent = (
     <div
       id="ai-advisor-drawer"
+      role="dialog"
+      aria-modal="true"
       onClick={(e) => {
         if (e.target === e.currentTarget) {
           onClose();
         }
       }}
-      className="fixed inset-0 z-50 flex items-center justify-end bg-black/80 backdrop-blur-sm animate-fade-in"
+      className="fixed inset-0 z-[100] flex items-center justify-end bg-black/80 backdrop-blur-sm animate-fade-in app-no-drag"
+      style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
     >
       <div
-        className={`relative w-full max-w-2xl h-full shadow-2xl border-l flex flex-col transition-all duration-300 ${
+        className={`relative w-full max-w-2xl h-full shadow-2xl border-l flex flex-col transition-all duration-300 app-no-drag ${
           isDarkMode
             ? 'bg-[#0B101B]/95 border-cyan-950/80 backdrop-blur-2xl text-slate-200 shadow-[0_0_50px_rgba(0,0,0,0.8)]'
             : 'bg-white border-slate-200 text-slate-900'
         }`}
+        style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
       >
         {/* Drawer Header */}
         <div
-          className={`flex items-center justify-between px-6 py-4 border-b flex-shrink-0 ${
+          className={`flex items-center justify-between px-6 py-4 border-b flex-shrink-0 app-no-drag relative z-30 ${
             isDarkMode ? 'border-cyan-950/80 bg-[#07090E]/90' : 'border-slate-100 bg-slate-50'
           }`}
+          style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
         >
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-cyan-500 to-indigo-600 p-0.5 shadow-[0_0_15px_rgba(6,182,212,0.4)] flex items-center justify-center">
-              <div className="w-full h-full bg-[#07090E] rounded-[10px] flex items-center justify-center">
+              <div className="w-full h-full bg-[#07090E] rounded-[9px] flex items-center justify-center">
                 <Bot className="w-5 h-5 text-cyan-400" />
               </div>
             </div>
@@ -547,13 +553,14 @@ export const AiLootAdvisor: React.FC<AiLootAdvisorProps> = ({
               e.stopPropagation();
               onClose();
             }}
-            className={`p-2 rounded-xl border transition-all cursor-pointer ${
+            className={`p-2.5 rounded-xl border transition-all cursor-pointer z-30 app-no-drag hover:scale-105 active:scale-95 ${
               isDarkMode
                 ? 'bg-[#0E1524] hover:bg-[#182338] border-cyan-950/80 hover:border-cyan-400/60 text-slate-300 hover:text-white shadow-sm'
                 : 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-700'
             }`}
+            style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
           >
-            <X className="w-5 h-5 pointer-events-none" />
+            <X className="w-5 h-5" />
           </button>
         </div>
 
@@ -803,4 +810,6 @@ export const AiLootAdvisor: React.FC<AiLootAdvisorProps> = ({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
 };
