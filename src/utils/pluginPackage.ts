@@ -5,8 +5,8 @@ export const PLUGIN_SOURCE_FILES: Record<string, string> = {
   <PropertyGroup>
     <Authors>EorzeaLootLedger</Authors>
     <Company>EorzeaLootLedger</Company>
-    <Version>2.0.0</Version>
-    <Description>Live Dalamud sync plugin for Eorzea Loot Ledger 2.0</Description>
+    <Version>1.0.10</Version>
+    <Description>Live Dalamud sync plugin for Eorzea Loot Ledger v1.0.10</Description>
     <TargetFramework>net10.0-windows</TargetFramework>
     <Platforms>x64</Platforms>
     <Nullable>enable</Nullable>
@@ -23,12 +23,22 @@ export const PLUGIN_SOURCE_FILES: Record<string, string> = {
   "Author": "EorzeaLootLedger",
   "Name": "Eorzea Loot Ledger Sync",
   "InternalName": "EorzeaLootLedger",
-  "AssemblyVersion": "2.0.0.0",
-  "Description": "Hooks real-time FFXIV player bags, chocobo saddlebag, and retainer inventories and streams them directly to your local Eorzea Loot Ledger web app.",
+  "AssemblyVersion": "1.0.10.0",
+  "Description": "Hooks real-time FFXIV player bags, chocobo saddlebag, armoury chest, and retainer inventories and streams them directly to your local Eorzea Loot Ledger web app.",
   "ApplicableVersion": "any",
   "DalamudApiLevel": 15,
-  "Punchline": "Live inventory sync relay for Eorzea Loot Ledger 2.0",
-  "RepoUrl": "https://github.com/EorzeaLootLedger/EorzeaLootLedger"
+  "Tags": [
+    "inventory",
+    "loot",
+    "sync",
+    "ledger",
+    "retainer",
+    "items",
+    "armoury",
+    "bag"
+  ],
+  "Punchline": "Live inventory sync relay for Eorzea Loot Ledger v1.0.10",
+  "RepoUrl": "https://github.com/Stamoose/Eorzea-Loot-Ledger"
 }
 `,
 
@@ -50,7 +60,7 @@ namespace EorzeaLootLedger
         public bool AutoSyncOnZoneChange { get; set; } = true;
         public bool AutoSyncOnInventoryChange { get; set; } = true;
         public bool AutoSyncOnRetainerOpen { get; set; } = true;
-        public bool IncludeArmoryChest { get; set; } = false;
+        public bool IncludeArmoryChest { get; set; } = true;
         public bool IncludeChocoboSaddlebag { get; set; } = true;
         public bool IncludeRetainers { get; set; } = true;
 
@@ -168,6 +178,13 @@ namespace EorzeaLootLedger
                     plugin.Configuration.Save();
                 }
 
+                var armory = plugin.Configuration.IncludeArmoryChest;
+                if (ImGui.Checkbox("Include Armoury Chest Storage", ref armory))
+                {
+                    plugin.Configuration.IncludeArmoryChest = armory;
+                    plugin.Configuration.Save();
+                }
+
                 var saddle = plugin.Configuration.IncludeChocoboSaddlebag;
                 if (ImGui.Checkbox("Include Chocobo Saddlebag (Containers 2000/2001)", ref saddle))
                 {
@@ -280,7 +297,7 @@ namespace EorzeaLootLedger
 
                 ImGui.Spacing();
                 ImGui.Separator();
-                ImGui.TextDisabled("Slash commands: /lootledger or /ell (UI), /loot sync or /ell sync (instant push)");
+                ImGui.TextDisabled("Slash command: /eloot (Toggle Settings UI)");
             }
             this.Visible = visible;
             ImGui.End();
@@ -323,9 +340,7 @@ namespace EorzeaLootLedger
     {
         public string Name => "Eorzea Loot Ledger Sync";
 
-        private const string CommandName = "/lootledger";
-        private const string ShortCommandName = "/ell";
-        private const string ExtraCommandName = "/loot";
+        private const string CommandName = "/eloot";
 
         [PluginService] public static IDalamudPluginInterface PluginInterface { get; private set; } = null!;
         [PluginService] public static ICommandManager CommandManager { get; private set; } = null!;
@@ -353,15 +368,14 @@ namespace EorzeaLootLedger
 
             var cmdInfo = new CommandInfo(OnCommand)
             {
-                HelpMessage = "Opens the Eorzea Loot Ledger live sync window. Use 'sync' to force snapshot push."
+                HelpMessage = "Opens the Eorzea Loot Ledger sync settings."
             };
 
             CommandManager.AddHandler(CommandName, cmdInfo);
-            CommandManager.AddHandler(ShortCommandName, cmdInfo);
-            CommandManager.AddHandler(ExtraCommandName, cmdInfo);
 
             PluginInterface.UiBuilder.Draw += DrawUI;
             PluginInterface.UiBuilder.OpenConfigUi += DrawConfigUI;
+            PluginInterface.UiBuilder.OpenMainUi += DrawConfigUI;
 
             ClientState.TerritoryChanged += OnTerritoryChanged;
             Framework.Update += OnFrameworkUpdate;
@@ -371,13 +385,12 @@ namespace EorzeaLootLedger
         {
             PluginInterface.UiBuilder.Draw -= DrawUI;
             PluginInterface.UiBuilder.OpenConfigUi -= DrawConfigUI;
+            PluginInterface.UiBuilder.OpenMainUi -= DrawConfigUI;
 
             ClientState.TerritoryChanged -= OnTerritoryChanged;
             Framework.Update -= OnFrameworkUpdate;
 
             CommandManager.RemoveHandler(CommandName);
-            CommandManager.RemoveHandler(ShortCommandName);
-            CommandManager.RemoveHandler(ExtraCommandName);
 
             PluginUi.Dispose();
             httpClient.Dispose();
@@ -385,27 +398,7 @@ namespace EorzeaLootLedger
 
         private void OnCommand(string command, string args)
         {
-            var trimmed = args.Trim().ToLowerInvariant();
-            if (trimmed == "sync" || trimmed == "push")
-            {
-                Task.Run(async () =>
-                {
-                    ChatGui.Print("[Loot Ledger] Scanning inventory and sending sync packet...");
-                    var result = await PushInventorySnapshotAsync(force: true);
-                    if (result.Success)
-                    {
-                        ChatGui.Print($"[Loot Ledger] \\u2705 Synced {result.ItemCount} items to web ledger in {result.ElapsedMs}ms!");
-                    }
-                    else
-                    {
-                        ChatGui.PrintError($"[Loot Ledger] \\u26A0\\uFE0F Sync failed ({result.StatusMessage}): {result.ErrorDetail}");
-                    }
-                });
-            }
-            else
-            {
-                PluginUi.Visible = !PluginUi.Visible;
-            }
+            PluginUi.Visible = !PluginUi.Visible;
         }
 
         private void OnTerritoryChanged(uint territoryId)
@@ -639,6 +632,8 @@ namespace EorzeaLootLedger
                             quantity = (int)item->Quantity,
                             isHQ = (item->Flags & InventoryItem.ItemFlags.HighQuality) != 0,
                             location = locKey,
+                            containerId = (int)bagType,
+                            bagIndex = bagIdx,
                             slot = slot
                         });
                     }
@@ -669,6 +664,7 @@ namespace EorzeaLootLedger
                                 quantity = (int)item->Quantity,
                                 isHQ = (item->Flags & InventoryItem.ItemFlags.HighQuality) != 0,
                                 location = "saddlebag",
+                                containerId = (int)saddleType,
                                 slot = slot + slotOffset
                             });
                         }
@@ -772,6 +768,7 @@ namespace EorzeaLootLedger
                                 quantity = (int)item->Quantity,
                                 isHQ = (item->Flags & InventoryItem.ItemFlags.HighQuality) != 0,
                                 location = locKey,
+                                containerId = (int)retType,
                                 retainerName = !string.IsNullOrWhiteSpace(activeRetainerName) ? activeRetainerName : $"Retainer {activeRetainerIndex}",
                                 slot = slot + slotOffset
                             });
@@ -779,42 +776,65 @@ namespace EorzeaLootLedger
                     }
                 }
 
-                // 4. Armoury Chest (All 12 gear compartments: Weapons, Off-Hand, Head, Body, Hands, Legs, Feet, Accessories)
-                var armoryContainers = new (int ContainerId, string CompartmentName)[]
+                // 4. Armoury Chest (All 12 gear compartments: Weapons, Off-Hand, Head, Body, Hands, Legs, Feet, Accessories, Soul Crystal)
+                if (Configuration.IncludeArmoryChest)
                 {
-                    (3200, "Main Hand"),
-                    (3207, "Off Hand"),
-                    (3201, "Head"),
-                    (3202, "Body"),
-                    (3203, "Hands"),
-                    (3205, "Legs"),
-                    (3206, "Feet"),
-                    (3208, "Ears"),
-                    (3209, "Neck"),
-                    (3210, "Wrists"),
-                    (3211, "Rings"),
-                    (3212, "Soul Crystal"),
-                };
-
-                foreach (var (cId, compName) in armoryContainers)
-                {
-                    var container = invManager->GetInventoryContainer((InventoryType)cId);
-                    if (container == null) continue;
-
-                    for (int slot = 0; slot < container->Size; slot++)
+                    var armoryContainers = new (InventoryType Type, string CompartmentName)[]
                     {
-                        var item = container->GetInventorySlot(slot);
-                        if (item == null || item->ItemId == 0) continue;
+                        (InventoryType.ArmoryMainHand, "Main Hand"),
+                        (InventoryType.ArmoryOffHand, "Off Hand"),
+                        (InventoryType.ArmoryHead, "Head"),
+                        (InventoryType.ArmoryBody, "Body"),
+                        (InventoryType.ArmoryHands, "Hands"),
+                        (InventoryType.ArmoryLegs, "Legs"),
+                        (InventoryType.ArmoryFeets, "Feet"),
+                        (InventoryType.ArmoryEar, "Ears"),
+                        (InventoryType.ArmoryNeck, "Neck"),
+                        (InventoryType.ArmoryWrist, "Wrists"),
+                        (InventoryType.ArmoryRings, "Rings"),
+                        (InventoryType.ArmorySoulCrystal, "Soul Crystal"),
+                    };
 
-                        itemsList.Add(new
+                    var armoryEnumTypes = new Dictionary<InventoryType, string>();
+                    foreach (var (t, name) in armoryContainers)
+                    {
+                        armoryEnumTypes[t] = name;
+                    }
+                    foreach (InventoryType invType in Enum.GetValues(typeof(InventoryType)))
+                    {
+                        var typeName = invType.ToString();
+                        if (typeName.StartsWith("Armory") && !typeName.Contains("Waist") && !armoryEnumTypes.ContainsKey(invType))
                         {
-                            itemId = (int)item->ItemId,
-                            quantity = (int)item->Quantity,
-                            isHQ = (item->Flags & InventoryItem.ItemFlags.HighQuality) != 0,
-                            location = "armory_chest",
-                            armorySlot = compName,
-                            slot = slot
-                        });
+                            var friendlyName = typeName.Replace("Armory", "");
+                            if (friendlyName == "Feets") friendlyName = "Feet";
+                            if (friendlyName == "Ear") friendlyName = "Ears";
+                            armoryEnumTypes[invType] = friendlyName;
+                        }
+                    }
+
+                    foreach (var kvp in armoryEnumTypes)
+                    {
+                        var armoryType = kvp.Key;
+                        var compName = kvp.Value;
+                        var container = invManager->GetInventoryContainer(armoryType);
+                        if (container == null) continue;
+
+                        for (int slot = 0; slot < container->Size; slot++)
+                        {
+                            var item = container->GetInventorySlot(slot);
+                            if (item == null || item->ItemId == 0) continue;
+
+                            itemsList.Add(new
+                            {
+                                itemId = (int)item->ItemId,
+                                quantity = (int)item->Quantity,
+                                isHQ = (item->Flags & InventoryItem.ItemFlags.HighQuality) != 0,
+                                location = "armory_chest",
+                                armorySlot = compName,
+                                slot = slot,
+                                containerId = (int)armoryType
+                            });
+                        }
                     }
                 }
 
@@ -1101,10 +1121,7 @@ This is the official C# Dalamud plugin for **Eorzea Loot Ledger 2.0**. It hooks 
 
 | Command | Description |
 | :--- | :--- |
-| \`/lootledger\` or \`/ell\` or \`/loot\` | Opens the plugin settings window in-game |
-| \`/loot sync\` or \`/ell sync\` or \`/lootledger sync\` | Forces an immediate snapshot push of your active bags to the web app |
-
-*(Note: \`/ell\` or \`/loot\` is used instead of \`/ll\` to avoid conflicts with FFXIV Linkshell chat or Discord integration plugins)*
+| \`/eloot\` | Opens the plugin settings window in-game |
 
 ---
 

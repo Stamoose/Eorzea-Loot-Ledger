@@ -363,7 +363,8 @@ function extractAllInventoryItems(payload: any): any[] {
     { keys: ['saddleBag', 'saddlebag', 'SaddleBag', 'Saddlebag', 'chocoboSaddleBag', 'chocoboSaddlebag', 'ChocoboSaddleBag', 'ChocoboSaddlebag', 'chocobo', 'Chocobo', 'csb', 'CSB', 'saddleBags', 'SaddleBags'], defaultLoc: 'saddlebag' },
     { keys: ['armouryChest', 'armoryChest', 'ArmouryChest', 'ArmoryChest', 'armoury', 'armory', 'Armoury', 'Armory', 'equipment', 'Equipment', 'gear', 'Gear'], defaultLoc: 'armory_chest' },
     { keys: ['freeCompany', 'FreeCompany', 'fcChest', 'FcChest', 'fcInventory', 'companyChest'], defaultLoc: 'fc_chest' },
-    { keys: ['glamourDresser', 'GlamourDresser', 'dresser', 'armoire'], defaultLoc: 'glamour_dresser' },
+    { keys: ['glamourDresser', 'GlamourDresser', 'dresser', 'miragePrismBox', 'mirageBox'], defaultLoc: 'glamour_dresser' },
+    { keys: ['armoire', 'Armoire', 'cabinet', 'Cabinet'], defaultLoc: 'armoire' },
     { keys: ['inventory', 'Inventory', 'mainInventory', 'MainInventory', 'bags', 'Bags', 'playerInventory', 'bagItems'], defaultLoc: 'inventory_1' },
     { keys: ['bag0', 'Bag0', 'inv0', 'Inv0', 'tab0', 'Tab0', 'page0', 'Page0'], defaultLoc: 'inventory_1' },
     { keys: ['bag1', 'Bag1', 'inv1', 'Inv1', 'tab1', 'Tab1', 'page1', 'Page1'], defaultLoc: 'inventory_1' },
@@ -383,9 +384,22 @@ function extractAllInventoryItems(payload: any): any[] {
         processedKeys.add(key);
         for (const item of payload[key]) {
           if (item && typeof item === 'object') {
+            const rawSlot = typeof item.slot === 'number' ? item.slot : typeof item.Slot === 'number' ? item.Slot : undefined;
+            let computedLoc = item.location || item.Location || item.container || item.Container || item.bag || item.Bag;
+            if (!computedLoc) {
+              if (section.defaultLoc === 'inventory_1' && typeof rawSlot === 'number') {
+                if (rawSlot >= 105) computedLoc = 'inventory_4';
+                else if (rawSlot >= 70) computedLoc = 'inventory_3';
+                else if (rawSlot >= 35) computedLoc = 'inventory_2';
+                else computedLoc = 'inventory_1';
+              } else {
+                computedLoc = section.defaultLoc;
+              }
+            }
             collected.push({
               ...item,
-              location: item.location || item.Location || item.container || item.Container || item.bag || item.Bag || section.defaultLoc,
+              location: computedLoc,
+              armorySlot: item.armorySlot || item.ArmorySlot || item.compartment || item.Compartment,
             });
           }
         }
@@ -409,6 +423,7 @@ function extractAllInventoryItems(payload: any): any[] {
                 ...item,
                 retainerName: item.retainerName || item.RetainerName || rName,
                 location: item.location || item.Location || retLoc,
+                armorySlot: item.armorySlot || item.ArmorySlot || item.compartment || item.Compartment,
               });
             }
           }
@@ -424,6 +439,7 @@ function extractAllInventoryItems(payload: any): any[] {
                 ...item,
                 retainerName: item.retainerName || item.RetainerName || rName,
                 location: item.location || item.Location || retLoc,
+                armorySlot: item.armorySlot || item.ArmorySlot || item.compartment || item.Compartment,
               });
             }
           }
@@ -439,7 +455,15 @@ function extractAllInventoryItems(payload: any): any[] {
       processedKeys.add(gKey);
       for (const item of payload[gKey]) {
         if (item && typeof item === 'object') {
-          collected.push(item);
+          const locStr = String(item.location ?? item.Location ?? '').toLowerCase();
+          // Exclude equipped gear from general inventory collection
+          if (locStr === 'equipped' || locStr === 'gear_equipped' || locStr.includes('currently_equipped')) {
+            continue;
+          }
+          collected.push({
+            ...item,
+            armorySlot: item.armorySlot || item.ArmorySlot || item.compartment || item.Compartment,
+          });
         }
       }
     }
@@ -498,6 +522,10 @@ function extractAllInventoryItems(payload: any): any[] {
       if (!it) return false;
       const rawId = Number(it.itemId ?? it.ItemId ?? it.item_id ?? it.id ?? it.Id ?? it.item?.id ?? it.Item?.Id);
       const qty = Number(it.quantity ?? it.Quantity ?? it.qty ?? it.Qty ?? it.count ?? it.Count ?? 1);
+      const locStr = String(it.location ?? it.Location ?? '').toLowerCase();
+      if (locStr === 'equipped' || locStr === 'gear_equipped' || locStr.includes('currently_equipped')) {
+        return false;
+      }
       return !isNaN(rawId) && rawId > 0 && rawId < 2000000 && !isNaN(qty) && qty > 0 && qty <= 9999;
     });
 

@@ -322,12 +322,14 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
                 {wishlist.length} Tracked Targets
               </span>
             </div>
-            <h2 className="text-xl font-bold tracking-tight text-white">
-              Loot Database & Farm Tracker
-            </h2>
-            <p className={`text-xs max-w-xl ${isDarkMode ? 'text-slate-300' : 'text-slate-600'}`}>
-              Search 40,000+ FFXIV items across all expansions, track your custom farming wishlists with live inventory counts, and reference endgame currency vendors.
-            </p>
+            <div>
+              <h1 className={`text-xl font-extrabold tracking-tight ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
+                Loot Database & Farm Tracker
+              </h1>
+              <p className={`text-xs ${isDarkMode ? 'text-slate-400' : 'text-slate-600'} mt-0.5 max-w-xl`}>
+                Search 40,000+ FFXIV items across all expansions, track your custom farming wishlists with live inventory counts, and reference endgame currency vendors.
+              </p>
+            </div>
           </div>
 
           {/* Sub Navigation Segmented Switcher */}

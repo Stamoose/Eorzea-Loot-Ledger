@@ -8,9 +8,7 @@ import {
   Compass,
   Link,
   Sparkles,
-  Camera,
   Globe,
-  Upload,
 } from 'lucide-react';
 import { LodestoneCharacter } from '../types/ffxiv';
 import { apiFetch } from '../services/apiConfig';
@@ -86,7 +84,6 @@ export const LodestoneSyncModal: React.FC<LodestoneSyncModalProps> = ({
   const [searchName, setSearchName] = useState(currentCharacter.name || '');
   const [selectedServer, setSelectedServer] = useState(currentCharacter.server || 'Gilgamesh');
   const [lodestoneIdOrUrl, setLodestoneIdOrUrl] = useState('');
-  const [customAvatarUrl, setCustomAvatarUrl] = useState(currentCharacter.avatar || '');
   const [isSearching, setIsSearching] = useState(false);
   const [isDirectSyncing, setIsDirectSyncing] = useState(false);
   const [searchResults, setSearchResults] = useState<LodestoneCharacter[]>([]);
@@ -244,26 +241,6 @@ export const LodestoneSyncModal: React.FC<LodestoneSyncModalProps> = ({
     } finally {
       setIsDirectSyncing(false);
     }
-  };
-
-  // Quick Photo URL Update
-  const handleUpdatePhotoOnly = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!customAvatarUrl.trim()) return;
-
-    onSelectCharacter({
-      ...currentCharacter,
-      avatar: customAvatarUrl.trim(),
-      portrait: customAvatarUrl.trim(),
-      lastSynced: new Date().toISOString(),
-    });
-    setSearchStatus({
-      type: 'success',
-      message: 'Character photo updated successfully!',
-    });
-    setTimeout(() => {
-      onClose();
-    }, 900);
   };
 
   const handleApplyCharacter = (char: LodestoneCharacter) => {
@@ -555,43 +532,6 @@ export const LodestoneSyncModal: React.FC<LodestoneSyncModalProps> = ({
               </button>
             </form>
           </div>
-
-          {/* Method 3: Direct Custom Character Image URL */}
-          <div className={`p-4 rounded-xl border space-y-3 ${isDarkMode ? 'bg-[#07090E] border-cyan-950/80' : 'bg-slate-50/70 border-slate-200'}`}>
-            <div className="flex items-center gap-2">
-              <Camera className="w-4 h-4 text-purple-400" />
-              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-100">Method 3: Set Custom Character Photo URL</h4>
-            </div>
-            <p className={`text-xs ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-              Paste any direct image link (such as an Imgur screenshot, Discord avatar, or custom render) to use as your character picture:
-            </p>
-            <form onSubmit={handleUpdatePhotoOnly} className="flex flex-col sm:flex-row gap-2">
-              <input
-                type="text"
-                value={customAvatarUrl}
-                onChange={(e) => setCustomAvatarUrl(e.target.value)}
-                placeholder="https://... (Direct image URL)"
-                className={`flex-1 px-3 py-2 text-xs rounded-lg border outline-none transition-all ${
-                  isDarkMode
-                    ? 'bg-[#0B101B] border-cyan-950/80 focus:border-purple-400 text-slate-100 placeholder-slate-500'
-                    : 'bg-white border-slate-300 focus:border-purple-500 text-slate-900 placeholder-slate-400'
-                }`}
-              />
-              <button
-                type="submit"
-                disabled={!customAvatarUrl.trim()}
-                className={`px-4 py-2 rounded-xl text-xs font-bold disabled:opacity-50 flex items-center justify-center gap-1.5 transition-colors ${
-                  isDarkMode
-                    ? 'bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white shadow-[0_0_12px_rgba(168,85,247,0.25)]'
-                    : 'bg-purple-600 hover:bg-purple-500 text-white'
-                }`}
-              >
-                <Upload className="w-3.5 h-3.5" />
-                <span>Save Photo</span>
-              </button>
-            </form>
-          </div>
-
         </div>
 
         {/* Modal Footer */}

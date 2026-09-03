@@ -176,16 +176,15 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
               }`}>
                 Quest & Relic Matrix
               </span>
-              <span className={`text-xs ${isDarkMode ? 'text-purple-300/80 font-medium' : 'text-slate-500'}`}>
-                • Auto-Detects Items Across All Bags & Retainers
-              </span>
             </div>
-            <h2 className="text-xl font-bold tracking-tight text-white">
-              Relic Weapon & Quest Material Planner
-            </h2>
-            <p className={`text-xs max-w-2xl ${isDarkMode ? 'text-slate-300' : 'text-slate-600'}`}>
-              Scans your inventory, saddlebag, and retainers in real-time. Automatically discovers turn-in materials you own, breaks down exact bag locations, and warns you when completed relics leave safe-to-discard leftover items.
-            </p>
+            <div>
+              <h1 className={`text-xl font-extrabold tracking-tight ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
+                Relic Weapon & Quest Material Planner
+              </h1>
+              <p className={`text-xs ${isDarkMode ? 'text-slate-400' : 'text-slate-600'} mt-0.5 max-w-2xl`}>
+                Scans your inventory, saddlebag, and retainers in real-time. Automatically discovers turn-in materials you own, breaks down exact bag locations, and warns you when completed relics leave safe-to-discard leftover items.
+              </p>
+            </div>
           </div>
 
           {/* Quick Stats Summary Pills */}

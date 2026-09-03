@@ -460,7 +460,7 @@ export function parseStorageLocation(
   // Normalize container ID if provided
   const containerId = typeof rawContainerId === 'number' ? rawContainerId : typeof rawContainerId === 'string' ? parseInt(rawContainerId, 10) : NaN;
 
-  // 1. High-range Container IDs (Dalamud / Lumina / Official FFXIV InventoryType Enums)
+  // 1. High-range and standard Container IDs (Dalamud / Lumina / Official FFXIV InventoryType Enums)
   if (!isNaN(containerId)) {
     // Equipped Gear (InventoryType.EquippedItems = 1000)
     if (containerId === 1000) {
@@ -470,8 +470,8 @@ export function parseStorageLocation(
     if ((containerId >= 2000 && containerId <= 2005) || (containerId >= 4000 && containerId <= 4100)) {
       return 'saddlebag';
     }
-    // Armoury Chest Enums: 3200..3212 (ArmoryMainHand..ArmorySoulCrystal), 3200..3400
-    if (containerId >= 3200 && containerId <= 3400) {
+    // Armoury Chest Enums: 3200..3500 (3200 OffHand, 3201 Head, ..., 3300 Rings, 3400 SoulCrystal, 3500 MainHand)
+    if (containerId >= 3200 && containerId <= 3500) {
       return 'armory_chest';
     }
     // Retainers 1 through 10
@@ -485,6 +485,12 @@ export function parseStorageLocation(
     if (containerId >= 20000 && containerId <= 20004) {
       return 'fc_chest';
     }
+    // Player Inventory Bags 1..4 (InventoryType.Inventory1 = 0, Inventory2 = 1, Inventory3 = 2, Inventory4 = 3)
+    if (containerId === 3) return 'inventory_4';
+    if (containerId === 2) return 'inventory_3';
+    if (containerId === 1) return 'inventory_2';
+    if (containerId === 0) return 'inventory_1';
+    if (containerId === 4) return 'inventory_4';
   }
 
   // 2. String & Named Container matching
@@ -521,7 +527,10 @@ export function parseStorageLocation(
     }
 
     // Glamour Dresser & Armoire
-    if (locStr.includes('glamour') || locStr.includes('dresser') || locStr.includes('armoire') || locStr.includes('glam')) {
+    if (locStr.includes('armoire') || locStr.includes('cabinet')) {
+      return 'armoire';
+    }
+    if (locStr.includes('glamour') || locStr.includes('dresser') || locStr.includes('mirage') || locStr.includes('glam')) {
       return 'glamour_dresser';
     }
 
@@ -661,6 +670,11 @@ export function parseStorageLocation(
       locStr === '1' ||
       locStr === '0'
     ) {
+      if (hasSlot) {
+        if (slot >= 105) return 'inventory_4';
+        if (slot >= 70) return 'inventory_3';
+        if (slot >= 35) return 'inventory_2';
+      }
       return 'inventory_1';
     }
 
@@ -1493,7 +1507,8 @@ export function extractAllInventoryItems(payload: any): any[] {
     { keys: ['saddleBag', 'saddlebag', 'SaddleBag', 'Saddlebag', 'chocoboSaddleBag', 'chocoboSaddlebag', 'ChocoboSaddleBag', 'ChocoboSaddlebag', 'chocobo', 'Chocobo', 'csb', 'CSB', 'saddleBags', 'SaddleBags'], defaultLoc: 'saddlebag' },
     { keys: ['armouryChest', 'armoryChest', 'ArmouryChest', 'ArmoryChest', 'armoury', 'armory', 'Armoury', 'Armory', 'equipment', 'Equipment', 'gear', 'Gear'], defaultLoc: 'armory_chest' },
     { keys: ['freeCompany', 'FreeCompany', 'fcChest', 'FcChest', 'fcInventory', 'companyChest'], defaultLoc: 'fc_chest' },
-    { keys: ['glamourDresser', 'GlamourDresser', 'dresser', 'armoire'], defaultLoc: 'glamour_dresser' },
+    { keys: ['glamourDresser', 'GlamourDresser', 'dresser', 'miragePrismBox', 'mirageBox'], defaultLoc: 'glamour_dresser' },
+    { keys: ['armoire', 'Armoire', 'cabinet', 'Cabinet'], defaultLoc: 'armoire' },
     { keys: ['inventory', 'Inventory', 'mainInventory', 'MainInventory', 'bags', 'Bags', 'playerInventory', 'bagItems'], defaultLoc: 'inventory_1' },
     { keys: ['bag0', 'Bag0', 'inv0', 'Inv0', 'tab0', 'Tab0', 'page0', 'Page0'], defaultLoc: 'inventory_1' },
     { keys: ['bag1', 'Bag1', 'inv1', 'Inv1', 'tab1', 'Tab1', 'page1', 'Page1'], defaultLoc: 'inventory_1' },
@@ -1513,9 +1528,22 @@ export function extractAllInventoryItems(payload: any): any[] {
         processedKeys.add(key);
         for (const item of payload[key]) {
           if (item && typeof item === 'object') {
+            const rawSlot = typeof item.slot === 'number' ? item.slot : typeof item.Slot === 'number' ? item.Slot : undefined;
+            let computedLoc = item.location || item.Location || item.container || item.Container || item.bag || item.Bag;
+            if (!computedLoc) {
+              if (section.defaultLoc === 'inventory_1' && typeof rawSlot === 'number') {
+                if (rawSlot >= 105) computedLoc = 'inventory_4';
+                else if (rawSlot >= 70) computedLoc = 'inventory_3';
+                else if (rawSlot >= 35) computedLoc = 'inventory_2';
+                else computedLoc = 'inventory_1';
+              } else {
+                computedLoc = section.defaultLoc;
+              }
+            }
             collected.push({
               ...item,
-              location: item.location || item.Location || item.container || item.Container || item.bag || item.Bag || section.defaultLoc,
+              location: computedLoc,
+              armorySlot: item.armorySlot || item.ArmorySlot || item.compartment || item.Compartment,
             });
           }
         }
@@ -1530,29 +1558,32 @@ export function extractAllInventoryItems(payload: any): any[] {
       processedKeys.add(rKey);
       if (Array.isArray(payload[rKey])) {
         payload[rKey].forEach((ret: any, rIdx: number) => {
-          const retLoc = rIdx === 0 ? 'retainer_1' : 'retainer_2';
-          const rName = ret.name || ret.Name || ret.retainerName || ret.RetainerName || (rIdx === 0 ? 'Retainer 1' : 'Retainer 2');
+          const retLoc = `retainer_${rIdx + 1}`;
+          const rName = ret.name || ret.Name || ret.retainerName || ret.RetainerName || `Retainer ${rIdx + 1}`;
           const retItems = Array.isArray(ret.items) ? ret.items : Array.isArray(ret.Items) ? ret.Items : Array.isArray(ret.inventory) ? ret.inventory : Array.isArray(ret) ? ret : [];
           for (const item of retItems) {
             if (item && typeof item === 'object') {
               collected.push({
                 ...item,
-                retainerName: rName,
+                retainerName: item.retainerName || item.RetainerName || rName,
                 location: item.location || item.Location || retLoc,
+                armorySlot: item.armorySlot || item.ArmorySlot || item.compartment || item.Compartment,
               });
             }
           }
         });
       } else if (typeof payload[rKey] === 'object') {
         Object.entries(payload[rKey]).forEach(([retName, retData]: [string, any], rIdx: number) => {
-          const retLoc = rIdx === 0 ? 'retainer_1' : 'retainer_2';
+          const retLoc = `retainer_${rIdx + 1}`;
+          const rName = (retData && typeof retData === 'object' && (retData.name || retData.Name || retData.retainerName || retData.RetainerName)) || retName || `Retainer ${rIdx + 1}`;
           const retItems = Array.isArray(retData) ? retData : (retData && typeof retData === 'object' && Array.isArray(retData.items)) ? retData.items : [];
           for (const item of retItems) {
             if (item && typeof item === 'object') {
               collected.push({
                 ...item,
-                retainerName: retName,
+                retainerName: item.retainerName || item.RetainerName || rName,
                 location: item.location || item.Location || retLoc,
+                armorySlot: item.armorySlot || item.ArmorySlot || item.compartment || item.Compartment,
               });
             }
           }
@@ -1568,7 +1599,15 @@ export function extractAllInventoryItems(payload: any): any[] {
       processedKeys.add(gKey);
       for (const item of payload[gKey]) {
         if (item && typeof item === 'object') {
-          collected.push(item);
+          const locStr = String(item.location ?? item.Location ?? '').toLowerCase();
+          // Exclude equipped gear from general inventory collection
+          if (locStr === 'equipped' || locStr === 'gear_equipped' || locStr.includes('currently_equipped')) {
+            continue;
+          }
+          collected.push({
+            ...item,
+            armorySlot: item.armorySlot || item.ArmorySlot || item.compartment || item.Compartment,
+          });
         }
       }
     }

@@ -208,10 +208,10 @@ function CrystalSanctuaryArt() {
   );
 }
 
-/** 3. Relic & Quest Planner: Arcane Blacksmith Workshop & Alchemy Lattice (Evenly distributed) **/
+/** 3. Relic & Quest Planner: Arcane Transmutation Lattice & Mystic Violet/Purple Relic Forge **/
 function RelicForgeArt() {
   const embers = useMemo(() => {
-    return Array.from({ length: 45 }).map((_, i) => ({
+    return Array.from({ length: 48 }).map((_, i) => ({
       id: i,
       x: (i * 29 + 13) % 100,
       y: (i * 37 + 7) % 100,
@@ -230,55 +230,65 @@ function RelicForgeArt() {
         preserveAspectRatio="xMidYMid slice"
       >
         <defs>
-          <radialGradient id="forgeGlowFull" cx="50%" cy="50%" r="65%">
-            <stop offset="0%" stopColor="#ea580c" stopOpacity="0.22" />
-            <stop offset="45%" stopColor="#7c2d12" stopOpacity="0.1" />
-            <stop offset="85%" stopColor="#06080E" stopOpacity="0" />
+          <radialGradient id="relicPurpleGlowFull" cx="50%" cy="45%" r="65%">
+            <stop offset="0%" stopColor="#9333ea" stopOpacity="0.28" />
+            <stop offset="35%" stopColor="#7c3aed" stopOpacity="0.18" />
+            <stop offset="65%" stopColor="#4c1d95" stopOpacity="0.09" />
+            <stop offset="100%" stopColor="#06080E" stopOpacity="0" />
           </radialGradient>
+          <linearGradient id="relicPurpleLineGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#c084fc" stopOpacity="0.6" />
+            <stop offset="50%" stopColor="#a855f7" stopOpacity="0.35" />
+            <stop offset="100%" stopColor="#6366f1" stopOpacity="0.1" />
+          </linearGradient>
         </defs>
 
-        <circle cx="960" cy="540" r="850" fill="url(#forgeGlowFull)" />
+        <circle cx="960" cy="480" r="880" fill="url(#relicPurpleGlowFull)" />
 
-        {/* Full-Page Arcane Alchemy Transmutation Lattice & Blueprint Grid */}
-        <g stroke="#f97316" opacity="0.3" strokeWidth="1.2" fill="none">
+        {/* Full-Page Arcane Alchemy Transmutation Lattice & Mystic Purple Blueprint Grid */}
+        <g stroke="#c084fc" opacity="0.34" strokeWidth="1.2" fill="none">
           {/* Large Balanced Alchemy Array spanning the canvas */}
-          <circle cx="960" cy="540" r="480" strokeWidth="1.5" strokeDasharray="12 8" />
-          <circle cx="960" cy="540" r="360" strokeWidth="1.2" />
-          <circle cx="960" cy="540" r="240" strokeDasharray="6 6" />
+          <circle cx="960" cy="520" r="490" strokeWidth="1.6" strokeDasharray="14 8" stroke="#a855f7" />
+          <circle cx="960" cy="520" r="380" strokeWidth="1.2" stroke="#c084fc" />
+          <circle cx="960" cy="520" r="250" strokeDasharray="6 6" stroke="#e879f9" />
+          <circle cx="960" cy="520" r="140" strokeWidth="1" stroke="#818cf8" strokeDasharray="4 4" />
 
-          {/* Tri-Element Alchemy Sacred Geometry */}
-          <polygon points="960,180 1271,720 649,720" stroke="#ea580c" strokeWidth="1.5" />
-          <polygon points="960,900 1271,360 649,360" stroke="#ea580c" strokeWidth="1.5" />
+          {/* Sacred Interlocking Relic Alchemy Geometry */}
+          <polygon points="960,160 1280,710 640,710" stroke="#a855f7" strokeWidth="1.6" />
+          <polygon points="960,880 1280,330 640,330" stroke="#818cf8" strokeWidth="1.6" strokeDasharray="8 6" />
 
-          {/* Diagonal Ray Calibrations */}
-          <line x1="200" y1="100" x2="1720" y2="980" stroke="#f97316" strokeDasharray="8 8" opacity="0.4" />
-          <line x1="1720" y1="100" x2="200" y2="980" stroke="#f97316" strokeDasharray="8 8" opacity="0.4" />
-          <line x1="960" y1="40" x2="960" y2="1040" stroke="#ea580c" strokeDasharray="4 6" opacity="0.4" />
-          <line x1="60" y1="540" x2="1860" y2="540" stroke="#ea580c" strokeDasharray="4 6" opacity="0.4" />
+          {/* Diagonal Ray Calibrations & Aether Channels */}
+          <line x1="180" y1="80" x2="1740" y2="960" stroke="#c084fc" strokeDasharray="8 8" opacity="0.45" />
+          <line x1="1740" y1="80" x2="180" y2="960" stroke="#c084fc" strokeDasharray="8 8" opacity="0.45" />
+          <line x1="960" y1="20" x2="960" y2="1040" stroke="#a855f7" strokeDasharray="4 6" opacity="0.45" />
+          <line x1="40" y1="520" x2="1880" y2="520" stroke="#a855f7" strokeDasharray="4 6" opacity="0.45" />
 
-          {/* Secondary Forge Seals (Left & Right Balanced Hubs) */}
-          <g transform="translate(420, 540)">
-            <circle cx="0" cy="0" r="90" stroke="#c084fc" strokeWidth="1.2" strokeDasharray="4 4" />
-            <polygon points="0,-70 60,35 -60,35" stroke="#e879f9" />
+          {/* Secondary Arcane Relic Seals (Left & Right Balanced Hubs) */}
+          <g transform="translate(400, 520)">
+            <circle cx="0" cy="0" r="95" stroke="#c084fc" strokeWidth="1.2" strokeDasharray="4 4" />
+            <circle cx="0" cy="0" r="45" stroke="#e879f9" strokeWidth="1" />
+            <polygon points="0,-75 65,38 -65,38" stroke="#d8b4fe" />
           </g>
-          <g transform="translate(1500, 540)">
-            <circle cx="0" cy="0" r="90" stroke="#c084fc" strokeWidth="1.2" strokeDasharray="4 4" />
-            <polygon points="0,70 60,-35 -60,-35" stroke="#e879f9" />
+          <g transform="translate(1520, 520)">
+            <circle cx="0" cy="0" r="95" stroke="#c084fc" strokeWidth="1.2" strokeDasharray="4 4" />
+            <circle cx="0" cy="0" r="45" stroke="#e879f9" strokeWidth="1" />
+            <polygon points="0,75 65,-38 -65,-38" stroke="#d8b4fe" />
           </g>
 
           {/* Top Lintel & Horizontal Tool Rail */}
-          <line x1="0" y1="160" x2="1920" y2="160" stroke="#f97316" strokeWidth="1.5" />
-          <line x1="0" y1="200" x2="1920" y2="200" stroke="#f97316" strokeDasharray="8 6" />
+          <line x1="0" y1="150" x2="1920" y2="150" stroke="#a855f7" strokeWidth="1.4" />
+          <line x1="0" y1="190" x2="1920" y2="190" stroke="#c084fc" strokeDasharray="8 6" />
+          <line x1="0" y1="880" x2="1920" y2="880" stroke="#7c3aed" strokeWidth="1.2" />
         </g>
 
-        {/* Rising Arcane Embers */}
+        {/* Rising Arcane Violet & Lavender Catalyst Embers */}
         {embers.map((e) => (
           <circle
             key={e.id}
             cx={`${e.x}%`}
             cy={`${e.y}%`}
             r={e.size}
-            fill={e.id % 2 === 0 ? '#fb923c' : '#c084fc'}
+            fill={e.id % 3 === 0 ? '#c084fc' : e.id % 3 === 1 ? '#e879f9' : '#818cf8'}
             opacity={e.opacity}
           />
         ))}
@@ -287,10 +297,10 @@ function RelicForgeArt() {
   );
 }
 
-/** 4. Loot Database: Great Gubal Archival Library Dome & Study Arches (Evenly distributed) **/
+/** 4. Loot Database: Great Gubal Archival Library Dome & Warm Amber/Gold Study Vault **/
 function GubalLibraryArt() {
   const runes = useMemo(() => {
-    return Array.from({ length: 42 }).map((_, i) => ({
+    return Array.from({ length: 46 }).map((_, i) => ({
       id: i,
       x: (i * 31 + 17) % 100,
       y: (i * 41 + 13) % 100,
@@ -309,48 +319,49 @@ function GubalLibraryArt() {
         preserveAspectRatio="xMidYMid slice"
       >
         <defs>
-          <radialGradient id="gubalGlowFull" cx="50%" cy="40%" r="65%">
-            <stop offset="0%" stopColor="#1d4ed8" stopOpacity="0.22" />
-            <stop offset="45%" stopColor="#0f172a" stopOpacity="0.1" />
-            <stop offset="90%" stopColor="#06080E" stopOpacity="0" />
+          <radialGradient id="gubalAmberGlowFull" cx="50%" cy="40%" r="65%">
+            <stop offset="0%" stopColor="#d97706" stopOpacity="0.27" />
+            <stop offset="35%" stopColor="#b45309" stopOpacity="0.16" />
+            <stop offset="70%" stopColor="#451a03" stopOpacity="0.08" />
+            <stop offset="100%" stopColor="#06080E" stopOpacity="0" />
           </radialGradient>
         </defs>
 
-        <circle cx="960" cy="460" r="850" fill="url(#gubalGlowFull)" />
+        <circle cx="960" cy="460" r="880" fill="url(#gubalAmberGlowFull)" />
 
-        {/* Full-Width Sharlayan Archival Library Dome Ribs & Archival Grids */}
-        <g stroke="#60a5fa" opacity="0.3" strokeWidth="1.2" fill="none">
+        {/* Full-Width Sharlayan Archival Library Dome Ribs & Warm Amber/Gold Grids */}
+        <g stroke="#fbbf24" opacity="0.32" strokeWidth="1.2" fill="none">
           {/* Grand Library Ceiling Arch Matrix spanning the full scene */}
-          <path d="M 0 350 Q 960 60 1920 350" strokeWidth="1.5" />
-          <path d="M 0 450 Q 960 160 1920 450" strokeDasharray="8 6" strokeWidth="1.2" />
-          <path d="M 0 550 Q 960 260 1920 550" strokeWidth="1.2" />
+          <path d="M 0 350 Q 960 60 1920 350" strokeWidth="1.6" stroke="#f59e0b" />
+          <path d="M 0 450 Q 960 160 1920 450" strokeDasharray="8 6" strokeWidth="1.2" stroke="#fbbf24" />
+          <path d="M 0 550 Q 960 260 1920 550" strokeWidth="1.2" stroke="#d97706" />
 
           {/* Perspective Bookstack Pillars evenly spaced across the entire page */}
-          <line x1="200" y1="200" x2="200" y2="1080" strokeWidth="1.5" stroke="#3b82f6" />
-          <line x1="560" y1="300" x2="560" y2="1080" strokeWidth="1.2" stroke="#3b82f6" strokeDasharray="6 4" />
+          <line x1="200" y1="200" x2="200" y2="1080" strokeWidth="1.5" stroke="#f59e0b" />
+          <line x1="560" y1="300" x2="560" y2="1080" strokeWidth="1.2" stroke="#d97706" strokeDasharray="6 4" />
           <line x1="960" y1="180" x2="960" y2="1080" strokeWidth="1.5" stroke="#fbbf24" strokeDasharray="8 6" />
-          <line x1="1360" y1="300" x2="1360" y2="1080" strokeWidth="1.2" stroke="#3b82f6" strokeDasharray="6 4" />
-          <line x1="1720" y1="200" x2="1720" y2="1080" strokeWidth="1.5" stroke="#3b82f6" />
+          <line x1="1360" y1="300" x2="1360" y2="1080" strokeWidth="1.2" stroke="#d97706" strokeDasharray="6 4" />
+          <line x1="1720" y1="200" x2="1720" y2="1080" strokeWidth="1.5" stroke="#f59e0b" />
 
           {/* Bookshelf Horizon Tier Shelves */}
-          <line x1="0" y1="720" x2="1920" y2="720" stroke="#3b82f6" strokeWidth="1.2" />
-          <line x1="0" y1="880" x2="1920" y2="880" stroke="#3b82f6" strokeWidth="1.5" />
+          <line x1="0" y1="720" x2="1920" y2="720" stroke="#f59e0b" strokeWidth="1.2" />
+          <line x1="0" y1="880" x2="1920" y2="880" stroke="#b45309" strokeWidth="1.5" />
 
-          {/* Sharlayan Astrolabe Seal Rosette (Top Center) */}
-          <circle cx="960" cy="180" r="80" stroke="#fbbf24" strokeWidth="1.5" />
-          <circle cx="960" cy="180" r="60" stroke="#60a5fa" strokeDasharray="6 4" />
-          <polygon points="960,120 1012,210 908,210" stroke="#fbbf24" />
-          <polygon points="960,240 1012,150 908,150" stroke="#fbbf24" />
+          {/* Sharlayan Astrolabe Seal Rosette (Top Center) in Radiant Gold */}
+          <circle cx="960" cy="180" r="85" stroke="#fbbf24" strokeWidth="1.6" />
+          <circle cx="960" cy="180" r="62" stroke="#f59e0b" strokeDasharray="6 4" />
+          <polygon points="960,115 1015,210 905,210" stroke="#fde047" strokeWidth="1.2" />
+          <polygon points="960,245 1015,150 905,150" stroke="#fde047" strokeWidth="1.2" />
         </g>
 
-        {/* Floating Arcane Knowledge Script Runes Across Canvas */}
+        {/* Floating Arcane Knowledge Gold Runes & Parchment Sparks Across Canvas */}
         {runes.map((r) => (
           <circle
             key={r.id}
             cx={`${r.x}%`}
             cy={`${r.y}%`}
             r={r.size}
-            fill={r.id % 2 === 0 ? '#93c5fd' : '#fde047'}
+            fill={r.id % 3 === 0 ? '#fbbf24' : r.id % 3 === 1 ? '#fde047' : '#f59e0b'}
             opacity={r.opacity}
           />
         ))}
@@ -359,7 +370,7 @@ function GubalLibraryArt() {
   );
 }
 
-/** 5. Storage & Gil Analytics: Astrologian Star Chart & Celestial Harmonics (Evenly distributed) **/
+/** 5. Storage & Gil Analytics: Emerald Treasury Vault & Celestial Trade Harmonics **/
 function AstrologianObservatoryArt() {
   const stars = useMemo(() => {
     return Array.from({ length: 55 }).map((_, i) => ({
@@ -381,59 +392,67 @@ function AstrologianObservatoryArt() {
         preserveAspectRatio="xMidYMid slice"
       >
         <defs>
-          <radialGradient id="astroGlowFull" cx="50%" cy="45%" r="65%">
-            <stop offset="0%" stopColor="#4f46e5" stopOpacity="0.22" />
-            <stop offset="45%" stopColor="#0891b2" stopOpacity="0.1" />
-            <stop offset="90%" stopColor="#06080E" stopOpacity="0" />
+          <radialGradient id="treasuryEmeraldGlow" cx="50%" cy="45%" r="65%">
+            <stop offset="0%" stopColor="#059669" stopOpacity="0.28" />
+            <stop offset="35%" stopColor="#0d9488" stopOpacity="0.18" />
+            <stop offset="70%" stopColor="#064e3b" stopOpacity="0.09" />
+            <stop offset="100%" stopColor="#06080E" stopOpacity="0" />
+          </radialGradient>
+          {/* Subtle warm gil gold glow near metrics */}
+          <radialGradient id="treasuryGilGlow" cx="85%" cy="25%" r="35%">
+            <stop offset="0%" stopColor="#fbbf24" stopOpacity="0.15" />
+            <stop offset="60%" stopColor="#b45309" stopOpacity="0.04" />
+            <stop offset="100%" stopColor="#06080E" stopOpacity="0" />
           </radialGradient>
         </defs>
 
-        <circle cx="960" cy="500" r="850" fill="url(#astroGlowFull)" />
+        <circle cx="960" cy="500" r="880" fill="url(#treasuryEmeraldGlow)" />
+        <circle cx="1600" cy="280" r="450" fill="url(#treasuryGilGlow)" />
 
-        {/* Full-Page Celestial Star Map & Astrological Armillary Array */}
-        <g stroke="#818cf8" opacity="0.3" strokeWidth="1.2" fill="none">
-          {/* Sweeping Planetary Orbit Rings spanning the entire canvas */}
-          <ellipse cx="960" cy="540" rx="900" ry="400" strokeWidth="1.5" transform="rotate(-15 960 540)" />
-          <ellipse cx="960" cy="540" rx="860" ry="340" strokeWidth="1.2" strokeDasharray="8 6" transform="rotate(20 960 540)" />
-          <ellipse cx="960" cy="540" rx="920" ry="260" stroke="#38bdf8" strokeDasharray="4 8" transform="rotate(-35 960 540)" />
+        {/* Full-Page Celestial Emerald Star Map & Vault Armillary Array */}
+        <g stroke="#34d399" opacity="0.32" strokeWidth="1.2" fill="none">
+          {/* Sweeping Planetary Orbit Rings & Vault Tumbler Curves */}
+          <ellipse cx="960" cy="540" rx="900" ry="400" strokeWidth="1.5" stroke="#10b981" transform="rotate(-15 960 540)" />
+          <ellipse cx="960" cy="540" rx="860" ry="340" strokeWidth="1.2" stroke="#34d399" strokeDasharray="8 6" transform="rotate(20 960 540)" />
+          <ellipse cx="960" cy="540" rx="920" ry="260" stroke="#14b8a6" strokeDasharray="4 8" transform="rotate(-35 960 540)" />
 
           {/* Coordinate Grid Calibrations */}
-          <line x1="0" y1="540" x2="1920" y2="540" strokeWidth="1" strokeDasharray="10 8" stroke="#67e8f9" opacity="0.4" />
-          <line x1="960" y1="0" x2="960" y2="1080" strokeWidth="1" strokeDasharray="10 8" stroke="#67e8f9" opacity="0.4" />
+          <line x1="0" y1="540" x2="1920" y2="540" strokeWidth="1" strokeDasharray="10 8" stroke="#6ee7b7" opacity="0.45" />
+          <line x1="960" y1="0" x2="960" y2="1080" strokeWidth="1" strokeDasharray="10 8" stroke="#6ee7b7" opacity="0.45" />
 
-          {/* Astrologian Major Cardinal Meridian Rings (Evenly spaced) */}
-          <circle cx="480" cy="540" r="160" stroke="#06b6d4" strokeDasharray="6 6" strokeWidth="1" />
-          <circle cx="960" cy="540" r="260" stroke="#818cf8" strokeWidth="1.5" />
-          <circle cx="1440" cy="540" r="160" stroke="#fbbf24" strokeDasharray="6 6" strokeWidth="1" />
+          {/* Astrological Major Cardinal Meridian Rings (Treasury Hubs) */}
+          <circle cx="480" cy="540" r="160" stroke="#10b981" strokeDasharray="6 6" strokeWidth="1.2" />
+          <circle cx="960" cy="540" r="260" stroke="#34d399" strokeWidth="1.6" />
+          <circle cx="1440" cy="540" r="160" stroke="#fbbf24" strokeDasharray="6 6" strokeWidth="1.2" />
 
-          {/* Major Constellation Polyline Web spanning the viewport */}
-          <g stroke="#67e8f9" strokeWidth="1.2" opacity="0.75">
-            {/* Left Constellation (The Bole) */}
-            <polyline points="220,380 340,320 460,400 580,340 680,420" />
-            <circle cx="220" cy="380" r="4" fill="#67e8f9" />
-            <circle cx="340" cy="320" r="4" fill="#fbbf24" />
-            <circle cx="460" cy="400" r="5" fill="#e0f2fe" />
-            <circle cx="580" cy="340" r="4" fill="#67e8f9" />
-            <circle cx="680" cy="420" r="5" fill="#fbbf24" />
+          {/* Major Constellation Polyline Web with Gilded Gil Nodes */}
+          <g stroke="#34d399" strokeWidth="1.2" opacity="0.8">
+            {/* Left Constellation (The Bole / Abundance) */}
+            <polyline points="220,380 340,320 460,400 580,340 680,420" stroke="#10b981" />
+            <circle cx="220" cy="380" r="4" fill="#34d399" />
+            <circle cx="340" cy="320" r="4.5" fill="#fbbf24" />
+            <circle cx="460" cy="400" r="5" fill="#6ee7b7" />
+            <circle cx="580" cy="340" r="4" fill="#34d399" />
+            <circle cx="680" cy="420" r="5.5" fill="#fbbf24" />
 
-            {/* Right Constellation (The Spire / Arrow) */}
-            <polyline points="1240,420 1360,340 1480,380 1600,320 1720,400" stroke="#fde047" />
-            <circle cx="1240" cy="420" r="4" fill="#fef08a" />
-            <circle cx="1360" cy="340" r="5" fill="#67e8f9" />
-            <circle cx="1480" cy="380" r="4" fill="#fef08a" />
-            <circle cx="1600" cy="320" r="5" fill="#fef08a" />
-            <circle cx="1720" cy="400" r="4" fill="#67e8f9" />
+            {/* Right Constellation (The Spire / Golden Fortune) */}
+            <polyline points="1240,420 1360,340 1480,380 1600,320 1720,400" stroke="#fbbf24" />
+            <circle cx="1240" cy="420" r="4.5" fill="#fde047" />
+            <circle cx="1360" cy="340" r="5" fill="#34d399" />
+            <circle cx="1480" cy="380" r="4.5" fill="#fbbf24" />
+            <circle cx="1600" cy="320" r="5" fill="#fde047" />
+            <circle cx="1720" cy="400" r="4.5" fill="#10b981" />
           </g>
         </g>
 
-        {/* Field of Distant Eorzean Stars across entire canvas */}
+        {/* Field of Distant Eorzean Stars & Shimmering Gil Coins */}
         {stars.map((s) => (
           <circle
             key={s.id}
             cx={`${s.x}%`}
             cy={`${s.y}%`}
             r={s.size}
-            fill="#c7d2fe"
+            fill={s.id % 3 === 0 ? '#34d399' : s.id % 3 === 1 ? '#fbbf24' : '#6ee7b7'}
             opacity={s.opacity}
           />
         ))}

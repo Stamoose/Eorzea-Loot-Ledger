@@ -34,8 +34,7 @@ namespace EorzeaLootLedger
     {
         public string Name => "Eorzea Loot Ledger Sync";
 
-        private const string CommandName = "/eorzealootledger";
-        private const string ShortCommandName = "/ell";
+        private const string CommandName = "/eloot";
 
         [PluginService] public static IDalamudPluginInterface PluginInterface { get; private set; } = null!;
         [PluginService] public static ICommandManager CommandManager { get; private set; } = null!;
@@ -69,10 +68,10 @@ namespace EorzeaLootLedger
             };
 
             CommandManager.AddHandler(CommandName, cmdInfo);
-            CommandManager.AddHandler(ShortCommandName, cmdInfo);
 
             PluginInterface.UiBuilder.Draw += DrawUI;
             PluginInterface.UiBuilder.OpenConfigUi += DrawConfigUI;
+            PluginInterface.UiBuilder.OpenMainUi += DrawConfigUI;
 
             // 1. Native Zone / Territory Event Hook
             ClientState.TerritoryChanged += OnTerritoryChanged;
@@ -93,6 +92,7 @@ namespace EorzeaLootLedger
         {
             PluginInterface.UiBuilder.Draw -= DrawUI;
             PluginInterface.UiBuilder.OpenConfigUi -= DrawConfigUI;
+            PluginInterface.UiBuilder.OpenMainUi -= DrawConfigUI;
 
             ClientState.TerritoryChanged -= OnTerritoryChanged;
 
@@ -103,7 +103,6 @@ namespace EorzeaLootLedger
             Framework.Update -= OnFrameworkUpdate;
 
             CommandManager.RemoveHandler(CommandName);
-            CommandManager.RemoveHandler(ShortCommandName);
 
             PluginUi.Dispose();
             httpClient.Dispose();
@@ -442,6 +441,7 @@ namespace EorzeaLootLedger
                             quantity = (int)item->Quantity,
                             isHQ = (item->Flags & InventoryItem.ItemFlags.HighQuality) != 0,
                             location = locKey,
+                            containerId = (int)bagType,
                             bagIndex = bagIdx,
                             slot = slot
                         });
@@ -473,56 +473,87 @@ namespace EorzeaLootLedger
                                 quantity = (int)item->Quantity,
                                 isHQ = (item->Flags & InventoryItem.ItemFlags.HighQuality) != 0,
                                 location = "saddlebag",
+                                containerId = (int)saddleType,
                                 slot = slot + slotOffset
                             });
                         }
                     }
                 }
 
-                // 3. Retainers (Pages 1 to 7)
+                // 3. Retainers (Pages 1 to 7 with 35 slots each: 0, 35, 70, 105, 140, 175, 210)
+                var retainerNamesDict = new Dictionary<string, string>();
                 if (Configuration.IncludeRetainers)
                 {
                     var retainerTypes = new[]
                     {
                         (InventoryType.RetainerPage1, 0),
-                        (InventoryType.RetainerPage2, 25),
-                        (InventoryType.RetainerPage3, 50),
-                        (InventoryType.RetainerPage4, 75),
-                        (InventoryType.RetainerPage5, 100),
-                        (InventoryType.RetainerPage6, 125),
-                        (InventoryType.RetainerPage7, 150),
+                        (InventoryType.RetainerPage2, 35),
+                        (InventoryType.RetainerPage3, 70),
+                        (InventoryType.RetainerPage4, 105),
+                        (InventoryType.RetainerPage5, 140),
+                        (InventoryType.RetainerPage6, 175),
+                        (InventoryType.RetainerPage7, 210),
                     };
 
-                    int retainerIndex = 0;
-                    string retainerName = "Retainer 1";
+                    int activeRetainerIndex = 1;
+                    string activeRetainerName = string.Empty;
                     try
                     {
                         var retManager = RetainerManager.Instance();
                         if (retManager != null)
                         {
+                            for (int i = 0; i < 10; i++)
+                            {
+                                try
+                                {
+                                    var ret = retManager->Retainers[i];
+                                    if (ret.RetainerId != 0)
+                                    {
+                                        var rawName = ret.Name.ToString();
+                                        if (!string.IsNullOrWhiteSpace(rawName) && !rawName.StartsWith("System."))
+                                        {
+                                            retainerNamesDict[$"retainer_{i + 1}"] = rawName;
+                                        }
+                                    }
+                                }
+                                catch { }
+                            }
+
                             var activeRet = retManager->GetActiveRetainer();
                             if (activeRet != null && activeRet->RetainerId != 0)
                             {
-                                var name = activeRet->Name.ToString();
-                                if (!string.IsNullOrWhiteSpace(name))
+                                try
                                 {
-                                    retainerName = name;
+                                    var decodedName = activeRet->Name.ToString();
+                                    if (!string.IsNullOrWhiteSpace(decodedName) && !decodedName.StartsWith("System."))
+                                    {
+                                        activeRetainerName = decodedName;
+                                    }
+                                }
+                                catch
+                                {
+                                    activeRetainerName = string.Empty;
                                 }
 
                                 for (int i = 0; i < 10; i++)
                                 {
                                     if (retManager->Retainers[i].RetainerId == activeRet->RetainerId)
                                     {
-                                        retainerIndex = i;
+                                        activeRetainerIndex = i + 1;
                                         break;
                                     }
                                 }
                             }
+
+                            if (string.IsNullOrWhiteSpace(activeRetainerName) && retainerNamesDict.ContainsKey($"retainer_{activeRetainerIndex}"))
+                            {
+                                activeRetainerName = retainerNamesDict[$"retainer_{activeRetainerIndex}"];
+                            }
                         }
                     }
-                    catch { /* Fallback to default index 0 */ }
+                    catch { /* Fallback to default index 1 */ }
 
-                    string locationKey = $"retainer_{retainerIndex + 1}";
+                    string locationKey = $"retainer_{activeRetainerIndex}";
 
                     foreach (var (retType, slotOffset) in retainerTypes)
                     {
@@ -540,14 +571,77 @@ namespace EorzeaLootLedger
                                 quantity = (int)item->Quantity,
                                 isHQ = (item->Flags & InventoryItem.ItemFlags.HighQuality) != 0,
                                 location = locationKey,
-                                retainerName = retainerName,
+                                containerId = (int)retType,
+                                retainerName = !string.IsNullOrWhiteSpace(activeRetainerName) ? activeRetainerName : $"Retainer {activeRetainerIndex}",
                                 slot = slot + slotOffset
                             });
                         }
                     }
                 }
 
-                // 4. Equipped Gear (InventoryType.EquippedItems)
+                // 4. Armoury Chest (All 12 gear compartments: Weapons, Off-Hand, Head, Body, Hands, Legs, Feet, Accessories, Soul Crystal)
+                if (Configuration.IncludeArmoryChest)
+                {
+                    var armoryContainers = new (InventoryType Type, string CompartmentName)[]
+                    {
+                        (InventoryType.ArmoryMainHand, "Main Hand"),
+                        (InventoryType.ArmoryOffHand, "Off Hand"),
+                        (InventoryType.ArmoryHead, "Head"),
+                        (InventoryType.ArmoryBody, "Body"),
+                        (InventoryType.ArmoryHands, "Hands"),
+                        (InventoryType.ArmoryLegs, "Legs"),
+                        (InventoryType.ArmoryFeets, "Feet"),
+                        (InventoryType.ArmoryEar, "Ears"),
+                        (InventoryType.ArmoryNeck, "Neck"),
+                        (InventoryType.ArmoryWrist, "Wrists"),
+                        (InventoryType.ArmoryRings, "Rings"),
+                        (InventoryType.ArmorySoulCrystal, "Soul Crystal"),
+                    };
+
+                    var armoryEnumTypes = new Dictionary<InventoryType, string>();
+                    foreach (var (t, name) in armoryContainers)
+                    {
+                        armoryEnumTypes[t] = name;
+                    }
+                    foreach (InventoryType invType in Enum.GetValues(typeof(InventoryType)))
+                    {
+                        var typeName = invType.ToString();
+                        if (typeName.StartsWith("Armory") && !typeName.Contains("Waist") && !armoryEnumTypes.ContainsKey(invType))
+                        {
+                            var friendlyName = typeName.Replace("Armory", "");
+                            if (friendlyName == "Feets") friendlyName = "Feet";
+                            if (friendlyName == "Ear") friendlyName = "Ears";
+                            armoryEnumTypes[invType] = friendlyName;
+                        }
+                    }
+
+                    foreach (var kvp in armoryEnumTypes)
+                    {
+                        var armoryType = kvp.Key;
+                        var compName = kvp.Value;
+                        var container = invManager->GetInventoryContainer(armoryType);
+                        if (container == null) continue;
+
+                        for (int slot = 0; slot < container->Size; slot++)
+                        {
+                            var item = container->GetInventorySlot(slot);
+                            if (item == null || item->ItemId == 0) continue;
+
+                            itemsList.Add(new
+                            {
+                                itemId = (int)item->ItemId,
+                                quantity = (int)item->Quantity,
+                                isHQ = (item->Flags & InventoryItem.ItemFlags.HighQuality) != 0,
+                                location = "armory_chest",
+                                armorySlot = compName,
+                                slot = slot,
+                                containerId = (int)armoryType
+                            });
+                        }
+                    }
+                }
+
+                // 5. Equipped Gear (InventoryType.EquippedItems)
                 var equippedList = new List<object>();
                 var slotKeyMap = new Dictionary<int, string>
                 {
@@ -608,7 +702,10 @@ namespace EorzeaLootLedger
                 }
 
                 string companyTag = player.CompanyTag.ToString() ?? string.Empty;
-                string jobName = player.ClassJob.Value.Name.ToString() ?? "Adventurer";
+                string rawJobName = player.ClassJob.Value.Name.ToString() ?? "Adventurer";
+                string jobName = !string.IsNullOrEmpty(rawJobName)
+                    ? System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToTitleCase(rawJobName.ToLowerInvariant())
+                    : "Paladin";
                 string jobAbbr = player.ClassJob.Value.Abbreviation.ToString() ?? "ADV";
                 string worldName = player.HomeWorld.Value.Name.ToString() ?? "Eorzea";
                 string dcName = player.HomeWorld.Value.DataCenter.Value.Name.ToString() ?? "Aether";
@@ -631,6 +728,7 @@ namespace EorzeaLootLedger
                     maxMp = (int)player.MaxMp,
                     timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
                     source = "Dalamud_EorzeaLootLedger",
+                    retainerNames = retainerNamesDict,
                     equipped = equippedList,
                     items = itemsList
                 };

@@ -10,6 +10,7 @@ export type ItemCategory =
   | 'Materia & Catalyst'
   | 'Food & Tincture'
   | 'Gear & Glamour'
+  | 'Housing & Furnishing'
   | 'Miscellany & Salvage';
 
 export type VerdictType =
@@ -79,6 +80,14 @@ export interface LootUtility {
   verdict: VerdictType;
   verdictLabel: string;
   verdictReason: string;
+  sourceOrigin?: string;
+  sourceBadge?: string;
+  actionLabel?: string;
+  actionDetail?: string;
+  isUnique?: boolean;
+  isUntradable?: boolean;
+  isGlamourEligible?: boolean;
+  isArmoireEligible?: boolean;
   expansion: 'Dawntrail' | 'Endwalker' | 'Shadowbringers' | 'Stormblood' | 'Heavensward' | 'A Realm Reborn';
   patchVersion?: string;
 }

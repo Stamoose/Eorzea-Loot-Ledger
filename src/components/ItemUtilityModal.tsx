@@ -22,6 +22,7 @@ import {
 import { FFXIVItem, InventorySlot, StorageLocation, VerdictType } from '../types/ffxiv';
 import { FFXIVItemIcon } from './FFXIVItemIcon';
 import { checkItemSafeToDiscard } from '../utils/relicProgressManager';
+import { classifyFFXIVItem } from '../utils/itemClassificationHelper';
 
 interface ItemUtilityModalProps {
   isOpen: boolean;
@@ -258,6 +259,16 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
   const verdictStyle = getVerdictStyle(currentItem.utility?.verdict || 'safe_vendor');
   const goalProgress = targetGoal > 0 ? Math.min(100, Math.round((quantity / targetGoal) * 100)) : 0;
 
+  const classification = classifyFFXIVItem(
+    currentItem.name,
+    currentItem.category,
+    currentItem.itemLevel,
+    currentItem.equipLevel,
+    currentItem.utility?.marketBoard?.isTradable,
+    isHQ,
+    isDarkMode
+  );
+
   return (
     <div
       id="item-utility-modal"
@@ -283,51 +294,101 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
               icon={currentItem.icon}
               name={currentItem.name}
               itemId={currentItem.id}
-              category={currentItem.category}
+              category={classification.authenticCategory}
               isHQ={isHQ}
               sizeClassName="w-14 h-14"
             />
 
             <div>
-              <div className="flex flex-wrap items-center gap-2 mb-1">
+              <div className="flex flex-wrap items-center gap-1.5 mb-1.5">
+                {/* Authentic Category */}
                 <span
                   className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border ${
-                    currentItem.rarity === 'relic'
-                      ? 'bg-purple-500/20 text-purple-300 border-purple-500/40'
-                      : currentItem.rarity === 'rare'
-                      ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40'
-                      : currentItem.rarity === 'uncommon'
-                      ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
-                      : isDarkMode ? 'bg-[#07090E] text-slate-400 border-cyan-950/80' : 'bg-slate-100 text-slate-700 border-slate-200'
+                    isDarkMode ? 'bg-cyan-950/80 text-cyan-300 border-cyan-500/40' : 'bg-slate-100 text-slate-700 border-slate-300'
                   }`}
                 >
-                  {currentItem.category}
+                  {classification.authenticCategory}
                 </span>
 
-                {(currentItem.category === 'Gear & Glamour' || (currentItem.equipLevel && currentItem.equipLevel > 0)) ? (
-                  <span className={`text-[11px] px-2 py-0.5 rounded-full border ${
-                    isDarkMode ? 'bg-[#07090E] text-cyan-300 border-cyan-500/30' : 'bg-slate-100 text-slate-700 border-slate-200'
+                {/* Source / Origin Badge */}
+                <span
+                  className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border ${classification.badgeClass}`}
+                >
+                  {classification.sourceBadge}
+                </span>
+
+                {/* Item Level for Equippable Gear */}
+                {(classification.authenticCategory === 'Gear & Glamour' || (currentItem.equipLevel && currentItem.equipLevel > 0)) && (
+                  <span className={`text-[11px] font-mono font-bold px-2 py-0.5 rounded-full border ${
+                    isDarkMode ? 'bg-indigo-950/70 text-indigo-300 border-indigo-500/40' : 'bg-indigo-50 text-indigo-800 border-indigo-200'
                   }`}>
                     iLv {currentItem.itemLevel}
                   </span>
-                ) : (
-                  <span className={`text-[11px] px-2 py-0.5 rounded-full border ${
-                    isDarkMode ? 'bg-[#07090E] text-slate-400 border-cyan-950/80' : 'bg-slate-100 text-slate-600 border-slate-200'
+                )}
+
+                {/* Authentic FFXIV Unique / Untradable flags */}
+                {classification.isUnique && (
+                  <span className={`text-[10px] font-bold px-1.5 py-0.2 rounded border ${
+                    isDarkMode ? 'bg-amber-950/80 text-amber-300 border-amber-500/40' : 'bg-amber-100 text-amber-900 border-amber-300'
                   }`}>
-                    {currentItem.stackSize > 1 ? `Stack max: ${currentItem.stackSize}` : 'Single Slot'}
+                    Unique
+                  </span>
+                )}
+                {classification.isUntradable ? (
+                  <span className={`text-[10px] font-bold px-1.5 py-0.2 rounded border ${
+                    isDarkMode ? 'bg-red-950/80 text-red-300 border-red-500/40' : 'bg-red-100 text-red-900 border-red-300'
+                  }`}>
+                    Untradable
+                  </span>
+                ) : (
+                  <span className={`text-[10px] font-bold px-1.5 py-0.2 rounded border ${
+                    isDarkMode ? 'bg-emerald-950/80 text-emerald-300 border-emerald-500/40' : 'bg-emerald-100 text-emerald-900 border-emerald-300'
+                  }`}>
+                    Marketable
                   </span>
                 )}
 
-                <span className={`text-[11px] px-2 py-0.5 rounded-full border ${
-                  isDarkMode ? 'bg-cyan-950/60 text-cyan-300 border-cyan-500/30' : 'bg-sky-500/10 text-sky-600 border-sky-500/20'
-                }`}>
-                  {currentItem.utility.expansion} {currentItem.utility.patchVersion && `• Patch ${currentItem.utility.patchVersion}`}
-                </span>
+                {/* Armoire / Glamour Dresser Storable Indicators */}
+                {classification.isArmoireEligible ? (
+                  <span className={`text-[10px] font-semibold px-1.5 py-0.2 rounded border ${
+                    isDarkMode ? 'bg-pink-950/80 text-pink-300 border-pink-500/40' : 'bg-pink-100 text-pink-900 border-pink-300'
+                  }`}>
+                    Armoire Storable
+                  </span>
+                ) : classification.isGlamourEligible ? (
+                  <span className={`text-[10px] font-semibold px-1.5 py-0.2 rounded border ${
+                    isDarkMode ? 'bg-rose-950/80 text-rose-300 border-rose-500/40' : 'bg-rose-100 text-rose-900 border-rose-300'
+                  }`}>
+                    Glamour Dresser
+                  </span>
+                ) : currentItem.name.toLowerCase().includes('dye') ? (
+                  <span className={`text-[10px] font-semibold px-1.5 py-0.2 rounded border ${
+                    isDarkMode ? 'bg-slate-800 text-slate-400 border-slate-700' : 'bg-slate-200 text-slate-700 border-slate-300'
+                  }`}>
+                    Dye (Not Storable in Dresser)
+                  </span>
+                ) : null}
+
+                {/* Patch version if available */}
+                {currentItem.utility.expansion && (
+                  <span className={`text-[10px] px-2 py-0.5 rounded-full border ${
+                    isDarkMode ? 'bg-cyan-950/60 text-cyan-300 border-cyan-500/30' : 'bg-sky-500/10 text-sky-600 border-sky-500/20'
+                  }`}>
+                    {currentItem.utility.expansion} {currentItem.utility.patchVersion && `• ${currentItem.utility.patchVersion}`}
+                  </span>
+                )}
               </div>
 
-              <h2 className="text-xl font-bold tracking-tight text-slate-100">{currentItem.name}</h2>
-              <p className={`text-xs mt-1 line-clamp-2 ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                {currentItem.description}
+              <h2 className="text-xl font-bold tracking-tight text-slate-100 flex items-center gap-2">
+                <span>{currentItem.name}</span>
+                {isHQ && (
+                  <span className="text-xs px-1.5 py-0.5 rounded font-mono font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40">
+                    HQ
+                  </span>
+                )}
+              </h2>
+              <p className={`text-xs mt-1 leading-relaxed ${isDarkMode ? 'text-slate-300' : 'text-slate-600'}`}>
+                {classification.enhancedDescription || currentItem.description}
               </p>
             </div>
           </div>
@@ -446,6 +507,66 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
                   </div>
                 </div>
               )}
+
+              {/* Authentic Source, Origin & Action Matrix */}
+              <div className={`p-4 rounded-xl border space-y-3 ${
+                isDarkMode ? 'bg-[#0E1524]/80 border-cyan-950/90' : 'bg-slate-50 border-slate-200'
+              }`}>
+                <div className="flex items-center justify-between border-b pb-2.5 border-slate-200 dark:border-cyan-950/80">
+                  <div className="flex items-center gap-2">
+                    <Compass className="w-4 h-4 text-cyan-400" />
+                    <span className="text-xs font-bold uppercase tracking-wider text-cyan-400">
+                      Item Origin & Acquisition
+                    </span>
+                  </div>
+                  <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${classification.badgeClass}`}>
+                    {classification.sourceBadge}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 pt-1">
+                  {/* Where it came from */}
+                  <div className="space-y-1">
+                    <div className={`text-[11px] font-semibold uppercase tracking-wider ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                      Source / Origin
+                    </div>
+                    <p className={`text-xs font-medium leading-relaxed ${isDarkMode ? 'text-slate-200' : 'text-slate-800'}`}>
+                      {classification.sourceOrigin}
+                    </p>
+                  </div>
+
+                  {/* What to do with it */}
+                  <div className="space-y-1">
+                    <div className={`text-[11px] font-semibold uppercase tracking-wider ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                      Recommended Action
+                    </div>
+                    <p className="text-xs font-medium leading-relaxed text-amber-300 dark:text-amber-200">
+                      <strong>{classification.actionLabel}</strong> — {classification.actionDetail}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Glamour Dresser / Armoire Storage Guidance */}
+                <div className={`pt-2.5 mt-2 border-t text-xs flex items-start gap-2 ${
+                  isDarkMode ? 'border-cyan-950/60 text-slate-300' : 'border-slate-200 text-slate-700'
+                }`}>
+                  <Layers className="w-4 h-4 text-rose-400 mt-0.5 flex-shrink-0" />
+                  <div>
+                    <span className="font-bold text-rose-400">Storage Classification: </span>
+                    {classification.isArmoireEligible ? (
+                      <span><strong>Armoire Storable</strong> (Job AF1 / Seasonal / Promotional). Free storage with 0 Prisms and unlimited capacity. Can also be placed in Glamour Dresser.</span>
+                    ) : classification.isGlamourEligible ? (
+                      <span><strong>Glamour Dresser Only</strong> (Dungeon / Raid / Crafted / Poetics equipment). Requires 1 Glamour Prism and uses 1 of 800 slots. <em>Cannot be placed in the Armoire.</em></span>
+                    ) : currentItem.name.toLowerCase().includes('dye') ? (
+                      <span><strong>Consumable Dye</strong>. Cannot be stored in Glamour Dresser or Armoire. Store in standard bags, Chocobo Saddlebag, or Retainers and apply directly via the Dye action.</span>
+                    ) : classification.authenticCategory === 'Housing & Furnishing' ? (
+                      <span><strong>Housing & Furnishing</strong>. Can be placed inside private estate, apartment, or FC chamber. Cannot be stored in Glamour Dresser or Armoire.</span>
+                    ) : (
+                      <span><strong>Standard Inventory Asset</strong> ({classification.authenticCategory}). Not eligible for Glamour Dresser or Armoire.</span>
+                    )}
+                  </div>
+                </div>
+              </div>
 
               {/* Verdict Highlight Card */}
               <div className={`p-4 rounded-xl border ${verdictStyle.bg} transition-all`}>

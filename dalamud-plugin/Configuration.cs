@@ -16,7 +16,7 @@ namespace EorzeaLootLedger
         public bool AutoSyncOnZoneChange { get; set; } = true;
         public bool AutoSyncOnInventoryChange { get; set; } = true;
         public bool AutoSyncOnRetainerOpen { get; set; } = true;
-        public bool IncludeArmoryChest { get; set; } = false;
+        public bool IncludeArmoryChest { get; set; } = true;
         public bool IncludeChocoboSaddlebag { get; set; } = true;
         public bool IncludeRetainers { get; set; } = true;
 

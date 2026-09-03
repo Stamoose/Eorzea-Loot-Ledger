@@ -116,4 +116,15 @@ export const SIMULATION_PRESETS = [
       location: 'inventory_1' as StorageLocation,
     },
   },
+  {
+    id: 'glamour_armoire_sync',
+    name: '✨ Glamour Dresser & Armoire In-Game Sync',
+    description: 'Automatically detects equipment stored in inn room Glamour Dresser and Armoire',
+    packets: [
+      { itemId: 25413, itemName: 'Fae Longbow', quantity: 1, location: 'glamour_dresser' as StorageLocation, isHQ: false },
+      { itemId: 30141, itemName: 'Neo-Ishgardian Top of Fending', quantity: 1, location: 'glamour_dresser' as StorageLocation, isHQ: true },
+      { itemId: 2656, itemName: 'Gallant Coronet', quantity: 1, location: 'armoire' as StorageLocation, isHQ: false },
+      { itemId: 2657, itemName: 'Gallant Surcoat', quantity: 1, location: 'armoire' as StorageLocation, isHQ: false },
+    ],
+  },
 ];

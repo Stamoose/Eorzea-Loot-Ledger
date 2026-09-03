@@ -2,8 +2,8 @@
   <PropertyGroup>
     <Authors>EorzeaLootLedger</Authors>
     <Company>EorzeaLootLedger</Company>
-    <Version>1.0.6</Version>
-    <Description>Live Dalamud sync plugin for Eorzea Loot Ledger v1.0.6</Description>
+    <Version>1.0.9</Version>
+    <Description>Live Dalamud sync plugin for Eorzea Loot Ledger v1.0.9</Description>
     <TargetFramework>net10.0-windows</TargetFramework>
     <Platforms>x64</Platforms>
     <Nullable>enable</Nullable>

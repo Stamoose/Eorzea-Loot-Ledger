@@ -2,10 +2,20 @@
   "Author": "EorzeaLootLedger",
   "Name": "Eorzea Loot Ledger Sync",
   "InternalName": "EorzeaLootLedger",
-  "AssemblyVersion": "1.0.6.0",
-  "Description": "Hooks real-time FFXIV player bags, chocobo saddlebag, and retainer inventories and streams them directly to your local Eorzea Loot Ledger.",
+  "AssemblyVersion": "1.0.9.0",
+  "Description": "Hooks real-time FFXIV player bags, chocobo saddlebag, armoury chest, and retainer inventories and streams them directly to your local Eorzea Loot Ledger.",
   "ApplicableVersion": "any",
   "DalamudApiLevel": 15,
-  "Punchline": "Live inventory sync relay for Eorzea Loot Ledger v1.0.6",
-  "RepoUrl": "https://github.com/EorzeaLootLedger/EorzeaLootLedger"
+  "Tags": [
+    "inventory",
+    "loot",
+    "sync",
+    "ledger",
+    "retainer",
+    "items",
+    "armoury",
+    "bag"
+  ],
+  "Punchline": "Live inventory sync relay for Eorzea Loot Ledger v1.0.9",
+  "RepoUrl": "https://github.com/Stamoose/Eorzea-Loot-Ledger"
 }

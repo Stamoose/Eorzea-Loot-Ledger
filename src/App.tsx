@@ -12,6 +12,7 @@ import { CharacterGearView } from './components/CharacterGearView';
 import { LiveRelayModal } from './components/LiveRelayModal';
 import { LootToastContainer } from './components/LootToastContainer';
 import { AtmosphericBackdrop } from './components/AtmosphericBackdrop';
+import { BottomBar } from './components/BottomBar';
 import { UpdateNotificationModal } from './components/UpdateNotificationModal';
 import { checkGitHubForUpdates, AppReleaseInfo } from './services/updateService';
 import { FFXIV_DATABASE } from './data/ffxivDatabase';
@@ -528,10 +529,21 @@ export default function App() {
       const isHQ = Boolean(it.isHQ ?? it.IsHQ ?? it.ishq ?? it.is_hq) || rawId > 1000000;
       const itemId = rawId > 1000000 ? rawId % 1000000 : rawId;
       const rawContainerId = Number(it.containerId ?? it.ContainerId ?? it.container_id ?? it.inventoryType ?? it.InventoryType);
-      const rawLoc = it.bag ?? it.Bag ?? it.bagNumber ?? it.BagNumber ?? it.page ?? it.Page ?? it.tab ?? it.Tab ?? it.location ?? it.Location ?? it.loc ?? it.Loc ?? it.container ?? it.Container ?? (isNaN(rawContainerId) ? undefined : rawContainerId) ?? 'inventory_1';
+      const rawLoc = it.location ?? it.Location ?? it.loc ?? it.Loc ?? it.bag ?? it.Bag ?? it.bagNumber ?? it.BagNumber ?? it.page ?? it.Page ?? it.tab ?? it.Tab ?? it.container ?? it.Container ?? (isNaN(rawContainerId) ? undefined : rawContainerId) ?? 'inventory_1';
       const rawSlot = it.slot ?? it.Slot ?? it.slotIndex ?? it.SlotIndex ?? it.index ?? it.Index;
       const slotNum = typeof rawSlot === 'number' ? rawSlot : (rawSlot !== undefined && !isNaN(parseInt(rawSlot, 10))) ? parseInt(rawSlot, 10) : idx;
       const loc = parseStorageLocation(rawLoc, slotNum, isNaN(rawContainerId) ? undefined : rawContainerId);
+
+      // Normalize slot index within bags so Bag 2/3/4 show slots 0..34 (Slot #1..35)
+      let normalizedSlot = slotNum;
+      if (loc === 'inventory_2' && normalizedSlot >= 35 && normalizedSlot < 70) {
+        normalizedSlot = normalizedSlot - 35;
+      } else if (loc === 'inventory_3' && normalizedSlot >= 70 && normalizedSlot < 105) {
+        normalizedSlot = normalizedSlot - 70;
+      } else if (loc === 'inventory_4' && normalizedSlot >= 105 && normalizedSlot < 140) {
+        normalizedSlot = normalizedSlot - 105;
+      }
+
       const rawName = it.itemName ?? it.ItemName ?? it.name ?? it.Name ?? it.item?.name;
       const rawIcon = it.icon ?? it.Icon ?? it.item?.icon;
       const rawIlvl = Number(it.itemLevel ?? it.ItemLevel ?? it.ilvl ?? it.Ilvl ?? it.item?.itemLevel) || undefined;
@@ -539,17 +551,20 @@ export default function App() {
       const itemObj = resolveItemSynchronous(itemId, rawName, isHQ, rawIcon, rawIlvl, rawCategory);
       const qty = Math.min(9999, Math.max(1, Number(it.quantity ?? it.Quantity ?? it.qty ?? it.Qty ?? it.count ?? it.Count) || 1));
       return {
-        id: `cloud-sync-${loc}-${itemId}-${isHQ ? 'hq' : 'nq'}-${slotNum}-${idx}`,
+        id: `cloud-sync-${loc}-${itemId}-${isHQ ? 'hq' : 'nq'}-${normalizedSlot}-${idx}`,
         itemId: itemId,
         item: itemObj,
         quantity: qty,
         location: loc,
-        slotIndex: slotNum,
+        slotIndex: normalizedSlot,
+        armorySlot: it.armorySlot || it.ArmorySlot || it.compartment || it.Compartment,
         retainerName: it.retainerName || it.RetainerName,
         isHQ: isHQ,
         lastUpdated: new Date().toISOString(),
       };
-    });
+    })
+    // Filter out equipped items from general inventory (equipped items belong strictly to equippedGear / Gear & Upgrades tab)
+    .filter((slot) => slot.location !== 'equipped');
 
     // Smart Container Merge: keep locations not touched in this snapshot (preserves Retainer 1 vs Retainer 2 vs Saddlebag)
     const incomingLocations = new Set(formatted.map((it) => it.location));
@@ -1590,7 +1605,7 @@ export default function App() {
       />
 
       {/* Main Container Body */}
-      <main className={activeTab === 'gear' ? 'w-full relative z-10' : 'max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 relative z-10'}>
+      <main className={activeTab === 'gear' ? 'w-full relative z-10 pb-12' : 'max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-14 relative z-10'}>
         {activeTab === 'inventory' && (
           <InventoryView
             inventory={inventory}
@@ -1644,6 +1659,7 @@ export default function App() {
           <GlamourView
             inventory={inventory}
             onSelectItem={(item, slot) => setSelectedInspectItem({ item, slot })}
+            onUpdateInventorySlot={handleUpdateInventorySlot}
             isDarkMode={isDarkMode}
           />
         )}
@@ -1714,6 +1730,13 @@ export default function App() {
         releaseInfo={releaseInfo}
         isChecking={isCheckingUpdate}
         onManualCheck={performUpdateCheck}
+      />
+
+      {/* Static Bottom Bar (Dawntrail 7.1 Badge & Version Updater aligned to bottom left) */}
+      <BottomBar
+        releaseInfo={releaseInfo}
+        onOpenUpdateModal={() => setIsUpdateModalOpen(true)}
+        isDarkMode={isDarkMode}
       />
     </div>
   );

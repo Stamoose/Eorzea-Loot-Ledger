@@ -106,8 +106,11 @@ export function saveInventoryToStorage(inventory: InventorySlot[]): boolean {
     const currentRetainerNames = loadRetainerNames();
     let retainerNamesChanged = false;
 
+    // Filter out equipped items (equipped items belong exclusively to character.equippedGear)
+    const filtered = inventory.filter((s) => s && s.location !== 'equipped');
+
     // Convert to compact representations
-    const compactList: CompactStoredSlot[] = inventory.map((slot) => {
+    const compactList: CompactStoredSlot[] = filtered.map((slot) => {
       const dbMatch = FFXIV_DATABASE.find((i) => i.id === slot.itemId);
       const isCustomOrEnriched = !dbMatch;
 
@@ -277,7 +280,7 @@ export function loadInventoryFromStorage(): InventorySlot[] | null {
           lastUpdated: slot.lastUpdated || new Date().toISOString(),
         };
       })
-      .filter((s): s is InventorySlot => Boolean(s && s.item && s.item.name));
+      .filter((s): s is InventorySlot => Boolean(s && s.item && s.item.name && s.location !== 'equipped'));
 
     // Enforce physical slot capacity constraints and discard phantom memory slots
     const bagSlotLimits: Record<string, number> = {

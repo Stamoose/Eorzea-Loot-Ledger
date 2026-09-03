@@ -89,6 +89,13 @@ namespace EorzeaLootLedger
                     plugin.Configuration.Save();
                 }
 
+                var armory = plugin.Configuration.IncludeArmoryChest;
+                if (ImGui.Checkbox("Include Armoury Chest Storage", ref armory))
+                {
+                    plugin.Configuration.IncludeArmoryChest = armory;
+                    plugin.Configuration.Save();
+                }
+
                 var saddle = plugin.Configuration.IncludeChocoboSaddlebag;
                 if (ImGui.Checkbox("Include Chocobo Saddlebag (Containers 2000/2001)", ref saddle))
                 {
@@ -120,6 +127,10 @@ namespace EorzeaLootLedger
                     ImGui.EndChild();
                     ImGui.PopStyleColor(2);
                 }
+
+                ImGui.Spacing();
+                ImGui.Separator();
+                ImGui.TextDisabled("Slash command: /eloot (Toggle Settings UI)");
             }
             this.Visible = visible;
             ImGui.End();

@@ -84,7 +84,17 @@ export function getLocationBadgeStyle(location: StorageLocation, isRetainer: boo
       ? 'bg-rose-950/80 text-rose-300 border-rose-500/40 shadow-[0_0_8px_rgba(244,63,94,0.2)]'
       : 'bg-rose-50 text-rose-800 border-rose-200';
   }
-  if (location === 'armory_chest' || location === 'glamour_dresser') {
+  if (location === 'glamour_dresser') {
+    return isDarkMode
+      ? 'bg-rose-950/80 text-rose-300 border-rose-500/40 shadow-[0_0_8px_rgba(244,63,94,0.2)]'
+      : 'bg-rose-50 text-rose-800 border-rose-200';
+  }
+  if (location === 'armoire') {
+    return isDarkMode
+      ? 'bg-pink-950/80 text-pink-300 border-pink-500/40 shadow-[0_0_8px_rgba(236,72,153,0.2)]'
+      : 'bg-pink-50 text-pink-800 border-pink-200';
+  }
+  if (location === 'armory_chest') {
     return isDarkMode
       ? 'bg-emerald-950/80 text-emerald-300 border-emerald-500/40'
       : 'bg-emerald-50 text-emerald-800 border-emerald-200';

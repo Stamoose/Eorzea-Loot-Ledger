@@ -34,7 +34,7 @@ export const LootToastContainer: React.FC<LootToastContainerProps> = ({
   if (toasts.length === 0) return null;
 
   return (
-    <div className="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm pointer-events-none">
+    <div className="fixed bottom-11 right-5 z-50 flex flex-col gap-2 max-w-sm pointer-events-none">
       {toasts.length > 1 && (
         <div className="flex justify-end pointer-events-auto mb-0.5">
           <button

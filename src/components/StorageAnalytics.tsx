@@ -112,16 +112,15 @@ export const StorageAnalytics: React.FC<StorageAnalyticsProps> = ({
               >
                 Vault & Market Metrics
               </span>
-              <span className={`text-xs ${isDarkMode ? 'text-emerald-300/80' : 'text-slate-500'}`}>
-                • Multi-Retainer & Saddlebag Analysis
-              </span>
             </div>
-            <h2 className="text-xl font-bold tracking-tight text-white">
-              Storage Capacity & Gil Valuation
-            </h2>
-            <p className={`text-xs max-w-xl ${isDarkMode ? 'text-slate-300' : 'text-slate-600'}`}>
-              Aggregate breakdown of all item categories, total estimated market board liquidity, Grand Company expert delivery seals, and bag occupancy.
-            </p>
+            <div>
+              <h1 className={`text-xl font-extrabold tracking-tight ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
+                Storage Capacity & Gil Valuation
+              </h1>
+              <p className={`text-xs ${isDarkMode ? 'text-slate-400' : 'text-slate-600'} mt-0.5 max-w-xl`}>
+                Aggregate breakdown of all item categories, total estimated market board liquidity, Grand Company expert delivery seals, and bag occupancy.
+              </p>
+            </div>
           </div>
 
           <div className="flex items-center gap-3">

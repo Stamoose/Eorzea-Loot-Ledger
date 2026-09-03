@@ -4,10 +4,9 @@ Official C# native plugin for **Eorzea Loot Ledger**. Hooks directly into FFXIV'
 
 ---
 
-## ⌨️ In-Game Slash Commands
+## ⌨️ In-Game Slash Command
 
-- `/eorzealootledger` — Opens the Eorzea Loot Ledger in-game sync settings.
-- `/ell` — Short alias for sync configuration.
+- `/eloot` — Opens the Eorzea Loot Ledger in-game sync settings.
 
 ---
 
