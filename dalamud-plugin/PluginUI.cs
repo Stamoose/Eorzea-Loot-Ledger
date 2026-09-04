@@ -43,7 +43,7 @@ namespace EorzeaLootLedger
 
                 ImGui.Spacing();
 
-                // Test Connection Button
+                // Test Connection Button & Export Button
                 if (ImGui.Button(isTestingConnection ? "⏳ Testing Connection..." : "🧪 Test Ledger Connection", new Vector2(220, 30)) && !isTestingConnection)
                 {
                     isTestingConnection = true;
@@ -65,6 +65,23 @@ namespace EorzeaLootLedger
                             statusColor = new Vector4(1f, 0.45f, 0.2f, 1f);
                         }
                     });
+                }
+
+                ImGui.SameLine();
+
+                if (ImGui.Button("💾 Export JSON Snapshot", new Vector2(200, 30)))
+                {
+                    var path = plugin.ExportInventoryToFile();
+                    if (!string.IsNullOrEmpty(path))
+                    {
+                        statusMessage = $"💾 Snapshot exported to: {path}";
+                        statusColor = new Vector4(0.3f, 1f, 0.5f, 1f);
+                    }
+                    else
+                    {
+                        statusMessage = "⚠️ Could not export snapshot. Make sure you are logged into a character.";
+                        statusColor = new Vector4(1f, 0.45f, 0.2f, 1f);
+                    }
                 }
 
                 ImGui.Spacing();
@@ -130,7 +147,7 @@ namespace EorzeaLootLedger
 
                 ImGui.Spacing();
                 ImGui.Separator();
-                ImGui.TextDisabled("Slash command: /eloot (Toggle Settings UI)");
+                ImGui.TextDisabled("Slash command: /eloot");
             }
             this.Visible = visible;
             ImGui.End();

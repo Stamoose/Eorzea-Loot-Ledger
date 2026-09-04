@@ -702,8 +702,17 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                           {rarityVisuals.label}
                         </span>
 
+                        {/* Authentic Expansion Badge */}
+                        {rarityVisuals.classification.expansion && (
+                          <span className={`text-[9px] font-medium px-1.5 py-0.2 rounded-md border ${
+                            isDarkMode ? 'bg-cyan-950/50 text-cyan-300/90 border-cyan-500/25' : 'bg-sky-50 text-sky-700 border-sky-200'
+                          }`}>
+                            {rarityVisuals.classification.expansion}
+                          </span>
+                        )}
+
                         {/* iLv for gear */}
-                        {(rarityVisuals.classification.authenticCategory === 'Gear & Glamour' || (slot.item.equipLevel && slot.item.equipLevel > 0)) && (
+                        {Boolean(rarityVisuals.classification.authenticCategory === 'Gear & Glamour' || ((slot.item.equipLevel ?? 0) > 0)) && (
                           <span className={`text-[10px] font-mono font-bold px-1.5 py-0.2 rounded-md border ${
                             isDarkMode ? 'bg-indigo-950/70 text-indigo-300 border-indigo-500/40' : 'bg-indigo-50 text-indigo-800 border-indigo-200'
                           }`}>

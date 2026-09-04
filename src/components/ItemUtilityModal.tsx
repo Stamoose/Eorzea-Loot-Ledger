@@ -318,7 +318,7 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
                 </span>
 
                 {/* Item Level for Equippable Gear */}
-                {(classification.authenticCategory === 'Gear & Glamour' || (currentItem.equipLevel && currentItem.equipLevel > 0)) && (
+                {Boolean(classification.authenticCategory === 'Gear & Glamour' || ((currentItem.equipLevel ?? 0) > 0)) && (
                   <span className={`text-[11px] font-mono font-bold px-2 py-0.5 rounded-full border ${
                     isDarkMode ? 'bg-indigo-950/70 text-indigo-300 border-indigo-500/40' : 'bg-indigo-50 text-indigo-800 border-indigo-200'
                   }`}>
@@ -369,12 +369,21 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
                   </span>
                 ) : null}
 
-                {/* Patch version if available */}
-                {currentItem.utility.expansion && (
+                {/* Relic badge if weapon */}
+                {classification.relicInfo && (
+                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded border ${
+                    isDarkMode ? 'bg-purple-950/80 text-purple-300 border-purple-500/50 shadow-[0_0_8px_rgba(168,85,247,0.3)]' : 'bg-purple-100 text-purple-900 border-purple-300'
+                  }`}>
+                    {classification.relicInfo.badgeLabel}
+                  </span>
+                )}
+
+                {/* Patch & Expansion version */}
+                {(classification.expansion || currentItem.utility.expansion) && (
                   <span className={`text-[10px] px-2 py-0.5 rounded-full border ${
                     isDarkMode ? 'bg-cyan-950/60 text-cyan-300 border-cyan-500/30' : 'bg-sky-500/10 text-sky-600 border-sky-500/20'
                   }`}>
-                    {currentItem.utility.expansion} {currentItem.utility.patchVersion && `• ${currentItem.utility.patchVersion}`}
+                    {classification.expansion || currentItem.utility.expansion} {(classification.patchVersion || currentItem.utility.patchVersion) && `• ${classification.patchVersion || currentItem.utility.patchVersion}`}
                   </span>
                 )}
               </div>
@@ -504,6 +513,63 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
                     <p className="text-xs mt-1 leading-relaxed opacity-90">
                       {checkItemSafeToDiscard(currentItem.id).reason}
                     </p>
+                  </div>
+                </div>
+              )}
+
+              {/* Relic Weapon Progression Details */}
+              {classification.relicInfo && (
+                <div className={`p-4 rounded-xl border space-y-3 ${
+                  isDarkMode
+                    ? 'bg-gradient-to-b from-purple-950/40 to-[#0E1524] border-purple-500/50 text-purple-200 shadow-[0_0_15px_rgba(168,85,247,0.15)]'
+                    : 'bg-purple-50 border-purple-200 text-purple-950'
+                }`}>
+                  <div className="flex items-center justify-between border-b pb-2.5 border-purple-500/30">
+                    <div className="flex items-center gap-2">
+                      <Sparkles className="w-4 h-4 text-purple-400" />
+                      <span className="text-xs font-bold uppercase tracking-wider text-purple-300">
+                        {classification.relicInfo.series} Relic Weapon
+                      </span>
+                    </div>
+                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded border ${
+                      isDarkMode ? 'bg-purple-900/70 text-purple-200 border-purple-400/60' : 'bg-purple-100 text-purple-900 border-purple-300'
+                    }`}>
+                      {classification.relicInfo.badgeLabel}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 text-xs pt-1">
+                    <div>
+                      <span className="text-[10px] uppercase font-semibold text-purple-400/90 block">Current Stage</span>
+                      <p className="font-bold text-slate-100 mt-0.5">
+                        Step {classification.relicInfo.step} of {classification.relicInfo.totalSteps}: {classification.relicInfo.stepName}
+                      </p>
+                      <p className="text-[11px] opacity-80 mt-1">
+                        Job: {classification.relicInfo.baseJob} • {classification.relicInfo.expansion} (Patch {classification.relicInfo.patchVersion})
+                      </p>
+                    </div>
+
+                    <div>
+                      <span className="text-[10px] uppercase font-semibold text-purple-400/90 block">
+                        {classification.relicInfo.isComplete ? 'Relic Status' : 'Next Progression Step'}
+                      </span>
+                      {classification.relicInfo.isComplete ? (
+                        <p className="font-semibold text-emerald-400 mt-0.5">
+                          Final form perfected! Suitable for Glamour Dresser or equipment vanity.
+                        </p>
+                      ) : (
+                        <div>
+                          <p className="font-bold text-slate-100 mt-0.5">
+                            {classification.relicInfo.nextStepName || 'Next Upgrade'}
+                          </p>
+                          {classification.relicInfo.nextMaterials && (
+                            <p className="text-[11px] opacity-90 mt-1 text-amber-300">
+                              Requires: {classification.relicInfo.nextMaterials}
+                            </p>
+                          )}
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
               )}

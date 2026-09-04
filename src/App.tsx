@@ -35,6 +35,7 @@ import {
   fetchLiveItemData,
   getSmartIconFallback,
   resolveItemSynchronous,
+  batchResolveItemsFromServer,
   enrichInventoryItems,
   extractAllInventoryItems,
 } from './services/ffxivApiService';
@@ -599,22 +600,30 @@ export default function App() {
         const name = rawG.name || rawG.itemName || rawG.ItemName;
         const icon = rawG.icon || rawG.Icon;
         const ilvl = Number(rawG.itemLevel ?? rawG.ItemLevel ?? rawG.ilvl);
-        const category = rawG.category || rawG.Category;
+        const category = rawG.category || rawG.Category || (slotKey === 'soul_crystal' ? 'Soul Crystal' : 'Gear & Glamour');
         const resolved = resolveItemSynchronous(rawId, name, isHQ, icon, ilvl, category);
 
         if (slotKey) {
+          const effectiveIlvl = (resolved.itemLevel && resolved.itemLevel > 1)
+            ? resolved.itemLevel
+            : (ilvl && ilvl > 1 ? ilvl : (jobLvl && jobLvl >= 100 ? 750 : 710));
+          const effectiveIcon = (resolved.icon && !resolved.icon.includes('020000/020001.png'))
+            ? resolved.icon
+            : (icon || (rawId ? getSmartIconFallback(resolved.name, rawId) : ''));
+
           resolvedEquippedGear[slotKey] = {
             id: `live-${slotKey}-${rawId}`,
+            itemId: rawId,
             name: resolved.name,
             slot: slotKey,
             slotLabel: slotKey.replace('_', ' ').toUpperCase(),
-            itemLevel: resolved.itemLevel || 710,
-            equipLevel: jobLvl || 100,
+            itemLevel: effectiveIlvl,
+            equipLevel: (resolved.equipLevel && resolved.equipLevel > 0) ? resolved.equipLevel : (jobLvl || 100),
             rarity: (resolved.rarity as any) || 'rare',
-            icon: resolved.icon,
+            icon: effectiveIcon,
             isHQ: isHQ,
             gameTag: 'FFXIV',
-            shortSummary: `IL ${resolved.itemLevel || 710} • In-Game Equipped`,
+            shortSummary: `IL ${effectiveIlvl} • In-Game Equipped`,
             materiaSlots: rawG.materiaSlots || (Array.isArray(rawG.materia) ? rawG.materia.length : 2),
             meldedMateria: Array.isArray(rawG.materia) ? rawG.materia : (rawG.meldedMateria || []),
             upgrades: [],
@@ -645,6 +654,45 @@ export default function App() {
       safeSetItem('ffxiv_character', JSON.stringify(updated));
       return updated;
     });
+
+    // Asynchronously resolve any gear that has placeholder names or missing icons
+    const unresolvedGearIds = Object.values(resolvedEquippedGear)
+      .filter((g: any) => g && (g.name?.startsWith('Item #') || !g.icon || g.icon.includes('020000/020001.png')))
+      .map((g: any) => g.itemId)
+      .filter((id: any) => typeof id === 'number' && id > 0);
+
+    if (unresolvedGearIds.length > 0) {
+      batchResolveItemsFromServer(unresolvedGearIds).then((batchResult) => {
+        if (batchResult && Object.keys(batchResult).length > 0) {
+          setCharacter((prev) => {
+            if (!prev || !prev.equippedGear) return prev;
+            const updatedGear = { ...prev.equippedGear };
+            let changed = false;
+            Object.keys(updatedGear).forEach((slot) => {
+              const currentG = updatedGear[slot as any];
+              if (!currentG) return;
+              const remote = batchResult[currentG.itemId];
+              if (remote && remote.name && !remote.name.startsWith('Item #')) {
+                changed = true;
+                updatedGear[slot as any] = {
+                  ...currentG,
+                  name: remote.name,
+                  icon: remote.icon || currentG.icon,
+                  itemLevel: (remote.itemLevel && remote.itemLevel > 1) ? remote.itemLevel : currentG.itemLevel,
+                  equipLevel: remote.equipLevel || currentG.equipLevel,
+                  rarity: remote.rarity || currentG.rarity,
+                  shortSummary: `IL ${(remote.itemLevel && remote.itemLevel > 1) ? remote.itemLevel : currentG.itemLevel} • In-Game Equipped`,
+                };
+              }
+            });
+            if (!changed) return prev;
+            const nextChar = { ...prev, equippedGear: updatedGear };
+            safeSetItem('ffxiv_character', JSON.stringify(nextChar));
+            return nextChar;
+          });
+        }
+      });
+    }
 
     const packetTime = Number(payloadData.receivedAt || payloadData.timestamp || Date.now());
     const isRecent = Date.now() - packetTime < 45000;
@@ -1630,6 +1678,7 @@ export default function App() {
           <CharacterGearView
             character={character}
             isDarkMode={isDarkMode}
+            onUpdateCharacter={setCharacter}
             onNavigateToTab={(tab) => setActiveTab(tab)}
             onOpenAiAdvisorWithPrompt={(prompt) => {
               setAiAdvisorPrompt(prompt);

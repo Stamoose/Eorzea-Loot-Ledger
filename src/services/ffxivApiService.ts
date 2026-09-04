@@ -301,6 +301,9 @@ export function mapItemUICategoryToAppCategory(categoryInput?: string | number, 
     if ((numCat >= 1 && numCat <= 43) || (numCat >= 84 && numCat <= 112) || numCat === 62) {
       return 'Gear & Glamour';
     }
+    if ((numCat >= 65 && numCat <= 82) || numCat === 57 || numCat === 80 || numCat === 79) {
+      return 'Housing & Furnishing';
+    }
     if (numCat === 44 || numCat === 46) {
       return 'Food & Tincture';
     }
@@ -325,12 +328,42 @@ export function mapItemUICategoryToAppCategory(categoryInput?: string | number, 
     if (n.includes('materia')) return 'Materia & Catalyst';
     if (isCurrencyOrVoucher) return 'Currency & Scrip';
     if (isRelicMat) return 'Relic Weapon Material';
+    if (
+      n.includes('advertisement') ||
+      n.includes('make it rain') ||
+      n.includes('poster') ||
+      n.includes('standee') ||
+      n.includes('furnishing') ||
+      n.includes('tabletop') ||
+      n.includes('orchestrion roll') ||
+      n.includes('enquire within') ||
+      n.includes('chandelier') ||
+      n.includes('lamp')
+    ) {
+      return 'Housing & Furnishing';
+    }
     if (n.includes('tincture') || n.includes('potion') || n.includes('draught') || n.includes('soup') || n.includes('tea') || n.includes('meal') || n.includes('food')) return 'Food & Tincture';
     if (isGearByName && !isFishingOrSeafood) return 'Gear & Glamour';
     return 'Crafting Material';
   }
 
   const cat = String(categoryName).toLowerCase();
+  if (
+    cat.includes('furnishing') ||
+    cat.includes('housing') ||
+    cat.includes('tabletop') ||
+    cat.includes('wall-mounted') ||
+    cat.includes('painting') ||
+    cat.includes('rug') ||
+    n.includes('advertisement') ||
+    n.includes('make it rain') ||
+    n.includes('poster') ||
+    n.includes('standee') ||
+    n.includes('furnishing') ||
+    n.includes('tabletop')
+  ) {
+    return 'Housing & Furnishing';
+  }
   if (cat.includes('token') || cat.includes('catalog')) return 'Raid Totem & Token';
   if (cat.includes('currency') || cat.includes('scrip') || cat.includes('coin') || cat.includes('tomestone') || cat.includes('voucher')) return 'Currency & Scrip';
   if (
@@ -719,6 +752,252 @@ export function getExpansionFromItemLevel(ilvl: number): 'A Realm Reborn' | 'Hea
   return 'Dawntrail';
 }
 
+// Master FFXIV expansion and patch version resolver
+export function getExpansionAndPatchForItem(
+  name: string = '',
+  itemLevel: number = 1,
+  equipLevel: number = 0,
+  explicitPatch?: string | number
+): { expansion: 'A Realm Reborn' | 'Heavensward' | 'Stormblood' | 'Shadowbringers' | 'Endwalker' | 'Dawntrail'; patchVersion: string } {
+  // 1. Relic weapon check (Zodiac, Anima, Eureka, Resistance, Manderville) - 100% authentic historic metadata
+  const relicInfo = identifyRelicWeapon(name);
+  if (relicInfo) {
+    return {
+      expansion: relicInfo.expansion,
+      patchVersion: relicInfo.patchVersion,
+    };
+  }
+
+  const lower = (name || '').toLowerCase().trim();
+
+  // Expansion Keyword Identifiers
+  const isShB =
+    lower.includes("law's order") ||
+    lower.includes("laws' order") ||
+    lower.includes("blade's ") ||
+    lower.includes('recollection') ||
+    lower.includes('crownsblade') ||
+    lower.includes('crowns blade') ||
+    lower.includes("crown's blade") ||
+    lower.includes('bozja') ||
+    lower.includes('zadnor') ||
+    lower.includes('memories of the dying') ||
+    lower.includes('memory of the dying') ||
+    lower.includes('timeworn artifact') ||
+    lower.includes('raw emotion') ||
+    lower.includes('scalepowder') ||
+    lower.includes('resistance') ||
+    lower.includes('gunnhildr') ||
+    lower.includes('delubrum') ||
+    lower.includes('dalriada') ||
+    lower.includes('castrum lacus litore') ||
+    lower.includes('crystarium') ||
+    lower.includes('cryptlurker') ||
+    lower.includes('edenchoir') ||
+    lower.includes('edenmorn') ||
+    lower.includes('edengrace') ||
+    lower.includes('edengate') ||
+    lower.includes('edenverse') ||
+    lower.includes('edenpromise') ||
+    lower.includes('neo-ishgardian') ||
+    lower.includes('exarchic') ||
+    lower.includes('shadowless') ||
+    lower.includes('hades totem') ||
+    lower.includes('innocence totem') ||
+    lower.includes('titania totem') ||
+    lower.includes('ruby totem') ||
+    lower.includes('emerald totem') ||
+    lower.includes('diamond totem') ||
+    lower.includes('gwiber') ||
+    lower.includes('allegory');
+
+  const isEW =
+    lower.includes('manderville') ||
+    lower.includes('mandervillous') ||
+    lower.includes('lunar envoy') ||
+    lower.includes('credendum') ||
+    lower.includes("radiant's") ||
+    lower.includes('abyssos') ||
+    lower.includes('asphodelos') ||
+    lower.includes('anabaseios') ||
+    lower.includes('blue feather totem') ||
+    lower.includes('lynx of ') ||
+    lower.includes('windswept archfiend') ||
+    lower.includes('dark matter grade 8') ||
+    lower.includes('causality') ||
+    lower.includes('astronomy') ||
+    lower.includes('comedy') ||
+    lower.includes('aglaia') ||
+    lower.includes('euphrosyne') ||
+    lower.includes('thaleia') ||
+    lower.includes('moonward') ||
+    lower.includes('classical') ||
+    lower.includes('rinascita') ||
+    lower.includes('diadochos') ||
+    lower.includes('hypostatic') ||
+    lower.includes('umbral totem') ||
+    lower.includes('righteous fire totem');
+
+  const isSB =
+    lower.includes('eureka') ||
+    lower.includes('anemos') ||
+    lower.includes('pagos') ||
+    lower.includes('pyros') ||
+    lower.includes('hydatos') ||
+    lower.includes('physeos') ||
+    lower.includes('byakko totem') ||
+    lower.includes('tsukuyomi totem') ||
+    lower.includes('suzaku totem') ||
+    lower.includes('seiryu totem') ||
+    lower.includes('shinryu totem') ||
+    lower.includes('lakshmi totem') ||
+    lower.includes('susano totem') ||
+    lower.includes('alphascape') ||
+    lower.includes('sigmascape') ||
+    lower.includes('deltascape') ||
+    lower.includes('omega ') ||
+    lower.includes('kamuy') ||
+    lower.includes('rabanastre') ||
+    lower.includes('ridorana') ||
+    lower.includes('orbonne') ||
+    lower.includes('scaeven') ||
+    lower.includes('lost allagan') ||
+    lower.includes('ryumyaku') ||
+    lower.includes('mendacity') ||
+    lower.includes('genesis') ||
+    lower.includes('creation');
+
+  const isHW =
+    lower.includes('anima ') ||
+    lower.includes('awoken') ||
+    lower.includes('hyperconductive') ||
+    lower.includes('reconditioned') ||
+    lower.includes('sharpened') ||
+    lower.endsWith(' lux') ||
+    lower.includes('yafaemi') ||
+    lower.includes('gordian') ||
+    lower.includes('midan') ||
+    lower.includes('alexandrian') ||
+    lower.includes('sophia totem') ||
+    lower.includes('zurvan totem') ||
+    lower.includes('sephirot totem') ||
+    lower.includes('thordan totem') ||
+    lower.includes('nidhogg totem') ||
+    lower.includes('bismarck totem') ||
+    lower.includes('ravana totem') ||
+    lower.includes('lanner') ||
+    lower.includes('singing cluster') ||
+    lower.includes('crystal sand') ||
+    lower.includes('umbrite') ||
+    lower.includes('void ark') ||
+    lower.includes('dun scaith') ||
+    lower.includes('weeping city') ||
+    lower.includes('shire ') ||
+    lower.includes('lore') ||
+    lower.includes('scripture') ||
+    lower.includes('esoterics');
+
+  const isARR =
+    lower.endsWith(' zeta') ||
+    lower.endsWith(' nexus') ||
+    lower.endsWith(' novus') ||
+    lower.endsWith(' animus') ||
+    lower.endsWith(' atma') ||
+    lower.endsWith(' zenith') ||
+    lower.startsWith('unfinished ') ||
+    lower.includes('thavnairian mist') ||
+    lower.includes('alexandrite') ||
+    lower.includes('trials of the braves') ||
+    lower.includes('poetics') ||
+    lower.includes('allagan ') ||
+    lower.includes('high allagan') ||
+    lower.includes('dreadwyrm') ||
+    lower.includes('ironworks') ||
+    lower.includes('crystal tower') ||
+    lower.includes('syrcus') ||
+    lower.includes('world of darkness') ||
+    lower.includes('labyrinth of the ancients');
+
+  const isDT =
+    lower.includes('heliometry') ||
+    lower.includes('aesthetics') ||
+    lower.includes('historia ') ||
+    lower.includes('courtly lover') ||
+    lower.includes('wings of resolve') ||
+    lower.includes('wings of ruin') ||
+    lower.includes('wings of radiance') ||
+    lower.includes('aac light-heavy') ||
+    lower.includes('brachyura') ||
+    lower.includes('gron slate') ||
+    lower.includes('make it rain campaign mmxxiv') ||
+    lower.includes('make it rain campaign mmxxv') ||
+    lower.includes('dark matter grade 9') ||
+    lower.includes('archeo kingdom') ||
+    lower.includes("ra'kaznar");
+
+  // 2. Explicit patch provided (e.g. from GarlandTools / official catalog: 5.41, 5.25, 6.0, 7.05, 2.0, 3.4)
+  if (explicitPatch !== undefined && explicitPatch !== null && explicitPatch !== '') {
+    const pStr = String(explicitPatch).trim();
+    const pNum = parseFloat(pStr);
+    if (!isNaN(pNum)) {
+      // CRITICAL SANITIZATION:
+      // Remote APIs (XIVAPI/GarlandTools) frequently return 7.0 for legacy items because the database was rebuilt or updated in Patch 7.0.
+      // If the item belongs to an earlier expansion by keywords, equipLevel, or itemLevel, sanitize it away from 7.0!
+      if (pNum >= 7.0 && !isDT) {
+        if (isShB || equipLevel === 80 || (equipLevel >= 71 && equipLevel <= 80) || (itemLevel >= 430 && itemLevel <= 535)) {
+          return { expansion: 'Shadowbringers', patchVersion: '5.0' };
+        }
+        if (isEW || equipLevel === 90 || (equipLevel >= 81 && equipLevel <= 90) || (itemLevel >= 560 && itemLevel <= 665)) {
+          return { expansion: 'Endwalker', patchVersion: '6.0' };
+        }
+        if (isSB || equipLevel === 70 || (equipLevel >= 61 && equipLevel <= 70) || (itemLevel >= 290 && itemLevel <= 405)) {
+          return { expansion: 'Stormblood', patchVersion: '4.0' };
+        }
+        if (isHW || equipLevel === 60 || (equipLevel >= 51 && equipLevel <= 60) || (itemLevel >= 150 && itemLevel <= 275)) {
+          return { expansion: 'Heavensward', patchVersion: '3.0' };
+        }
+        if (isARR || (equipLevel > 0 && equipLevel <= 50) || (itemLevel > 1 && itemLevel <= 135)) {
+          return { expansion: 'A Realm Reborn', patchVersion: '2.0' };
+        }
+      }
+
+      let exp: 'A Realm Reborn' | 'Heavensward' | 'Stormblood' | 'Shadowbringers' | 'Endwalker' | 'Dawntrail';
+      if (pNum >= 7.0) exp = 'Dawntrail';
+      else if (pNum >= 6.0) exp = 'Endwalker';
+      else if (pNum >= 5.0) exp = 'Shadowbringers';
+      else if (pNum >= 4.0) exp = 'Stormblood';
+      else if (pNum >= 3.0) exp = 'Heavensward';
+      else exp = 'A Realm Reborn';
+      return { expansion: exp, patchVersion: pStr };
+    }
+  }
+
+  // 3. Name-based keyword heuristics
+  if (isShB) return { expansion: 'Shadowbringers', patchVersion: '5.35' };
+  if (isEW) return { expansion: 'Endwalker', patchVersion: '6.0' };
+  if (isDT) return { expansion: 'Dawntrail', patchVersion: '7.0' };
+  if (isSB) return { expansion: 'Stormblood', patchVersion: '4.0' };
+  if (isHW) return { expansion: 'Heavensward', patchVersion: '3.0' };
+  if (isARR) return { expansion: 'A Realm Reborn', patchVersion: '2.0' };
+
+  // 4. Equip Level
+  if (equipLevel >= 91) return { expansion: 'Dawntrail', patchVersion: '7.0' };
+  if (equipLevel >= 81) return { expansion: 'Endwalker', patchVersion: '6.0' };
+  if (equipLevel >= 71) return { expansion: 'Shadowbringers', patchVersion: '5.0' };
+  if (equipLevel >= 61) return { expansion: 'Stormblood', patchVersion: '4.0' };
+  if (equipLevel >= 51) return { expansion: 'Heavensward', patchVersion: '3.0' };
+  if (equipLevel > 0 && equipLevel <= 50) return { expansion: 'A Realm Reborn', patchVersion: '2.0' };
+
+  // 5. Item Level
+  if (itemLevel >= 690) return { expansion: 'Dawntrail', patchVersion: '7.0' };
+  if (itemLevel >= 560) return { expansion: 'Endwalker', patchVersion: '6.0' };
+  if (itemLevel >= 430) return { expansion: 'Shadowbringers', patchVersion: '5.0' };
+  if (itemLevel >= 290) return { expansion: 'Stormblood', patchVersion: '4.0' };
+  if (itemLevel >= 150) return { expansion: 'Heavensward', patchVersion: '3.0' };
+
+  return { expansion: 'A Realm Reborn', patchVersion: '2.0' };
+}
+
 // Universal Item Resolver: returns full FFXIVItem with real defaults
 export function resolveItemSynchronous(
   itemId: number,
@@ -779,7 +1058,8 @@ export function resolveItemSynchronous(
 
   // Estimated fallback ilvl (will be enriched via live XIVAPI/GarlandTools in the background)
   const defaultIlvl = fallbackIlvl && fallbackIlvl > 0 ? fallbackIlvl : category === 'Gear & Glamour' ? 400 : 1;
-  const expansion = getExpansionFromItemLevel(defaultIlvl);
+  const defaultEquipLevel = category === 'Gear & Glamour' ? 70 : 0;
+  const expAndPatch = getExpansionAndPatchForItem(cleanName, defaultIlvl, defaultEquipLevel);
 
   let fallbackVerdict: any = 'raid_exchange';
   let fallbackVerdictLabel = 'In-game Item';
@@ -819,26 +1099,35 @@ export function resolveItemSynchronous(
     fallbackVerdictReason = isTradable ? 'Tradable miscellaneous item.' : 'General inventory asset.';
   }
 
+  const relicInfo = identifyRelicWeapon(cleanName);
+  if (relicInfo) {
+    fallbackVerdict = 'glamour_priority';
+    fallbackVerdictLabel = relicInfo.badgeLabel;
+    fallbackVerdictReason = `${relicInfo.series} Relic Weapon (${relicInfo.expansion} Patch ${relicInfo.patchVersion}). Stage ${relicInfo.step}/${relicInfo.totalSteps}: ${relicInfo.stepName}.`;
+  }
+
   const item: FFXIVItem = {
     id: itemId,
     name: cleanName,
     icon,
     itemLevel: defaultIlvl,
-    equipLevel: category === 'Gear & Glamour' ? 70 : 0,
-    rarity: isHQ ? 'rare' : 'common',
+    equipLevel: defaultEquipLevel,
+    rarity: isHQ ? 'rare' : relicInfo ? 'relic' : 'common',
     category,
-    description: `Tracked in-game item (ID: ${itemId}).`,
+    description: relicInfo ? `${relicInfo.series} Relic Weapon (${relicInfo.stepName}) for ${relicInfo.baseJob}.` : `Tracked in-game item (ID: ${itemId}).`,
     stackSize: category === 'Gear & Glamour' ? 1 : 999,
     canBeHQ: isHQ,
     utility: {
-      expansion,
-      patchVersion: '7.0',
+      expansion: expAndPatch.expansion,
+      patchVersion: expAndPatch.patchVersion,
       verdict: fallbackVerdict,
       verdictLabel: fallbackVerdictLabel,
       verdictReason: fallbackVerdictReason,
+      isGlamourEligible: Boolean(relicInfo || category === 'Gear & Glamour'),
+      isArmoireEligible: false,
       marketBoard: {
-        isTradable,
-        marketEstimateGil,
+        isTradable: relicInfo ? false : isTradable,
+        marketEstimateGil: relicInfo ? 0 : marketEstimateGil,
         vendorSellPrice: 100,
       },
     },
@@ -1098,7 +1387,8 @@ export async function searchFFXIVItemsOnline(query: string): Promise<FFXIVItem[]
           const equipLevel = typeof obj.e === 'number' ? obj.e : 0;
           const icon = obj.c ? `https://www.garlandtools.org/files/icons/item/${obj.c}.png` : getSmartIconFallback(name, id);
           const category = mapItemUICategoryToAppCategory(undefined, name);
-          const expansion = getExpansionFromItemLevel(ilvl);
+          const expAndPatch = getExpansionAndPatchForItem(name, ilvl, equipLevel, obj.patch || (typeof obj.p === 'number' ? obj.p : undefined));
+          const relicInfo = identifyRelicWeapon(name);
 
           const item: FFXIVItem = {
             id,
@@ -1106,20 +1396,24 @@ export async function searchFFXIVItemsOnline(query: string): Promise<FFXIVItem[]
             icon,
             itemLevel: ilvl,
             equipLevel,
-            rarity: 'common',
+            rarity: relicInfo ? 'relic' : 'common',
             category,
-            description: `Final Fantasy XIV item (${name}).`,
+            description: relicInfo ? `${relicInfo.series} Relic Weapon (${relicInfo.stepName}) for ${relicInfo.baseJob}.` : `Final Fantasy XIV item (${name}).`,
             stackSize: category === 'Gear & Glamour' ? 1 : 999,
             canBeHQ: true,
             utility: {
-              expansion,
-              patchVersion: '7.0',
-              verdict: category === 'Gear & Glamour' ? 'gc_turnin' : 'high_value_craft',
-              verdictLabel: category === 'Gear & Glamour' ? 'Gear / Glamour' : 'Crafting / Materials',
-              verdictReason: `Resolved from FFXIV online catalog.`,
+              expansion: expAndPatch.expansion,
+              patchVersion: expAndPatch.patchVersion,
+              verdict: relicInfo ? 'glamour_priority' : (category === 'Gear & Glamour' ? 'gc_turnin' : 'high_value_craft'),
+              verdictLabel: relicInfo ? relicInfo.badgeLabel : (category === 'Gear & Glamour' ? 'Gear / Glamour' : 'Crafting / Materials'),
+              verdictReason: relicInfo
+                ? `${relicInfo.series} Relic Weapon (${relicInfo.expansion} Patch ${relicInfo.patchVersion}). Stage ${relicInfo.step}/${relicInfo.totalSteps}: ${relicInfo.stepName}.`
+                : `Resolved from FFXIV online catalog.`,
+              isGlamourEligible: Boolean(relicInfo || category === 'Gear & Glamour'),
+              isArmoireEligible: false,
               marketBoard: {
-                isTradable: true,
-                marketEstimateGil: category === 'Gear & Glamour' ? 25000 : 1500,
+                isTradable: relicInfo ? false : true,
+                marketEstimateGil: relicInfo ? 0 : (category === 'Gear & Glamour' ? 25000 : 1500),
                 vendorSellPrice: 100,
               },
             },
@@ -1153,27 +1447,35 @@ export async function searchFFXIVItemsOnline(query: string): Promise<FFXIVItem[]
                 : `https://xivapi.com${iconPath.startsWith('/') ? '' : '/'}${iconPath}`
               : getSmartIconFallback(name, id);
             const category = mapItemUICategoryToAppCategory(undefined, name);
+            const itemLevel = category === 'Gear & Glamour' ? 400 : 1;
+            const equipLevel = category === 'Gear & Glamour' ? 70 : 0;
+            const expAndPatch = getExpansionAndPatchForItem(name, itemLevel, equipLevel);
+            const relicInfo = identifyRelicWeapon(name);
 
             const item: FFXIVItem = {
               id,
               name,
               icon,
-              itemLevel: category === 'Gear & Glamour' ? 400 : 1,
-              equipLevel: category === 'Gear & Glamour' ? 70 : 0,
-              rarity: 'common',
+              itemLevel,
+              equipLevel,
+              rarity: relicInfo ? 'relic' : 'common',
               category,
-              description: `Final Fantasy XIV item (${name}).`,
+              description: relicInfo ? `${relicInfo.series} Relic Weapon (${relicInfo.stepName}) for ${relicInfo.baseJob}.` : `Final Fantasy XIV item (${name}).`,
               stackSize: category === 'Gear & Glamour' ? 1 : 999,
               canBeHQ: true,
               utility: {
-                expansion: 'Dawntrail',
-                patchVersion: '7.0',
-                verdict: category === 'Gear & Glamour' ? 'gc_turnin' : 'high_value_craft',
-                verdictLabel: 'In-Game Catalog',
-                verdictReason: `Resolved from XIVAPI.`,
+                expansion: expAndPatch.expansion,
+                patchVersion: expAndPatch.patchVersion,
+                verdict: relicInfo ? 'glamour_priority' : (category === 'Gear & Glamour' ? 'gc_turnin' : 'high_value_craft'),
+                verdictLabel: relicInfo ? relicInfo.badgeLabel : 'In-Game Catalog',
+                verdictReason: relicInfo
+                  ? `${relicInfo.series} Relic Weapon (${relicInfo.expansion} Patch ${relicInfo.patchVersion}). Stage ${relicInfo.step}/${relicInfo.totalSteps}: ${relicInfo.stepName}.`
+                  : `Resolved from XIVAPI.`,
+                isGlamourEligible: Boolean(relicInfo || category === 'Gear & Glamour'),
+                isArmoireEligible: false,
                 marketBoard: {
-                  isTradable: true,
-                  marketEstimateGil: 2000,
+                  isTradable: relicInfo ? false : true,
+                  marketEstimateGil: relicInfo ? 0 : 2000,
                   vendorSellPrice: 100,
                 },
               },
@@ -1216,22 +1518,23 @@ export async function batchResolveItemsFromServer(itemIds: number[]): Promise<Re
           const cat = mapItemUICategoryToAppCategory(rawItem.category, name);
           const icon = rawItem.icon || getSmartIconFallback(name, id);
           const ilvl = rawItem.itemLevel || 1;
-          const expansion = getExpansionFromItemLevel(ilvl);
+          const equipLevel = rawItem.equipLevel || 0;
+          const expAndPatch = getExpansionAndPatchForItem(name, ilvl, equipLevel, rawItem.patchVersion || rawItem.patch);
 
           const itemObj: Partial<FFXIVItem> = {
             id,
             name,
             icon,
             itemLevel: ilvl,
-            equipLevel: rawItem.equipLevel || 0,
+            equipLevel,
             rarity: rawItem.rarity || 'common',
             category: cat,
             description: rawItem.description || `Final Fantasy XIV item (${name}).`,
             canBeHQ: rawItem.canBeHQ ?? true,
             stackSize: cat === 'Gear & Glamour' ? 1 : 999,
             utility: {
-              expansion,
-              patchVersion: '7.0',
+              expansion: expAndPatch.expansion,
+              patchVersion: expAndPatch.patchVersion,
               verdict: cat === 'Gear & Glamour' ? 'gc_turnin' : 'high_value_craft',
               verdictLabel: cat === 'Gear & Glamour' ? 'Gear / GC Seals' : 'Crafting / Market',
               verdictReason: `Auto-cataloged item (${cat}).`,
@@ -1266,23 +1569,24 @@ export async function batchResolveItemsFromServer(itemIds: number[]): Promise<Re
               const iconNum = it.icon;
               const icon = iconNum ? `https://www.garlandtools.org/files/icons/item/${iconNum}.png` : getSmartIconFallback(name, id);
               const ilvl = it.ilvl || 1;
-              const cat = it.category || (ilvl > 1 || it.elvl > 0 ? 'Gear & Glamour' : 'Crafting Material');
-              const expansion = getExpansionFromItemLevel(ilvl);
+              const equipLevel = it.elvl || 0;
+              const cat = it.category || (ilvl > 1 || equipLevel > 0 ? 'Gear & Glamour' : 'Crafting Material');
+              const expAndPatch = getExpansionAndPatchForItem(name, ilvl, equipLevel, it.patch);
 
               const itemObj: Partial<FFXIVItem> = {
                 id,
                 name,
                 icon,
                 itemLevel: ilvl,
-                equipLevel: it.elvl || 0,
+                equipLevel,
                 rarity: it.rarity >= 3 ? 'rare' : 'common',
                 category: mapItemUICategoryToAppCategory(cat, name),
                 description: `Final Fantasy XIV item (${name}).`,
                 canBeHQ: Boolean(it.hq),
                 stackSize: cat === 'Gear & Glamour' ? 1 : 999,
                 utility: {
-                  expansion,
-                  patchVersion: '7.0',
+                  expansion: expAndPatch.expansion,
+                  patchVersion: expAndPatch.patchVersion,
                   verdict: cat === 'Gear & Glamour' ? 'gc_turnin' : 'high_value_craft',
                   verdictLabel: cat === 'Gear & Glamour' ? 'Gear / GC Seals' : 'Crafting / Market',
                   verdictReason: `Auto-cataloged item (${cat}).`,

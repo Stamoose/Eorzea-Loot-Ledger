@@ -1,4 +1,5 @@
 import { FFXIVItem, InventorySlot } from '../types/ffxiv';
+import { getExpansionAndPatchForItem } from '../services/ffxivApiService';
 
 export interface WishlistItem {
   id: number;
@@ -22,7 +23,16 @@ export function getSavedWishlist(): WishlistItem[] {
     const raw = localStorage.getItem(WISHLIST_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    if (!Array.isArray(parsed)) return [];
+
+    // Ensure expansion accuracy for legacy items loaded from user storage
+    return parsed.map((item) => {
+      const resolvedExp = getExpansionAndPatchForItem(item.name, item.itemLevel).expansion;
+      return {
+        ...item,
+        expansion: resolvedExp || item.expansion || 'A Realm Reborn',
+      };
+    });
   } catch (e) {
     console.warn('Failed to load farm wishlist from localStorage:', e);
     return [];
@@ -62,7 +72,7 @@ export function addToWishlist(
     icon: item.icon || '',
     itemLevel: item.itemLevel || 1,
     category: (item as any).category || 'Miscellaneous',
-    expansion: (item as any).utility?.expansion || (item as any).expansion || 'Dawntrail',
+    expansion: (item as any).utility?.expansion || (item as any).expansion || getExpansionAndPatchForItem(item.name, item.itemLevel).expansion,
     targetQuantity: Math.max(1, targetQuantity),
     note,
     source,

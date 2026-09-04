@@ -25,7 +25,9 @@ export type VerdictType =
   | 'collectible'
   | 'currency_token'
   | 'food_buff'
-  | 'materia_meld';
+  | 'materia_meld'
+  | 'bis_gear'
+  | 'furnish';
 
 export interface QuestUtility {
   questName: string;
@@ -278,6 +280,7 @@ export interface GearUpgradeOption {
 
 export interface GearItem {
   id: string;
+  itemId?: number;
   name: string;
   slot: GearSlotKey;
   slotLabel: string;

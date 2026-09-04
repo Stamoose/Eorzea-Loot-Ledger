@@ -1,4 +1,5 @@
 import { CharacterGearSet, GearItem, GearSlotKey, LodestoneCharacter } from '../types/ffxiv';
+import { resolveItemSynchronous, getSmartIconFallback } from '../services/ffxivApiService';
 
 export const PRESET_GEAR_SETS: CharacterGearSet[] = [
   {
@@ -2123,26 +2124,57 @@ export function buildDynamicGearSetFromLodestone(character: LodestoneCharacter):
       const rawEntry = rawBySlot[slotKey];
 
       if (directItem) {
+        const rawId = (directItem as any).itemId || (typeof directItem.id === 'number' ? directItem.id : Number(String(directItem.id).replace(/^[^\d]*/, '')) || undefined);
+        const resolved = (rawId && rawId > 0)
+          ? resolveItemSynchronous(rawId, directItem.name, directItem.isHQ, directItem.icon, directItem.itemLevel, 'Gear & Glamour')
+          : null;
+
+        const finalName = (resolved && resolved.name && !resolved.name.startsWith('Item #')) ? resolved.name : directItem.name;
+        const finalIcon = (resolved && resolved.icon && !resolved.icon.includes('020000/020001.png'))
+          ? resolved.icon
+          : (directItem.icon && !directItem.icon.includes('files/icons/item/') ? directItem.icon : (rawId ? getSmartIconFallback(finalName, rawId) : SLOT_DEFAULT_ICONS[slotKey]));
+        const finalIlvl = (resolved && resolved.itemLevel && resolved.itemLevel > 1)
+          ? resolved.itemLevel
+          : (directItem.itemLevel > 1 ? directItem.itemLevel : (character.activeJob?.level && character.activeJob.level >= 100 ? 750 : 710));
+
         slots[slotKey] = {
           ...directItem,
+          id: directItem.id || `live-${slotKey}-${rawId || slotKey}`,
+          itemId: rawId,
+          name: finalName,
           slot: slotKey,
-          icon: directItem.icon || SLOT_DEFAULT_ICONS[slotKey],
+          icon: finalIcon,
+          itemLevel: finalIlvl,
+          equipLevel: (resolved && resolved.equipLevel && resolved.equipLevel > 0) ? resolved.equipLevel : (directItem.equipLevel || character.activeJob?.level || 100),
+          rarity: (resolved && resolved.rarity as any) || directItem.rarity || 'rare',
+          shortSummary: `IL ${finalIlvl} • Live In-Game Loadout`,
         };
       } else if (rawEntry) {
         const rawId = Number(rawEntry.itemId ?? rawEntry.ItemId ?? rawEntry.id);
-        const name = rawEntry.name || rawEntry.itemName || (rawId ? `Item #${rawId}` : `${job} Gear`);
-        const itemLvl = Number(rawEntry.itemLevel ?? rawEntry.ItemLevel) || 710;
-        const icon = rawEntry.icon || (rawId ? `https://www.garlandtools.org/files/icons/item/${rawId}.png` : SLOT_DEFAULT_ICONS[slotKey]);
+        const resolved = (rawId && rawId > 0)
+          ? resolveItemSynchronous(rawId, rawEntry.name || rawEntry.itemName, rawEntry.isHQ || rawEntry.IsHQ, rawEntry.icon, rawEntry.itemLevel, 'Gear & Glamour')
+          : null;
+
+        const name = (resolved && resolved.name && !resolved.name.startsWith('Item #'))
+          ? resolved.name
+          : (rawEntry.name || rawEntry.itemName || (rawId ? `Item #${rawId}` : `${job} Gear`));
+        const itemLvl = (resolved && resolved.itemLevel && resolved.itemLevel > 1)
+          ? resolved.itemLevel
+          : (Number(rawEntry.itemLevel ?? rawEntry.ItemLevel) || (character.activeJob?.level && character.activeJob.level >= 100 ? 750 : 710));
+        const icon = (resolved && resolved.icon && !resolved.icon.includes('020000/020001.png'))
+          ? resolved.icon
+          : (rawEntry.icon || (rawId ? getSmartIconFallback(name, rawId) : SLOT_DEFAULT_ICONS[slotKey]));
         const isHQ = Boolean(rawEntry.isHQ || rawEntry.IsHQ);
 
         slots[slotKey] = {
           id: `live-${slotKey}-${rawId}`,
+          itemId: rawId,
           name,
           slot: slotKey,
           slotLabel: slotKey.replace('_', ' ').toUpperCase(),
           itemLevel: itemLvl,
-          equipLevel: character.activeJob?.level || 100,
-          rarity: 'rare',
+          equipLevel: (resolved && resolved.equipLevel && resolved.equipLevel > 0) ? resolved.equipLevel : (character.activeJob?.level || 100),
+          rarity: (resolved && resolved.rarity as any) || 'rare',
           icon,
           isHQ,
           gameTag: 'FFXIV',

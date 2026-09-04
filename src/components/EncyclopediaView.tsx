@@ -31,7 +31,7 @@ import {
 } from 'lucide-react';
 import { FFXIVItem, InventorySlot } from '../types/ffxiv';
 import { FFXIVItemIcon } from './FFXIVItemIcon';
-import { searchFFXIVItemsOnline } from '../services/ffxivApiService';
+import { searchFFXIVItemsOnline, getExpansionAndPatchForItem } from '../services/ffxivApiService';
 import { CURRENCY_CHEAT_SHEET_DATA, CurrencyExchangeItem } from '../data/currencyCheatSheetData';
 import {
   WishlistItem,
@@ -157,7 +157,8 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
       if (selectedCategory !== 'All Categories' && item.category !== selectedCategory) {
         return false;
       }
-      if (selectedExpansion !== 'All Expansions' && item.utility.expansion !== selectedExpansion) {
+      const exp = item.utility?.expansion || getExpansionAndPatchForItem(item.name, item.itemLevel).expansion;
+      if (selectedExpansion !== 'All Expansions' && exp !== selectedExpansion) {
         return false;
       }
       return true;
@@ -872,7 +873,9 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
                                 <span className="text-[10px] font-semibold px-1.5 py-0.2 rounded border bg-[#07090E] text-slate-400 border-cyan-950/80">
                                   iLv {item.itemLevel}
                                 </span>
-                                <span className="text-[10px] font-medium text-cyan-400">{item.utility.expansion}</span>
+                                <span className="text-[10px] font-medium text-cyan-400">
+                                  {item.utility?.expansion || getExpansionAndPatchForItem(item.name, item.itemLevel).expansion}
+                                </span>
                               </div>
                               <h3 className="font-bold text-sm leading-snug truncate text-slate-100 hover:text-cyan-300 transition-colors">
                                 {item.name}
@@ -1068,12 +1071,15 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
                                     <span className="text-amber-400 font-mono">iLvl {item.itemLevel}</span>
                                     <span>•</span>
                                     <span className="truncate max-w-[130px]">{item.category}</span>
-                                    {item.utility?.expansion && (
-                                      <>
-                                        <span>•</span>
-                                        <span className="text-cyan-400">{item.utility.expansion}</span>
-                                      </>
-                                    )}
+                                    {(() => {
+                                      const exp = item.utility?.expansion || getExpansionAndPatchForItem(item.name, item.itemLevel).expansion;
+                                      return exp ? (
+                                        <>
+                                          <span>•</span>
+                                          <span className="text-cyan-400">{exp}</span>
+                                        </>
+                                      ) : null;
+                                    })()}
                                   </div>
                                 </div>
                               </div>

@@ -1,9 +1,15 @@
 import { FFXIVItem, ItemCategory } from '../types/ffxiv';
-import { identifyRelicWeapon } from './relicWeaponData';
+import { identifyRelicWeapon, RelicWeaponInfo } from './relicWeaponData';
+import { getExpansionAndPatchForItem } from '../services/ffxivApiService';
 
 export interface FFXIVClassification {
   // Corrected authentic ItemCategory
   authenticCategory: ItemCategory;
+
+  // Expansion and Patch Version
+  expansion?: 'A Realm Reborn' | 'Heavensward' | 'Stormblood' | 'Shadowbringers' | 'Endwalker' | 'Dawntrail';
+  patchVersion?: string;
+  relicInfo?: RelicWeaponInfo | null;
 
   // Origin & Source ("Where did it come from?")
   sourceOrigin: string; // Full descriptive origin: e.g. "Tomestone Gear (Poetics / Aesthetics)", "Raid Token (Omega: Alphascape)", "Housing (Painting / Wall-mounted)", "Grand Company Squadron Mission"
@@ -92,6 +98,20 @@ const ITEM_CURATED_DESCRIPTIONS: Record<string, string> = {
     'A shimmering metallic orange enamel used to tint armor and glamour items. Market tradable.',
   'wide spectrum #1 dye':
     'A cosmetic dye pigment used to customize equipment color schemes.',
+  'make it rain campaign mmxxiv advertisement':
+    'Housing item. Commemorative Make It Rain Campaign advertisement poster. Place inside an apartment, personal house, or Free Company estate.',
+  'make it rain campaign mmxxv advertisement':
+    'Housing item. Commemorative Make It Rain Campaign advertisement poster. Place inside an apartment, personal house, or Free Company estate.',
+  'historia gilet of striking':
+    'Dawntrail Allagan Tomestones of Heliometry body armor (iLv 750) purchased in Solution Nine. Untradable; cannot be sold on the Market Board. Equip or turn in for Grand Company seals.',
+  'historia helm of fending':
+    'Dawntrail Allagan Tomestones of Heliometry head armor (iLv 750) purchased in Solution Nine. Untradable; cannot be sold on the Market Board.',
+  'historia cuirass of fending':
+    'Dawntrail Allagan Tomestones of Heliometry chest armor (iLv 750) purchased in Solution Nine. Untradable; cannot be sold on the Market Board.',
+  'courtly lover\'s sword':
+    'Dawntrail mastercraft paladin sword (iLv 770). Can be equipped, melded with advanced materia, or traded on the Market Board.',
+  'courtly lover\'s shield':
+    'Dawntrail mastercraft paladin shield (iLv 770). Can be equipped, melded with advanced materia, or traded on the Market Board.',
   'neo kingdom tabard of fending':
     'Dawntrail level 100 endgame body armor (iLv 700) purchased with Allagan Tomestones of Aesthetics in Solution Nine.',
   'neo kingdom tulwar':
@@ -139,7 +159,7 @@ export function getAuthenticCategory(
     return 'Relic Weapon Material';
   }
 
-  // 3. Housing & Furnishing (Paintings, Furniture, Orchestrion rolls)
+  // 3. Housing & Furnishing (Paintings, Furniture, Advertisements, Posters, Tabletop, Orchestrion rolls)
   if (
     cat.includes('furnishing') ||
     cat.includes('housing') ||
@@ -148,12 +168,21 @@ export function getAuthenticCategory(
     cat.includes('wall-mounted') ||
     cat.includes('rug') ||
     n.includes('enquire within') ||
-    n.includes('make it rain campaign marker') ||
+    n.includes('make it rain') ||
+    n.includes('advertisement') ||
+    n.includes('poster') ||
+    n.includes('standee') ||
+    n.includes('flyer') ||
     n.includes('painting') ||
     n.includes('portrait') ||
     n.includes('tabletop') ||
     n.includes('mannequin') ||
     n.includes('chandelier') ||
+    n.includes('candelabra') ||
+    n.includes('table') ||
+    n.includes('chair') ||
+    n.includes('couch') ||
+    n.includes('bed') ||
     n.includes('wallpaper') ||
     n.includes('flooring') ||
     n.includes('orchestrion roll') ||
@@ -435,7 +464,7 @@ function internalClassifyFFXIVItem(
     };
   }
 
-  // 3. HOUSING & FURNISHINGS (Paintings, Tabletop, Wall-mounted, Outdoor, Indoor)
+  // 3. HOUSING & FURNISHINGS (Paintings, Tabletop, Wall-mounted, Outdoor, Indoor, Posters, Advertisements)
   const isHousing =
     cat.includes('furnishing') ||
     cat.includes('housing') ||
@@ -444,12 +473,21 @@ function internalClassifyFFXIVItem(
     cat.includes('wall-mounted') ||
     cat.includes('rug') ||
     n.includes('enquire within') ||
-    n.includes('make it rain campaign marker') ||
+    n.includes('make it rain') ||
+    n.includes('advertisement') ||
+    n.includes('poster') ||
+    n.includes('standee') ||
+    n.includes('flyer') ||
     n.includes('painting') ||
     n.includes('portrait') ||
     n.includes('tabletop') ||
     n.includes('mannequin') ||
     n.includes('chandelier') ||
+    n.includes('candelabra') ||
+    n.includes('table') ||
+    n.includes('chair') ||
+    n.includes('couch') ||
+    n.includes('bed') ||
     n.includes('wallpaper') ||
     n.includes('flooring') ||
     n.includes('orchestrion roll') ||
@@ -465,34 +503,25 @@ function internalClassifyFFXIVItem(
     n.includes('aquarium');
 
   if (isHousing) {
-    let houseBadge = 'Housing Furnishing';
-    let action = 'Place in House / Apartment';
-    if (n.includes('painting') || n.includes('portrait') || n.includes('enquire within')) {
-      houseBadge = 'Housing: Painting';
-      action = 'Place in Picture Frame';
-    } else if (n.includes('tabletop') || n.includes('marker')) {
-      houseBadge = 'Housing: Tabletop';
-      action = 'Place on Table / Desk';
-    } else if (n.includes('orchestrion roll')) {
+    let houseBadge = 'Housing';
+    let action = 'Housing';
+    if (n.includes('orchestrion roll')) {
       houseBadge = 'Orchestrion Roll';
       action = 'Add to Music Register';
-    } else if (n.includes('outdoor')) {
-      houseBadge = 'Outdoor Furnishing';
-      action = 'Place in Estate Yard';
     }
 
     return {
-      sourceOrigin: 'Housing & Estate Decor',
+      sourceOrigin: 'Housing',
       sourceBadge: houseBadge,
       sourceCategory: 'housing',
       actionLabel: action,
-      actionDetail: 'Indoor/outdoor decoration item. Place inside your private cottage, apartment, or FC estate.',
+      actionDetail: 'Housing item. Place inside an apartment, personal house, or Free Company estate.',
       actionType: 'furnish',
       isUnique: false,
       isUntradable: n.includes('untradable') || n.includes('marker'),
       isGlamourEligible: false,
       isArmoireEligible: false,
-      enhancedDescription: ITEM_CURATED_DESCRIPTIONS[n] || `Housing furnishing item (${name}). Place inside an apartment, personal house, or Free Company estate.`,
+      enhancedDescription: ITEM_CURATED_DESCRIPTIONS[n] || `Housing item (${name}). Place inside an apartment, personal house, or Free Company estate.`,
       badgeClass: isDarkMode
         ? 'bg-rose-950/70 text-rose-300 border border-rose-500/40'
         : 'bg-rose-50 text-rose-800 border border-rose-200',
@@ -676,6 +705,8 @@ function internalClassifyFFXIVItem(
 
   // 9. TOMESTONE GEAR (Poetics, Aesthetics, Heliometry, Credendum, Lunar Envoy, Cryptlurker, Scaevan, Shire, Ironworks)
   const isTomestoneGear =
+    n.includes('historia') ||
+    n.includes('archeo kingdom') ||
     n.includes('neo kingdom') ||
     n.includes('quenching') ||
     n.includes('credendum') ||
@@ -694,7 +725,9 @@ function internalClassifyFFXIVItem(
 
   if (isTomestoneGear) {
     let tomeSub = 'Tomestone Gear';
-    if (n.includes('neo kingdom') || n.includes('quenching') || itemLevel >= 700) {
+    if (n.includes('historia')) {
+      tomeSub = 'Heliometry Gear (DT)';
+    } else if (n.includes('neo kingdom') || n.includes('archeo kingdom') || n.includes('quenching') || itemLevel >= 700) {
       tomeSub = 'Aesthetics Gear (DT)';
     } else if (n.includes('credendum') || n.includes('lunar envoy') || n.includes('moonward')) {
       tomeSub = 'Tomestone Gear (EW)';
@@ -1041,12 +1074,21 @@ export function classifyFFXIVItem(
   equipLevel: number = 0,
   rawTradable?: boolean,
   isHQ: boolean = false,
-  isDarkMode: boolean = true
+  isDarkMode: boolean = true,
+  explicitPatch?: string | number
 ): FFXIVClassification {
   const authenticCategory = getAuthenticCategory(name, categoryInput, itemLevel, equipLevel);
   const base = internalClassifyFFXIVItem(name, categoryInput, itemLevel, equipLevel, rawTradable, isHQ, isDarkMode);
+  const relicInfo = identifyRelicWeapon(name);
+  const expAndPatch = relicInfo
+    ? { expansion: relicInfo.expansion, patchVersion: relicInfo.patchVersion }
+    : getExpansionAndPatchForItem(name, itemLevel, equipLevel, explicitPatch);
+
   return {
     authenticCategory,
+    expansion: expAndPatch.expansion,
+    patchVersion: expAndPatch.patchVersion,
+    relicInfo,
     ...base,
   };
 }
@@ -1063,7 +1105,8 @@ export function enrichItemWithClassification(item: FFXIVItem, isDarkMode: boolea
     item.equipLevel,
     item.utility?.marketBoard?.isTradable,
     item.canBeHQ,
-    isDarkMode
+    isDarkMode,
+    item.utility?.patchVersion
   );
 
   return {
@@ -1072,6 +1115,8 @@ export function enrichItemWithClassification(item: FFXIVItem, isDarkMode: boolea
     description: classification.enhancedDescription || item.description,
     utility: {
       ...item.utility,
+      expansion: classification.expansion,
+      patchVersion: classification.patchVersion,
       sourceOrigin: classification.sourceOrigin,
       sourceBadge: classification.sourceBadge,
       actionLabel: classification.actionLabel,
@@ -1085,6 +1130,7 @@ export function enrichItemWithClassification(item: FFXIVItem, isDarkMode: boolea
       marketBoard: {
         ...item.utility?.marketBoard,
         isTradable: !classification.isUntradable,
+        marketEstimateGil: classification.isUntradable ? 0 : (item.utility?.marketBoard?.marketEstimateGil || 0),
       },
     },
   };

@@ -111,6 +111,25 @@ function normalizeServerCategory(rawCategory: string | undefined, itemName: stri
   ) {
     return 'Gear & Glamour';
   }
+  if (
+    c.includes('furnishing') ||
+    c.includes('housing') ||
+    c.includes('tabletop') ||
+    c.includes('wall-mounted') ||
+    c.includes('rug') ||
+    c.includes('painting') ||
+    n.includes('advertisement') ||
+    n.includes('make it rain') ||
+    n.includes('poster') ||
+    n.includes('standee') ||
+    n.includes('flyer') ||
+    n.includes('painting') ||
+    n.includes('portrait') ||
+    n.includes('tabletop') ||
+    n.includes('furnishing')
+  ) {
+    return 'Housing & Furnishing';
+  }
   if (c.includes('token') || c.includes('totem') || c.includes('catalog')) return 'Raid Totem & Token';
   if (c.includes('currency') || c.includes('scrip') || c.includes('coin') || c.includes('tomestone') || c.includes('voucher')) return 'Currency & Scrip';
   if (c.includes('materia') || c.includes('catalyst') || c.includes('crystal')) return 'Materia & Catalyst';
@@ -148,6 +167,8 @@ async function resolveItemDataFromRemote(itemId: number): Promise<any | null> {
         const iconNum = it.icon;
         const iconUrl = iconNum ? `https://www.garlandtools.org/files/icons/item/${iconNum}.png` : '';
 
+        const isUntradable = it.unlistable === 1 || it.tradeable === 0 || it.name.toLowerCase().includes('historia');
+
         const itemObj = {
           id: itemId,
           name: it.name,
@@ -159,6 +180,11 @@ async function resolveItemDataFromRemote(itemId: number): Promise<any | null> {
           description: `Final Fantasy XIV item (${it.name}, ID: ${itemId})`,
           canBeHQ: Boolean(it.hq),
           vendorSellPrice: it.sell_price || it.price || 0,
+          isUntradable: isUntradable,
+          marketBoard: {
+            isTradable: !isUntradable,
+            marketEstimateGil: isUntradable ? 0 : (it.ilvl > 1 ? 35000 : 1200),
+          },
         };
 
         itemMetadataCache[itemId] = itemObj;

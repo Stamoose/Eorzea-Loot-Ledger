@@ -38,12 +38,12 @@ export const GlamourView: React.FC<GlamourViewProps> = ({
 
   // 2. Capacity & Metrics
   const dresserCount = useMemo(() => {
-    return inventory.filter((s) => s.location === 'glamour_dresser').length;
-  }, [inventory]);
+    return storedGlamourItems.filter((s) => s.location === 'glamour_dresser').length;
+  }, [storedGlamourItems]);
 
   const armoireCount = useMemo(() => {
-    return inventory.filter((s) => s.location === 'armoire').length;
-  }, [inventory]);
+    return storedGlamourItems.filter((s) => s.location === 'armoire').length;
+  }, [storedGlamourItems]);
 
   const glamourPrismTotal = useMemo(() => {
     return inventory
@@ -64,7 +64,7 @@ export const GlamourView: React.FC<GlamourViewProps> = ({
         if (selectedSlotCategory === 'Weapons' && !name.includes('blade') && !name.includes('sword') && !name.includes('bow') && !name.includes('axe') && !name.includes('spear') && !name.includes('rod') && !name.includes('cane') && !name.includes('grimoire') && !name.includes('daggers') && !name.includes('knuckles') && !name.includes('rapier') && !name.includes('gunblade') && !name.includes('scythe') && !name.includes('shield') && !name.includes('brush') && !name.includes('chakram')) return false;
         if (selectedSlotCategory === 'Head' && !name.includes('hat') && !name.includes('helm') && !name.includes('mask') && !name.includes('circlet') && !name.includes('beret') && !name.includes('cap') && !name.includes('ribbon') && !name.includes('eyepatch') && !name.includes('veil') && !name.includes('bandana') && !name.includes('visor')) return false;
         if (selectedSlotCategory === 'Body' && !name.includes('chest') && !name.includes('coat') && !name.includes('robe') && !name.includes('top') && !name.includes('tunic') && !name.includes('jacket') && !name.includes('vest') && !name.includes('shirt') && !name.includes('dress') && !name.includes('mail') && !name.includes('armor') && !name.includes('cuirass') && !name.includes('suit') && !name.includes('tabard')) return false;
-        if (selectedSlotCategory === 'Hands' && !name.includes('gloves') && !name.includes('gauntlets') && !name.includes('cuffs') && !name.includes('armguards') && !name.includes('mitts') && !name.includes('bracers') && !name.includes('half针')) return false;
+        if (selectedSlotCategory === 'Hands' && !name.includes('gloves') && !name.includes('gauntlets') && !name.includes('cuffs') && !name.includes('armguards') && !name.includes('mitts') && !name.includes('bracers')) return false;
         if (selectedSlotCategory === 'Legs' && !name.includes('trousers') && !name.includes('pants') && !name.includes('skirt') && !name.includes('breeches') && !name.includes('bottoms') && !name.includes('sarouel') && !name.includes('tights') && !name.includes('gaskins') && !name.includes('cuisses') && !name.includes('culottes')) return false;
         if (selectedSlotCategory === 'Feet' && !name.includes('boots') && !name.includes('shoes') && !name.includes('sandals') && !name.includes('greaves') && !name.includes('thighboots') && !name.includes('caligae') && !name.includes('sollerets') && !name.includes('jackboots')) return false;
         if (selectedSlotCategory === 'Accessories' && !name.includes('ring') && !name.includes('earring') && !name.includes('choker') && !name.includes('necklace') && !name.includes('bracelet') && !name.includes('wristlet')) return false;
@@ -101,15 +101,15 @@ export const GlamourView: React.FC<GlamourViewProps> = ({
                     : 'bg-rose-100 border-rose-200 text-rose-800'
                 }`}
               >
-                Glamour & Style Wardrobe
+                Glamour &amp; Style Wardrobe
               </span>
             </div>
             <div>
               <h1 className={`text-xl font-extrabold tracking-tight ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
-                Glamour Dresser & Armoire
+                Glamour Dresser &amp; Armoire
               </h1>
               <p className={`text-xs ${isDarkMode ? 'text-slate-400' : 'text-slate-600'} mt-0.5`}>
-                Automatically reflects items stored in your in-game Glamour Dresser (800 slots) and Armoire (Job Artifact & Event outfits).
+                Automatically reflects items stored in your in-game Glamour Dresser (800 slots) and Armoire (Job Artifact &amp; Event outfits).
               </p>
             </div>
           </div>
@@ -255,7 +255,7 @@ export const GlamourView: React.FC<GlamourViewProps> = ({
         // Empty State when NO items are currently in Glamour Dresser or Armoire
         <div
           id="glamour-empty-state-no-items"
-          className={`rounded-2xl p-10 text-center border ${
+          className={`rounded-2xl p-8 sm:p-10 text-center border ${
             isDarkMode ? 'bg-[#090D17]/80 border-cyan-950/80 text-slate-400' : 'bg-white border-slate-200 text-slate-600'
           }`}
         >
@@ -263,17 +263,12 @@ export const GlamourView: React.FC<GlamourViewProps> = ({
             <Shirt className="w-8 h-8 text-rose-400" />
           </div>
           <h3 className="text-base font-bold text-white mb-1.5">No Items Stored in Glamour Dresser or Armoire</h3>
-          <p className="text-xs max-w-lg mx-auto text-slate-400 mb-5 leading-relaxed">
-            This tab automatically reflects equipment stored in your in-game Glamour Dresser (up to 800 slots) and Armoire (inn room cabinet). Items placed into your Glamour Dresser or Armoire in Final Fantasy XIV will automatically sync and appear here.
+          <p className="text-xs max-w-lg mx-auto text-slate-400 mb-6 leading-relaxed">
+            This tab reflects equipment stored in your in-game Glamour Dresser (up to 800 slots) and Armoire (inn room cabinet). Items placed into your Glamour Dresser or Armoire in Final Fantasy XIV will automatically sync here.
           </p>
 
-          <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-rose-950/40 border border-rose-500/30 text-rose-300 text-xs font-semibold shadow-xs">
-            <Sparkles className="w-4 h-4 text-rose-400" />
-            <span>Automated In-Game Storage Sync Active</span>
-          </div>
-
           {/* Educational Storage Guide */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-2xl mx-auto mt-8 text-left">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-2xl mx-auto mt-4 text-left">
             <div className="p-3.5 rounded-xl bg-[#06080F] border border-rose-950/60 flex items-start gap-3">
               <Box className="w-5 h-5 text-rose-400 flex-shrink-0 mt-0.5" />
               <div>

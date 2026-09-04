@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Shield,
@@ -33,10 +33,13 @@ import { buildDynamicGearSetFromLodestone } from '../data/gearDatabase';
 import { FFXIVItemIcon } from './FFXIVItemIcon';
 import { formatJobName } from '../utils/jobHelper';
 import { resolveMateriaInfo } from '../utils/materiaHelper';
+import { batchResolveItemsFromServer } from '../services/ffxivApiService';
+import { safeSetItem } from '../services/storageService';
 
 interface CharacterGearViewProps {
   character: LodestoneCharacter;
   isDarkMode: boolean;
+  onUpdateCharacter?: (updated: LodestoneCharacter) => void;
   onNavigateToTab?: (tab: 'inventory' | 'relic_planner' | 'encyclopedia' | 'analytics') => void;
   onOpenAiAdvisorWithPrompt?: (prompt: string) => void;
   onOpenLodestoneSyncModal: () => void;
@@ -66,6 +69,7 @@ export const getMateriaColor = (statName: string): { bg: string; border: string;
 export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
   character,
   isDarkMode,
+  onUpdateCharacter,
   onNavigateToTab,
   onOpenAiAdvisorWithPrompt,
   onOpenLodestoneSyncModal,
@@ -75,6 +79,52 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
   const activeGearSet: CharacterGearSet = useMemo(() => {
     return buildDynamicGearSetFromLodestone(character);
   }, [character]);
+
+  // Automatically resolve any equipped gear that still has placeholder labels or missing icons
+  useEffect(() => {
+    const unresolvedIds: number[] = [];
+    Object.values(activeGearSet.slots).forEach((item) => {
+      if (item) {
+        const rawId = item.itemId || (typeof item.id === 'number' ? item.id : Number(String(item.id).replace(/^[^\d]*/, '')) || undefined);
+        if (rawId && rawId > 0 && (item.name.startsWith('Item #') || !item.icon || item.icon.includes('020000/020001.png') || item.itemLevel <= 1)) {
+          unresolvedIds.push(rawId);
+        }
+      }
+    });
+
+    if (unresolvedIds.length > 0) {
+      batchResolveItemsFromServer(unresolvedIds).then((batch) => {
+        if (batch && Object.keys(batch).length > 0 && onUpdateCharacter && character && character.equippedGear) {
+          const updatedEquipped = { ...character.equippedGear };
+          let hasChanges = false;
+          Object.keys(updatedEquipped).forEach((slotKey) => {
+            const currentSlot = updatedEquipped[slotKey as GearSlotKey];
+            if (!currentSlot) return;
+            const slotRawId = currentSlot.itemId || (typeof currentSlot.id === 'number' ? currentSlot.id : Number(String(currentSlot.id).replace(/^[^\d]*/, '')) || undefined);
+            if (slotRawId && batch[slotRawId] && batch[slotRawId].name && !batch[slotRawId].name.startsWith('Item #')) {
+              const remote = batch[slotRawId];
+              hasChanges = true;
+              updatedEquipped[slotKey as GearSlotKey] = {
+                ...currentSlot,
+                itemId: slotRawId,
+                name: remote.name,
+                icon: remote.icon || currentSlot.icon,
+                itemLevel: (remote.itemLevel && remote.itemLevel > 1) ? remote.itemLevel : currentSlot.itemLevel,
+                equipLevel: remote.equipLevel || currentSlot.equipLevel,
+                rarity: (remote.rarity as any) || currentSlot.rarity,
+                shortSummary: `IL ${(remote.itemLevel && remote.itemLevel > 1) ? remote.itemLevel : currentSlot.itemLevel} • In-Game Equipped`,
+              };
+            }
+          });
+          if (hasChanges) {
+            const nextChar = { ...character, equippedGear: updatedEquipped };
+            safeSetItem('ffxiv_character', JSON.stringify(nextChar));
+            onUpdateCharacter(nextChar);
+          }
+        }
+      });
+    }
+  }, [activeGearSet, character, onUpdateCharacter]);
 
   // Active hovered or selected gear slot for detail & upgrade suggestions
   const [activeSlotKey, setActiveSlotKey] = useState<GearSlotKey>('body');
@@ -389,7 +439,7 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
                   <FFXIVItemIcon
                     icon={currentItem.icon}
                     name={currentItem.name}
-                    itemId={typeof currentItem.id === 'number' ? currentItem.id : Number(currentItem.id) || undefined}
+                    itemId={currentItem.itemId || (typeof currentItem.id === 'number' ? currentItem.id : Number(String(currentItem.id).replace(/^[^\d]*/, '')) || undefined)}
                     isHQ={currentItem.isHQ}
                     className="w-full h-full object-contain"
                     sizeClassName="w-10 h-10"
@@ -1247,7 +1297,7 @@ const GearCalloutCard: React.FC<GearCalloutCardProps> = ({
         <FFXIVItemIcon
           icon={item.icon}
           name={item.name}
-          itemId={typeof item.id === 'number' ? item.id : Number(item.id) || undefined}
+          itemId={item.itemId || (typeof item.id === 'number' ? item.id : Number(String(item.id).replace(/^[^\d]*/, '')) || undefined)}
           isHQ={item.isHQ}
           className="w-full h-full object-contain"
           sizeClassName="w-8 h-8 sm:w-9 sm:h-9"
