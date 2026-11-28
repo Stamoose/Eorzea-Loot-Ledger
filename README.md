@@ -15,8 +15,8 @@
 
 1. Go to the [Latest Release](https://github.com/Stamoose/Eorzea-Loot-Ledger/releases/latest) and download **two** files under **Assets**:
    * **Desktop App (pick one):**
-     * `Eorzea-Loot-Ledger-SETUP-Installer-1.3.0.exe` — Standard Windows installer (adds Start Menu & Desktop shortcuts + automatic background updates).
-     * `Eorzea-Loot-Ledger-PORTABLE-Standalone-1.3.0.exe` — Single-file portable app (no installation required).
+     * `Eorzea-Loot-Ledger-SETUP-Installer-1.3.2.exe` — Standard Windows installer (adds Start Menu & Desktop shortcuts + automatic background updates).
+     * `Eorzea-Loot-Ledger-PORTABLE-Standalone-1.3.2.exe` — Single-file portable app (no installation required).
    * **Dalamud Sync Plugin (required for live sync):**
      * `EorzeaLootLedger-Plugin.zip` — Pre-compiled Dalamud plugin (`EorzeaLootLedger.dll` & `EorzeaLootLedger.json`).
    * *(You can ignore `latest.yml`, `builder-debug.yml`, and the `Source code` archives—those are only used by the built-in auto-updater.)*
@@ -25,6 +25,14 @@
    * In FFXIV, open `/xlsettings` → **Experimental** → **Enable Developer Mode** → **Dev Plugin Locations**, locate EorzeaLootLedger.dll, and click **Save**.
    * Open `/xlplugins` → **Dev Plugins** and enable **Eorzea Loot Ledger Sync**.
 3. Launch **Eorzea Loot Ledger**—your bags, armoury chest, saddlebag, retainers, glamour dresser, and armoire sync automatically over local loopback (`127.0.0.1:48921`).
+
+### 💡 How In-Game Inventory Loading Works
+
+Because FFXIV loads storage containers on demand in client memory, here is what triggers each container to sync:
+
+* **Equipped Gear, Bags, Armoury Chest & Chocobo Saddlebag:** Sync automatically upon login or zoning.
+* **Retainers & Retainer-Equipped Gear:** Interact with any **Summoning Bell** and select each retainer to sync (you do not need to open their individual inventory screens).
+* **Glamour Dresser & Armoire:** Open them once at an **Inn Room** or **Squadron Barracks** so FFXIV loads their contents into client memory.
 
 ---
 
