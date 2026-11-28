@@ -88,187 +88,20 @@ import {
 } from './utils/currencyTracker';
 
 const DEFAULT_CHARACTER: LodestoneCharacter = {
-  id: '26578570',
-  name: 'Mergood Windwalker',
-  server: 'Excalibur',
-  datacenter: 'Primal',
-  avatar: 'https://img2.finalfantasyxiv.com/f/6a3cf69a160ed720b4542a2a3a70ce2b_7a573cbc0cda3a3dfc1795cb3d9f7b23fc0.jpg?1787620861',
-  portrait: 'https://img2.finalfantasyxiv.com/f/6a3cf69a160ed720b4542a2a3a70ce2b_7a573cbc0cda3a3dfc1795cb3d9f7b23fl0.jpg?1787620861',
-  title: 'Drachen Forged',
-  freeCompany: 'Drachen Forged',
-  companyTag: 'Drachen Forged',
-  grandCompany: 'Immortal Flames',
-  activeJob: { name: 'Viper', level: 100, role: 'melee' },
-  equippedGear: {
-    main_hand: {
-      id: 'lodestone-main_hand-0',
-      slot: 'main_hand',
-      slotLabel: 'MAIN HAND',
-      name: "Courtly Lover's Twinfangs",
-      icon: 'https://lds-img.finalfantasyxiv.com/itemicon/8e/8e7f66c96e12a293e6c6b6e953c9c3e0a248adeb.png?n7.58',
-      itemLevel: 770,
-      equipLevel: 100,
-      isHQ: true,
-      rarity: 'rare',
-      gameTag: 'FFXIV',
-      upgrades: [],
-    },
-    head: {
-      id: 'lodestone-head-2',
-      slot: 'head',
-      slotLabel: 'HEAD',
-      name: 'Bygone Brass Cap of Scouting',
-      icon: 'https://lds-img.finalfantasyxiv.com/itemicon/7c/7c1a8a5d540a7b397064a75d21f460a1504301b8.png?n7.58',
-      itemLevel: 780,
-      equipLevel: 100,
-      isHQ: false,
-      rarity: 'rare',
-      gameTag: 'FFXIV',
-      upgrades: [],
-    },
-    body: {
-      id: 'lodestone-body-3',
-      slot: 'body',
-      slotLabel: 'BODY',
-      name: 'Bygone Brass Jacket of Scouting',
-      icon: 'https://lds-img.finalfantasyxiv.com/itemicon/33/3317bad334a8a7ced5f5843148af2574405030a1.png?n7.58',
-      itemLevel: 780,
-      equipLevel: 100,
-      isHQ: false,
-      rarity: 'rare',
-      gameTag: 'FFXIV',
-      upgrades: [],
-    },
-    hands: {
-      id: 'lodestone-hands-4',
-      slot: 'hands',
-      slotLabel: 'HANDS',
-      name: 'Bygone Brass Clawtips of Scouting',
-      icon: 'https://lds-img.finalfantasyxiv.com/itemicon/da/dad80068c6513034bed9bcd978609d97793abcf0.png?n7.58',
-      itemLevel: 780,
-      equipLevel: 100,
-      isHQ: false,
-      rarity: 'rare',
-      gameTag: 'FFXIV',
-      upgrades: [],
-    },
-    legs: {
-      id: 'lodestone-legs-6',
-      slot: 'legs',
-      slotLabel: 'LEGS',
-      name: 'Bygone Brass Brais of Scouting',
-      icon: 'https://lds-img.finalfantasyxiv.com/itemicon/2f/2f46b016c62ad9e47cd74724c9d20938e5cbf98d.png?n7.58',
-      itemLevel: 780,
-      equipLevel: 100,
-      isHQ: false,
-      rarity: 'rare',
-      gameTag: 'FFXIV',
-      upgrades: [],
-    },
-    feet: {
-      id: 'lodestone-feet-7',
-      slot: 'feet',
-      slotLabel: 'FEET',
-      name: 'Bygone Brass Sabatons of Scouting',
-      icon: 'https://lds-img.finalfantasyxiv.com/itemicon/98/98fb7353056f6074e84d39776df371fd9742ada3.png?n7.58',
-      itemLevel: 780,
-      equipLevel: 100,
-      isHQ: false,
-      rarity: 'rare',
-      gameTag: 'FFXIV',
-      upgrades: [],
-    },
-    ears: {
-      id: 'lodestone-ears-8',
-      slot: 'ears',
-      slotLabel: 'EARRINGS',
-      name: "Courtly Lover's Earrings of Aiming",
-      icon: 'https://lds-img.finalfantasyxiv.com/itemicon/88/88d22c06ac51784ee38b1c65339b7fd5de8dab41.png?n7.58',
-      itemLevel: 770,
-      equipLevel: 100,
-      isHQ: true,
-      rarity: 'rare',
-      gameTag: 'FFXIV',
-      upgrades: [],
-    },
-    neck: {
-      id: 'lodestone-neck-9',
-      slot: 'neck',
-      slotLabel: 'NECKLACE',
-      name: "Courtly Lover's Choker of Aiming",
-      icon: 'https://lds-img.finalfantasyxiv.com/itemicon/56/563391662fd69568b01210073636e62cb6cdcc30.png?n7.58',
-      itemLevel: 770,
-      equipLevel: 100,
-      isHQ: true,
-      rarity: 'rare',
-      gameTag: 'FFXIV',
-      upgrades: [],
-    },
-    wrists: {
-      id: 'lodestone-wrists-10',
-      slot: 'wrists',
-      slotLabel: 'BRACELETS',
-      name: "Courtly Lover's Wristlet of Aiming",
-      icon: 'https://lds-img.finalfantasyxiv.com/itemicon/99/993942683d4efcc5575c429f8291b675c985419a.png?n7.58',
-      itemLevel: 770,
-      equipLevel: 100,
-      isHQ: true,
-      rarity: 'rare',
-      gameTag: 'FFXIV',
-      upgrades: [],
-    },
-    right_ring: {
-      id: 'lodestone-right_ring-11',
-      slot: 'right_ring',
-      slotLabel: 'RIGHT RING',
-      name: "Courtly Lover's Ring of Aiming",
-      icon: 'https://lds-img.finalfantasyxiv.com/itemicon/f6/f60695985bb44b0318301571e6da05de95596110.png?n7.58',
-      itemLevel: 770,
-      equipLevel: 100,
-      isHQ: true,
-      rarity: 'rare',
-      gameTag: 'FFXIV',
-      upgrades: [],
-    },
-    left_ring: {
-      id: 'lodestone-left_ring-12',
-      slot: 'left_ring',
-      slotLabel: 'LEFT RING',
-      name: "Courtly Lover's Ring of Aiming",
-      icon: 'https://lds-img.finalfantasyxiv.com/itemicon/f6/f60695985bb44b0318301571e6da05de95596110.png?n7.58',
-      itemLevel: 770,
-      equipLevel: 100,
-      isHQ: true,
-      rarity: 'rare',
-      gameTag: 'FFXIV',
-      upgrades: [],
-    },
-    soul_crystal: {
-      id: 'lodestone-soul_crystal-13',
-      slot: 'soul_crystal',
-      slotLabel: 'SOUL CRYSTAL',
-      name: 'Soul of the Viper',
-      icon: 'https://lds-img.finalfantasyxiv.com/itemicon/6b/6b7d922a41c2c935205292352183595a7dc2ebbc.png?n7.58',
-      itemLevel: 1,
-      equipLevel: 30,
-      isHQ: false,
-      rarity: 'rare',
-      gameTag: 'FFXIV',
-      shortSummary: 'Soul Crystal • Lv 100',
-      upgrades: [],
-    },
-  },
-  jobs: [
-    { name: 'Viper', level: 100, role: 'melee' },
-    { name: 'Monk', level: 65, role: 'melee' },
-    { name: 'Paladin', level: 90, role: 'tank' },
-    { name: 'White Mage', level: 90, role: 'healer' },
-    { name: 'Black Mage', level: 80, role: 'magic_ranged' },
-    { name: 'Samurai', level: 70, role: 'melee' },
-    { name: 'Carpenter', level: 90, role: 'crafter' },
-    { name: 'Botanist', level: 90, role: 'gatherer' },
-  ],
-  lastSynced: new Date().toISOString(),
+  id: '',
+  name: '',
+  server: '',
+  datacenter: '',
+  avatar: '',
+  portrait: '',
+  title: '',
+  freeCompany: '',
+  companyTag: '',
+  grandCompany: '',
+  activeJob: { name: '', level: 0, role: 'melee' },
+  equippedGear: {},
+  jobs: [],
+  lastSynced: '',
 };
 
 function haveSameSlotItemMeta(a: InventorySlot, b: InventorySlot): boolean {
@@ -552,24 +385,32 @@ export default function App() {
       try {
         const parsed = JSON.parse(saved);
         if (
-          parsed.name === 'Warrior of Light' ||
+          !parsed ||
           !parsed.name ||
+          parsed.name === 'Warrior of Light' ||
           parsed.freeCompany === 'SOLAR' ||
-          parsed.companyTag === 'SOLAR' ||
-          (parsed.equippedGear && Object.keys(parsed.equippedGear).length <= 8 && !parsed.equippedGear.ears)
+          parsed.companyTag === 'SOLAR'
         ) {
           safeSetItem('ffxiv_character', JSON.stringify(DEFAULT_CHARACTER));
           return DEFAULT_CHARACTER;
         }
-        if (parsed.freeCompany === 'Free Company Adventurer') {
-          parsed.freeCompany = DEFAULT_CHARACTER.freeCompany;
+        if (
+          parsed.freeCompany === 'Free Company Adventurer' ||
+          parsed.freeCompany === 'Scions of the Seventh Dawn'
+        ) {
+          parsed.freeCompany = '';
         }
-        if (parsed.title === 'Lodestone Verified Adventurer' || parsed.title === 'Lodestone verified adventurer' || parsed.title === 'Eorzean Adventurer') {
-          parsed.title = DEFAULT_CHARACTER.title;
+        if (
+          parsed.title === 'Lodestone Verified Adventurer' ||
+          parsed.title === 'Lodestone verified adventurer' ||
+          parsed.title === 'Eorzean Adventurer' ||
+          parsed.title === 'The Final Witness'
+        ) {
+          parsed.title = '';
         }
         if (parsed.avatar && parsed.avatar.includes('unsplash.com')) {
-          parsed.avatar = DEFAULT_CHARACTER.avatar;
-          parsed.portrait = DEFAULT_CHARACTER.portrait;
+          parsed.avatar = '';
+          parsed.portrait = '';
         }
         if (parsed.activeJob && parsed.activeJob.name) {
           parsed.activeJob.name = formatJobName(parsed.activeJob.name);
@@ -592,15 +433,13 @@ export default function App() {
     const savedInventory = loadInventoryFromStorage();
     if (savedInventory && savedInventory.length > 0) {
       savedInventory.forEach((s) => {
-        if (s.location) seenContainerBaselinesRef.current.add(s.location);
+        if (!s.location) return;
+        const baselineKey =
+          s.location === 'retainer_equipped'
+            ? `retainer_equipped:${(s.retainerId || s.retainerName || 'default').trim().toLowerCase()}`
+            : s.location;
+        seenContainerBaselinesRef.current.add(baselineKey);
       });
-      if (savedInventory.some((s) => s.location?.startsWith('inventory_'))) {
-        seenContainerBaselinesRef.current.add('inventory_1');
-        seenContainerBaselinesRef.current.add('inventory_2');
-        seenContainerBaselinesRef.current.add('inventory_3');
-        seenContainerBaselinesRef.current.add('inventory_4');
-        seenContainerBaselinesRef.current.add('armory_chest');
-      }
       return savedInventory;
     }
     return [];
@@ -1240,6 +1079,11 @@ export default function App() {
   const lastSyncToastTimeRef = useRef<number>(0);
   const seenEventIdsRef = useRef<Set<string>>(new Set());
   const hasLoadedInitialInventoryRef = useRef<boolean>(inventory.length > 0);
+  const activeSyncCharacterKeyRef = useRef<string>(
+    character.name
+      ? `${character.name.trim().toLowerCase()}@${(character.server || '').trim().toLowerCase()}`
+      : ''
+  );
   const inventoryRef = useRef<InventorySlot[]>(inventory);
   inventoryRef.current = inventory;
   const lastAppliedPayloadFingerprintRef = useRef<string>('');
@@ -1277,6 +1121,42 @@ export default function App() {
     const items = extractAllInventoryItems(payloadData);
       
     if (!Array.isArray(items) || items.length === 0) return false;
+
+    const charName = payloadData.character || payloadData.Character || payloadData.player || payloadData.Player || payloadData.playerName || payloadData.PlayerName;
+    const worldName = payloadData.world || payloadData.World || payloadData.server || payloadData.Server || payloadData.worldName || payloadData.WorldName;
+    const dcName = payloadData.datacenter || payloadData.Datacenter || payloadData.dc || payloadData.DC;
+    const titleName = payloadData.title || payloadData.Title || payloadData.titleName;
+    const fcName = payloadData.freeCompany || payloadData.FreeCompany || payloadData.fc || payloadData.guild;
+    const companyTag = payloadData.companyTag || payloadData.CompanyTag || payloadData.freeCompanyTag;
+    const jobName = payloadData.job || payloadData.Job || payloadData.jobName;
+    const jobLvl = Number(payloadData.level || payloadData.Level);
+    const rawEquippedList = payloadData.equipped || payloadData.Equipped || payloadData.equippedGear || payloadData.EquippedGear || payloadData.equipment;
+    const statsData = payloadData.stats || (payloadData.hp ? { hp: payloadData.hp, mp: payloadData.mp } : undefined);
+
+    const normalizedIncomingName =
+      typeof charName === 'string' && charName.trim() && charName.trim() !== 'Warrior of Light'
+        ? charName.trim()
+        : '';
+    const normalizedIncomingWorld =
+      typeof worldName === 'string' && worldName.trim() && worldName.trim() !== 'Eorzea'
+        ? worldName.trim()
+        : '';
+    const incomingCharKey = normalizedIncomingName
+      ? `${normalizedIncomingName.toLowerCase()}@${normalizedIncomingWorld.toLowerCase()}`
+      : '';
+    const prevCharKey = activeSyncCharacterKeyRef.current;
+    const isCharacterSwitch = Boolean(
+      incomingCharKey &&
+      prevCharKey &&
+      incomingCharKey !== prevCharKey
+    );
+    if (incomingCharKey) {
+      activeSyncCharacterKeyRef.current = incomingCharKey;
+    }
+    if (isCharacterSwitch) {
+      seenContainerBaselinesRef.current.clear();
+      hasLoadedInitialInventoryRef.current = false;
+    }
 
     // Persist any custom retainer names dictionary sent directly by the Dalamud plugin
     const incomingRetainerNames = payloadData.retainerNames || payloadData.RetainerNames;
@@ -1548,19 +1428,28 @@ export default function App() {
       ? new Date(snapshotTimeMs).toISOString()
       : new Date().toISOString();
 
-    const allSnapshotContainers = [
-      'inventory_1',
-      'inventory_2',
-      'inventory_3',
-      'inventory_4',
-      'armory_chest',
-      ...Array.from(incomingLocations),
-    ];
+    const getBaselineKey = (s: InventorySlot) =>
+      s.location === 'retainer_equipped'
+        ? `retainer_equipped:${(s.retainerId || s.retainerName || 'default').trim().toLowerCase()}`
+        : s.location;
 
-    const previouslyBaselined = new Set(seenContainerBaselinesRef.current);
-    allSnapshotContainers.forEach((loc) => seenContainerBaselinesRef.current.add(loc));
+    const allSnapshotContainers = Array.from(
+      new Set([
+        ...Array.from(incomingLocations).filter((l) => l !== 'retainer_equipped'),
+        ...formatted.map((s) => getBaselineKey(s)),
+      ])
+    );
 
-    const prevSnapshotList = inventoryRef.current;
+    const prevSnapshotList = isCharacterSwitch ? [] : inventoryRef.current;
+    const isInitialSessionSync =
+      isCharacterSwitch ||
+      !hasLoadedInitialInventoryRef.current ||
+      prevSnapshotList.length === 0;
+    const previouslyBaselined = isInitialSessionSync
+      ? new Set<string>()
+      : new Set(seenContainerBaselinesRef.current);
+    allSnapshotContainers.forEach((locKey) => seenContainerBaselinesRef.current.add(locKey));
+
     const nowMs = Date.now();
     // Preserve active "New!" flags (up to 60 minutes), pins, notes, and already-resolved rich metadata
     const prevNewSlotTimestamps = new Map<string, number>();
@@ -1579,7 +1468,7 @@ export default function App() {
       }
       const locItemKey = `${s.location}:${s.itemId}:${s.isHQ ? '1' : '0'}`;
       prevContainerTotals.set(locItemKey, (prevContainerTotals.get(locItemKey) || 0) + (s.quantity || 1));
-      if (previouslyBaselined.has(s.location)) {
+      if (previouslyBaselined.has(getBaselineKey(s))) {
         const globalKey = `${s.itemId}:${s.isHQ ? '1' : '0'}`;
         prevGlobalTotals.set(globalKey, (prevGlobalTotals.get(globalKey) || 0) + (s.quantity || 1));
       }
@@ -1687,7 +1576,7 @@ export default function App() {
     const nextGlobalTotals = new Map<string, number>();
     const nextContainerTotals = new Map<string, number>();
     nextCombined.forEach((s) => {
-      if (previouslyBaselined.has(s.location)) {
+      if (previouslyBaselined.has(getBaselineKey(s))) {
         const globalKey = `${s.itemId}:${s.isHQ ? '1' : '0'}`;
         nextGlobalTotals.set(globalKey, (nextGlobalTotals.get(globalKey) || 0) + (s.quantity || 1));
       }
@@ -1704,12 +1593,12 @@ export default function App() {
           ? `${slot.location}:${slot.retainerId || slot.retainerName || ''}:${slot.itemId}:${slot.isHQ ? '1' : '0'}:${slot.slotIndex ?? ''}`
           : `${slot.location}:${slot.itemId}:${slot.isHQ ? '1' : '0'}:${slot.slotIndex ?? ''}`;
       const existingNewTs = prevNewSlotTimestamps.get(slotKey);
-      if (typeof existingNewTs === 'number') {
+      if (!isCharacterSwitch && typeof existingNewTs === 'number') {
         return { ...slot, isNewInSession: true, newDetectedAt: existingNewTs };
       }
 
-      // Only mark as "New!" if this container was ALREADY baselined while the app was open
-      if (previouslyBaselined.has(slot.location)) {
+      // Only mark as "New!" if this container was ALREADY baselined while the app was open (never on initial sync or character switch)
+      if (!isInitialSessionSync && previouslyBaselined.has(getBaselineKey(slot))) {
         const globalKey = `${slot.itemId}:${slot.isHQ ? '1' : '0'}`;
         const locItemKey = `${slot.location}:${slot.itemId}:${slot.isHQ ? '1' : '0'}`;
         const prevGlobal = prevGlobalTotals.get(globalKey) || 0;
@@ -1774,30 +1663,18 @@ export default function App() {
       lastAppliedPayloadFingerprintRef.current = payloadFingerprint;
     }
 
-    const didInventoryMutate = !areInventoryArraysEquivalent(prevSnapshotList, mergedInventory);
+    const didInventoryMutate = !areInventoryArraysEquivalent(inventoryRef.current, mergedInventory);
 
     if (didInventoryMutate) {
       inventoryRef.current = mergedInventory;
       setInventory(mergedInventory);
       saveInventoryToStorage(mergedInventory);
-      touchContainerTimestamps(['all', ...allSnapshotContainers], snapshotIso);
+      touchContainerTimestamps(['all', ...Array.from(incomingLocations)], snapshotIso);
     }
 
     if (newlyDetectedLootEntries.length > 0) {
       setRecentLootHistory(appendRecentLootEntries(newlyDetectedLootEntries));
     }
-
-    // Update active character info from in-game payload
-    const charName = payloadData.character || payloadData.Character || payloadData.player || payloadData.Player || payloadData.playerName || payloadData.PlayerName;
-    const worldName = payloadData.world || payloadData.World || payloadData.server || payloadData.Server || payloadData.worldName || payloadData.WorldName;
-    const dcName = payloadData.datacenter || payloadData.Datacenter || payloadData.dc || payloadData.DC;
-    const titleName = payloadData.title || payloadData.Title || payloadData.titleName;
-    const fcName = payloadData.freeCompany || payloadData.FreeCompany || payloadData.fc || payloadData.guild;
-    const companyTag = payloadData.companyTag || payloadData.CompanyTag || payloadData.freeCompanyTag;
-    const jobName = payloadData.job || payloadData.Job || payloadData.jobName;
-    const jobLvl = Number(payloadData.level || payloadData.Level);
-    const rawEquippedList = payloadData.equipped || payloadData.Equipped || payloadData.equippedGear || payloadData.EquippedGear || payloadData.equipment;
-    const statsData = payloadData.stats || (payloadData.hp ? { hp: payloadData.hp, mp: payloadData.mp } : undefined);
 
     // Build structured equipped gear dictionary with resolved metadata & icons
     const resolvedEquippedGear: Record<string, any> = {};
@@ -1844,38 +1721,39 @@ export default function App() {
 
     const isStaleSolarPayload =
       fcName === 'SOLAR' || companyTag === 'SOLAR';
-    const rawFcClean =
-      fcName && fcName !== 'SOLAR' && fcName.trim() !== '' ? fcName.trim() : undefined;
-    const rawTagClean =
-      companyTag && companyTag !== 'SOLAR' && companyTag.trim() !== '' ? companyTag.trim() : undefined;
     const cleanFcName =
-      rawFcClean?.toUpperCase() === 'DRACH' ? 'Drachen Forged' : rawFcClean;
+      fcName && fcName !== 'SOLAR' && fcName.trim() !== '' ? fcName.trim() : undefined;
     const cleanCompanyTag =
-      rawTagClean?.toUpperCase() === 'DRACH' ? 'Drachen Forged' : rawTagClean;
+      companyTag && companyTag !== 'SOLAR' && companyTag.trim() !== '' ? companyTag.trim() : undefined;
 
-    if (didInventoryMutate || (charName && charName !== 'Warrior of Light') || Object.keys(resolvedEquippedGear).length >= 10) {
+    if (didInventoryMutate || (charName && charName !== 'Warrior of Light') || Object.keys(resolvedEquippedGear).length >= 5) {
       setCharacter((prev) => {
-        const nextName = (charName && charName !== 'Warrior of Light') ? charName : prev.name;
-        const nextServer = (worldName && worldName !== 'Eorzea') ? worldName : prev.server;
-        const nextDc = dcName || prev.datacenter;
-        const nextTitle = titleName || prev.title;
-        const nextFc = cleanFcName || prev.freeCompany || 'Drachen Forged';
-        const nextTag = cleanCompanyTag || cleanFcName || prev.companyTag || 'Drachen Forged';
-        const nextJobName = formatJobName(
-          (!isStaleSolarPayload && jobName) ? jobName : (prev.activeJob?.name || 'Viper')
+        const nextName = (charName && charName !== 'Warrior of Light') ? String(charName).trim() : prev.name;
+        const nextServer = (worldName && worldName !== 'Eorzea') ? String(worldName).trim() : '';
+        const isDifferentCharacter = Boolean(
+          (nextName && prev.name && prev.name.toLowerCase() !== nextName.toLowerCase()) ||
+          (nextServer && prev.server && prev.server.toLowerCase() !== nextServer.toLowerCase())
         );
-        const nextJobLvl = jobLvl || prev.activeJob?.level || 100;
-        const nextJobRole = resolveJobRole(nextJobName, prev.activeJob?.role);
-        const jobChanged = prev.activeJob?.name !== nextJobName;
-        const hasEquippedPayload = !isStaleSolarPayload && Object.keys(resolvedEquippedGear).length >= 10;
+        const resolvedServer = nextServer || (isDifferentCharacter ? '' : prev.server);
+        const nextDc = dcName || (isDifferentCharacter ? '' : prev.datacenter);
+        const nextTitle = titleName !== undefined ? String(titleName || '').trim() : (isDifferentCharacter ? '' : prev.title);
+        const nextFc = cleanFcName ?? (isDifferentCharacter ? '' : prev.freeCompany);
+        const nextTag = cleanCompanyTag ?? cleanFcName ?? (isDifferentCharacter ? '' : prev.companyTag);
+        const rawJobCandidate = (!isStaleSolarPayload && jobName) ? jobName : (isDifferentCharacter ? '' : (prev.activeJob?.name || ''));
+        const nextJobName = rawJobCandidate ? formatJobName(rawJobCandidate) : '';
+        const nextJobLvl = jobLvl || (isDifferentCharacter ? 0 : (prev.activeJob?.level || 0));
+        const nextJobRole = nextJobName ? resolveJobRole(nextJobName, isDifferentCharacter ? undefined : prev.activeJob?.role) : 'melee';
+        const jobChanged = isDifferentCharacter || prev.activeJob?.name !== nextJobName;
+        const hasEquippedPayload = !isStaleSolarPayload && Object.keys(resolvedEquippedGear).length > 0;
         const equippedChanged =
           hasEquippedPayload && !areEquippedGearMapsEquivalent(prev.equippedGear, resolvedEquippedGear);
 
         if (
+          !isDifferentCharacter &&
           !didInventoryMutate &&
           !equippedChanged &&
           prev.name === nextName &&
-          prev.server === nextServer &&
+          prev.server === resolvedServer &&
           prev.datacenter === nextDc &&
           prev.title === nextTitle &&
           prev.freeCompany === nextFc &&
@@ -1888,29 +1766,31 @@ export default function App() {
         }
 
         const updated: LodestoneCharacter = {
-          ...prev,
+          ...(isDifferentCharacter ? DEFAULT_CHARACTER : prev),
+          id: isDifferentCharacter ? '' : prev.id,
           name: nextName,
-          server: nextServer,
+          server: resolvedServer,
           datacenter: nextDc,
+          avatar: isDifferentCharacter ? '' : prev.avatar,
+          portrait: isDifferentCharacter ? '' : prev.portrait,
           title: nextTitle,
           freeCompany: nextFc,
           companyTag: nextTag,
+          grandCompany: isDifferentCharacter ? '' : prev.grandCompany,
           activeJob: {
-            ...prev.activeJob,
+            ...(isDifferentCharacter ? { name: '', level: 0, role: 'melee' as const } : prev.activeJob),
             name: nextJobName,
             level: nextJobLvl,
             role: nextJobRole,
           },
           rawEquipped:
-            !isStaleSolarPayload && Array.isArray(rawEquippedList) && rawEquippedList.length >= 10
+            !isStaleSolarPayload && Array.isArray(rawEquippedList) && rawEquippedList.length > 0
               ? rawEquippedList
-              : (prev.rawEquipped && prev.rawEquipped.length >= 10 ? prev.rawEquipped : undefined),
+              : (isDifferentCharacter ? undefined : prev.rawEquipped),
           equippedGear:
             hasEquippedPayload
               ? resolvedEquippedGear
-              : (prev.equippedGear && Object.keys(prev.equippedGear).length >= 10
-                  ? prev.equippedGear
-                  : DEFAULT_CHARACTER.equippedGear),
+              : (isDifferentCharacter ? {} : (prev.equippedGear || {})),
           stats: statsData
             ? (jobChanged ? statsData : { ...prev.stats, ...statsData })
             : (jobChanged ? undefined : prev.stats),
@@ -3321,7 +3201,7 @@ export default function App() {
 
           const nextIsTradable = entry.isTradable;
           const nextGil = nextIsTradable
-            ? getEffectiveMarketPrice(entry, slot.isHQ, character.server || 'Excalibur')
+            ? getEffectiveMarketPrice(entry, slot.isHQ, character.server || '')
             : 0;
           const existingMb = slot.item.utility?.marketBoard;
           const prevGil = existingMb?.marketEstimateGil || 0;
@@ -3468,7 +3348,7 @@ export default function App() {
             onPasteClipboard={handlePasteFromClipboardStable}
             onImportRawText={handleImportRawInventoryStable}
             onApplyMarketPrices={handleApplyMarketPrices}
-            worldName={character.server || 'Excalibur'}
+            worldName={character.server || ''}
             relayStatus={relayStatus}
             isDarkMode={isDarkMode}
           />
@@ -3481,6 +3361,7 @@ export default function App() {
             isDarkMode={isDarkMode}
             isActive={activeTab === 'gear'}
             onUpdateCharacter={setCharacter}
+            onSelectItem={handleSelectInspectItem}
             onNavigateToTab={(tab) => setActiveTab(tab)}
             onOpenLodestoneSyncModal={() => setIsSyncModalOpen(true)}
           />
@@ -3543,7 +3424,7 @@ export default function App() {
             }}
             onSelectItem={(item) => setSelectedInspectItem({ item, slot: null })}
             onApplyMarketPrices={handleApplyMarketPrices}
-            worldName={character.server || 'Excalibur'}
+            worldName={character.server || ''}
             isDarkMode={isDarkMode}
           />
         )}
@@ -3587,7 +3468,19 @@ export default function App() {
         isOpen={isSyncModalOpen}
         onClose={() => setIsSyncModalOpen(false)}
         currentCharacter={character}
-        onSelectCharacter={(char) => setCharacter(char)}
+        onSelectCharacter={(char) => {
+          const nextKey = char.name
+            ? `${char.name.trim().toLowerCase()}@${(char.server || '').trim().toLowerCase()}`
+            : '';
+          if (nextKey && activeSyncCharacterKeyRef.current && nextKey !== activeSyncCharacterKeyRef.current) {
+            seenContainerBaselinesRef.current.clear();
+          }
+          if (nextKey) {
+            activeSyncCharacterKeyRef.current = nextKey;
+          }
+          safeSetItem('ffxiv_character', JSON.stringify(char));
+          setCharacter(char);
+        }}
         isDarkMode={isDarkMode}
       />
 

@@ -542,6 +542,7 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
               name={item.name}
               itemId={slot.itemId}
               category={classification.authenticCategory}
+              gearSlot={slot.armorySlot}
               isHQ={slot.isHQ}
               sizeClassName="w-12 h-12 flex-shrink-0"
             />

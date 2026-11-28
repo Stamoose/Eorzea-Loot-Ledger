@@ -421,6 +421,7 @@ interface CompendiumDropRowProps {
   ownedLocation: OwnedItemLocation | null;
   isUnlocked: boolean;
   resolvedMeta?: ResolvedIconEntry;
+  isBatchResolving?: boolean;
   viewDensity: ViewDensityMode;
   onInspect: (
     name: string,
@@ -442,7 +443,8 @@ interface CompendiumDropRowProps {
     resolvedMeta: ResolvedIconEntry | undefined,
     ownedLocation: OwnedItemLocation | null,
     isUnlocked: boolean,
-    rect: DOMRect
+    rect: DOMRect,
+    gearSlot?: string
   ) => void;
   onLeaveDrop: () => void;
 }
@@ -463,6 +465,7 @@ const CompendiumDropRow = React.memo<CompendiumDropRowProps>(
     ownedLocation,
     isUnlocked,
     resolvedMeta,
+    isBatchResolving = false,
     viewDensity,
     onInspect,
     onHoverDrop,
@@ -504,7 +507,8 @@ const CompendiumDropRow = React.memo<CompendiumDropRowProps>(
               effectiveMeta,
               ownedLocation,
               isUnlocked,
-              e.currentTarget.getBoundingClientRect()
+              e.currentTarget.getBoundingClientRect(),
+              gearSlot
             )
           }
           onMouseLeave={onLeaveDrop}
@@ -521,7 +525,7 @@ const CompendiumDropRow = React.memo<CompendiumDropRowProps>(
             category={mapCollectibleToItemCategory(collectibleCategory)}
             collectibleCategory={collectibleCategory}
             gearSlot={gearSlot}
-            deferSelfLookup={!ownedLocation && !directIcon && !resolvedMeta?.icon}
+            deferSelfLookup={isBatchResolving && !ownedLocation && !directIcon && !resolvedMeta?.icon}
             sizeClassName="w-full h-full"
           />
           {typeof itemLevel === 'number' && itemLevel > 1 ? (
@@ -574,7 +578,8 @@ const CompendiumDropRow = React.memo<CompendiumDropRowProps>(
               effectiveMeta,
               ownedLocation,
               isUnlocked,
-              e.currentTarget.getBoundingClientRect()
+              e.currentTarget.getBoundingClientRect(),
+              gearSlot
             )
           }
           onMouseLeave={onLeaveDrop}
@@ -592,7 +597,7 @@ const CompendiumDropRow = React.memo<CompendiumDropRowProps>(
               category={mapCollectibleToItemCategory(collectibleCategory)}
               collectibleCategory={collectibleCategory}
               gearSlot={gearSlot}
-              deferSelfLookup={!ownedLocation && !directIcon && !resolvedMeta?.icon}
+              deferSelfLookup={isBatchResolving && !ownedLocation && !directIcon && !resolvedMeta?.icon}
               sizeClassName="w-6 h-6 shrink-0"
             />
             <span
@@ -664,7 +669,8 @@ const CompendiumDropRow = React.memo<CompendiumDropRowProps>(
       >
         <button
           type="button"
-          onClick={() =>
+          onClick={() => {
+            onLeaveDrop();
             onInspect(
               name,
               inspectItemId,
@@ -674,8 +680,24 @@ const CompendiumDropRow = React.memo<CompendiumDropRowProps>(
               collectibleCategory,
               effectiveMeta,
               ownedLocation
+            );
+          }}
+          onMouseEnter={(e) =>
+            onHoverDrop(
+              name,
+              inspectItemId,
+              expansion,
+              subtitle,
+              itemLevel,
+              collectibleCategory,
+              effectiveMeta,
+              ownedLocation,
+              isUnlocked,
+              e.currentTarget.getBoundingClientRect(),
+              gearSlot
             )
           }
+          onMouseLeave={onLeaveDrop}
           className="flex items-start gap-2.5 min-w-0 text-left cursor-pointer"
         >
           <FFXIVItemIcon
@@ -685,7 +707,7 @@ const CompendiumDropRow = React.memo<CompendiumDropRowProps>(
             category={mapCollectibleToItemCategory(collectibleCategory)}
             collectibleCategory={collectibleCategory}
             gearSlot={gearSlot}
-            deferSelfLookup={!ownedLocation && !directIcon && !resolvedMeta?.icon}
+            deferSelfLookup={isBatchResolving && !ownedLocation && !directIcon && !resolvedMeta?.icon}
             sizeClassName="w-10 h-10"
           />
 
@@ -879,6 +901,7 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
   const [resolvedIcons, setResolvedIcons] = useState<Record<string, ResolvedIconEntry>>(() =>
     loadCompendiumIconCache()
   );
+  const [resolvingBatchNames, setResolvingBatchNames] = useState<Set<string>>(() => new Set());
   const requestedNamesRef = useRef<Set<string>>(new Set());
   const prefetchedDutyIdsRef = useRef<Set<string>>(new Set());
   const isMountedRef = useRef(true);
@@ -1120,6 +1143,7 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
   const resolveMissingDropIcons = useCallback(
     async (items: Array<{ name: string; slot?: string; icon?: string }>) => {
       const candidateToTargetKeys = new Map<string, { rawCandidate: string; targetKeys: string[] }>();
+      const batchTargetKeys: string[] = [];
 
       for (const it of items) {
         if (it.icon) continue;
@@ -1128,6 +1152,7 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
         if (resolvedIcons[lower] || requestedNamesRef.current.has(lower)) continue;
 
         requestedNamesRef.current.add(lower);
+        batchTargetKeys.push(lower);
 
         const candidates = buildLookupCandidates(it.name, it.slot);
         for (const cand of candidates) {
@@ -1143,53 +1168,69 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
 
       if (candidateToTargetKeys.size === 0) return;
 
+      setResolvingBatchNames((prev) => {
+        const next = new Set(prev);
+        for (const key of batchTargetKeys) next.add(key);
+        return next;
+      });
+
       const queryNames = Array.from(candidateToTargetKeys.values()).map((v) => v.rawCandidate);
       const CHUNK_SIZE = 35;
 
-      for (let i = 0; i < queryNames.length; i += CHUNK_SIZE) {
-        const chunk = queryNames.slice(i, i + CHUNK_SIZE);
-        try {
-          const res = await fetch('/api/items/resolve-names', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ names: chunk }),
-          });
-          if (!res.ok) continue;
-          const data = await res.json();
-          if (!isMountedRef.current || !data?.items) continue;
+      try {
+        for (let i = 0; i < queryNames.length; i += CHUNK_SIZE) {
+          const chunk = queryNames.slice(i, i + CHUNK_SIZE);
+          try {
+            const res = await fetch('/api/items/resolve-names', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ names: chunk }),
+            });
+            if (!res.ok) continue;
+            const data = await res.json();
+            if (!isMountedRef.current || !data?.items) continue;
 
-          const resolvedMap = data.items as Record<string, { id?: number; icon?: string }>;
-          const updates: Record<string, ResolvedIconEntry> = {};
-          const now = Date.now();
+            const resolvedMap = data.items as Record<string, { id?: number; icon?: string }>;
+            const updates: Record<string, ResolvedIconEntry> = {};
+            const now = Date.now();
 
-          for (const cand of chunk) {
-            const candLower = cand.toLowerCase();
-            const val = resolvedMap[candLower];
-            if (val && isUsableXivapiIconUrl(val.icon)) {
-              const mapping = candidateToTargetKeys.get(candLower);
-              if (mapping) {
-                for (const targetKey of mapping.targetKeys) {
-                  if (!updates[targetKey]) {
-                    updates[targetKey] = {
-                      id: typeof val.id === 'number' && val.id > 0 ? val.id : undefined,
-                      icon: val.icon!,
-                      ts: now,
-                    };
+            for (const cand of chunk) {
+              const candLower = cand.toLowerCase();
+              const val = resolvedMap[candLower];
+              if (val && isUsableXivapiIconUrl(val.icon)) {
+                const mapping = candidateToTargetKeys.get(candLower);
+                if (mapping) {
+                  for (const targetKey of mapping.targetKeys) {
+                    if (!updates[targetKey]) {
+                      updates[targetKey] = {
+                        id: typeof val.id === 'number' && val.id > 0 ? val.id : undefined,
+                        icon: val.icon!,
+                        ts: now,
+                      };
+                    }
                   }
                 }
               }
             }
-          }
 
-          if (Object.keys(updates).length > 0) {
-            setResolvedIcons((prev) => {
-              const next = { ...prev, ...updates };
-              saveCompendiumIconCache(next);
-              return next;
-            });
+            if (Object.keys(updates).length > 0) {
+              setResolvedIcons((prev) => {
+                const next = { ...prev, ...updates };
+                saveCompendiumIconCache(next);
+                return next;
+              });
+            }
+          } catch {
+            // Allow FFXIVItemIcon client-side lookup fallback to handle any unresolved items
           }
-        } catch {
-          // Leave slot fallback intact if batch fails
+        }
+      } finally {
+        if (isMountedRef.current) {
+          setResolvingBatchNames((prev) => {
+            const next = new Set(prev);
+            for (const key of batchTargetKeys) next.delete(key);
+            return next;
+          });
         }
       }
     },
@@ -1673,7 +1714,8 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
       resolvedMeta: ResolvedIconEntry | undefined,
       ownedLocation: OwnedItemLocation | null,
       isUnlocked: boolean,
-      rect: DOMRect
+      rect: DOMRect,
+      gearSlot?: string
     ) => {
       if (ownedLocation?.slot) {
         setHoveredSlotState({ slot: ownedLocation.slot, rect });
@@ -1701,6 +1743,7 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
       const syntheticSlot: InventorySlot = {
         id: `compendium-hover-${syntheticItem.id}-${name}`,
         location: 'inventory_1',
+        armorySlot: gearSlot ? gearSlot.toLowerCase() : undefined,
         itemId: syntheticItem.id,
         item: syntheticItem,
         quantity: isUnlocked ? 1 : 0,
@@ -2334,6 +2377,7 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
                                                   ownedLocation={ownedLoc}
                                                   isUnlocked={isAutoUnlocked}
                                                   resolvedMeta={resolvedMeta}
+                                                  isBatchResolving={resolvingBatchNames.has(lowerName)}
                                                   viewDensity={viewDensity}
                                                   onInspect={handleInspectDrop}
                                                   onHoverDrop={handleHoverDrop}
@@ -2439,6 +2483,7 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
                                                     ownedLocation={ownedLoc}
                                                     isUnlocked={false}
                                                     resolvedMeta={resolvedMeta}
+                                                    isBatchResolving={resolvingBatchNames.has(lowerName)}
                                                     viewDensity={viewDensity}
                                                     onInspect={handleInspectDrop}
                                                     onHoverDrop={handleHoverDrop}
@@ -2765,6 +2810,7 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
                       ownedLocation={ownedLoc}
                       isUnlocked={isAutoUnlocked}
                       resolvedMeta={resolvedMeta}
+                      isBatchResolving={resolvingBatchNames.has(lowerName)}
                       viewDensity={viewDensity}
                       onInspect={handleInspectDrop}
                       onHoverDrop={handleHoverDrop}

@@ -81,8 +81,8 @@ export const LodestoneSyncModal: React.FC<LodestoneSyncModalProps> = ({
   onSelectCharacter,
   isDarkMode,
 }) => {
-  const [searchName, setSearchName] = useState(currentCharacter.name || '');
-  const [selectedServer, setSelectedServer] = useState(currentCharacter.server || 'Gilgamesh');
+  const [searchName, setSearchName] = useState('');
+  const [selectedServer, setSelectedServer] = useState('');
   const [lodestoneIdOrUrl, setLodestoneIdOrUrl] = useState('');
   const [isSearching, setIsSearching] = useState(false);
   const [isDirectSyncing, setIsDirectSyncing] = useState(false);
@@ -131,14 +131,15 @@ export const LodestoneSyncModal: React.FC<LodestoneSyncModalProps> = ({
         const mapped: LodestoneCharacter[] = data.Results.map((r: any) => ({
           id: String(r.ID),
           name: r.Name,
-          server: r.Server || selectedServer,
-          datacenter: r.DC || 'Aether',
+          server: r.Server || selectedServer.trim(),
+          datacenter: r.DC || '',
           avatar: r.Avatar || `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(r.Name)}`,
           portrait: r.Portrait || r.Avatar || `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(r.Name)}`,
-          title: r.Rank || '',
+          title: r.Title?.Name || r.Rank || '',
           freeCompany: r.FreeCompanyName || r.FreeCompany || '',
-          grandCompany: r.GrandCompanyName || 'Grand Company Associate',
-          activeJob: r.ActiveJob || { name: 'Monk', level: 65, role: 'melee' },
+          companyTag: r.FreeCompanyName || r.FreeCompany || '',
+          grandCompany: r.GrandCompanyName || '',
+          activeJob: r.ActiveJob || { name: '', level: 0, role: 'melee' },
           lastSynced: new Date().toISOString(),
         }));
         setSearchResults(mapped);
@@ -149,7 +150,7 @@ export const LodestoneSyncModal: React.FC<LodestoneSyncModalProps> = ({
       } else {
         setSearchStatus({
           type: 'error',
-          message: `No exact Lodestone match found for "${searchName}" on ${selectedServer}. Try entering your Lodestone URL or Character ID below!`,
+          message: `No exact Lodestone match found for "${searchName.trim()}"${selectedServer.trim() ? ` on ${selectedServer.trim()}` : ''}. Try entering your Lodestone URL or Character ID below!`,
         });
       }
     } catch (err: any) {
@@ -204,31 +205,40 @@ export const LodestoneSyncModal: React.FC<LodestoneSyncModalProps> = ({
       }
 
       if (char) {
+        const isSameChar = Boolean(currentCharacter.id && String(currentCharacter.id) === String(char.ID || charId));
+        const rawJobName = char.ActiveClassJob?.UnlockedState?.Name || char.ActiveClassJob?.Name || '';
+        const cleanJobName = rawJobName ? formatJobName(rawJobName) : '';
+        const syncedGear = char.EquippedGear || (isSameChar ? currentCharacter.equippedGear : {}) || {};
+        const syncedRawEquipped = char.RawEquipped || (isSameChar ? currentCharacter.rawEquipped : undefined);
+        const gearSlotCount = Object.keys(syncedGear).length;
+
         const syncedChar: LodestoneCharacter = {
           id: String(char.ID || charId),
-          name: char.Name || searchName || 'Warrior of Light',
-          server: char.Server || selectedServer,
-          datacenter: char.DC || 'Primal',
-          avatar: char.Avatar || currentCharacter.avatar,
-          portrait: char.Portrait || char.Avatar || currentCharacter.portrait,
+          name: char.Name || searchName.trim(),
+          server: char.Server || selectedServer.trim(),
+          datacenter: char.DC || '',
+          avatar: char.Avatar || '',
+          portrait: char.Portrait || char.Avatar || '',
           title: char.Title?.Name || '',
           freeCompany: char.FreeCompanyName || '',
           companyTag: char.FreeCompanyName || '',
-          grandCompany: char.GrandCompanyName || 'Immortal Flames',
+          grandCompany: char.GrandCompanyName || '',
           activeJob: {
-            name: formatJobName(char.ActiveClassJob?.UnlockedState?.Name || char.ActiveClassJob?.Name || 'Viper'),
-            level: char.ActiveClassJob?.Level || 100,
-            role: resolveJobRole(char.ActiveClassJob?.UnlockedState?.Name || char.ActiveClassJob?.Name || 'Viper'),
+            name: cleanJobName,
+            level: Number(char.ActiveClassJob?.Level) || 0,
+            role: resolveJobRole(cleanJobName || 'Adventurer'),
           },
-          equippedGear: char.EquippedGear || currentCharacter.equippedGear,
-          rawEquipped: char.RawEquipped || currentCharacter.rawEquipped,
+          equippedGear: syncedGear,
+          rawEquipped: syncedRawEquipped,
           lastSynced: new Date().toISOString(),
         };
 
         onSelectCharacter(syncedChar);
         setSearchStatus({
           type: 'success',
-          message: `Successfully synced ${syncedChar.name} (${syncedChar.freeCompany || syncedChar.server}) and 12 equipped gear slots from Lodestone!`,
+          message: gearSlotCount > 0
+            ? `Successfully synced ${syncedChar.name} (${syncedChar.freeCompany || syncedChar.server || 'Lodestone'}) and ${gearSlotCount} equipped gear slots from Lodestone!`
+            : `Successfully synced ${syncedChar.name} (${syncedChar.freeCompany || syncedChar.server || 'Lodestone'}) from Lodestone!`,
         });
         setTimeout(() => {
           onClose();
@@ -254,6 +264,8 @@ export const LodestoneSyncModal: React.FC<LodestoneSyncModalProps> = ({
         const data = await res.json();
         const detail = data?.Character;
         if (detail) {
+          const detailJobName = detail.ActiveClassJob?.UnlockedState?.Name || detail.ActiveClassJob?.Name || char.activeJob?.name || '';
+          const formattedJob = detailJobName ? formatJobName(detailJobName) : '';
           onSelectCharacter({
             ...char,
             id: String(detail.ID || char.id),
@@ -261,18 +273,18 @@ export const LodestoneSyncModal: React.FC<LodestoneSyncModalProps> = ({
             server: detail.Server || char.server,
             datacenter: detail.DC || char.datacenter,
             avatar: detail.Avatar || char.avatar,
-            portrait: detail.Portrait || char.portrait,
-            title: detail.Title?.Name || char.title,
-            freeCompany: detail.FreeCompanyName || char.freeCompany,
-            companyTag: detail.FreeCompanyName || char.companyTag,
-            grandCompany: detail.GrandCompanyName || char.grandCompany,
+            portrait: detail.Portrait || detail.Avatar || char.portrait,
+            title: detail.Title?.Name ?? char.title ?? '',
+            freeCompany: detail.FreeCompanyName ?? char.freeCompany ?? '',
+            companyTag: detail.FreeCompanyName ?? char.companyTag ?? '',
+            grandCompany: detail.GrandCompanyName ?? char.grandCompany ?? '',
             activeJob: {
-              name: formatJobName(detail.ActiveClassJob?.UnlockedState?.Name || char.activeJob.name),
-              level: detail.ActiveClassJob?.Level || char.activeJob.level,
-              role: resolveJobRole(detail.ActiveClassJob?.UnlockedState?.Name || char.activeJob.name, char.activeJob.role),
+              name: formattedJob,
+              level: Number(detail.ActiveClassJob?.Level) || char.activeJob?.level || 0,
+              role: resolveJobRole(formattedJob || 'Adventurer', char.activeJob?.role),
             },
-            equippedGear: detail.EquippedGear || char.equippedGear,
-            rawEquipped: detail.RawEquipped || char.rawEquipped,
+            equippedGear: detail.EquippedGear || {},
+            rawEquipped: detail.RawEquipped || undefined,
             lastSynced: new Date().toISOString(),
           });
           onClose();
@@ -283,6 +295,7 @@ export const LodestoneSyncModal: React.FC<LodestoneSyncModalProps> = ({
     setIsDirectSyncing(false);
     onSelectCharacter({
       ...char,
+      equippedGear: char.equippedGear || {},
       lastSynced: new Date().toISOString(),
     });
     onClose();
@@ -338,51 +351,73 @@ export const LodestoneSyncModal: React.FC<LodestoneSyncModalProps> = ({
         <div className="p-6 overflow-y-auto space-y-6 flex-1">
           
           {/* Active Synced Character Banner */}
-          <div
-            className={`p-4 rounded-xl border flex items-center justify-between gap-4 ${
-              isDarkMode
-                ? 'bg-[#07090E] border-cyan-950/80'
-                : 'bg-slate-50 border-slate-200'
-            }`}
-          >
-            <div className="flex items-center gap-3.5 min-w-0">
-              <div className="relative flex-shrink-0">
-                <img
-                  src={currentCharacter.avatar}
-                  alt={currentCharacter.name}
-                  className="w-14 h-14 rounded-xl object-cover border-2 border-cyan-500/50 shadow-md bg-[#07090E]"
-                  referrerPolicy="no-referrer"
-                  onError={(e) => {
-                    (e.target as HTMLImageElement).src = `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(currentCharacter.name)}`;
-                  }}
-                />
-                <span className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-emerald-500 border-2 border-[#07090E] flex items-center justify-center">
-                  <UserCheck className="w-2.5 h-2.5 text-white" />
-                </span>
-              </div>
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-semibold">
-                    Current Profile
-                  </span>
-                  <span className={`text-xs font-mono truncate ${isDarkMode ? 'text-slate-400' : 'text-slate-400'}`}>
-                    ID: {currentCharacter.id}
+          {currentCharacter?.name?.trim() ? (
+            <div
+              className={`p-4 rounded-xl border flex items-center justify-between gap-4 ${
+                isDarkMode
+                  ? 'bg-[#07090E] border-cyan-950/80'
+                  : 'bg-slate-50 border-slate-200'
+              }`}
+            >
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div className="relative flex-shrink-0">
+                  <img
+                    src={currentCharacter.avatar || `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(currentCharacter.name)}`}
+                    alt={currentCharacter.name}
+                    className="w-14 h-14 rounded-xl object-cover border-2 border-cyan-500/50 shadow-md bg-[#07090E]"
+                    referrerPolicy="no-referrer"
+                    onError={(e) => {
+                      (e.target as HTMLImageElement).src = `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(currentCharacter.name)}`;
+                    }}
+                  />
+                  <span className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-emerald-500 border-2 border-[#07090E] flex items-center justify-center">
+                    <UserCheck className="w-2.5 h-2.5 text-white" />
                   </span>
                 </div>
-                <h3 className="font-bold text-sm sm:text-base mt-0.5 truncate text-slate-100">{currentCharacter.name}</h3>
-                <p className={`text-xs truncate ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                  {currentCharacter.server} ({currentCharacter.datacenter}) • Lv{currentCharacter.activeJob.level} {formatJobName(currentCharacter.activeJob.name)}
-                </p>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-semibold">
+                      Current Profile
+                    </span>
+                    {currentCharacter.id ? (
+                      <span className="text-xs font-mono truncate text-slate-400">
+                        ID: {currentCharacter.id}
+                      </span>
+                    ) : null}
+                  </div>
+                  <h3 className="font-bold text-sm sm:text-base mt-0.5 truncate text-slate-100">{currentCharacter.name}</h3>
+                  <p className={`text-xs truncate ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                    {currentCharacter.server || 'Lodestone'}
+                    {currentCharacter.datacenter ? ` (${currentCharacter.datacenter})` : ''}
+                    {currentCharacter.activeJob?.name ? ` • ${currentCharacter.activeJob.level > 0 ? `Lv${currentCharacter.activeJob.level} ` : ''}${formatJobName(currentCharacter.activeJob.name)}` : ''}
+                  </p>
+                </div>
               </div>
-            </div>
 
-            <div className="text-right hidden sm:block text-xs flex-shrink-0">
-              <span className={isDarkMode ? 'text-slate-400' : 'text-slate-400'}>Last Synced:</span>
-              <div className={`font-mono text-[11px] font-semibold ${isDarkMode ? 'text-cyan-400' : 'text-amber-600'}`}>
-                {new Date(currentCharacter.lastSynced).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+              {currentCharacter.lastSynced ? (
+                <div className="text-right hidden sm:block text-xs flex-shrink-0">
+                  <span className="text-slate-400">Last Synced:</span>
+                  <div className={`font-mono text-[11px] font-semibold ${isDarkMode ? 'text-cyan-400' : 'text-amber-600'}`}>
+                    {new Date(currentCharacter.lastSynced).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          ) : (
+            <div
+              className={`p-3.5 rounded-xl border flex items-center gap-3 ${
+                isDarkMode
+                  ? 'bg-[#07090E] border-cyan-950/80 text-slate-300'
+                  : 'bg-slate-50 border-slate-200 text-slate-700'
+              }`}
+            >
+              <Compass className="w-5 h-5 text-cyan-400 flex-shrink-0" />
+              <div className="text-xs">
+                <strong className={isDarkMode ? 'text-slate-100' : 'text-slate-900'}>No Character Synced Yet</strong>
+                <p className="text-slate-400 mt-0.5">Search by name and world below, paste a Lodestone URL/ID, or connect the Dalamud plugin in-game.</p>
               </div>
             </div>
-          </div>
+          )}
 
           {/* Status Message */}
           {searchStatus && (
@@ -426,7 +461,7 @@ export const LodestoneSyncModal: React.FC<LodestoneSyncModalProps> = ({
                       type="text"
                       value={searchName}
                       onChange={(e) => setSearchName(e.target.value)}
-                      placeholder="e.g. Alphinaud Leveilleur or your in-game name"
+                      placeholder="e.g., Y'shtola Rhul"
                       className={`w-full pl-9 pr-3 py-2 text-sm rounded-lg border outline-none transition-all ${
                         isDarkMode
                           ? 'bg-[#0B101B] border-cyan-950/80 focus:border-cyan-400 focus:shadow-[0_0_15px_rgba(6,182,212,0.25)] text-slate-100 placeholder-slate-500'
@@ -447,7 +482,7 @@ export const LodestoneSyncModal: React.FC<LodestoneSyncModalProps> = ({
                     list="world-datalist"
                     value={selectedServer}
                     onChange={(e) => setSelectedServer(e.target.value)}
-                    placeholder="e.g. Gilgamesh"
+                    placeholder="e.g., Balmung"
                     className={`w-full px-3 py-2 text-sm rounded-lg border outline-none transition-all ${
                       isDarkMode
                         ? 'bg-[#0B101B] border-cyan-950/80 focus:border-cyan-400 text-slate-100'

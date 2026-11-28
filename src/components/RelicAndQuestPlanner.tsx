@@ -887,7 +887,7 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                     : 'text-slate-800'
                 }`}
               >
-                {currentInBags} / {remainingNeeded}
+                {currentInBags} / {remainingNeeded} {isCovered ? 'Ready' : currentInBags > 0 ? 'Owned' : 'Needed'}
               </span>
               <button
                 type="button"
@@ -1051,7 +1051,7 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                     : 'text-slate-800'
                 }
               >
-                {currentInBags} / {remainingNeeded} needed
+                {currentInBags} / {remainingNeeded} {isCovered ? 'Ready' : currentInBags > 0 ? 'Owned' : 'Needed'}
               </span>
             </div>
             {remainingJobsForStep !== undefined ? (
@@ -1681,11 +1681,18 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                                 .effectiveStep >= step.stepNumber
                           ).length;
                           const isSelected = activeStep.stepNumber === step.stepNumber;
-                          const ownedStepMatCount = step.requirements.reduce(
-                            (sum, r) => sum + getOwnedCountForReq(r),
-                            0
+                          const hasWeaponAtStep = series.jobs.some((j) =>
+                            (detectedBySeries[series.id]?.[j.code] || []).some(
+                              (w) => w.info.step === step.stepNumber
+                            )
                           );
-                          const ownedAny = step.requirements.length > 0 && ownedStepMatCount >= 1;
+                          const hasReqs = step.requirements.length > 0;
+                          const allMatsReady =
+                            hasReqs &&
+                            step.requirements.every((r) => getOwnedCountForReq(r) >= r.needed);
+                          const someMatsOwned =
+                            hasReqs &&
+                            step.requirements.some((r) => getOwnedCountForReq(r) > 0);
                           const allDoneForStep = completedStepJobs === series.jobs.length;
 
                           return (
@@ -1719,15 +1726,38 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                                 </span>
                               </div>
                               <div className="text-[11px] font-semibold leading-tight break-words">{step.shortTitle}</div>
-                              <div className="flex items-center justify-between text-[10px]">
+                              <div className="flex items-center justify-between gap-1 text-[10px]">
                                 <span className={isDarkMode ? 'text-slate-400' : 'text-slate-500'}>
                                   {step.ilvl}
                                 </span>
-                                {ownedAny && (
-                                  <span className={isDarkMode ? 'text-amber-300' : 'text-amber-700'}>
-                                    In Bag
+                                {hasWeaponAtStep ? (
+                                  <span
+                                    className={`font-semibold truncate ${
+                                      isDarkMode ? 'text-cyan-300' : 'text-cyan-700'
+                                    }`}
+                                    title="You own a relic weapon at this step"
+                                  >
+                                    Weapon Owned
                                   </span>
-                                )}
+                                ) : allMatsReady ? (
+                                  <span
+                                    className={`font-semibold truncate ${
+                                      isDarkMode ? 'text-emerald-300' : 'text-emerald-700'
+                                    }`}
+                                    title="All step materials ready for at least 1 job"
+                                  >
+                                    Materials Ready
+                                  </span>
+                                ) : someMatsOwned ? (
+                                  <span
+                                    className={`truncate ${
+                                      isDarkMode ? 'text-amber-300' : 'text-amber-700'
+                                    }`}
+                                    title="Some required step materials owned in storage"
+                                  >
+                                    Partial Mats
+                                  </span>
+                                ) : null}
                               </div>
                             </button>
                           );
@@ -2259,11 +2289,22 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                               ).length;
                               const isSelected = activeStep.stepNumber === step.stepNumber;
                               const allDoneStep = doneCount === DOH_DOL_JOBS.length;
-                              const ownedMatCount = step.requirements.reduce(
-                                (sum, r) => sum + getOwnedInfoForDohDolReq(inventory, r).ownedCount,
-                                0
+                              const hasToolAtStep = DOH_DOL_JOBS.some((j) =>
+                                (detectedDohDolBySeries[series.id]?.[j.code] || []).some(
+                                  (t) => t.step === step.stepNumber
+                                )
                               );
-                              const ownedAny = step.requirements.length > 0 && ownedMatCount >= 1;
+                              const hasReqs = step.requirements.length > 0;
+                              const allMatsReady =
+                                hasReqs &&
+                                step.requirements.every(
+                                  (r) => getOwnedInfoForDohDolReq(inventory, r).ownedCount >= r.needed
+                                );
+                              const someMatsOwned =
+                                hasReqs &&
+                                step.requirements.some(
+                                  (r) => getOwnedInfoForDohDolReq(inventory, r).ownedCount > 0
+                                );
 
                               return (
                                 <button
@@ -2296,15 +2337,38 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                                     </span>
                                   </div>
                                   <div className="text-[11px] font-semibold leading-tight break-words">{step.shortTitle}</div>
-                                  <div className="flex items-center justify-between text-[10px]">
+                                  <div className="flex items-center justify-between gap-1 text-[10px]">
                                     <span className={isDarkMode ? 'text-slate-400' : 'text-slate-500'}>
                                       {step.ilvl}
                                     </span>
-                                    {ownedAny && (
-                                      <span className={isDarkMode ? 'text-amber-300' : 'text-amber-700'}>
-                                        In Bag
+                                    {hasToolAtStep ? (
+                                      <span
+                                        className={`font-semibold truncate ${
+                                          isDarkMode ? 'text-cyan-300' : 'text-cyan-700'
+                                        }`}
+                                        title="You own a relic tool at this step"
+                                      >
+                                        Tool Owned
                                       </span>
-                                    )}
+                                    ) : allMatsReady ? (
+                                      <span
+                                        className={`font-semibold truncate ${
+                                          isDarkMode ? 'text-emerald-300' : 'text-emerald-700'
+                                        }`}
+                                        title="All step materials ready for at least 1 job"
+                                      >
+                                        Materials Ready
+                                      </span>
+                                    ) : someMatsOwned ? (
+                                      <span
+                                        className={`truncate ${
+                                          isDarkMode ? 'text-amber-300' : 'text-amber-700'
+                                        }`}
+                                        title="Some required step materials owned in storage"
+                                      >
+                                        Partial Mats
+                                      </span>
+                                    ) : null}
                                   </div>
                                 </button>
                               );
@@ -2495,7 +2559,7 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                                               ? 'text-slate-300'
                                               : 'text-slate-800'
                                           }`}>
-                                            {ownedCount} / {remainingNeeded}
+                                            {ownedCount} / {remainingNeeded} {isCovered ? 'Ready' : ownedCount > 0 ? 'Owned' : 'Needed'}
                                           </span>
                                         </div>
                                       </div>
@@ -2549,7 +2613,7 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                                               ? 'text-slate-300'
                                               : 'text-slate-800'
                                           }`}>
-                                            {ownedCount} / {remainingNeeded} needed
+                                            {ownedCount} / {remainingNeeded} {isCovered ? 'Ready' : ownedCount > 0 ? 'Owned' : 'Needed'}
                                           </div>
                                           <div className={`text-[10px] ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
                                             {jobsNeedingStep.length === 0

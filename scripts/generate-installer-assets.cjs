@@ -244,58 +244,297 @@ const sidebarBmp = createBmpBuffer(164, 314, (x, y, w, h) => {
 fs.writeFileSync(path.join(buildDir, 'installerSidebar.bmp'), sidebarBmp);
 fs.writeFileSync(path.join(buildDir, 'uninstallerSidebar.bmp'), sidebarBmp);
 
-// Generate Full Multi-Resolution Application Icon (.ico) (256, 128, 64, 48, 32, 16)
-console.log('Generating multi-resolution 256x256 icon.ico...');
-function drawIconPixel(x, y, w, h) {
-  const cX = w / 2;
-  const cY = h / 2;
-  const dx = x - cX;
-  const dy = y - cY;
-  const dist = Math.hypot(dx, dy);
-  const maxR = w / 2 - 1.5;
+// Generate Full Multi-Resolution Application Icon (.ico & .png) matching Header.tsx rounded-square crystal emblem
+console.log('Generating multi-resolution rounded-square emblem icons (build/, electron/, public/)...');
 
-  if (dist > maxR) {
-    return { r: 0, g: 0, b: 0, a: 0 }; // Transparent corners for smooth circle
+function encodeRgbaPng(width, height, rgba) {
+  const rowSize = width * 4 + 1;
+  const rawData = Buffer.alloc(rowSize * height);
+  for (let y = 0; y < height; y++) {
+    const rowStart = y * rowSize;
+    rawData[rowStart] = 0;
+    rgba.copy(rawData, rowStart + 1, y * width * 4, (y + 1) * width * 4);
   }
 
-  // Outer Gold Filigree Ring
-  if (dist > maxR - Math.max(2, w * 0.05)) {
-    return { r: 212, g: 175, b: 55, a: 255 };
+  const compressed = zlib.deflateSync(rawData, { level: 9 });
+
+  function makeChunk(type, data) {
+    const len = Buffer.alloc(4);
+    len.writeUInt32BE(data.length, 0);
+    const typeBuf = Buffer.from(type, 'ascii');
+    const crcBuf = Buffer.alloc(4);
+    crcBuf.writeUInt32BE(crc32(Buffer.concat([typeBuf, data])), 0);
+    return Buffer.concat([len, typeBuf, data, crcBuf]);
   }
 
-  // Inner Dark Gradient
-  let r = 11 + Math.round((y / h) * 16);
-  let g = 14 + Math.round((y / h) * 20);
-  let b = 26 + Math.round((y / h) * 35);
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr.writeUInt8(8, 8);
+  ihdr.writeUInt8(6, 9);
+  ihdr.writeUInt8(0, 10);
+  ihdr.writeUInt8(0, 11);
+  ihdr.writeUInt8(0, 12);
 
-  // Crystal Aether Glow
-  const glowDist = dist / (w * 0.45);
-  if (glowDist < 1) {
-    const glow = Math.pow(1 - glowDist, 1.8);
-    r = Math.min(255, Math.round(r + 30 * glow));
-    g = Math.min(255, Math.round(g + 140 * glow));
-    b = Math.min(255, Math.round(b + 235 * glow));
+  const pngSig = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  return Buffer.concat([
+    pngSig,
+    makeChunk('IHDR', ihdr),
+    makeChunk('IDAT', compressed),
+    makeChunk('IEND', Buffer.alloc(0)),
+  ]);
+}
+
+function renderHeaderEmblemPng(size) {
+  const W = size;
+  const H = size;
+  const SS = size >= 256 ? 2 : 4;
+  const SW = W * SS;
+  const SH = H * SS;
+  const buf = new Float32Array(SW * SH * 4);
+
+  const u = W / 128; // Scale relative to 128px reference layout
+
+  function hex(h) {
+    const n = parseInt(h.slice(1), 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+  function lerp(a, b, t) {
+    return a + (b - a) * Math.max(0, Math.min(1, t));
+  }
+  function lerpRgb(c1, c2, t) {
+    return [lerp(c1[0], c2[0], t), lerp(c1[1], c2[1], t), lerp(c1[2], c2[2], t)];
+  }
+  function grad3(c1, c2, c3, t) {
+    t = Math.max(0, Math.min(1, t));
+    return t < 0.5 ? lerpRgb(c1, c2, t * 2) : lerpRgb(c2, c3, (t - 0.5) * 2);
+  }
+  function blend(idx, r, g, b, a) {
+    if (a <= 0) return;
+    const da = buf[idx + 3];
+    const outA = a + da * (1 - a);
+    if (outA <= 0) return;
+    buf[idx] = (r * a + buf[idx] * da * (1 - a)) / outA;
+    buf[idx + 1] = (g * a + buf[idx + 1] * da * (1 - a)) / outA;
+    buf[idx + 2] = (b * a + buf[idx + 2] * da * (1 - a)) / outA;
+    buf[idx + 3] = outA;
+  }
+  function sdfRoundRect(x, y, cx, cy, hw, hh, r) {
+    const dx = Math.abs(x - cx) - hw + r;
+    const dy = Math.abs(y - cy) - hh + r;
+    return Math.hypot(Math.max(dx, 0), Math.max(dy, 0)) + Math.min(Math.max(dx, dy), 0) - r;
+  }
+  function distSeg(px, py, ax, ay, bx, by) {
+    const vx = bx - ax;
+    const vy = by - ay;
+    const wx = px - ax;
+    const wy = py - ay;
+    const c1 = vx * wx + vy * wy;
+    if (c1 <= 0) return Math.hypot(px - ax, py - ay);
+    const c2 = vx * vx + vy * vy;
+    if (c2 <= c1) return Math.hypot(px - bx, py - by);
+    const b = c1 / c2;
+    return Math.hypot(px - (ax + b * vx), py - (ay + b * vy));
+  }
+  function pointInPoly(px, py, pts) {
+    let inside = false;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const xi = pts[i][0], yi = pts[i][1];
+      const xj = pts[j][0], yj = pts[j][1];
+      if (((yi > py) !== (yj > py)) && (px < (xj - xi) * (py - yi) / (yj - yi) + xi)) {
+        inside = !inside;
+      }
+    }
+    return inside;
   }
 
-  // Central Crystal Diamond
-  const diamond = (Math.abs(dx * 1.3) + Math.abs(dy)) / (w * 0.28);
-  if (diamond < 1.0) {
-    if (diamond < 0.28) {
-      return { r: 255, g: 255, b: 255, a: 255 }; // Diamond white center
-    } else if (diamond < 0.7) {
-      return { r: 56, g: 189, b: 248, a: 255 }; // Cyan aether facet
-    } else {
-      return { r: 212, g: 175, b: 55, a: 255 }; // Gold rim
+  const C_GOLD1 = hex('#C9A227'), C_CYAN = hex('#06B6D4'), C_GOLD2 = hex('#E5C358');
+  const C_BG = hex('#07090E');
+  const C_G_RING1 = hex('#E5C358'), C_G_RING2 = hex('#C9A227'), C_G_RING3 = hex('#FDE68A');
+  const C_M1 = hex('#CFFAFE'), C_M2 = hex('#22D3EE'), C_M3 = hex('#0891B2');
+  const C_D1 = hex('#06B6D4'), C_D2 = hex('#164E63');
+  const C_BEVEL = hex('#A5F3FC');
+  const C_SPINE = hex('#ECFEFF');
+  const C_HORIZ = hex('#67E8F9');
+  const C_SHARD = hex('#22D3EE');
+  const C_CENTER = hex('#FDE68A');
+
+  const margin = Math.max(0.5, 2 * u);
+  const borderWidth = Math.max(1.25, 4.5 * u);
+  const outerHw = W / 2 - margin;
+  const outerR = Math.max(3, 28 * u);
+  const innerHw = outerHw - borderWidth;
+  const innerR = Math.max(2, outerR - borderWidth);
+  const center = W / 2;
+
+  const svgSpan = (W - margin * 2) * (86 / 124);
+  const svgScale = svgSpan / 32;
+  const svgOff = (W - svgSpan) / 2;
+  const sx = (v) => svgOff + v * svgScale;
+  const sy = (v) => svgOff + v * svgScale;
+
+  const leftFacet = [[sx(16), sy(4.2)], [sx(10.6), sy(14.8)], [sx(16), sy(27.8)]];
+  const rightFacet = [[sx(16), sy(4.2)], [sx(21.4), sy(14.8)], [sx(16), sy(27.8)]];
+  const bevelPoly = [[sx(16), sy(8.2)], [sx(13.1), sy(14.8)], [sx(16), sy(23.2)], [sx(18.9), sy(14.8)]];
+  const leftShard = [[sx(6.4), sy(12.2)], [sx(8.1), sy(16)], [sx(6.4), sy(19.8)], [sx(4.7), sy(16)]];
+  const rightShard = [[sx(25.6), sy(12.2)], [sx(27.3), sy(16)], [sx(25.6), sy(19.8)], [sx(23.9), sy(16)]];
+  const crystalEdges = [
+    [[sx(16), sy(4.2)], [sx(21.4), sy(14.8)]],
+    [[sx(21.4), sy(14.8)], [sx(16), sy(27.8)]],
+    [[sx(16), sy(27.8)], [sx(10.6), sy(14.8)]],
+    [[sx(10.6), sy(14.8)], [sx(16), sy(4.2)]],
+  ];
+  const ticks = [
+    [[sx(16), sy(1.8)], [sx(16), sy(4.4)]],
+    [[sx(16), sy(27.6)], [sx(16), sy(30.2)]],
+    [[sx(1.8), sy(16)], [sx(4.4), sy(16)]],
+    [[sx(27.6), sy(16)], [sx(30.2), sy(16)]],
+  ];
+
+  const ringR = 12.2 * svgScale;
+  const ringStrokeHalf = Math.max(0.45, (0.9 * svgScale) / 2);
+  const dashLen = 4.5 * svgScale;
+  const gapLen = 2.5 * svgScale;
+  const dashPeriod = dashLen + gapLen;
+  const tickHalf = Math.max(0.55, (1.25 * svgScale) / 2);
+  const outlineHalf = Math.max(0.42, (0.85 * svgScale) / 2);
+  const spineHalf = Math.max(0.35, (0.7 * svgScale) / 2);
+  const horizHalf = Math.max(0.32, (0.65 * svgScale) / 2);
+  const dotR = Math.max(1.1, 1.45 * svgScale);
+  const dotStroke = Math.max(0.35, 0.55 * svgScale);
+
+  function goldRingColor(x, y) {
+    const den = Math.max(1, 2 * (sx(28) - sx(4)));
+    const t = ((x - sx(4)) + (y - sy(4))) / den;
+    return grad3(C_G_RING1, C_G_RING2, C_G_RING3, t);
+  }
+
+  for (let py = 0; py < SH; py++) {
+    const y = (py + 0.5) / SS;
+    for (let px = 0; px < SW; px++) {
+      const x = (px + 0.5) / SS;
+      const idx = (py * SW + px) * 4;
+
+      const dOuter = sdfRoundRect(x, y, center, center, outerHw, outerHw, outerR);
+      if (dOuter > 0.5) continue;
+
+      const tBorder = ((x - margin) + (W - margin - y)) / Math.max(1, outerHw * 4);
+      const borderRgb = grad3(C_GOLD1, C_CYAN, C_GOLD2, tBorder);
+      const outerAlpha = Math.max(0, Math.min(1, 0.5 - dOuter));
+      blend(idx, borderRgb[0], borderRgb[1], borderRgb[2], outerAlpha);
+
+      const dInner = sdfRoundRect(x, y, center, center, innerHw, innerHw, innerR);
+      if (dInner > 0.5) continue;
+      const innerAlpha = Math.max(0, Math.min(1, 0.5 - dInner));
+      blend(idx, C_BG[0], C_BG[1], C_BG[2], innerAlpha);
+
+      const distCenter = Math.hypot(x - center, y - center);
+      if (distCenter < 50 * u) {
+        const auraT = Math.max(0, 1 - distCenter / (46 * u));
+        blend(idx, 34, 211, 238, auraT * auraT * 0.28 * innerAlpha);
+      }
+      const distCrystalGlow = Math.hypot((x - sx(16)) * 1.45, y - sy(15.5));
+      if (distCrystalGlow < 26 * u) {
+        const gT = 1 - distCrystalGlow / (26 * u);
+        blend(idx, 34, 211, 238, gT * gT * 0.30 * innerAlpha);
+      }
+
+      const dc = Math.abs(distCenter - ringR);
+      if (dc <= ringStrokeHalf + 0.4) {
+        const ang = (Math.atan2(y - center, x - center) + Math.PI * 2) % (Math.PI * 2);
+        const arc = (ang * ringR) % dashPeriod;
+        if (arc <= dashLen) {
+          const gCol = goldRingColor(x, y);
+          const edgeA = Math.min(1, Math.max(0, ringStrokeHalf + 0.3 - dc));
+          blend(idx, gCol[0], gCol[1], gCol[2], 0.68 * edgeA * innerAlpha);
+        }
+      }
+
+      for (const [a, b] of ticks) {
+        const dt = distSeg(x, y, a[0], a[1], b[0], b[1]);
+        if (dt <= tickHalf + 0.4) {
+          const gCol = goldRingColor(x, y);
+          const aT = Math.min(1, Math.max(0, tickHalf + 0.3 - dt));
+          blend(idx, gCol[0], gCol[1], gCol[2], 0.9 * aT * innerAlpha);
+        }
+      }
+
+      if (pointInPoly(x, y, leftShard) || pointInPoly(x, y, rightShard)) {
+        blend(idx, C_SHARD[0], C_SHARD[1], C_SHARD[2], 0.88 * innerAlpha);
+      }
+
+      if (pointInPoly(x, y, leftFacet)) {
+        const t = (y - sy(3)) / (sy(29) - sy(3));
+        const c = t < 0.45 ? lerpRgb(C_M1, C_M2, t / 0.45) : lerpRgb(C_M2, C_M3, (t - 0.45) / 0.55);
+        blend(idx, c[0], c[1], c[2], innerAlpha);
+      } else if (pointInPoly(x, y, rightFacet)) {
+        const t = ((y - sy(6)) / (sy(27) - sy(6))) * 0.8 + ((x - sx(16)) / (sx(22) - sx(16))) * 0.2;
+        const c = lerpRgb(C_D1, C_D2, t);
+        blend(idx, c[0], c[1], c[2], innerAlpha);
+      }
+
+      if (pointInPoly(x, y, bevelPoly)) {
+        blend(idx, C_BEVEL[0], C_BEVEL[1], C_BEVEL[2], 0.35 * innerAlpha);
+      }
+
+      for (const [a, b] of crystalEdges) {
+        const de = distSeg(x, y, a[0], a[1], b[0], b[1]);
+        if (de <= outlineHalf + 0.3) {
+          const aT = Math.min(1, Math.max(0, outlineHalf + 0.25 - de));
+          blend(idx, C_BEVEL[0], C_BEVEL[1], C_BEVEL[2], aT * innerAlpha);
+        }
+      }
+      const dSpine = distSeg(x, y, sx(16), sy(4.4), sx(16), sy(27.6));
+      if (dSpine <= spineHalf + 0.3) {
+        blend(idx, C_SPINE[0], C_SPINE[1], C_SPINE[2], 0.75 * Math.min(1, spineHalf + 0.25 - dSpine) * innerAlpha);
+      }
+      const dHoriz = distSeg(x, y, sx(10.8), sy(14.8), sx(21.2), sy(14.8));
+      if (dHoriz <= horizHalf + 0.3) {
+        blend(idx, C_HORIZ[0], C_HORIZ[1], C_HORIZ[2], 0.65 * Math.min(1, horizHalf + 0.25 - dHoriz) * innerAlpha);
+      }
+
+      const dcDot = Math.hypot(x - sx(16), y - sy(14.8));
+      if (dcDot <= dotR + dotStroke) {
+        if (dcDot <= dotR) {
+          blend(idx, C_CENTER[0], C_CENTER[1], C_CENTER[2], innerAlpha);
+        } else {
+          const aT = Math.min(1, Math.max(0, dotR + dotStroke - dcDot));
+          blend(idx, C_BG[0], C_BG[1], C_BG[2], aT * innerAlpha);
+        }
+      }
     }
   }
 
-  return { r, g, b, a: 255 };
+  const rgba = Buffer.alloc(W * H * 4);
+  const samples = SS * SS;
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      let r = 0, g = 0, b = 0, a = 0;
+      for (let sy2 = 0; sy2 < SS; sy2++) {
+        for (let sx2 = 0; sx2 < SS; sx2++) {
+          const idx = ((y * SS + sy2) * SW + (x * SS + sx2)) * 4;
+          const sa = buf[idx + 3];
+          r += buf[idx] * sa;
+          g += buf[idx + 1] * sa;
+          b += buf[idx + 2] * sa;
+          a += sa;
+        }
+      }
+      const outA = a / samples;
+      const outIdx = (y * W + x) * 4;
+      if (outA > 0) {
+        rgba[outIdx] = Math.round(Math.min(255, r / a));
+        rgba[outIdx + 1] = Math.round(Math.min(255, g / a));
+        rgba[outIdx + 2] = Math.round(Math.min(255, b / a));
+        rgba[outIdx + 3] = Math.round(Math.min(255, outA * 255));
+      }
+    }
+  }
+
+  return encodeRgbaPng(W, H, rgba);
 }
 
-function createFullIcoBuffer() {
-  const sizes = [256, 128, 64, 48, 32, 16];
-  const pngs = sizes.map(s => ({ size: s, data: createPngBuffer(s, s, drawIconPixel) }));
-
+function createFullIcoBuffer(pngs) {
   const header = Buffer.alloc(6);
   header.writeUInt16LE(0, 0); // Reserved
   header.writeUInt16LE(1, 2); // Type 1 = Icon
@@ -307,8 +546,8 @@ function createFullIcoBuffer() {
 
   for (const item of pngs) {
     const dir = Buffer.alloc(16);
-    dir.writeUInt8(item.size === 256 ? 0 : item.size, 0); // Width: 0 indicates 256
-    dir.writeUInt8(item.size === 256 ? 0 : item.size, 1); // Height: 0 indicates 256
+    dir.writeUInt8(item.size >= 256 ? 0 : item.size, 0); // Width: 0 indicates 256
+    dir.writeUInt8(item.size >= 256 ? 0 : item.size, 1); // Height: 0 indicates 256
     dir.writeUInt8(0, 2); // Color palette count (0 = >=8bpp)
     dir.writeUInt8(0, 3); // Reserved
     dir.writeUInt16LE(1, 4); // Color planes
@@ -323,7 +562,25 @@ function createFullIcoBuffer() {
   return Buffer.concat([header, ...dirEntries, ...imageBuffers]);
 }
 
-fs.writeFileSync(path.join(buildDir, 'icon.ico'), createFullIcoBuffer());
+const iconSizes = [256, 128, 64, 48, 32, 16];
+const renderedPngs = iconSizes.map((size) => ({
+  size,
+  data: renderHeaderEmblemPng(size),
+}));
+const icoBuffer = createFullIcoBuffer(renderedPngs);
+const png256 = renderedPngs[0].data;
+
+const electronDir = path.join(__dirname, '..', 'electron');
+const publicDir = path.join(__dirname, '..', 'public');
+fs.mkdirSync(electronDir, { recursive: true });
+fs.mkdirSync(publicDir, { recursive: true });
+
+fs.writeFileSync(path.join(buildDir, 'icon.ico'), icoBuffer);
+fs.writeFileSync(path.join(buildDir, 'icon.png'), png256);
+fs.writeFileSync(path.join(electronDir, 'icon.ico'), icoBuffer);
+fs.writeFileSync(path.join(electronDir, 'icon.png'), png256);
+fs.writeFileSync(path.join(publicDir, 'icon.ico'), icoBuffer);
+fs.writeFileSync(path.join(publicDir, 'icon.png'), png256);
 
 // Generate Custom NSIS Script
 console.log('Generating installer.nsh...');

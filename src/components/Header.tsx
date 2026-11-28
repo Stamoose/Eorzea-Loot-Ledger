@@ -89,10 +89,13 @@ export const Header: React.FC<HeaderProps> = ({
       style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
     >
       {/* Top Main Navigation & Window Bar - Left Branding, Centered Dalamud Relay, Right Actions & Flush Window Controls */}
-      <div className="w-full grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-stretch h-13 sm:h-14 pl-0 pr-0 overflow-hidden relative">
+      <div
+        className="w-full grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-stretch h-13 sm:h-14 pl-0 pr-0 overflow-hidden relative app-drag-region"
+        style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
+      >
         
-        {/* Left Column: App Branding & Badges */}
-        <div className="flex items-center gap-2.5 sm:gap-3 app-no-drag min-w-0 py-1.5 pl-3 sm:pl-4 lg:pl-6 pr-2">
+        {/* Left Column: App Branding & Badges (draggable except interactive update button) */}
+        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 py-1.5 pl-3 sm:pl-4 lg:pl-6 pr-2">
           <div
             id="brand-logo"
             className="w-8 h-8 sm:w-9 sm:h-9 md:w-10 md:h-10 rounded-xl bg-gradient-to-tr from-[#C9A227] via-[#06B6D4] to-[#E5C358] p-[1.5px] shadow-[0_0_16px_rgba(6,182,212,0.3)] flex items-center justify-center flex-shrink-0"
@@ -191,7 +194,8 @@ export const Header: React.FC<HeaderProps> = ({
                   id="header-update-available-btn"
                   type="button"
                   onClick={onOpenUpdateModal}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/60 shadow-[0_0_10px_rgba(251,191,36,0.3)] transition-all cursor-pointer flex-shrink-0"
+                  className="app-no-drag inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/60 shadow-[0_0_10px_rgba(251,191,36,0.3)] transition-all cursor-pointer flex-shrink-0"
+                  style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
                   title={`Update v${releaseInfo.version} is available! Click to view patch notes & download.`}
                 >
                   <ArrowUpCircle className="w-3 h-3 text-amber-300" />
@@ -207,7 +211,7 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
 
         {/* Center Column: Live In-Game Relay (Dalamud) Status Action Button */}
-        <div className="flex items-center justify-center app-no-drag px-2 py-1.5 shrink-0">
+        <div className="flex items-center justify-center px-2 py-1.5 shrink-0">
           {(() => {
             const isRelayGreen =
               isGameRunning &&
@@ -217,11 +221,12 @@ export const Header: React.FC<HeaderProps> = ({
               <button
                 id="live-relay-trigger-btn"
                 onClick={onOpenLiveRelay}
-                className={`group relative flex items-center gap-2 px-3 py-1.5 text-xs font-semibold rounded-xl border transition-all cursor-pointer shadow-sm whitespace-nowrap shrink-0 ${
+                className={`app-no-drag group relative flex items-center gap-2 px-3 py-1.5 text-xs font-semibold rounded-xl border transition-all cursor-pointer shadow-sm whitespace-nowrap shrink-0 ${
                   isRelayGreen
                     ? 'bg-emerald-950/70 hover:bg-emerald-900/80 border-emerald-500/60 text-emerald-300 shadow-[0_0_15px_rgba(16,185,129,0.3)] ring-1 ring-emerald-500/40'
                     : 'bg-gradient-to-r from-amber-950/80 via-slate-900/90 to-amber-950/60 hover:from-amber-900/90 hover:to-amber-950/80 border-amber-400/80 hover:border-amber-300 text-amber-200 shadow-[0_0_16px_rgba(251,191,36,0.3)] ring-1 ring-amber-400/50 hover:scale-[1.02]'
                 }`}
+                style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
                 title={
                   isRelayGreen
                     ? 'Dalamud Live Relay: Connected & streaming live from FFXIV.'
@@ -261,15 +266,16 @@ export const Header: React.FC<HeaderProps> = ({
           })()}
         </div>
 
-        {/* Right Column: Actions & Window Controls */}
-        <div className="flex items-stretch justify-end min-w-0 h-full app-no-drag">
+        {/* Right Column: Actions & Window Controls (empty space remains draggable) */}
+        <div className="flex items-stretch justify-end min-w-0 h-full">
           <div className="flex flex-nowrap items-center justify-end gap-2 py-1.5 mr-2 sm:mr-3 min-w-0 flex-1">
             {onOpenItemLookup && (
               <button
                 id="header-item-lookup-btn"
                 type="button"
                 onClick={onOpenItemLookup}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border transition-all bg-[#0B101B]/90 hover:bg-[#101726] border-cyan-950/90 hover:border-cyan-400/60 text-xs font-semibold text-slate-200 hover:text-cyan-200 shadow-sm whitespace-nowrap shrink-0 cursor-pointer"
+                className="app-no-drag flex items-center gap-1.5 px-3 py-1.5 rounded-xl border transition-all bg-[#0B101B]/90 hover:bg-[#101726] border-cyan-950/90 hover:border-cyan-400/60 text-xs font-semibold text-slate-200 hover:text-cyan-200 shadow-sm whitespace-nowrap shrink-0 cursor-pointer"
+                style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
                 title="Search 40,000+ FFXIV items across all expansions"
               >
                 <Search className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
@@ -278,53 +284,92 @@ export const Header: React.FC<HeaderProps> = ({
             )}
 
             {/* Lodestone Character Badge */}
-            <button
-              id="character-sync-btn"
-              onClick={onOpenSyncModal}
-              className="flex items-center gap-2 px-2.5 py-1 rounded-xl border transition-all bg-[#0B101B]/90 hover:bg-[#101726] border-cyan-950/90 hover:border-cyan-500/50 text-slate-100 shadow-sm min-w-0 shrink cursor-pointer"
-              title="Click to change, customize photo, or sync Lodestone character"
-            >
-              <div className="relative shrink-0">
-                <img
-                  src={character.avatar}
-                  alt={character.name}
-                  className="w-6 h-6 sm:w-7 sm:h-7 rounded-full object-cover border border-cyan-400/50 bg-[#07090E] shadow-[0_0_8px_rgba(34,211,238,0.3)]"
-                  referrerPolicy="no-referrer"
-                  onError={(e) => {
-                    (e.target as HTMLImageElement).src = `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(character.name)}`;
-                  }}
-                />
-                <span className="absolute -bottom-1 -right-1 w-3 h-3 rounded-full bg-emerald-500 border-2 border-[#07090E] flex items-center justify-center shadow-xs">
-                  <UserCheck className="w-1.5 h-1.5 text-white" />
-                </span>
-              </div>
-              <div className="text-left hidden lg:block min-w-0">
-                <div className="flex items-center gap-1.5 leading-none min-w-0">
-                  <span className="font-semibold text-xs truncate max-w-[130px] xl:max-w-[160px] text-slate-100">
-                    {character.name}
-                  </span>
-                  <span className="text-[9.5px] px-1.5 py-0.2 rounded font-mono font-bold bg-cyan-950/80 text-cyan-300 border border-cyan-500/30 whitespace-nowrap shrink-0">
-                    Lv{character.activeJob.level} {formatJobName(character.activeJob.name)}
-                  </span>
-                </div>
-                <div className="text-[9.5px] leading-tight mt-0.5 text-slate-400 truncate">
-                  {character.server} <span className="text-slate-600">•</span> {character.datacenter}
-                </div>
-              </div>
-              <RefreshCw className="w-3 h-3 text-slate-400 hover:text-cyan-400 transition-colors ml-0.5 hidden sm:inline-block shrink-0" />
-            </button>
+            {(() => {
+              const hasCharacter = Boolean(character?.name && character.name.trim());
+              return (
+                <button
+                  id="character-sync-btn"
+                  onClick={onOpenSyncModal}
+                  className="app-no-drag flex items-center gap-2 px-2.5 py-1 rounded-xl border transition-all bg-[#0B101B]/90 hover:bg-[#101726] border-cyan-950/90 hover:border-cyan-500/50 text-slate-100 shadow-sm min-w-0 shrink cursor-pointer"
+                  style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
+                  title={hasCharacter ? 'Click to change, customize photo, or sync Lodestone character' : 'Link your FFXIV Lodestone character'}
+                >
+                  {hasCharacter ? (
+                    <>
+                      <div className="relative shrink-0">
+                        <img
+                          src={character.avatar || `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(character.name)}`}
+                          alt={character.name}
+                          className="w-6 h-6 sm:w-7 sm:h-7 rounded-full object-cover border border-cyan-400/50 bg-[#07090E] shadow-[0_0_8px_rgba(34,211,238,0.3)]"
+                          referrerPolicy="no-referrer"
+                          onError={(e) => {
+                            (e.target as HTMLImageElement).src = `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(character.name)}`;
+                          }}
+                        />
+                        <span className="absolute -bottom-1 -right-1 w-3 h-3 rounded-full bg-emerald-500 border-2 border-[#07090E] flex items-center justify-center shadow-xs">
+                          <UserCheck className="w-1.5 h-1.5 text-white" />
+                        </span>
+                      </div>
+                      <div className="text-left hidden lg:block min-w-0">
+                        <div className="flex items-center gap-1.5 leading-none min-w-0">
+                          <span className="font-semibold text-xs truncate max-w-[130px] xl:max-w-[160px] text-slate-100">
+                            {character.name}
+                          </span>
+                          {character.activeJob?.name ? (
+                            <span className="text-[9.5px] px-1.5 py-0.2 rounded font-mono font-bold bg-cyan-950/80 text-cyan-300 border border-cyan-500/30 whitespace-nowrap shrink-0">
+                              {character.activeJob.level > 0 ? `Lv${character.activeJob.level} ` : ''}{formatJobName(character.activeJob.name)}
+                            </span>
+                          ) : null}
+                        </div>
+                        <div className="text-[9.5px] leading-tight mt-0.5 text-slate-400 truncate">
+                          {character.server ? (
+                            <>
+                              {character.server}
+                              {character.datacenter ? (
+                                <>
+                                  {' '}<span className="text-slate-600">•</span> {character.datacenter}
+                                </>
+                              ) : null}
+                            </>
+                          ) : (
+                            'Lodestone Synced'
+                          )}
+                        </div>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-full border border-cyan-500/40 bg-cyan-950/50 flex items-center justify-center shrink-0 text-cyan-300">
+                        <UserCheck className="w-3.5 h-3.5" />
+                      </div>
+                      <div className="text-left hidden lg:block min-w-0">
+                        <div className="font-semibold text-xs text-slate-100 leading-none">
+                          Link Character
+                        </div>
+                        <div className="text-[9.5px] leading-tight mt-0.5 text-slate-400 truncate">
+                          Sync Lodestone or Dalamud
+                        </div>
+                      </div>
+                    </>
+                  )}
+                  <RefreshCw className="w-3 h-3 text-slate-400 hover:text-cyan-400 transition-colors ml-0.5 hidden sm:inline-block shrink-0" />
+                </button>
+              );
+            })()}
           </div>
 
           {/* Desktop / Window Controls - Sits flush with the right edge of the window, never overlapped */}
           <div
             id="app-window-controls"
             className="flex items-stretch flex-shrink-0 h-full app-no-drag border-l border-cyan-950/70 bg-[#07090E]/60 select-none"
+            style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
           >
           {/* Minimize */}
           <button
             id="titlebar-minimize-btn"
             onClick={handleMinimize}
-            className="w-10 sm:w-11 md:w-12 h-full flex items-center justify-center text-slate-400 hover:text-slate-100 hover:bg-slate-800/80 active:bg-slate-700/80 transition-colors cursor-pointer"
+            className="app-no-drag w-10 sm:w-11 md:w-12 h-full flex items-center justify-center text-slate-400 hover:text-slate-100 hover:bg-slate-800/80 active:bg-slate-700/80 transition-colors cursor-pointer"
+            style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
             title="Minimize Window"
           >
             <Minus className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
@@ -334,7 +379,8 @@ export const Header: React.FC<HeaderProps> = ({
           <button
             id="titlebar-maximize-btn"
             onClick={handleMaximize}
-            className="w-10 sm:w-11 md:w-12 h-full flex items-center justify-center text-slate-400 hover:text-slate-100 hover:bg-slate-800/80 active:bg-slate-700/80 transition-colors border-l border-slate-800/40 cursor-pointer"
+            className="app-no-drag w-10 sm:w-11 md:w-12 h-full flex items-center justify-center text-slate-400 hover:text-slate-100 hover:bg-slate-800/80 active:bg-slate-700/80 transition-colors border-l border-slate-800/40 cursor-pointer"
+            style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
             title={isMaximized || isFullscreen ? 'Restore Window' : 'Maximize Window'}
           >
             {isMaximized || isFullscreen ? (
@@ -348,7 +394,8 @@ export const Header: React.FC<HeaderProps> = ({
           <button
             id="titlebar-close-btn"
             onClick={handleClose}
-            className="w-11 sm:w-12 md:w-13 h-full flex items-center justify-center text-slate-400 hover:text-white hover:bg-red-600 active:bg-red-700 transition-colors border-l border-slate-800/40 group cursor-pointer"
+            className="app-no-drag w-11 sm:w-12 md:w-13 h-full flex items-center justify-center text-slate-400 hover:text-white hover:bg-red-600 active:bg-red-700 transition-colors border-l border-slate-800/40 group cursor-pointer"
+            style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
             title="Close Application"
           >
             <X className="w-3.5 h-3.5 sm:w-4 sm:h-4 group-hover:scale-110 transition-transform" />

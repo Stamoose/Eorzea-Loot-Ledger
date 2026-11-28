@@ -14,7 +14,6 @@ import {
   Info,
   CheckCircle2,
   ExternalLink,
-  Plus,
   RefreshCw,
   ShoppingBag,
   X,
@@ -28,9 +27,10 @@ import {
   Layers,
   CircleDot,
 } from 'lucide-react';
-import { LodestoneCharacter, GearItem, GearSlotKey, GearUpgradeOption, CharacterGearSet, MeldedMateria, InventorySlot } from '../types/ffxiv';
+import { LodestoneCharacter, GearItem, GearSlotKey, GearUpgradeOption, CharacterGearSet, InventorySlot, FFXIVItem } from '../types/ffxiv';
 import { buildDynamicGearSetFromLodestone, getSlotMaxBiSItemLevel, inferGearItemLevel } from '../data/gearDatabase';
 import { FFXIVItemIcon } from './FFXIVItemIcon';
+import { ItemHoverTooltip } from './ItemHoverTooltip';
 import { formatJobName, resolveJobProfile } from '../utils/jobHelper';
 import { resolveMateriaInfo } from '../utils/materiaHelper';
 import { getItemLocations } from '../utils/locationHelper';
@@ -45,6 +45,7 @@ interface CharacterGearViewProps {
   isDarkMode: boolean;
   isActive?: boolean;
   onUpdateCharacter?: (updated: LodestoneCharacter) => void;
+  onSelectItem?: (item: FFXIVItem, slot?: InventorySlot | null) => void;
   onNavigateToTab?: (tab: 'inventory' | 'relic_planner' | 'raid_gear' | 'encyclopedia' | 'analytics') => void;
   onOpenLodestoneSyncModal: () => void;
 }
@@ -76,11 +77,13 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
   isDarkMode,
   isActive = true,
   onUpdateCharacter,
+  onSelectItem,
   onNavigateToTab,
   onOpenLodestoneSyncModal,
 }) => {
   const [imageLoadFailed, setImageLoadFailed] = useState<boolean>(false);
   const portraitFrameRef = useRef<HTMLDivElement>(null);
+  const [hoveredTooltip, setHoveredTooltip] = useState<{ slot: InventorySlot; rect: DOMRect } | null>(null);
 
   const activeGearSet: CharacterGearSet = useMemo(() => {
     return buildDynamicGearSetFromLodestone(character);
@@ -175,15 +178,153 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
   const [activeSlotKey, setActiveSlotKey] = useState<GearSlotKey>('body');
   const [pinnedSlotKey, setPinnedSlotKey] = useState<GearSlotKey | null>('body');
   const [isUpgradeModalOpen, setIsUpgradeModalOpen] = useState<boolean>(false);
-  const [copiedNotification, setCopiedNotification] = useState<string | null>(null);
   const [hoveredStatKey, setHoveredStatKey] = useState<string | null>(null);
+
+  // Reset UI selection, portrait fallback, and tooltips cleanly whenever active character changes
+  useEffect(() => {
+    setImageLoadFailed(false);
+    setHoveredTooltip(null);
+    const availableKeys = Object.keys(activeGearSet.slots) as GearSlotKey[];
+    if (availableKeys.length > 0 && !activeGearSet.slots[pinnedSlotKey || activeSlotKey]) {
+      const firstKey = availableKeys.includes('body') ? 'body' : availableKeys[0];
+      setPinnedSlotKey(firstKey);
+      setActiveSlotKey(firstKey);
+    }
+  }, [character.id, character.name, character.server]);
+
+  // Dismiss hover tooltip on scroll or resize
+  useEffect(() => {
+    if (!hoveredTooltip) return;
+    const clearHover = () => setHoveredTooltip(null);
+    window.addEventListener('scroll', clearHover, true);
+    window.addEventListener('resize', clearHover);
+    return () => {
+      window.removeEventListener('scroll', clearHover, true);
+      window.removeEventListener('resize', clearHover);
+    };
+  }, [hoveredTooltip]);
+
+  // Build inspectable FFXIVItem + InventorySlot payloads for tooltips & ItemUtilityModal
+  const buildGearInspectPayload = (gear: GearItem): { item: FFXIVItem; slot: InventorySlot } => {
+    const resolvedItemId =
+      gear.itemId ||
+      (typeof gear.id === 'number' ? gear.id : Number(String(gear.id).replace(/^[^\d]*/, '')) || 0);
+    const invMatch = inventory.find(
+      (s) =>
+        (resolvedItemId > 0 && (s.itemId === resolvedItemId || s.item?.id === resolvedItemId)) ||
+        (s.item?.name || '').trim().toLowerCase() === (gear.name || '').trim().toLowerCase()
+    );
+    const ffxivItem: FFXIVItem = invMatch?.item
+      ? {
+          ...invMatch.item,
+          icon: gear.icon || invMatch.item.icon,
+          itemLevel: gear.itemLevel || invMatch.item.itemLevel,
+          equipLevel: gear.equipLevel ?? invMatch.item.equipLevel,
+        }
+      : {
+          id: resolvedItemId,
+          name: gear.name,
+          icon: gear.icon || '',
+          itemLevel: gear.itemLevel || 1,
+          equipLevel: gear.equipLevel || 0,
+          rarity: gear.rarity || 'rare',
+          category: gear.slot === 'soul_crystal' ? 'Miscellany & Salvage' : 'Gear & Glamour',
+          description:
+            gear.shortSummary ||
+            gear.sourceSummary ||
+            `Equipped ${gear.slotLabel || gear.slot.replace('_', ' ')} for ${activeGearSet.job || 'Adventurer'}.`,
+          stackSize: 1,
+          canBeHQ: Boolean(gear.isHQ),
+          utility: {
+            verdict: 'bis_gear',
+            verdictLabel: 'Equipped Gear',
+            verdictReason: gear.sourceSummary || `${gear.slotLabel || gear.slot.replace('_', ' ')} slot`,
+            sourceOrigin: gear.sourceSummary,
+            isUntradable: !gear.isHQ,
+            expansion: 'Dawntrail',
+            marketBoard: { isTradable: Boolean(gear.isHQ) },
+          },
+        };
+    const invSlot: InventorySlot = {
+      id: invMatch?.id || `equipped-${gear.slot}-${resolvedItemId || gear.name}`,
+      location: invMatch?.location || 'equipped',
+      itemId: resolvedItemId,
+      item: ffxivItem,
+      quantity: 1,
+      armorySlot: gear.slot,
+      isHQ: Boolean(gear.isHQ),
+      purposeNote: gear.sourceSummary || `Equipped ${gear.slotLabel || gear.slot.replace('_', ' ')}`,
+      lastUpdated: character.lastSynced || new Date().toISOString(),
+    };
+    return { item: ffxivItem, slot: invSlot };
+  };
+
+  const buildUpgradeInspectPayload = (upgrade: GearUpgradeOption, slotKey: GearSlotKey): { item: FFXIVItem; slot: InventorySlot } => {
+    const targetLower = (upgrade.targetItemName || '').trim().toLowerCase();
+    const invMatch = inventory.find(
+      (s) => (s.item?.name || '').trim().toLowerCase() === targetLower
+    );
+    const statSummary = upgrade.statGains.map((sg) => `+${sg.gain} ${sg.statName}`).join(', ');
+    const whereSummary = [
+      upgrade.whereToGet.method,
+      upgrade.whereToGet.npcName ? `${upgrade.whereToGet.npcName} (${upgrade.whereToGet.location})` : upgrade.whereToGet.location,
+      upgrade.whereToGet.currencyCost || upgrade.whereToGet.marketCost,
+    ]
+      .filter(Boolean)
+      .join(' • ');
+
+    const ffxivItem: FFXIVItem = invMatch?.item
+      ? {
+          ...invMatch.item,
+          itemLevel: upgrade.targetItemLevel || invMatch.item.itemLevel,
+        }
+      : {
+          id: invMatch?.itemId || 0,
+          name: upgrade.targetItemName,
+          icon: '',
+          itemLevel: upgrade.targetItemLevel || 1,
+          equipLevel: activeJobLevel || 100,
+          rarity: upgrade.tierCategory.toLowerCase().includes('relic') ? 'relic' : 'rare',
+          category: 'Gear & Glamour',
+          description: `${upgrade.tierCategory} upgrade (${statSummary || `ilvl ${upgrade.targetItemLevel}`}). ${whereSummary}`.trim(),
+          stackSize: 1,
+          canBeHQ: upgrade.tierCategory.toLowerCase().includes('crafted'),
+          utility: {
+            verdict: 'bis_gear',
+            verdictLabel: upgrade.tierCategory,
+            verdictReason: whereSummary || upgrade.tierCategory,
+            sourceOrigin: upgrade.whereToGet.npcName
+              ? `${upgrade.whereToGet.npcName} — ${upgrade.whereToGet.location}`
+              : upgrade.whereToGet.location,
+            isUntradable: !upgrade.tierCategory.toLowerCase().includes('crafted'),
+            expansion: 'Dawntrail',
+            marketBoard: { isTradable: upgrade.tierCategory.toLowerCase().includes('crafted') },
+          },
+        };
+    const invSlot: InventorySlot = {
+      id: invMatch?.id || `upgrade-${slotKey}-${upgrade.targetItemName}`,
+      location: invMatch?.location || 'inventory_1',
+      itemId: ffxivItem.id,
+      item: ffxivItem,
+      quantity: invMatch?.quantity || 0,
+      armorySlot: slotKey,
+      isHQ: Boolean(ffxivItem.canBeHQ),
+      purposeNote: `${upgrade.tierCategory} • ${whereSummary}`,
+      lastUpdated: new Date().toISOString(),
+    };
+    return { item: ffxivItem, slot: invSlot };
+  };
 
   // Currently focused item
   const focusedSlot = pinnedSlotKey || activeSlotKey;
-  const currentItem: GearItem | null = activeGearSet.slots[focusedSlot];
+  const currentItem: GearItem | null = activeGearSet.slots[focusedSlot] || Object.values(activeGearSet.slots)[0] || null;
 
-  const handleSlotHover = (slotKey: GearSlotKey) => {
+  const handleSlotHover = (slotKey: GearSlotKey, gear: GearItem, rect?: DOMRect) => {
     setActiveSlotKey(slotKey);
+    if (rect) {
+      const payload = buildGearInspectPayload(gear);
+      setHoveredTooltip({ slot: payload.slot, rect });
+    }
   };
 
   const handleSlotClick = (slotKey: GearSlotKey) => {
@@ -191,19 +332,14 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
     setActiveSlotKey(slotKey);
   };
 
-  const showToast = (message: string) => {
-    setCopiedNotification(message);
-    setTimeout(() => setCopiedNotification(null), 3000);
-  };
-
   // Milestone / BiS progression calculation (790 for Gear, 795 for Weapons)
   const maxPatchIL = 790;
-  const minTierIL = 270;
-  const currentAvgIL = activeGearSet.averageItemLevel || 775;
-  const progressPercent = Math.min(100, Math.max(15, Math.round(((currentAvgIL - 100) / (maxPatchIL - 100)) * 100)));
+  const currentAvgIL = activeGearSet.averageItemLevel || 0;
   const currentSlotBiSCap = currentItem ? getSlotMaxBiSItemLevel(currentItem.slot) : 790;
   const isCurrentItemBiS = Boolean(currentItem && currentItem.itemLevel >= currentSlotBiSCap);
-  const activeJobLevel = character.activeJob?.level ?? activeGearSet.level ?? 100;
+  const activeJobLevel = character.activeJob?.level ?? activeGearSet.level ?? 0;
+  const hasSyncedCharacter = Boolean(character.name && character.name.trim().length > 0);
+  const hasEquippedSlots = Object.keys(activeGearSet.slots).length > 0;
   const resolvedJobProfile = useMemo(
     () =>
       resolveJobProfile({
@@ -438,54 +574,100 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
         
         {/* Character Title, Guild/FC, Name & Job Headline */}
         <div className="text-center my-1">
-          {/* Free Company / Guild Name in Yellow Gold font */}
-          <div className="flex items-center justify-center gap-2 flex-wrap mb-0.5">
-            {character.freeCompany || character.companyTag || character.title ? (
+          {/* Free Company Name in Yellow Gold font */}
+          {(character.freeCompany || character.companyTag) && (
+            <div className="flex items-center justify-center gap-2 flex-wrap mb-0.5">
               <span className="text-xs font-bold tracking-widest uppercase text-amber-400 drop-shadow-[0_1px_8px_rgba(251,191,36,0.35)]">
-                « {character.freeCompany || character.companyTag || character.title} »
+                « {character.freeCompany || character.companyTag} »
               </span>
-            ) : null}
-          </div>
+            </div>
+          )}
 
           {/* Character Main Name */}
           <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-[0.03em] text-white drop-shadow-[0_2px_12px_rgba(0,0,0,0.9)] flex items-center justify-center">
-            <span>{character.name || activeGearSet.characterName}</span>
+            <span>{hasSyncedCharacter ? (character.name || activeGearSet.characterName) : 'No Character Synced'}</span>
           </h1>
 
+          {character.title && (
+            <p className="text-[11px] font-medium text-slate-400 mt-0.5">
+              {character.title}
+            </p>
+          )}
+
           {/* Current Job, Avg ilvl & Server/DataCenter Headline */}
-          <div className="flex items-center justify-center flex-wrap gap-2 text-xs sm:text-sm font-medium text-cyan-300/90 tracking-wide mt-1.5 drop-shadow">
-            <span className="px-3 py-1 rounded-full bg-cyan-950/70 border border-cyan-500/30 text-cyan-200 font-semibold shadow-[0_0_10px_rgba(34,211,238,0.2)]">
-              Level {activeJobLevel} {formatJobName(character.activeJob?.name ?? activeGearSet.job)}
-            </span>
-            <span className="px-2.5 py-1 rounded-full bg-amber-950/70 border border-amber-500/40 text-amber-300 font-mono text-xs font-bold shadow-[0_0_10px_rgba(245,158,11,0.2)]">
-              Avg ilvl {currentAvgIL}
-            </span>
-            <span className="text-slate-500">•</span>
-            <span className="text-slate-300 font-medium">
-              {character.server || activeGearSet.server} ({character.datacenter || activeGearSet.datacenter})
-            </span>
-          </div>
+          {hasSyncedCharacter ? (
+            <div className="flex items-center justify-center flex-wrap gap-2 text-xs sm:text-sm font-medium text-cyan-300/90 tracking-wide mt-1.5 drop-shadow">
+              {(character.activeJob?.name || activeGearSet.job) && (
+                <span className="px-3 py-1 rounded-full bg-cyan-950/70 border border-cyan-500/30 text-cyan-200 font-semibold shadow-[0_0_10px_rgba(34,211,238,0.2)]">
+                  {activeJobLevel > 0 ? `Level ${activeJobLevel} ` : ''}
+                  {formatJobName(character.activeJob?.name ?? activeGearSet.job)}
+                </span>
+              )}
+              {currentAvgIL > 0 && (
+                <span className="px-2.5 py-1 rounded-full bg-amber-950/70 border border-amber-500/40 text-amber-300 font-mono text-xs font-bold shadow-[0_0_10px_rgba(245,158,11,0.2)]">
+                  Avg ilvl {currentAvgIL}
+                </span>
+              )}
+              {(character.server || activeGearSet.server) && (
+                <>
+                  <span className="text-slate-500">•</span>
+                  <span className="text-slate-300 font-medium">
+                    {character.server || activeGearSet.server}
+                    {(character.datacenter || activeGearSet.datacenter)
+                      ? ` (${character.datacenter || activeGearSet.datacenter})`
+                      : ''}
+                  </span>
+                </>
+              )}
+            </div>
+          ) : (
+            <p className="text-xs text-slate-400 mt-1.5">
+              Connect via Dalamud or search the Lodestone to view equipped gear and job-specific upgrade paths.
+            </p>
+          )}
         </div>
 
-        {/* Center Stage: Hero Character Avatar & Symmetrical Equipment Columns */}
+        {/* Empty / Unsynced State OR Center Stage Paperdoll */}
+        {!hasSyncedCharacter || !hasEquippedSlots ? (
+          <div className="w-full max-w-2xl my-8 p-6 sm:p-8 rounded-2xl bg-[#0C111D]/90 border border-cyan-500/30 text-center space-y-4 shadow-[0_8px_32px_rgba(0,0,0,0.75)]">
+            <div className="w-14 h-14 mx-auto rounded-2xl bg-cyan-950/80 border border-cyan-500/40 flex items-center justify-center text-cyan-300">
+              <Shield className="w-7 h-7" />
+            </div>
+            <div className="space-y-1.5">
+              <h2 className="text-lg font-bold text-white">
+                {!hasSyncedCharacter ? 'Link Your FFXIV Character' : 'No Equipped Gear Data Loaded Yet'}
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-400 max-w-lg mx-auto leading-relaxed">
+                {!hasSyncedCharacter
+                  ? 'Sync your character from the Lodestone or launch FFXIV with the Dalamud plugin enabled to load your active job, portrait, paperdoll gear, and role upgrade paths.'
+                  : `Character "${character.name}" is linked, but equipped gear slots were not found yet. Re-sync via Lodestone Character Sync or log in with Dalamud to populate all 13 slots.`}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+              <button
+                type="button"
+                onClick={onOpenLodestoneSyncModal}
+                className="px-4 py-2 rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white text-xs font-bold shadow-[0_0_16px_rgba(34,211,238,0.35)] transition-all cursor-pointer flex items-center gap-2"
+              >
+                <UserCheck className="w-4 h-4" />
+                <span>{hasSyncedCharacter ? 'Re-Sync Character from Lodestone' : 'Sync Lodestone Character'}</span>
+              </button>
+            </div>
+          </div>
+        ) : (
         <div className="relative w-full max-w-6xl flex-1 md:min-h-[450px] flex flex-col md:flex-row items-center justify-center gap-4 md:gap-0 my-2">
 
           {/* Portrait + Pedestal Wrapper */}
           <div className="relative flex items-center justify-center shrink-0">
             {/* Ambient Glowing Pedestal & Atmospheric Floor Platform Aura */}
             <div className="absolute -bottom-3 left-1/2 -translate-x-1/2 w-[300px] sm:w-[460px] h-32 sm:h-44 pointer-events-none flex items-center justify-center z-0">
-              {/* Wide soft radiant floor bloom with purple/pink tint */}
               <div className="absolute inset-0 rounded-[100%] bg-gradient-to-t from-cyan-500/40 via-fuchsia-600/30 to-transparent blur-3xl animate-pulse-glow" />
-              {/* Concentrated glowing pedestal base spotlight */}
               <div className="w-60 sm:w-[360px] h-20 sm:h-28 rounded-[100%] bg-gradient-to-r from-cyan-400/50 via-purple-400/45 to-pink-500/45 blur-2xl animate-pulse shadow-[0_0_50px_rgba(236,72,153,0.4)]" />
-              {/* Luminous ground contact reflection ellipse */}
               <div className="w-40 sm:w-60 h-8 sm:h-12 rounded-[100%] bg-cyan-300/30 blur-lg" />
             </div>
 
             {/* Hero Character Visual / Authentic Lodestone Portrait with Rounded Glass Mask & Front Border */}
             <div className="relative z-10 h-[310px] sm:h-[380px] md:h-[410px] aspect-[640/873] flex items-center justify-center group">
-              
-              {/* Volumetric Rotating Multi-Spectral Aura Behind Character (Radiating Freely) */}
               <div className="absolute -inset-10 bg-[radial-gradient(circle_at_center,rgba(236,72,153,0.55)_0%,rgba(168,85,247,0.45)_35%,rgba(34,211,238,0.5)_65%,transparent_80%)] rounded-full blur-3xl pointer-events-none animate-spin-slow" />
               <div className="absolute -inset-6 bg-[conic-gradient(from_0deg,rgba(34,211,238,0.55),rgba(168,85,247,0.6),rgba(244,114,182,0.65),rgba(59,130,246,0.5),rgba(34,211,238,0.55))] rounded-full blur-2xl pointer-events-none animate-spin-slow-reverse" />
               <div className="absolute inset-0 bg-gradient-to-t from-cyan-400/60 via-fuchsia-500/50 to-indigo-500/40 rounded-full blur-xl pointer-events-none animate-pulse-glow" />
@@ -493,32 +675,48 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
               {/* Masked Character Container with Rounded Edges & Outer Dual-Tone Bloom */}
               <div
                 ref={portraitFrameRef}
-                className="relative w-full h-full rounded-2xl overflow-hidden ring-1 ring-sky-400/50 shadow-[0_-4px_24px_rgba(56,189,248,0.28),0_6px_28px_rgba(245,158,11,0.35),0_4px_30px_rgba(0,0,0,0.85)] transition-shadow duration-300"
+                className="relative w-full h-full rounded-2xl overflow-hidden ring-1 ring-sky-400/50 shadow-[0_-4px_24px_rgba(56,189,248,0.28),0_6px_28px_rgba(245,158,11,0.35),0_4px_30px_rgba(0,0,0,0.85)] transition-shadow duration-300 bg-[#080C16]"
               >
-                
-                {/* Real In-Game Full Body Character Photo from Lodestone (Edge-to-Edge Flush Fit) */}
-                <img
-                  src={
-                    imageLoadFailed
-                      ? activeGearSet.avatarUrl || `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(activeGearSet.characterName)}`
-                      : activeGearSet.characterArtworkUrl || activeGearSet.avatarUrl
-                  }
-                  alt={activeGearSet.characterName}
-                  className="w-full h-full object-cover object-center filter contrast-105 brightness-105 transition-transform duration-300 group-hover:scale-[1.03]"
-                  referrerPolicy="no-referrer"
-                  onError={(e) => {
-                    if (!imageLoadFailed && activeGearSet.avatarUrl) {
-                      setImageLoadFailed(true);
-                    } else {
-                      (e.target as HTMLImageElement).src = `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(activeGearSet.characterName)}`;
+                {(activeGearSet.characterArtworkUrl || activeGearSet.avatarUrl) ? (
+                  <img
+                    src={
+                      imageLoadFailed
+                        ? activeGearSet.avatarUrl || `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(activeGearSet.characterName || 'ffxiv')}`
+                        : activeGearSet.characterArtworkUrl || activeGearSet.avatarUrl
                     }
-                  }}
-                />
+                    alt={activeGearSet.characterName || 'Character'}
+                    className="w-full h-full object-cover object-center filter contrast-105 brightness-105 transition-transform duration-300 group-hover:scale-[1.03]"
+                    referrerPolicy="no-referrer"
+                    onError={(e) => {
+                      if (!imageLoadFailed && activeGearSet.avatarUrl) {
+                        setImageLoadFailed(true);
+                      } else {
+                        (e.target as HTMLImageElement).src = `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(activeGearSet.characterName || 'ffxiv')}`;
+                      }
+                    }}
+                  />
+                ) : (
+                  <div className="w-full h-full flex flex-col items-center justify-center gap-3 p-6 text-center bg-gradient-to-b from-[#0D1322] to-[#070A12]">
+                    <div className="w-16 h-16 rounded-2xl bg-cyan-950/70 border border-cyan-500/40 flex items-center justify-center text-cyan-300">
+                      <Camera className="w-8 h-8" />
+                    </div>
+                    <div className="space-y-1">
+                      <p className="text-xs font-bold text-slate-200">{activeGearSet.characterName}</p>
+                      <p className="text-[11px] text-slate-400">
+                        Sync Lodestone profile to load full-body character portrait
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={onOpenLodestoneSyncModal}
+                      className="px-3 py-1.5 rounded-lg bg-cyan-600/80 hover:bg-cyan-500 text-white text-[11px] font-semibold transition-colors cursor-pointer"
+                    >
+                      Fetch Portrait
+                    </button>
+                  </div>
+                )}
 
-                {/* Subtle soft gradient highlight at the very bottom edge */}
                 <div className="absolute bottom-0 inset-x-0 h-10 bg-gradient-to-t from-[#080C16]/70 to-transparent pointer-events-none z-10" />
-
-                {/* Front Floating Rounded Glass Frame & Highlight Rim (No dark inner shadow) */}
                 <div className="absolute inset-0 rounded-2xl border border-white/10 shadow-[inset_0_1px_1px_rgba(255,255,255,0.25)] pointer-events-none z-20" />
               </div>
             </div>
@@ -528,102 +726,28 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
           {/* LEFT COLUMN: Main Hand Weapon & Left-Side Armor (Main Hand, Head, Body, Hands, Legs, Feet) */}
           <div className="flex flex-col gap-2 sm:gap-2.5 z-20 w-full md:w-[31%] lg:w-[33%] xl:max-w-[360px] md:absolute md:left-2 md:top-1/2 md:-translate-y-1/2">
             
-            {/* 1. MAIN HAND (WEAPON) */}
-            {activeGearSet.slots.main_hand && (
-              <GearCalloutCard
-                item={activeGearSet.slots.main_hand}
-                slotKey="main_hand"
-                isPinned={pinnedSlotKey === 'main_hand'}
-                isActive={activeSlotKey === 'main_hand'}
-                align="left"
-                onHover={() => handleSlotHover('main_hand')}
-                onClick={() => handleSlotClick('main_hand')}
-              />
-            )}
-
-            {/* OFF HAND (SHIELD / SECONDARY) */}
-            {activeGearSet.slots.off_hand && (
-              <GearCalloutCard
-                item={activeGearSet.slots.off_hand}
-                slotKey="off_hand"
-                isPinned={pinnedSlotKey === 'off_hand'}
-                isActive={activeSlotKey === 'off_hand'}
-                align="left"
-                onHover={() => handleSlotHover('off_hand')}
-                onClick={() => handleSlotClick('off_hand')}
-              />
-            )}
-
-            {/* 2. HEAD SLOT */}
-            {activeGearSet.slots.head && (
-              <GearCalloutCard
-                item={activeGearSet.slots.head}
-                slotKey="head"
-                isPinned={pinnedSlotKey === 'head'}
-                isActive={activeSlotKey === 'head'}
-                align="left"
-                onHover={() => handleSlotHover('head')}
-                onClick={() => handleSlotClick('head')}
-              />
-            )}
-
-            {/* 3. BODY SLOT */}
-            {activeGearSet.slots.body && (
-              <GearCalloutCard
-                item={activeGearSet.slots.body}
-                slotKey="body"
-                isPinned={pinnedSlotKey === 'body'}
-                isActive={activeSlotKey === 'body'}
-                align="left"
-                onHover={() => handleSlotHover('body')}
-                onClick={() => handleSlotClick('body')}
-              />
-            )}
-
-            {/* 4. HANDS SLOT */}
-            {activeGearSet.slots.hands && (
-              <GearCalloutCard
-                item={activeGearSet.slots.hands}
-                slotKey="hands"
-                isPinned={pinnedSlotKey === 'hands'}
-                isActive={activeSlotKey === 'hands'}
-                align="left"
-                onHover={() => handleSlotHover('hands')}
-                onClick={() => handleSlotClick('hands')}
-              />
-            )}
-
-            {/* 5. LEGS SLOT */}
-            {activeGearSet.slots.legs && (
-              <GearCalloutCard
-                item={activeGearSet.slots.legs}
-                slotKey="legs"
-                isPinned={pinnedSlotKey === 'legs'}
-                isActive={activeSlotKey === 'legs'}
-                align="left"
-                onHover={() => handleSlotHover('legs')}
-                onClick={() => handleSlotClick('legs')}
-              />
-            )}
-
-            {/* 6. FEET SLOT */}
-            {activeGearSet.slots.feet && (
-              <GearCalloutCard
-                item={activeGearSet.slots.feet}
-                slotKey="feet"
-                isPinned={pinnedSlotKey === 'feet'}
-                isActive={activeSlotKey === 'feet'}
-                align="left"
-                onHover={() => handleSlotHover('feet')}
-                onClick={() => handleSlotClick('feet')}
-              />
-            )}
+            {(['main_hand', 'off_hand', 'head', 'body', 'hands', 'legs', 'feet'] as GearSlotKey[]).map((sk) => {
+              const slotItem = activeGearSet.slots[sk];
+              if (!slotItem) return null;
+              return (
+                <GearCalloutCard
+                  key={sk}
+                  item={slotItem}
+                  slotKey={sk}
+                  isPinned={pinnedSlotKey === sk}
+                  isActive={activeSlotKey === sk}
+                  align="left"
+                  onHover={(rect) => handleSlotHover(sk, slotItem, rect)}
+                  onLeave={() => setHoveredTooltip(null)}
+                  onClick={() => handleSlotClick(sk)}
+                />
+              );
+            })}
           </div>
 
           {/* RIGHT COLUMN: Soul Crystal & Accessories (Soul Crystal, Ears, Neck, Wrists, Right Ring, Left Ring) */}
           <div className="flex flex-col gap-2 sm:gap-2.5 z-20 w-full md:w-[31%] lg:w-[33%] xl:max-w-[360px] items-stretch md:items-end md:absolute md:right-2 md:top-1/2 md:-translate-y-1/2">
             
-            {/* 1. SOUL CRYSTAL (JOB STONE) */}
             {activeGearSet.slots.soul_crystal ? (
               <GearCalloutCard
                 item={activeGearSet.slots.soul_crystal}
@@ -632,90 +756,59 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
                 isPinned={pinnedSlotKey === 'soul_crystal'}
                 isActive={activeSlotKey === 'soul_crystal'}
                 align="right"
-                onHover={() => handleSlotHover('soul_crystal')}
+                onHover={(rect) => handleSlotHover('soul_crystal', activeGearSet.slots.soul_crystal!, rect)}
+                onLeave={() => setHoveredTooltip(null)}
                 onClick={() => handleSlotClick('soul_crystal')}
               />
             ) : (
               <div className="h-10 sm:h-12" />
             )}
 
-            {/* 2. EARRINGS */}
-            {activeGearSet.slots.ears && (
-              <GearCalloutCard
-                item={activeGearSet.slots.ears}
-                slotKey="ears"
-                isPinned={pinnedSlotKey === 'ears'}
-                isActive={activeSlotKey === 'ears'}
-                align="right"
-                onHover={() => handleSlotHover('ears')}
-                onClick={() => handleSlotClick('ears')}
-              />
-            )}
-
-            {/* 3. NECKLACE */}
-            {activeGearSet.slots.neck && (
-              <GearCalloutCard
-                item={activeGearSet.slots.neck}
-                slotKey="neck"
-                isPinned={pinnedSlotKey === 'neck'}
-                isActive={activeSlotKey === 'neck'}
-                align="right"
-                onHover={() => handleSlotHover('neck')}
-                onClick={() => handleSlotClick('neck')}
-              />
-            )}
-
-            {/* 4. BRACELETS (WRISTS) */}
-            {activeGearSet.slots.wrists && (
-              <GearCalloutCard
-                item={activeGearSet.slots.wrists}
-                slotKey="wrists"
-                isPinned={pinnedSlotKey === 'wrists'}
-                isActive={activeSlotKey === 'wrists'}
-                align="right"
-                onHover={() => handleSlotHover('wrists')}
-                onClick={() => handleSlotClick('wrists')}
-              />
-            )}
-
-            {/* 5. RIGHT RING */}
-            {activeGearSet.slots.right_ring && (
-              <GearCalloutCard
-                item={activeGearSet.slots.right_ring}
-                slotKey="right_ring"
-                isPinned={pinnedSlotKey === 'right_ring'}
-                isActive={activeSlotKey === 'right_ring'}
-                align="right"
-                onHover={() => handleSlotHover('right_ring')}
-                onClick={() => handleSlotClick('right_ring')}
-              />
-            )}
-
-            {/* 6. LEFT RING */}
-            {activeGearSet.slots.left_ring && (
-              <GearCalloutCard
-                item={activeGearSet.slots.left_ring}
-                slotKey="left_ring"
-                isPinned={pinnedSlotKey === 'left_ring'}
-                isActive={activeSlotKey === 'left_ring'}
-                align="right"
-                onHover={() => handleSlotHover('left_ring')}
-                onClick={() => handleSlotClick('left_ring')}
-              />
-            )}
+            {(['ears', 'neck', 'wrists', 'right_ring', 'left_ring'] as GearSlotKey[]).map((sk) => {
+              const slotItem = activeGearSet.slots[sk];
+              if (!slotItem) return null;
+              return (
+                <GearCalloutCard
+                  key={sk}
+                  item={slotItem}
+                  slotKey={sk}
+                  isPinned={pinnedSlotKey === sk}
+                  isActive={activeSlotKey === sk}
+                  align="right"
+                  onHover={(rect) => handleSlotHover(sk, slotItem, rect)}
+                  onLeave={() => setHoveredTooltip(null)}
+                  onClick={() => handleSlotClick(sk)}
+                />
+              );
+            })}
           </div>
           </div>
         </div>
+        )}
 
         {/* Hovered / Pinned Item Upgrade Panel (Bottom Overlay Drawer) */}
         {currentItem && (
           <div className="relative z-30 w-full max-w-4xl bg-[#0C111D]/95 backdrop-blur-xl border border-cyan-500/40 rounded-xl p-3 sm:p-4 shadow-[0_8px_32px_rgba(0,0,0,0.8)] my-1.5">
             <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-3 border-b border-cyan-950/60 pb-3">
               
-              {/* Item Overview & 🌟 IDEA 3: Rich Materia Melded Tray */}
-              <div className="flex items-start gap-3 min-w-0 flex-1">
+              {/* Item Overview & Rich Materia Melded Tray (Hoverable + Clickable to inspect) */}
+              <div
+                onClick={() => {
+                  if (!onSelectItem) return;
+                  setHoveredTooltip(null);
+                  const payload = buildGearInspectPayload(currentItem);
+                  onSelectItem(payload.item, payload.slot);
+                }}
+                onMouseEnter={(e) => {
+                  const payload = buildGearInspectPayload(currentItem);
+                  setHoveredTooltip({ slot: payload.slot, rect: e.currentTarget.getBoundingClientRect() });
+                }}
+                onMouseLeave={() => setHoveredTooltip(null)}
+                className={`flex items-start gap-3 min-w-0 flex-1 ${onSelectItem ? 'cursor-pointer group rounded-lg p-1 -m-1 hover:bg-cyan-950/25 transition-colors' : ''}`}
+                title={onSelectItem ? `Click to inspect ${currentItem.name}` : undefined}
+              >
                 <div className="flex flex-col items-center gap-1 flex-shrink-0">
-                  <div className="relative w-12 h-12 rounded-lg bg-[#0A0D15] border border-cyan-500/50 p-1 flex items-center justify-center shadow-[0_0_12px_rgba(34,211,238,0.3)]">
+                  <div className="relative w-12 h-12 rounded-lg bg-[#0A0D15] border border-cyan-500/50 group-hover:border-cyan-300 p-1 flex items-center justify-center shadow-[0_0_12px_rgba(34,211,238,0.3)] transition-colors">
                     <FFXIVItemIcon
                       icon={currentItem.icon}
                       name={currentItem.name}
@@ -735,12 +828,15 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
 
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="font-bold text-sm sm:text-base text-white break-words">
+                    <h3 className="font-bold text-sm sm:text-base text-white group-hover:text-cyan-200 transition-colors break-words">
                       {currentItem.name}
                     </h3>
                     <span className="text-[10px] uppercase px-1.5 py-0.5 rounded bg-cyan-950/80 border border-cyan-500/30 text-cyan-300 font-mono">
                       {currentItem.slotLabel}
                     </span>
+                    {onSelectItem && (
+                      <ExternalLink className="w-3.5 h-3.5 text-cyan-400/80 opacity-0 group-hover:opacity-100 transition-opacity" />
+                    )}
                   </div>
                   
                   {/* Subline / Materia / Specialization Status in Drawer */}
@@ -1050,7 +1146,20 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
                 <>
                   {/* Upgrade Card 1: Primary Upgrade */}
                   <div
-                    onClick={() => setIsUpgradeModalOpen(true)}
+                    onClick={() => {
+                      setHoveredTooltip(null);
+                      if (onSelectItem) {
+                        const payload = buildUpgradeInspectPayload(currentItem.upgrades[0], currentItem.slot);
+                        onSelectItem(payload.item, payload.slot);
+                      } else {
+                        setIsUpgradeModalOpen(true);
+                      }
+                    }}
+                    onMouseEnter={(e) => {
+                      const payload = buildUpgradeInspectPayload(currentItem.upgrades[0], currentItem.slot);
+                      setHoveredTooltip({ slot: payload.slot, rect: e.currentTarget.getBoundingClientRect() });
+                    }}
+                    onMouseLeave={() => setHoveredTooltip(null)}
                     className="min-h-[96px] h-auto p-2.5 rounded-lg bg-[#0E1524]/90 border border-slate-700/60 hover:border-cyan-400/80 transition-all cursor-pointer group shadow-sm hover:shadow-[0_0_12px_rgba(34,211,238,0.2)] flex flex-col justify-between min-w-0"
                   >
                     <div>
@@ -1101,7 +1210,20 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
                   {/* Card 2: Upgrade 2 OR Materia Optimization */}
                   {currentItem.upgrades[1] ? (
                     <div
-                      onClick={() => setIsUpgradeModalOpen(true)}
+                      onClick={() => {
+                        setHoveredTooltip(null);
+                        if (onSelectItem) {
+                          const payload = buildUpgradeInspectPayload(currentItem.upgrades[1], currentItem.slot);
+                          onSelectItem(payload.item, payload.slot);
+                        } else {
+                          setIsUpgradeModalOpen(true);
+                        }
+                      }}
+                      onMouseEnter={(e) => {
+                        const payload = buildUpgradeInspectPayload(currentItem.upgrades[1], currentItem.slot);
+                        setHoveredTooltip({ slot: payload.slot, rect: e.currentTarget.getBoundingClientRect() });
+                      }}
+                      onMouseLeave={() => setHoveredTooltip(null)}
                       className="min-h-[96px] h-auto p-2.5 rounded-lg bg-[#0E1524]/90 border border-slate-700/60 hover:border-cyan-400/80 transition-all cursor-pointer group shadow-sm hover:shadow-[0_0_12px_rgba(34,211,238,0.2)] flex flex-col justify-between min-w-0"
                     >
                       <div>
@@ -1182,7 +1304,20 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
                   {/* Card 3: Upgrade 3 OR Acquisition Vendor */}
                   {currentItem.upgrades[2] ? (
                     <div
-                      onClick={() => setIsUpgradeModalOpen(true)}
+                      onClick={() => {
+                        setHoveredTooltip(null);
+                        if (onSelectItem) {
+                          const payload = buildUpgradeInspectPayload(currentItem.upgrades[2], currentItem.slot);
+                          onSelectItem(payload.item, payload.slot);
+                        } else {
+                          setIsUpgradeModalOpen(true);
+                        }
+                      }}
+                      onMouseEnter={(e) => {
+                        const payload = buildUpgradeInspectPayload(currentItem.upgrades[2], currentItem.slot);
+                        setHoveredTooltip({ slot: payload.slot, rect: e.currentTarget.getBoundingClientRect() });
+                      }}
+                      onMouseLeave={() => setHoveredTooltip(null)}
                       className="min-h-[96px] h-auto p-2.5 rounded-lg bg-[#0E1524]/90 border border-slate-700/60 hover:border-cyan-400/80 transition-all cursor-pointer group shadow-sm hover:shadow-[0_0_12px_rgba(34,211,238,0.2)] flex flex-col justify-between min-w-0"
                     >
                       <div>
@@ -1263,6 +1398,7 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
         )}
 
         {/* Bottom HUD: Stats Attributes Bar with Glowing Meters */}
+        {hasSyncedCharacter && hasEquippedSlots && (
         <div
           id="gear-stats-hud"
           className="relative z-20 w-full max-w-4xl bg-[#090D16]/90 backdrop-blur-md border border-cyan-900/50 rounded-xl px-4 py-2 shadow-[0_4px_24px_rgba(0,0,0,0.8)] mt-1"
@@ -1302,6 +1438,7 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
             ))}
           </div>
         </div>
+        )}
       </div>
 
       {/* Full Upgrade Paths & Location Modal */}
@@ -1360,7 +1497,18 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
                 (currentItem.upgrades || []).map((upgrade, index) => (
                   <div
                     key={index}
-                    className="p-4 rounded-xl bg-[#121A2C] border border-cyan-500/30 hover:border-cyan-400 transition-all shadow-md"
+                    onClick={() => {
+                      if (!onSelectItem) return;
+                      setHoveredTooltip(null);
+                      const payload = buildUpgradeInspectPayload(upgrade, currentItem.slot);
+                      onSelectItem(payload.item, payload.slot);
+                    }}
+                    onMouseEnter={(e) => {
+                      const payload = buildUpgradeInspectPayload(upgrade, currentItem.slot);
+                      setHoveredTooltip({ slot: payload.slot, rect: e.currentTarget.getBoundingClientRect() });
+                    }}
+                    onMouseLeave={() => setHoveredTooltip(null)}
+                    className={`p-4 rounded-xl bg-[#121A2C] border border-cyan-500/30 hover:border-cyan-400 transition-all shadow-md ${onSelectItem ? 'cursor-pointer' : ''}`}
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                       <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1">
@@ -1433,17 +1581,23 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
                     </div>
 
                     {/* Action row */}
-                    <div className="flex items-center justify-end gap-2 mt-3 pt-2">
-                      <button
-                        onClick={() => {
-                          showToast(`Added ${upgrade.targetItemName} to goal planner!`);
-                        }}
-                        className="flex items-center gap-1 px-3 py-1 text-xs font-semibold rounded bg-slate-800 hover:bg-slate-700 text-slate-200 transition-colors"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                        <span>Track Upgrade</span>
-                      </button>
-                    </div>
+                    {onSelectItem && (
+                      <div className="flex items-center justify-end gap-2 mt-3 pt-2">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setHoveredTooltip(null);
+                            const payload = buildUpgradeInspectPayload(upgrade, currentItem.slot);
+                            onSelectItem(payload.item, payload.slot);
+                          }}
+                          className="flex items-center gap-1 px-3 py-1 text-xs font-semibold rounded bg-cyan-950/80 hover:bg-cyan-900 border border-cyan-500/40 text-cyan-200 transition-colors cursor-pointer"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                          <span>Inspect Item</span>
+                        </button>
+                      </div>
+                    )}
                   </div>
                 ))
               )}
@@ -1463,18 +1617,19 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
         document.body
       )}
 
-      {/* Floating Toast Notification */}
-      {copiedNotification && (
-        <div className="fixed bottom-6 right-6 z-50 px-4 py-2 rounded-xl bg-cyan-950 border border-cyan-400 text-cyan-200 text-xs font-semibold shadow-2xl flex items-center gap-2 animate-bounce">
-          <CheckCircle2 className="w-4 h-4 text-cyan-400" />
-          <span>{copiedNotification}</span>
-        </div>
+      {/* Rich Hover Tooltip for Paperdoll Gear & Upgrade Cards */}
+      {hoveredTooltip && (
+        <ItemHoverTooltip
+          slot={hoveredTooltip.slot}
+          anchorRect={hoveredTooltip.rect}
+          isDarkMode={isDarkMode}
+        />
       )}
     </div>
   );
 };
 
-// Reusable Gear Callout Card Component with 🌟 IDEA 3: Glowing Materia Socket Orbs
+// Reusable Gear Callout Card Component with Glowing Materia Socket Orbs & Paperdoll Tooltip
 interface GearCalloutCardProps {
   item: GearItem;
   slotKey: GearSlotKey;
@@ -1484,7 +1639,8 @@ interface GearCalloutCardProps {
   align: 'left' | 'right';
   compact?: boolean;
   hasGameTag?: boolean;
-  onHover: () => void;
+  onHover: (rect?: DOMRect) => void;
+  onLeave: () => void;
   onClick: () => void;
 }
 
@@ -1514,6 +1670,7 @@ const GearCalloutCard: React.FC<GearCalloutCardProps> = ({
   compact = false,
   hasGameTag = false,
   onHover,
+  onLeave,
   onClick,
 }) => {
   const isHighlighted = isPinned || isActive;
@@ -1525,7 +1682,8 @@ const GearCalloutCard: React.FC<GearCalloutCardProps> = ({
 
   return (
     <div
-      onMouseEnter={onHover}
+      onMouseEnter={(e) => onHover(e.currentTarget.getBoundingClientRect())}
+      onMouseLeave={onLeave}
       onClick={onClick}
       className={`group relative flex items-center gap-2 sm:gap-2.5 transition-all duration-200 cursor-pointer min-w-0 ${
         align === 'right' ? 'flex-row md:flex-row-reverse' : 'flex-row'

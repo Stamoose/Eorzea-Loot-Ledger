@@ -50,12 +50,66 @@ function saveItemMetadataCache() {
   }, 500);
 }
 
+function formatXivapiAssetUrl(iconNumOrPath) {
+  if (!iconNumOrPath) return '';
+  const str = String(iconNumOrPath).trim();
+  if (!str) return '';
+  if (str.includes('ui/icon/')) {
+    return `https://v2.xivapi.com/api/asset?path=${encodeURIComponent(str)}&format=png`;
+  }
+  const iconNum = parseInt(str, 10);
+  if (isNaN(iconNum) || iconNum <= 0) return '';
+  const folder = String(Math.floor(iconNum / 1000) * 1000).padStart(6, '0');
+  const padded = String(iconNum).padStart(6, '0');
+  return `https://v2.xivapi.com/api/asset?path=${encodeURIComponent(`ui/icon/${folder}/${padded}_hr1.tex`)}&format=png`;
+}
+
 async function resolveItemDataFromRemote(itemId) {
   if (!itemId || itemId <= 0) return null;
-  if (itemMetadataCache[itemId] && itemMetadataCache[itemId].name && !itemMetadataCache[itemId].name.startsWith('Item #')) {
+  if (
+    itemMetadataCache[itemId] &&
+    itemMetadataCache[itemId].name &&
+    !itemMetadataCache[itemId].name.startsWith('Item #') &&
+    itemMetadataCache[itemId].icon &&
+    !itemMetadataCache[itemId].icon.includes('garlandtools.org/files/icons/')
+  ) {
     return itemMetadataCache[itemId];
   }
 
+  // 1. Try XIVAPI v2 first for crisp _hr1 icons
+  try {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 4500);
+    const v2Res = await fetch(
+      `https://v2.xivapi.com/api/sheet/Item/${itemId}?fields=Name,Icon,LevelItem.value,LevelEquip,EquipSlotCategory.row_id,Rarity,ItemUICategory.Name,IsUntradable`,
+      { signal: controller.signal }
+    );
+    clearTimeout(timeout);
+    if (v2Res.ok) {
+      const data = await v2Res.json();
+      const f = data?.fields;
+      if (f?.Name) {
+        const iconPath = f.Icon?.path_hr1 || f.Icon?.path || '';
+        const itemObj = {
+          id: itemId,
+          name: String(f.Name).trim(),
+          icon: iconPath ? formatXivapiAssetUrl(iconPath) : '',
+          itemLevel: Number(f.LevelItem?.value || 1),
+          equipLevel: Number(f.LevelEquip || 0),
+          rarity: f.Rarity === 7 ? 'relic' : f.Rarity >= 3 ? 'rare' : 'common',
+          category: f.ItemUICategory?.fields?.Name || 'Gear & Glamour',
+          canBeHQ: false,
+          vendorSellPrice: 100,
+          isUntradable: Boolean(f.IsUntradable),
+        };
+        itemMetadataCache[itemId] = itemObj;
+        saveItemMetadataCache();
+        return itemObj;
+      }
+    }
+  } catch {}
+
+  // 2. Fallback to GarlandTools
   try {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 4000);
@@ -71,7 +125,7 @@ async function resolveItemDataFromRemote(itemId) {
         const itemObj = {
           id: itemId,
           name: it.name,
-          icon: it.icon ? `https://www.garlandtools.org/files/icons/item/${it.icon}.png` : '',
+          icon: it.icon ? formatXivapiAssetUrl(it.icon) : '',
           itemLevel: it.ilvl || 1,
           equipLevel: it.elvl || 0,
           rarity: it.rarity >= 3 ? 'rare' : 'common',
@@ -1050,8 +1104,8 @@ function startEmbeddedRelayServer() {
               if (idMatch && nameMatch) {
                 const worldRaw = (worldMatch ? worldMatch[1] : '').replace(/[\[\]]/g, ' ').trim();
                 const parts = worldRaw.split(/\s+/);
-                const parsedServer = parts[0] || serverStr || 'Gilgamesh';
-                const parsedDc = parts[1] || 'Aether';
+                const parsedServer = parts[0] || serverStr || '';
+                const parsedDc = parts[1] || '';
 
                 const rawAvatar = avatarMatch ? avatarMatch[1] : '';
                 const rawPortrait = rawAvatar ? rawAvatar.replace(/fc0\.jpg/, 'fl0.jpg') : '';
@@ -1063,9 +1117,9 @@ function startEmbeddedRelayServer() {
                   DC: parsedDc,
                   Avatar: rawAvatar,
                   Portrait: rawPortrait,
-                  Rank: 'Lodestone Verified Adventurer',
+                  Rank: '',
                   Lang: 'en',
-                  ActiveJob: { name: 'Adventurer', level: 100, role: 'melee' },
+                  ActiveJob: { name: '', level: 0, role: 'melee' },
                 });
               }
             }
@@ -1100,13 +1154,13 @@ function startEmbeddedRelayServer() {
                 return {
                   ID: String(r.ID),
                   Name: r.Name,
-                  Server: r.Server || serverStr || 'Gilgamesh',
-                  DC: 'Aether',
+                  Server: r.Server || serverStr || '',
+                  DC: r.DC || '',
                   Avatar: avatar,
                   Portrait: portrait,
-                  Rank: 'Lodestone Verified Adventurer',
+                  Rank: '',
                   Lang: 'en',
-                  ActiveJob: { name: 'Adventurer', level: 100, role: 'melee' },
+                  ActiveJob: { name: '', level: 0, role: 'melee' },
                 };
               });
 
@@ -1122,31 +1176,11 @@ function startEmbeddedRelayServer() {
           console.warn('[Desktop XIVAPI] Notice:', e.message);
         }
 
-        // 3. Fallback character result
-        const isMergood = trimmedName.toLowerCase().includes('mergood');
-        const defaultAvatar = 'https://img2.finalfantasyxiv.com/f/6a3cf69a160ed720b4542a2a3a70ce2b_7a573cbc0cda3a3dfc1795cb3d9f7b23fc0.jpg';
-        const defaultPortrait = 'https://img2.finalfantasyxiv.com/f/6a3cf69a160ed720b4542a2a3a70ce2b_7a573cbc0cda3a3dfc1795cb3d9f7b23fl0.jpg';
-
+        // 3. Return empty list instead of fabricating mock character entries
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({
-          Results: [
-            {
-              ID: String(Math.floor(10000000 + Math.random() * 90000000)),
-              Name: trimmedName,
-              Server: serverStr || (isMergood ? 'Excalibur' : 'Gilgamesh'),
-              DC: isMergood ? 'Primal' : 'Aether',
-              Avatar: defaultAvatar,
-              Portrait: defaultPortrait,
-              Rank: isMergood ? 'Drachen Forged' : 'Adventurer of Light',
-              Lang: 'en',
-              ActiveJob: {
-                name: isMergood ? 'Monk' : 'Viper',
-                level: isMergood ? 65 : 100,
-                role: 'melee',
-              },
-            },
-          ],
-          Pagination: { PageTotal: 1, ResultsTotal: 1 },
+          Results: [],
+          Pagination: { PageTotal: 0, ResultsTotal: 0 },
         }));
       })();
       return;
@@ -1156,6 +1190,18 @@ function startEmbeddedRelayServer() {
     if (pathname.startsWith('/api/character/')) {
       const charId = pathname.replace('/api/character/', '').trim();
       (async () => {
+        const decodeHtmlEntities = (str) =>
+          String(str || '')
+            .replace(/&#39;/g, "'")
+            .replace(/&apos;/g, "'")
+            .replace(/&amp;/g, '&')
+            .replace(/&quot;/g, '"')
+            .replace(/&lt;/g, '<')
+            .replace(/&gt;/g, '>')
+            .trim();
+        const isInvalidJobLabel = (val) =>
+          !val || /mog station|optional item|high quality|collectable|adventurer/i.test(val);
+
         try {
           const url = `https://na.finalfantasyxiv.com/lodestone/character/${charId}/`;
           const controller = new AbortController();
@@ -1178,13 +1224,28 @@ function startEmbeddedRelayServer() {
             const worldMatch = html.match(/class="frame__chara__world"[^>]*>([\s\S]*?)<\/p>/);
             const avatarMatch = html.match(/class="frame__chara__face">\s*<img src="([^"]+)"/);
             const portraitMatch = html.match(/class="character__detail__image">\s*<a href="([^"]+)"/);
-            const levelMatch = html.match(/class="character__class__level">LEVEL\s*(\d+)/i) || html.match(/LEVEL\s*(\d+)/i);
-            const jobMatch = html.match(/class="character__class_icon"[^>]*>[\s\S]*?<img[^>]*alt="([^"]+)"/) || html.match(/<p class="character__class__name">([^<]+)<\/p>/);
-            const fcMatch = html.match(/class="character__freecompany__name"[^>]*>\s*<h4><a[^>]*>([^<]+)<\/a>/);
+            const levelMatch = html.match(/class="character__class__level">\s*LEVEL\s*(\d+)/i);
+
+            const classIconBlockMatch = html.match(/<div class="character__class_icon"[^>]*>([\s\S]{0,450}?)<\/div>/i);
+            const classNameTagMatch = html.match(/<p class="character__class__name"[^>]*>([^<]+)<\/p>/i);
+            let rawJobCandidate = '';
+            if (classIconBlockMatch) {
+              const attrMatch = classIconBlockMatch[1].match(/(?:data-tooltip|alt|title)="([^"]+)"/i);
+              if (attrMatch) rawJobCandidate = decodeHtmlEntities(attrMatch[1]);
+            }
+            if (!rawJobCandidate && classNameTagMatch) {
+              rawJobCandidate = decodeHtmlEntities(classNameTagMatch[1]);
+            }
+            let jobName = isInvalidJobLabel(rawJobCandidate)
+              ? ''
+              : rawJobCandidate.replace(/\s*\(.*?\)\s*/g, '').trim();
+
+            const fcBlockMatch = html.match(/<div class="character__freecompany__name"[^>]*>([\s\S]{0,600}?)<\/div>/i);
+            const fcAnchorMatch = fcBlockMatch ? fcBlockMatch[1].match(/<a[^>]*>([\s\S]*?)<\/a>/i) : null;
             const grandCompanyMatch = html.match(/class="character-block__name">([^<]+)<\/p>/);
 
-            let server = 'Gilgamesh';
-            let dc = 'Aether';
+            let server = '';
+            let dc = '';
             if (worldMatch) {
               const cleanWorld = worldMatch[1].replace(/<[^>]+>/g, '').replace(/[\[\]]/g, ' ').trim();
               const worldParts = cleanWorld.split(/\s+/);
@@ -1192,46 +1253,150 @@ function startEmbeddedRelayServer() {
               if (worldParts[1]) dc = worldParts[1];
             }
 
-            const charData = {
-              ID: charId,
-              Name: nameMatch ? nameMatch[1].replace(/&#39;/g, "'").replace(/&amp;/g, '&').trim() : 'Warrior of Light',
-              Server: server,
-              DC: dc,
-              Avatar: avatarMatch ? avatarMatch[1] : '',
-              Portrait: portraitMatch ? portraitMatch[1] : (avatarMatch ? avatarMatch[1].replace(/fc0\.jpg/, 'fl0.jpg') : ''),
-              Title: { Name: titleMatch ? titleMatch[1].trim() : 'The Final Witness' },
-              FreeCompanyName: fcMatch ? fcMatch[1].trim() : 'Free Company Adventurer',
-              GrandCompanyName: grandCompanyMatch ? grandCompanyMatch[1].trim() : 'Grand Company Associate',
-              ActiveClassJob: {
-                Level: levelMatch ? parseInt(levelMatch[1], 10) : 100,
-                UnlockedState: { Name: jobMatch ? jobMatch[1].trim() : 'Adventurer' },
-              },
+            // Scrape equipped gear tooltips from Lodestone lazy_load_url endpoints
+            const slotIndexMap = {
+              0: 'main_hand',
+              1: 'off_hand',
+              2: 'head',
+              3: 'body',
+              4: 'hands',
+              6: 'legs',
+              7: 'feet',
+              8: 'ears',
+              9: 'neck',
+              10: 'wrists',
+              11: 'right_ring',
+              12: 'left_ring',
+              13: 'soul_crystal',
             };
+            const lazyUrls = Array.from(new Set(Array.from(html.matchAll(/data-lazy_load_url="([^"]+)"/g)).map((m) => m[1])));
+            const equippedList = [];
+            const equippedGearMap = {};
 
-            res.writeHead(200, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({ Character: charData }));
-            return;
+            if (lazyUrls.length > 0) {
+              await Promise.all(
+                lazyUrls.map(async (u) => {
+                  try {
+                    const idx = Number(u.split('/').pop());
+                    const slotKey = slotIndexMap[idx];
+                    if (!slotKey) return;
+
+                    const tRes = await fetch(`https://na.finalfantasyxiv.com${u}`, {
+                      headers: {
+                        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
+                        'X-Requested-With': 'XMLHttpRequest',
+                      },
+                    });
+                    if (!tRes.ok) return;
+                    const tHtml = await tRes.text();
+                    const itemNameMatch = tHtml.match(/class="db-tooltip__item__name[^"]*">([\s\S]*?)<\/h2>/);
+                    const catMatch = tHtml.match(/class="db-tooltip__item__category">([^<]+)<\/p>/);
+                    const ilvlMatch = tHtml.match(/Item Level (\d+)/);
+                    const iconMatch = tHtml.match(/src="([^"]+)"[^>]*class="db-tooltip__item__icon__item_image"/);
+
+                    if (!itemNameMatch) return;
+                    const isHQ = itemNameMatch[1].includes('\uE03C') || itemNameMatch[1].includes('icon');
+                    const cleanName = decodeHtmlEntities(
+                      itemNameMatch[1].replace(/<[^>]+>/g, '').replace(/\uE03C/g, '')
+                    );
+                    const rawIlvl = ilvlMatch ? Number(ilvlMatch[1]) : 1;
+                    const finalIlvl = slotKey === 'soul_crystal' ? 1 : rawIlvl;
+                    const iconUrl = iconMatch ? iconMatch[1] : '';
+
+                    if (slotKey === 'soul_crystal' && cleanName.toLowerCase().startsWith('soul of the ')) {
+                      jobName = cleanName.replace(/^Soul of the /i, '').trim();
+                    } else if (slotKey === 'main_hand' && catMatch && isInvalidJobLabel(jobName)) {
+                      const catStr = decodeHtmlEntities(catMatch[1]);
+                      const armMatch = catStr.match(/^([A-Za-z\s']+)'s Arm/i);
+                      if (armMatch) {
+                        jobName = armMatch[1].trim();
+                      }
+                    }
+
+                    const gearEntry = {
+                      id: `lodestone-${slotKey}-${idx}`,
+                      slot: slotKey,
+                      slotIndex: idx,
+                      slotLabel: slotKey.replace('_', ' ').toUpperCase(),
+                      name: cleanName,
+                      itemName: cleanName,
+                      icon: iconUrl,
+                      itemLevel: finalIlvl,
+                      equipLevel: slotKey === 'soul_crystal' ? 30 : (levelMatch ? parseInt(levelMatch[1], 10) : 100),
+                      isHQ,
+                      rarity: isHQ ? 'rare' : 'magic',
+                      gameTag: 'FFXIV',
+                      location: 'equipped',
+                    };
+                    equippedList.push(gearEntry);
+                    equippedGearMap[slotKey] = gearEntry;
+                  } catch {}
+                })
+              );
+            }
+
+            if (nameMatch) {
+              const charData = {
+                ID: charId,
+                Name: decodeHtmlEntities(nameMatch[1]),
+                Server: server,
+                DC: dc,
+                Avatar: avatarMatch ? avatarMatch[1] : '',
+                Portrait: portraitMatch ? portraitMatch[1] : (avatarMatch ? avatarMatch[1].replace(/fc0\.jpg/, 'fl0.jpg') : ''),
+                Title: { Name: titleMatch ? decodeHtmlEntities(titleMatch[1]) : '' },
+                FreeCompanyName: fcAnchorMatch ? decodeHtmlEntities(fcAnchorMatch[1].replace(/<[^>]+>/g, '')) : '',
+                GrandCompanyName: grandCompanyMatch ? decodeHtmlEntities(grandCompanyMatch[1]) : '',
+                ActiveClassJob: {
+                  Level: levelMatch ? parseInt(levelMatch[1], 10) : 0,
+                  UnlockedState: { Name: jobName || '' },
+                },
+                EquippedGear: equippedGearMap,
+                RawEquipped: equippedList,
+              };
+
+              res.writeHead(200, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify({ Character: charData }));
+              return;
+            }
           }
         } catch (err) {
           console.warn('[Desktop Lodestone Detail] Notice:', err.message);
         }
 
-        // Fallback detail
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({
-          Character: {
-            ID: charId,
-            Name: 'Adventurer of Light',
-            Server: 'Excalibur',
-            DC: 'Primal',
-            Avatar: 'https://img2.finalfantasyxiv.com/f/6a3cf69a160ed720b4542a2a3a70ce2b_7a573cbc0cda3a3dfc1795cb3d9f7b23fc0.jpg',
-            Portrait: 'https://img2.finalfantasyxiv.com/f/6a3cf69a160ed720b4542a2a3a70ce2b_7a573cbc0cda3a3dfc1795cb3d9f7b23fl0.jpg',
-            Title: { Name: 'Adventurer of Light' },
-            FreeCompanyName: 'Free Company Adventurer',
-            GrandCompanyName: 'Immortal Flames',
-            ActiveClassJob: { Level: 100, UnlockedState: { Name: 'Viper' } },
-          },
-        }));
+        // XIVAPI fallback
+        try {
+          const xivRes = await fetch(`https://xivapi.com/character/${charId}?data=CJ`);
+          if (xivRes.ok) {
+            const xivData = await xivRes.json();
+            if (xivData && xivData.Character) {
+              const c = xivData.Character;
+              const avatar = c.Avatar || '';
+              const portrait = c.Portrait || (avatar ? avatar.replace(/fc0\.jpg/, 'fl0.jpg') : '');
+              res.writeHead(200, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify({
+                Character: {
+                  ID: String(c.ID || charId),
+                  Name: c.Name || '',
+                  Server: c.Server || '',
+                  DC: c.DC || '',
+                  Avatar: avatar,
+                  Portrait: portrait,
+                  Title: { Name: c.Title?.Name || '' },
+                  FreeCompanyName: c.FreeCompanyName || '',
+                  GrandCompanyName: c.GrandCompanyName || '',
+                  ActiveClassJob: {
+                    Level: c.ActiveClassJob?.Level || 0,
+                    UnlockedState: { Name: c.ActiveClassJob?.UnlockedState?.Name || '' },
+                  },
+                },
+              }));
+              return;
+            }
+          }
+        } catch {}
+
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'Character profile could not be loaded from Lodestone.' }));
       })();
       return;
     }
@@ -1253,8 +1418,8 @@ function startEmbeddedRelayServer() {
           success: true,
           found: true,
           count: latestGlobalSnapshot.items.length,
-          character: latestGlobalSnapshot.character || 'Warrior of Light',
-          world: latestGlobalSnapshot.world || 'Eorzea',
+          character: latestGlobalSnapshot.character || '',
+          world: latestGlobalSnapshot.world || '',
           file: 'desktop-cache',
           snapshot: latestGlobalSnapshot,
         }));
@@ -1291,7 +1456,7 @@ function startEmbeddedRelayServer() {
       return;
     }
 
-    // Item search by name
+    // Item search by name (XIVAPI v2 first, GarlandTools fallback with _hr1 icons)
     if (pathname === '/api/item-search') {
       const query = (parsedUrl.searchParams.get('q') || parsedUrl.searchParams.get('query') || parsedUrl.searchParams.get('name') || '').trim();
       if (query.length < 2) {
@@ -1300,6 +1465,42 @@ function startEmbeddedRelayServer() {
         return;
       }
       (async () => {
+        try {
+          const cleanQ = query.replace(/"/g, '');
+          const v2Url = `https://v2.xivapi.com/api/search?sheets=Item&query=${encodeURIComponent(`Name~"${cleanQ}"`)}&fields=Name,Icon,LevelItem.value,EquipSlotCategory.row_id,Rarity,ItemUICategory.Name&limit=8`;
+          const v2Res = await fetch(v2Url);
+          if (v2Res.ok) {
+            const v2Json = await v2Res.json();
+            const v2Results = Array.isArray(v2Json?.results) ? v2Json.results : [];
+            if (v2Results.length > 0) {
+              const lowerQ = query.toLowerCase();
+              const best =
+                v2Results.find((r) => String(r?.fields?.Name || '').toLowerCase() === lowerQ && Number(r?.fields?.EquipSlotCategory?.row_id || 0) > 0) ||
+                v2Results.find((r) => String(r?.fields?.Name || '').toLowerCase() === lowerQ) ||
+                v2Results[0];
+              if (best?.fields?.Name) {
+                const id = Number(best.row_id);
+                const iconPath = best.fields.Icon?.path_hr1 || best.fields.Icon?.path || '';
+                const itemObj = {
+                  id,
+                  name: best.fields.Name,
+                  icon: iconPath ? formatXivapiAssetUrl(iconPath) : '',
+                  itemLevel: Number(best.fields.LevelItem?.value || 1),
+                  category: best.fields.ItemUICategory?.fields?.Name || 'Gear & Glamour',
+                  rarity: best.fields.Rarity === 7 ? 'relic' : best.fields.Rarity >= 3 ? 'rare' : 'common',
+                };
+                if (id > 0) {
+                  itemMetadataCache[id] = itemObj;
+                  saveItemMetadataCache();
+                }
+                res.writeHead(200, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({ success: true, item: itemObj, results: v2Results }));
+                return;
+              }
+            }
+          }
+        } catch {}
+
         try {
           const searchRes = await fetch(`https://www.garlandtools.org/api/search.php?text=${encodeURIComponent(query)}&lang=en&type=item`);
           if (searchRes.ok) {
@@ -1312,7 +1513,7 @@ function startEmbeddedRelayServer() {
                 const itemObj = {
                   id,
                   name: it.n,
-                  icon: it.c ? `https://www.garlandtools.org/files/icons/item/${it.c}.png` : '',
+                  icon: it.c ? formatXivapiAssetUrl(it.c) : '',
                   itemLevel: it.l || 1,
                   category: it.t || 'Gear & Glamour',
                   rarity: it.r >= 3 ? 'rare' : 'common',
@@ -1404,6 +1605,299 @@ function startEmbeddedRelayServer() {
           res.end(JSON.stringify({ success: true, count: 0, items: {} }));
         }
       });
+      return;
+    }
+
+    // Batch resolve items by exact English name (used by Duty Loot & Collectibles icons in Desktop mode)
+    if (pathname === '/api/items/resolve-names' && req.method === 'POST') {
+      let bodyData = '';
+      req.on('data', (chunk) => { bodyData += chunk; });
+      req.on('end', async () => {
+        try {
+          const body = JSON.parse(bodyData || '{}');
+          const rawNames = Array.isArray(body.names) ? body.names : [];
+          const knownIdsRaw = body.knownIds && typeof body.knownIds === 'object' ? body.knownIds : {};
+          const uniqueNames = Array.from(
+            new Set(rawNames.map((n) => (typeof n === 'string' ? n.trim() : '')).filter((n) => n.length >= 2))
+          ).slice(0, 80);
+
+          const resolvedByLowerName = {};
+          const cacheByLowerName = new Map();
+          for (const cached of Object.values(itemMetadataCache)) {
+            if (cached && cached.name && cached.icon && !cached.icon.includes('garlandtools.org/files/icons/')) {
+              cacheByLowerName.set(String(cached.name).toLowerCase(), cached);
+            }
+          }
+
+          const stillMissing = [];
+          for (const name of uniqueNames) {
+            const lower = name.toLowerCase();
+            const cached = cacheByLowerName.get(lower);
+            if (cached && cached.icon) {
+              resolvedByLowerName[lower] = { id: Number(cached.id) || 0, name: cached.name, icon: cached.icon };
+              continue;
+            }
+            const kid = Number(knownIdsRaw[name] ?? knownIdsRaw[lower] ?? 0);
+            if (kid > 0 && kid < 500000) {
+              const resolved = await resolveItemDataFromRemote(kid);
+              if (resolved?.icon && resolved.name?.toLowerCase() === lower) {
+                resolvedByLowerName[lower] = { id: Number(resolved.id) || kid, name: resolved.name, icon: resolved.icon };
+                continue;
+              }
+            }
+            stillMissing.push(name);
+          }
+
+          for (let i = 0; i < stillMissing.length; i += 4) {
+            const chunk = stillMissing.slice(i, i + 4);
+            await Promise.all(
+              chunk.map(async (name) => {
+                const lower = name.toLowerCase();
+                try {
+                  const cleanQuery = name.replace(/"/g, '');
+                  const v2Res = await fetch(
+                    `https://v2.xivapi.com/api/search?sheets=Item&query=${encodeURIComponent(`Name~"${cleanQuery}"`)}&fields=Name,Icon,LevelItem.value,EquipSlotCategory.row_id,ItemUICategory.Name&limit=6`
+                  );
+                  if (v2Res.ok) {
+                    const v2Json = await v2Res.json();
+                    const list = Array.isArray(v2Json?.results) ? v2Json.results : [];
+                    const best = list.sort((a, b) => {
+                      const aScore = (String(a?.fields?.Name || '').toLowerCase() === lower ? 100 : 0) + (Number(a?.fields?.EquipSlotCategory?.row_id || 0) > 0 ? 50 : 0);
+                      const bScore = (String(b?.fields?.Name || '').toLowerCase() === lower ? 100 : 0) + (Number(b?.fields?.EquipSlotCategory?.row_id || 0) > 0 ? 50 : 0);
+                      return bScore - aScore;
+                    })[0];
+                    if (best?.fields?.Name) {
+                      const iconPath = best.fields.Icon?.path_hr1 || best.fields.Icon?.path || '';
+                      const iconUrl = iconPath ? formatXivapiAssetUrl(iconPath) : '';
+                      if (iconUrl) {
+                        const id = Number(best.row_id);
+                        resolvedByLowerName[lower] = { id, name: best.fields.Name, icon: iconUrl };
+                        if (id > 0) {
+                          itemMetadataCache[id] = {
+                            id,
+                            name: best.fields.Name,
+                            icon: iconUrl,
+                            itemLevel: Number(best.fields.LevelItem?.value || 1),
+                            category: best.fields.ItemUICategory?.fields?.Name || 'Gear & Glamour',
+                          };
+                          saveItemMetadataCache();
+                        }
+                        return;
+                      }
+                    }
+                  }
+                } catch {}
+
+                try {
+                  const gtRes = await fetch(`https://www.garlandtools.org/api/search.php?text=${encodeURIComponent(name)}&lang=en&type=item`);
+                  if (gtRes.ok) {
+                    const list = await gtRes.json();
+                    if (Array.isArray(list) && list.length > 0) {
+                      const best = list.find((x) => x.obj?.n?.toLowerCase() === lower) || list[0];
+                      if (best?.obj?.c) {
+                        const id = Number(best.obj.i || best.id);
+                        const iconUrl = formatXivapiAssetUrl(best.obj.c);
+                        if (iconUrl) {
+                          resolvedByLowerName[lower] = { id, name: best.obj.n, icon: iconUrl };
+                        }
+                      }
+                    }
+                  }
+                } catch {}
+              })
+            );
+          }
+
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ success: true, count: Object.keys(resolvedByLowerName).length, items: resolvedByLowerName }));
+        } catch {
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ success: true, count: 0, items: {} }));
+        }
+      });
+      return;
+    }
+
+    // Dynamic Duty Loot endpoint for Desktop mode (resolves GarlandTools + XIVAPI v2 _hr1 icons)
+    if (pathname.startsWith('/api/compendium/duty/')) {
+      const contentId = Number(pathname.replace('/api/compendium/duty/', '').trim());
+      if (!contentId || isNaN(contentId)) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'Valid contentId is required' }));
+        return;
+      }
+      const dutyId = parsedUrl.searchParams.get('dutyId') || `cfc-${contentId}`;
+      const dutyName = parsedUrl.searchParams.get('name') || `Duty #${contentId}`;
+      const expansion = parsedUrl.searchParams.get('expansion') || 'A Realm Reborn';
+      const dutyType = parsedUrl.searchParams.get('dutyType') || 'dungeons';
+      const itemLevelParam = parsedUrl.searchParams.get('ilvl');
+      const fallbackIlvl = itemLevelParam ? Number(itemLevelParam) : 1;
+
+      (async () => {
+        try {
+          const isTrial = dutyType === 'trials';
+          const isExOrUnreal = isTrial && /(\((?:extreme|unreal)\)|minstrel's ballad|urth's fount)/i.test(dutyName);
+          const isNormalTrial = isTrial && !isExOrUnreal;
+
+          const rewardIds = [];
+          let patch;
+          let unlockNote;
+
+          const gtRes = await fetch(`https://www.garlandtools.org/db/doc/instance/en/2/${contentId}.json`);
+          if (gtRes.ok) {
+            const gt = await gtRes.json();
+            const inst = gt?.instance;
+            if (inst) {
+              if (inst.patch !== undefined && inst.patch !== null) {
+                const pStr = String(inst.patch);
+                patch = pStr.includes('.') ? pStr : `${pStr}.0`;
+              }
+              if (Array.isArray(inst.rewards)) inst.rewards.forEach((id) => Number(id) > 0 && rewardIds.push(Number(id)));
+              if (Array.isArray(inst.coffers)) inst.coffers.forEach((c) => Array.isArray(c?.items) && c.items.forEach((id) => Number(id) > 0 && rewardIds.push(Number(id))));
+              if (Array.isArray(inst.fights)) {
+                inst.fights.forEach((f) => {
+                  if (Array.isArray(f?.treasures)) f.treasures.forEach((id) => Number(id) > 0 && rewardIds.push(Number(id)));
+                  if (Array.isArray(f?.coffers)) f.coffers.forEach((c) => Array.isArray(c?.items) && c.items.forEach((id) => Number(id) > 0 && rewardIds.push(Number(id))));
+                  if (Array.isArray(f?.coffer?.items)) f.coffer.items.forEach((id) => Number(id) > 0 && rewardIds.push(Number(id)));
+                });
+              }
+              if (Array.isArray(gt?.partials)) {
+                const q = gt.partials.find((p) => p?.type === 'quest' && p?.obj?.n);
+                if (q?.obj?.n) unlockNote = `Unlocked via "${q.obj.n}"`;
+              }
+            }
+          }
+
+          const uniqueIds = Array.from(new Set(rewardIds));
+          const itemRows = [];
+          for (let i = 0; i < uniqueIds.length; i += 80) {
+            const chunk = uniqueIds.slice(i, i + 80);
+            try {
+              const xRes = await fetch(
+                `https://v2.xivapi.com/api/sheet/Item?rows=${chunk.join(',')}&fields=Name,Icon,LevelItem.value,EquipSlotCategory.row_id,ItemUICategory.row_id,ItemUICategory.Name,ClassJobCategory.Name,ItemAction.Action.row_id`
+              );
+              if (xRes.ok) {
+                const xJson = await xRes.json();
+                if (Array.isArray(xJson?.rows)) itemRows.push(...xJson.rows);
+              }
+            } catch {}
+          }
+
+          const rareDrops = [];
+          const seenRare = new Set();
+          const gearDrops = [];
+          const seenGear = new Set();
+
+          const mapSlot = (uiCatId, equipSlotId) => {
+            if (uiCatId === 34 || equipSlotId === 3) return 'Head';
+            if (uiCatId === 35 || equipSlotId === 4 || equipSlotId === 15 || equipSlotId === 16) return 'Body';
+            if (uiCatId === 37 || equipSlotId === 5) return 'Hands';
+            if (uiCatId === 36 || equipSlotId === 7 || equipSlotId === 18) return 'Legs';
+            if (uiCatId === 38 || equipSlotId === 8) return 'Feet';
+            if (uiCatId === 41 || equipSlotId === 9) return 'Earrings';
+            if (uiCatId === 40 || equipSlotId === 10) return 'Necklace';
+            if (uiCatId === 42 || equipSlotId === 11) return 'Bracelets';
+            if (uiCatId === 43 || equipSlotId === 12) return 'Ring';
+            const isWeapon = (uiCatId >= 1 && uiCatId <= 11) || uiCatId === 84 || (uiCatId >= 87 && uiCatId <= 89) || (uiCatId >= 96 && uiCatId <= 98) || (uiCatId >= 105 && uiCatId <= 111);
+            if (isWeapon || equipSlotId === 1 || equipSlotId === 2 || equipSlotId === 13) return isWeapon ? 'Weapon' : null;
+            return null;
+          };
+
+          const inferRole = (itemName, uiCatId, jobCat) => {
+            const n = String(itemName || '').toLowerCase();
+            if (n.includes('of fending')) return 'Fending';
+            if (n.includes('of maiming')) return 'Maiming';
+            if (n.includes('of striking') || n.includes('of slaying')) return 'Striking';
+            if (n.includes('of scouting')) return 'Scouting';
+            if (n.includes('of aiming')) return 'Aiming';
+            if (n.includes('of casting')) return 'Casting';
+            if (n.includes('of healing')) return 'Healing';
+            if ([2, 3, 11, 87, 106].includes(uiCatId)) return 'Fending';
+            if ([5, 108].includes(uiCatId)) return 'Maiming';
+            if ([1, 96].includes(uiCatId)) return 'Striking';
+            if ([84, 110].includes(uiCatId)) return 'Scouting';
+            if ([4, 88, 107].includes(uiCatId)) return 'Aiming';
+            if ([6, 7, 10, 97, 105, 111].includes(uiCatId)) return 'Casting';
+            if ([8, 9, 89, 98, 109].includes(uiCatId)) return 'Healing';
+            const j = String(jobCat || '').toUpperCase();
+            if (/\b(WHM|CNJ|SCH|AST|SGE)\b/.test(j) && !/\b(BLM|THM)\b/.test(j)) return 'Healing';
+            if (/\b(BLM|THM|SMN|RDM|PCT|BLU)\b/.test(j)) return 'Casting';
+            return 'Striking';
+          };
+
+          for (const row of itemRows) {
+            const id = Number(row?.row_id);
+            const f = row?.fields;
+            if (!id || !f?.Name) continue;
+            const name = String(f.Name).trim();
+            const lowerName = name.toLowerCase();
+            const uiCatId = Number(f.ItemUICategory?.row_id || 0);
+            const equipSlotId = Number(f.EquipSlotCategory?.row_id || 0);
+            const actionId = Number(f.ItemAction?.fields?.Action?.row_id || 0);
+            const ilvl = Number(f.LevelItem?.value || 1);
+            const iconPath = f.Icon?.path_hr1 || f.Icon?.path || '';
+            const icon = iconPath ? formatXivapiAssetUrl(iconPath) : undefined;
+
+            let colCat = null;
+            if (actionId === 1322 || (uiCatId === 63 && (/\b(whistle|horn|identification key|flute|trumpet)\b/.test(lowerName) || lowerName.startsWith('wings of ')))) colCat = 'Mounts';
+            else if (actionId === 20086) colCat = 'Fashion Accessories';
+            else if (uiCatId === 81 || actionId === 853) colCat = 'Minions';
+            else if (uiCatId === 86) colCat = 'Triple Triad Cards';
+            else if (uiCatId === 94) colCat = 'Orchestrion Rolls';
+
+            if (colCat && !seenRare.has(lowerName)) {
+              seenRare.add(lowerName);
+              rareDrops.push({
+                id: `${dutyId}-rare-${id}`,
+                itemId: id,
+                icon,
+                name,
+                category: colCat,
+                dropSource: colCat === 'Triple Triad Cards' ? 'Duty Completion / Coffer' : 'Boss Chest Drop',
+                expansion,
+                dutyId,
+                dutyName,
+                dutyType,
+              });
+              continue;
+            }
+
+            if (equipSlotId > 0) {
+              const slot = mapSlot(uiCatId, equipSlotId);
+              if (!slot) continue;
+              if (isNormalTrial && slot !== 'Weapon') continue;
+              if (seenGear.has(lowerName)) continue;
+              seenGear.add(lowerName);
+              const role = inferRole(name, uiCatId, f.ClassJobCategory?.fields?.Name || '');
+              gearDrops.push({
+                id: `${dutyId}-gear-${id}`,
+                itemId: id,
+                icon,
+                name,
+                role,
+                slot,
+                itemLevel: ilvl > 1 ? ilvl : fallbackIlvl,
+                dropSource: `${dutyName} ${role} Set`,
+              });
+            }
+          }
+
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({
+            success: true,
+            dutyId,
+            contentId,
+            patch,
+            unlockNote,
+            rareDrops,
+            gearDrops,
+            resolvedAt: Date.now(),
+          }));
+        } catch {
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ success: false, dutyId, contentId, rareDrops: [], gearDrops: [] }));
+        }
+      })();
       return;
     }
 
@@ -1561,6 +2055,29 @@ function sendUpdaterStatus(payload) {
 
 async function createWindow() {
   const appVersion = getAppVersion();
+  const iconCandidates =
+    process.platform === 'win32'
+      ? [
+          path.join(__dirname, 'icon.ico'),
+          path.join(__dirname, '..', 'build', 'icon.ico'),
+          path.join(__dirname, 'icon.png'),
+          path.join(__dirname, '..', 'public', 'icon.ico'),
+          path.join(__dirname, '..', 'dist', 'icon.ico'),
+        ]
+      : [
+          path.join(__dirname, 'icon.png'),
+          path.join(__dirname, '..', 'build', 'icon.png'),
+          path.join(__dirname, '..', 'public', 'icon.png'),
+          path.join(__dirname, '..', 'dist', 'icon.png'),
+        ];
+  const windowIcon = iconCandidates.find((p) => {
+    try {
+      return fs.existsSync(p);
+    } catch {
+      return false;
+    }
+  });
+
   mainWindow = new BrowserWindow({
     width: 1440,
     height: 920,
@@ -1568,6 +2085,7 @@ async function createWindow() {
     minHeight: 700,
     backgroundColor: '#06080E',
     title: `Eorzea Loot Ledger v${appVersion}`,
+    ...(windowIcon ? { icon: windowIcon } : {}),
     frame: false, // Custom frameless gaming companion window!
     titleBarStyle: 'hidden',
     autoHideMenuBar: true,
@@ -1692,6 +2210,9 @@ ipcMain.handle('updater-install', () => {
 });
 
 app.whenReady().then(async () => {
+  if (process.platform === 'win32') {
+    app.setAppUserModelId('com.eorzealootledger.app');
+  }
   startEmbeddedRelayServer();
   await createWindow();
 

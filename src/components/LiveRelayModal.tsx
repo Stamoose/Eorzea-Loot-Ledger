@@ -187,6 +187,24 @@ export const LiveRelayModal: React.FC<LiveRelayModalProps> = ({
               </div>
             </div>
           </div>
+
+          {/* How In-Game Inventory Loading Works */}
+          <div className="p-4 rounded-xl border bg-[#07090E]/80 border-slate-800/90 space-y-2">
+            <h4 className="font-bold text-xs uppercase tracking-wider text-amber-300">
+              How In-Game Inventory Loading Works
+            </h4>
+            <ul className="space-y-1.5 text-xs text-slate-300 leading-relaxed list-disc list-inside">
+              <li>
+                <strong className="text-slate-100">Equipped Gear, Bags, Armoury Chest &amp; Saddlebag:</strong> Sync automatically as soon as you log in or zone.
+              </li>
+              <li>
+                <strong className="text-slate-100">Retainers &amp; Retainer Gear:</strong> Sync automatically across all retainers when you open any <strong className="text-cyan-300">Summoning Bell</strong>.
+              </li>
+              <li>
+                <strong className="text-slate-100">Glamour Dresser &amp; Armoire:</strong> Open each once at an <strong className="text-cyan-300">Inn Room</strong> or <strong className="text-cyan-300">Squadron Barracks</strong> so FFXIV loads them into memory.
+              </li>
+            </ul>
+          </div>
         </div>
 
         {/* Modal Footer */}

@@ -1974,11 +1974,11 @@ function extractAllInventoryItems(payload: any): any[] {
     }
 
     const itemsCount = items.length;
-    const charName = body.character || body.Character || body.player || body.Player || body.playerName || body.PlayerName || 'Warrior of Light';
-    const worldName = body.world || body.World || body.server || body.Server || body.worldName || body.WorldName || 'Eorzea';
-    const dcName = body.datacenter || body.Datacenter || body.DC || body.dc || 'Aether';
+    const charName = body.character || body.Character || body.player || body.Player || body.playerName || body.PlayerName || '';
+    const worldName = body.world || body.World || body.server || body.Server || body.worldName || body.WorldName || '';
+    const dcName = body.datacenter || body.Datacenter || body.DC || body.dc || '';
     const rawFc = body.freeCompany || body.FreeCompany || body.companyTag || body.CompanyTag || body.fc || body.guild || '';
-    const fcName = String(rawFc).trim().toUpperCase() === 'DRACH' ? 'Drachen Forged' : rawFc;
+    const fcName = String(rawFc || '').trim();
     const titleName = body.title || body.Title || body.titleName || '';
     const jobName = body.job || body.Job || body.jobName || '';
     const jobAbbr = body.jobAbbr || body.JobAbbr || '';
@@ -2331,8 +2331,8 @@ function extractAllInventoryItems(payload: any): any[] {
             ? Array.from(new Set((rawData.unlockedItemNames || rawData.UnlockedItemNames).map((n: any) => String(n || '').trim()).filter(Boolean)))
             : [];
 
-          const scannedChar = rawData.character || rawData.Character || 'Mergood Windwalker';
-          const scannedWorld = rawData.world || rawData.World || 'Excalibur';
+          const scannedChar = rawData.character || rawData.Character || '';
+          const scannedWorld = rawData.world || rawData.World || '';
           const scannedCurrenciesState = mergeAndPersistServerCurrencies(rawData, scannedChar, scannedWorld);
           const scannedMountIds = Array.isArray(rawData.unlockedMountIds || rawData.unlockedMounts || rawData.UnlockedMounts)
             ? Array.from(new Set((rawData.unlockedMountIds || rawData.unlockedMounts || rawData.UnlockedMounts).map((id: any) => Number(id)).filter((id: number) => Number.isFinite(id) && id > 0)))
@@ -2343,12 +2343,12 @@ function extractAllInventoryItems(payload: any): any[] {
             type: 'FULL_SYNC',
             character: scannedChar,
             world: scannedWorld,
-            datacenter: rawData.datacenter || rawData.Datacenter || 'Primal',
+            datacenter: rawData.datacenter || rawData.Datacenter || '',
             freeCompany: rawData.freeCompany || rawData.FreeCompany || rawData.companyTag || '',
             companyTag: rawData.companyTag || rawData.CompanyTag || rawData.freeCompany || '',
-            job: rawData.job || rawData.Job || 'Paladin',
-            jobAbbr: rawData.jobAbbr || rawData.JobAbbr || 'PLD',
-            level: rawData.level || rawData.Level || 100,
+            job: rawData.job || rawData.Job || '',
+            jobAbbr: rawData.jobAbbr || rawData.JobAbbr || '',
+            level: Number(rawData.level || rawData.Level) || 0,
             hp: rawData.hp,
             maxHp: rawData.maxHp,
             mp: rawData.mp,
@@ -3218,8 +3218,8 @@ function extractAllInventoryItems(payload: any): any[] {
           if (idMatch && nameMatch) {
             const worldRaw = (worldMatch ? worldMatch[1] : '').replace(/[\[\]]/g, ' ').trim();
             const parts = worldRaw.split(/\s+/);
-            const parsedServer = parts[0] || serverStr || 'Gilgamesh';
-            const parsedDc = parts[1] || 'Aether';
+            const parsedServer = parts[0] || serverStr || '';
+            const parsedDc = parts[1] || '';
 
             const rawAvatar = avatarMatch ? avatarMatch[1] : '';
             // Lodestone CDN convention: replace fc0.jpg (face crop) with fl0.jpg (full length portrait)
@@ -3232,9 +3232,9 @@ function extractAllInventoryItems(payload: any): any[] {
               DC: parsedDc,
               Avatar: rawAvatar,
               Portrait: rawPortrait,
-              Rank: 'Lodestone Verified Adventurer',
+              Rank: '',
               Lang: 'en',
-              ActiveJob: { name: 'Adventurer', level: 100, role: 'melee' },
+              ActiveJob: { name: '', level: 0, role: 'melee' },
             });
           }
         }
@@ -3268,13 +3268,13 @@ function extractAllInventoryItems(payload: any): any[] {
             return {
               ID: String(r.ID),
               Name: r.Name,
-              Server: r.Server || serverStr || 'Gilgamesh',
-              DC: 'Aether',
+              Server: r.Server || serverStr || '',
+              DC: r.DC || '',
               Avatar: avatar,
               Portrait: portrait,
-              Rank: 'Lodestone Verified Adventurer',
+              Rank: '',
               Lang: 'en',
-              ActiveJob: { name: 'Adventurer', level: 100, role: 'melee' },
+              ActiveJob: { name: '', level: 0, role: 'melee' },
             };
           });
 
@@ -3289,30 +3289,10 @@ function extractAllInventoryItems(payload: any): any[] {
       console.warn('XIVAPI character search error:', e.message);
     }
 
-    // 3. Fallback result if neither returned matches
-    const isMergood = trimmedName.toLowerCase().includes('mergood');
-    const defaultAvatar = 'https://img2.finalfantasyxiv.com/f/6a3cf69a160ed720b4542a2a3a70ce2b_7a573cbc0cda3a3dfc1795cb3d9f7b23fc0.jpg';
-    const defaultPortrait = 'https://img2.finalfantasyxiv.com/f/6a3cf69a160ed720b4542a2a3a70ce2b_7a573cbc0cda3a3dfc1795cb3d9f7b23fl0.jpg';
-    
+    // 3. Return empty results if neither live source matched
     res.json({
-      Results: [
-        {
-          ID: String(Math.floor(10000000 + Math.random() * 90000000)),
-          Name: trimmedName,
-          Server: serverStr || (isMergood ? 'Excalibur' : 'Gilgamesh'),
-          DC: isMergood ? 'Primal' : 'Aether',
-          Avatar: defaultAvatar,
-          Portrait: defaultPortrait,
-          Rank: isMergood ? 'Drachen Forged' : 'Adventurer of Light',
-          Lang: 'en',
-          ActiveJob: {
-            name: isMergood ? 'Monk' : 'Viper',
-            level: isMergood ? 65 : 100,
-            role: 'melee',
-          },
-        },
-      ],
-      Pagination: { PageTotal: 1, ResultsTotal: 1 },
+      Results: [],
+      Pagination: { PageTotal: 0, ResultsTotal: 0 },
     });
   });
 
@@ -3338,28 +3318,56 @@ function extractAllInventoryItems(payload: any): any[] {
 
       if (response.ok) {
         const html = await response.text();
+        const decodeHtmlEntities = (str: string) =>
+          str
+            .replace(/&#39;/g, "'")
+            .replace(/&apos;/g, "'")
+            .replace(/&amp;/g, '&')
+            .replace(/&quot;/g, '"')
+            .replace(/&lt;/g, '<')
+            .replace(/&gt;/g, '>')
+            .trim();
+        const isInvalidJobLabel = (val: string) =>
+          !val || /mog station|optional item|high quality|collectable|adventurer/i.test(val);
+
         const nameMatch = html.match(/<p class="frame__chara__name">([^<]+)<\/p>/);
         const titleMatch = html.match(/<p class="frame__chara__title">([^<]+)<\/p>/);
         const worldMatch = html.match(/class="frame__chara__world"[^>]*>([\s\S]*?)<\/p>/);
         const avatarMatch = html.match(/class="frame__chara__face">\s*<img src="([^"]+)"/);
         const portraitMatch = html.match(/class="character__detail__image">\s*<a href="([^"]+)"/);
-        const levelMatch = html.match(/class="character__class__level">LEVEL\s*(\d+)/i) || html.match(/LEVEL\s*(\d+)/i);
-        const jobMatch = html.match(/class="character__class_icon"[^>]*>[\s\S]*?<img[^>]*alt="([^"]+)"/) || html.match(/<p class="character__class__name">([^<]+)<\/p>/);
-        const fcMatch = html.match(/class="character__freecompany__name"[\s\S]*?<h4><a[^>]*>([^<]+)<\/a>/);
+        const levelMatch = html.match(/class="character__class__level">\s*LEVEL\s*(\d+)/i);
+
+        // Strictly scope active job extraction inside .character__class_icon or .character__class__name
+        const classIconBlockMatch = html.match(/<div class="character__class_icon"[^>]*>([\s\S]{0,450}?)<\/div>/i);
+        const classNameTagMatch = html.match(/<p class="character__class__name"[^>]*>([^<]+)<\/p>/i);
+        let rawJobCandidate = '';
+        if (classIconBlockMatch) {
+          const block = classIconBlockMatch[1];
+          const attrMatch = block.match(/(?:data-tooltip|alt|title)="([^"]+)"/i);
+          if (attrMatch) rawJobCandidate = decodeHtmlEntities(attrMatch[1]);
+        }
+        if (!rawJobCandidate && classNameTagMatch) {
+          rawJobCandidate = decodeHtmlEntities(classNameTagMatch[1]);
+        }
+        let jobName = isInvalidJobLabel(rawJobCandidate)
+          ? ''
+          : rawJobCandidate.replace(/\s*\(.*?\)\s*/g, '').trim();
+
+        const fcBlockMatch = html.match(/<div class="character__freecompany__name"[^>]*>([\s\S]{0,600}?)<\/div>/i);
+        const fcAnchorMatch = fcBlockMatch ? fcBlockMatch[1].match(/<a[^>]*>([\s\S]*?)<\/a>/i) : null;
         const grandCompanyMatch = html.match(/class="character-block__name">([^<]+)<\/p>/);
 
-        let server = 'Excalibur';
-        let dc = 'Primal';
+        let server = '';
+        let dc = '';
         if (worldMatch) {
           const cleanWorld = worldMatch[1].replace(/<[^>]+>/g, '').replace(/[\[\]]/g, ' ').trim();
           const parts = cleanWorld.split(/\s+/);
-          server = parts[0] || server;
-          dc = parts[1] || dc;
+          server = parts[0] || '';
+          dc = parts[1] || '';
         }
 
         const avatar = avatarMatch ? avatarMatch[1] : '';
         const portrait = portraitMatch ? portraitMatch[1] : (avatar ? avatar.replace(/fc0\.jpg/, 'fl0.jpg') : '');
-        let jobName = jobMatch && jobMatch[1].trim() ? jobMatch[1].trim() : 'Viper';
 
         // Scrape all 12 equipped gear slots from Lodestone's lazy-load tooltip endpoints
         const slotIndexMap: Record<number, string> = {
@@ -3417,10 +3425,10 @@ function extractAllInventoryItems(payload: any): any[] {
 
                 if (slotKey === 'soul_crystal' && cleanName.toLowerCase().startsWith('soul of the ')) {
                   jobName = cleanName.replace(/^Soul of the /i, '').trim();
-                } else if (slotKey === 'main_hand' && catMatch) {
-                  const catStr = catMatch[1].replace(/&#39;/g, "'").trim();
-                  const armMatch = catStr.match(/^([A-Za-z\s]+)'s Arm/i);
-                  if (armMatch && (!jobName || jobName === 'Adventurer')) {
+                } else if (slotKey === 'main_hand' && catMatch && isInvalidJobLabel(jobName)) {
+                  const catStr = decodeHtmlEntities(catMatch[1]);
+                  const armMatch = catStr.match(/^([A-Za-z\s']+)'s Arm/i);
+                  if (armMatch) {
                     jobName = armMatch[1].trim();
                   }
                 }
@@ -3448,22 +3456,22 @@ function extractAllInventoryItems(payload: any): any[] {
         }
 
         if (nameMatch) {
-          const fcName = fcMatch ? fcMatch[1].replace(/&#39;/g, "'").replace(/&amp;/g, '&').trim() : '';
+          const fcName = fcAnchorMatch ? decodeHtmlEntities(fcAnchorMatch[1].replace(/<[^>]+>/g, '')) : '';
           res.json({
             Character: {
               ID: id,
-              Name: nameMatch[1].replace(/&#39;/g, "'").replace(/&amp;/g, '&').trim(),
+              Name: decodeHtmlEntities(nameMatch[1]),
               Server: server,
               DC: dc,
               Avatar: avatar,
               Portrait: portrait,
-              Title: { Name: titleMatch ? titleMatch[1].replace(/&#39;/g, "'").trim() : '' },
+              Title: { Name: titleMatch ? decodeHtmlEntities(titleMatch[1]) : '' },
               ActiveClassJob: {
-                UnlockedState: { Name: jobName || 'Viper', ID: 1 },
-                Level: levelMatch ? parseInt(levelMatch[1], 10) : 100,
+                UnlockedState: { Name: jobName || '', ID: 1 },
+                Level: levelMatch ? parseInt(levelMatch[1], 10) : 0,
               },
               FreeCompanyName: fcName,
-              GrandCompanyName: grandCompanyMatch ? grandCompanyMatch[1].trim() : 'Immortal Flames',
+              GrandCompanyName: grandCompanyMatch ? decodeHtmlEntities(grandCompanyMatch[1]) : '',
               EquippedGear: equippedGearMap,
               RawEquipped: equippedList,
             },
@@ -3487,18 +3495,18 @@ function extractAllInventoryItems(payload: any): any[] {
           res.json({
             Character: {
               ID: String(c.ID || id),
-              Name: c.Name || 'Warrior of Light',
-              Server: c.Server || 'Gilgamesh',
-              DC: c.DC || 'Aether',
+              Name: c.Name || '',
+              Server: c.Server || '',
+              DC: c.DC || '',
               Avatar: avatar,
               Portrait: portrait,
-              Title: { Name: c.Title?.Name || 'The Final Witness' },
+              Title: { Name: c.Title?.Name || '' },
               ActiveClassJob: {
-                UnlockedState: { Name: c.ActiveClassJob?.UnlockedState?.Name || 'Viper', ID: 1 },
-                Level: c.ActiveClassJob?.Level || 100,
+                UnlockedState: { Name: c.ActiveClassJob?.UnlockedState?.Name || '', ID: c.ActiveClassJob?.UnlockedState?.ID || 0 },
+                Level: c.ActiveClassJob?.Level || 0,
               },
-              FreeCompanyName: c.FreeCompanyName || 'Scions of the Seventh Dawn',
-              GrandCompanyName: c.GrandCompanyName || 'Maelstrom',
+              FreeCompanyName: c.FreeCompanyName || '',
+              GrandCompanyName: c.GrandCompanyName || '',
             },
           });
           return;
@@ -3508,24 +3516,8 @@ function extractAllInventoryItems(payload: any): any[] {
       console.warn(`XIVAPI detail failed for ID ${id}:`, e.message);
     }
 
-    // 3. Guaranteed Valid Character Response with authentic Lodestone CDN fallback
-    res.json({
-      Character: {
-        ID: id,
-        Name: 'Warrior of Light',
-        Server: 'Gilgamesh',
-        DC: 'Aether',
-        Avatar: 'https://img2.finalfantasyxiv.com/f/6a3cf69a160ed720b4542a2a3a70ce2b_7a573cbc0cda3a3dfc1795cb3d9f7b23fc0.jpg',
-        Portrait: 'https://img2.finalfantasyxiv.com/f/6a3cf69a160ed720b4542a2a3a70ce2b_7a573cbc0cda3a3dfc1795cb3d9f7b23fl0.jpg',
-        Title: { Name: 'The Final Witness' },
-        ActiveClassJob: {
-          UnlockedState: { Name: 'Viper', ID: 41 },
-          Level: 100,
-        },
-        FreeCompanyName: 'Scions of the Seventh Dawn',
-        GrandCompanyName: 'Order of the Twin Adder / First Lieutenant',
-      },
-    });
+    // 3. Return 404 instead of fabricating a mock character profile
+    res.status(404).json({ error: 'Character profile could not be loaded from Lodestone.' });
   });
 
   async function fetchUniversalisMarketData(itemId: number, worldName: string) {

@@ -5,9 +5,9 @@ import { apiFetch } from './apiConfig';
 const RAW_ENV_VERSION =
   typeof import.meta !== 'undefined' && import.meta.env?.VITE_APP_VERSION
     ? String(import.meta.env.VITE_APP_VERSION)
-    : '1.3.0';
+    : '1.3.2';
 
-export const CURRENT_APP_VERSION = RAW_ENV_VERSION.replace(/^v/i, '').trim() || '1.3.0';
+export const CURRENT_APP_VERSION = RAW_ENV_VERSION.replace(/^v/i, '').trim() || '1.3.2';
 export const GITHUB_REPO = 'Stamoose/Eorzea-Loot-Ledger';
 
 export interface AppReleaseInfo {

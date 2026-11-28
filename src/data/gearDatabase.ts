@@ -1059,17 +1059,17 @@ export const PRESET_GEAR_SETS: CharacterGearSet[] = [
     },
   },
   {
-    id: 'mergood-viper',
-    characterName: 'Mergood Windwalker',
+    id: 'template-viper',
+    characterName: '',
     job: 'Viper',
     jobAbbr: 'VPR',
     role: 'melee',
     level: 100,
-    server: 'Gilgamesh',
-    datacenter: 'Aether',
-    title: 'Vanguard Champion',
-    avatarUrl: 'https://img2.finalfantasyxiv.com/f/6a3cf69a160ed720b4542a2a3a70ce2b_7a573cbc0cda3a3dfc1795cb3d9f7b23fc0.jpg',
-    characterArtworkUrl: 'https://img2.finalfantasyxiv.com/f/6a3cf69a160ed720b4542a2a3a70ce2b_7a573cbc0cda3a3dfc1795cb3d9f7b23fl0.jpg',
+    server: '',
+    datacenter: '',
+    title: '',
+    avatarUrl: '',
+    characterArtworkUrl: '',
     averageItemLevel: 775,
     statsHud: {
       hp: 171450,
@@ -2411,25 +2411,14 @@ export function buildDynamicGearSetFromLodestone(character: LodestoneCharacter):
     mainHandName: character.equippedGear?.main_hand?.name,
     fallbackRole: character.activeJob?.role,
   });
-  const job = character.activeJob?.name ? initialProfile.name : 'Monk';
+  const job = character.activeJob?.name ? initialProfile.name : '';
   const jobLower = job.toLowerCase();
-  const charName = character.name || 'Warrior of Light';
+  const charName = character.name || '';
 
-  // Find the closest base archetype template
-  let baseTemplate = PRESET_GEAR_SETS[1]; // default
-  if (initialProfile.role === 'tank') {
-    baseTemplate = PRESET_GEAR_SETS[0]; // Tank/Paladin
-  } else if (initialProfile.role === 'magic_ranged' || initialProfile.role === 'healer') {
-    baseTemplate = PRESET_GEAR_SETS[2]; // Caster/Pictomancer
-  } else {
-    baseTemplate = PRESET_GEAR_SETS[1]; // Viper/Melee/Monk
-  }
+  const photoUrl = character.portrait || character.avatar || '';
+  const soulCrystalIcon = job ? (JOB_SOUL_CRYSTAL_ICONS[job] || 'https://xivapi.com/i/062000/062102.png') : '';
 
-  const photoUrl = character.portrait || character.avatar || 'https://img2.finalfantasyxiv.com/f/6a3cf69a160ed720b4542a2a3a70ce2b_7a573cbc0cda3a3dfc1795cb3d9f7b23fl0.jpg';
-
-  const soulCrystalIcon = JOB_SOUL_CRYSTAL_ICONS[job] || 'https://xivapi.com/i/062000/062102.png';
-
-  // 1. Check if we have LIVE equipped gear from Dalamud sync
+  // 1. Strictly use LIVE equipped gear from Lodestone or Dalamud sync (never fabricate gear from presets or another character)
   const liveEquipped = character.equippedGear || {};
   const rawList = Array.isArray(character.rawEquipped) ? character.rawEquipped : [];
   const hasLiveEquipped = Object.keys(liveEquipped).length > 0 || rawList.length > 0;
@@ -2453,7 +2442,7 @@ export function buildDynamicGearSetFromLodestone(character: LodestoneCharacter):
   const slots: Partial<Record<GearSlotKey, GearItem>> = {};
 
   if (hasLiveEquipped) {
-    // Populate directly from live equipped dictionary or raw list
+    const effectiveJobForUpgrades = job || initialProfile.name || 'Adventurer';
     const rawBySlot: Record<string, any> = {};
     rawList.forEach((r: any) => {
       const k = (r.slot || r.Slot || '').toLowerCase();
@@ -2479,7 +2468,7 @@ export function buildDynamicGearSetFromLodestone(character: LodestoneCharacter):
           : directItem.itemLevel;
         const finalIlvl = inferGearItemLevel(finalName, candidateIlvl, slotKey, character.activeJob?.level || 100);
 
-        const dynamicUpgrades = generateDynamicUpgradesForGear(slotKey, finalName, finalIlvl, job);
+        const dynamicUpgrades = generateDynamicUpgradesForGear(slotKey, finalName, finalIlvl, effectiveJobForUpgrades);
 
         slots[slotKey] = {
           ...directItem,
@@ -2503,7 +2492,7 @@ export function buildDynamicGearSetFromLodestone(character: LodestoneCharacter):
 
         const name = (resolved && resolved.name && !resolved.name.startsWith('Item #'))
           ? resolved.name
-          : (rawEntry.name || rawEntry.itemName || (rawId ? `Item #${rawId}` : `${job} Gear`));
+          : (rawEntry.name || rawEntry.itemName || (rawId ? `Item #${rawId}` : `${effectiveJobForUpgrades} Gear`));
         const candidateIlvl = (resolved && resolved.itemLevel && resolved.itemLevel > 1 && resolved.itemLevel !== 400 && resolved.itemLevel !== 710)
           ? resolved.itemLevel
           : Number(rawEntry.itemLevel ?? rawEntry.ItemLevel);
@@ -2513,7 +2502,7 @@ export function buildDynamicGearSetFromLodestone(character: LodestoneCharacter):
           : (rawEntry.icon || (rawId ? getSmartIconFallback(name, rawId) : SLOT_DEFAULT_ICONS[slotKey]));
         const isHQ = Boolean(rawEntry.isHQ || rawEntry.IsHQ);
 
-        const dynamicUpgrades = generateDynamicUpgradesForGear(slotKey, name, itemLvl, job);
+        const dynamicUpgrades = generateDynamicUpgradesForGear(slotKey, name, itemLvl, effectiveJobForUpgrades);
 
         slots[slotKey] = {
           id: `live-${slotKey}-${rawId}`,
@@ -2534,8 +2523,8 @@ export function buildDynamicGearSetFromLodestone(character: LodestoneCharacter):
       }
     });
 
-    // Ensure soul crystal is present for combat jobs
-    if (!slots.soul_crystal && initialProfile.role !== 'crafter' && initialProfile.role !== 'gatherer') {
+    // Ensure soul crystal is present for combat jobs when live gear is loaded
+    if (!slots.soul_crystal && job && initialProfile.role !== 'crafter' && initialProfile.role !== 'gatherer') {
       slots.soul_crystal = {
         id: `${jobLower}-soul-crystal`,
         name: `Soul of the ${job}`,
@@ -2552,196 +2541,6 @@ export function buildDynamicGearSetFromLodestone(character: LodestoneCharacter):
     }
   }
 
-  // If no live equipped gear or missing slots, populate from archetype template
-  if (Object.keys(slots).length < 5) {
-    const level = character.activeJob?.level || 100;
-    const isMergood = charName.toLowerCase().includes('mergood');
-
-    slots.main_hand = {
-      id: `${jobLower}-weapon`,
-      name: isMergood ? "Courtly Lover's Twinfangs" : baseTemplate.slots.main_hand?.name || `Courtly Lover's ${job} Arm`,
-      slot: 'main_hand',
-      slotLabel: 'Main Hand',
-      itemLevel: isMergood ? 770 : baseTemplate.slots.main_hand?.itemLevel || (level >= 100 ? 770 : level * 7),
-      equipLevel: level,
-      rarity: 'rare',
-      icon: isMergood ? 'https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F037000%2F037456_hr1.tex&format=png' : (baseTemplate.slots.main_hand?.icon || SLOT_DEFAULT_ICONS.main_hand),
-      gameTag: 'FFXIV',
-      shortSummary: isMergood ? 'ilvl 770 • Patch 7.4 Mastercraft' : `ilvl ${level >= 100 ? 770 : level * 7}, Primary Stat +495`,
-      upgrades: generateDynamicUpgradesForGear('main_hand', isMergood ? "Courtly Lover's Twinfangs" : `Courtly Lover's ${job} Arm`, level >= 100 ? 770 : level * 7, job),
-    };
-
-    slots.head = {
-      id: `${jobLower}-head`,
-      name: isMergood ? 'Bygone Brass Cap of Scouting' : baseTemplate.slots.head?.name || 'Bygone Brass Headgear',
-      slot: 'head',
-      slotLabel: 'Head',
-      itemLevel: isMergood ? 780 : (level >= 100 ? 780 : level * 7),
-      equipLevel: level,
-      rarity: 'rare',
-      icon: isMergood ? 'https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F056000%2F056920_hr1.tex&format=png' : (baseTemplate.slots.head?.icon || SLOT_DEFAULT_ICONS.head),
-      gameTag: 'FFXIV',
-      shortSummary: 'ilvl 780 • Tomestones of Mnemonics',
-      upgrades: generateDynamicUpgradesForGear('head', isMergood ? 'Bygone Brass Cap of Scouting' : 'Bygone Brass Headgear', level >= 100 ? 780 : level * 7, job),
-    };
-
-    slots.body = {
-      id: `${jobLower}-body`,
-      name: isMergood ? 'Bygone Brass Jacket of Scouting' : baseTemplate.slots.body?.name || 'Bygone Brass Cuirass',
-      slot: 'body',
-      slotLabel: 'Body',
-      itemLevel: isMergood ? 780 : (level >= 100 ? 780 : level * 7),
-      equipLevel: level,
-      rarity: 'rare',
-      icon: isMergood ? 'https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F057000%2F057340_hr1.tex&format=png' : (baseTemplate.slots.body?.icon || SLOT_DEFAULT_ICONS.body),
-      gameTag: 'FFXIV',
-      shortSummary: 'ilvl 780 • Tomestones of Mnemonics',
-      upgrades: generateDynamicUpgradesForGear('body', isMergood ? 'Bygone Brass Jacket of Scouting' : 'Bygone Brass Cuirass', level >= 100 ? 780 : level * 7, job),
-    };
-
-    slots.hands = {
-      id: `${jobLower}-hands`,
-      name: isMergood ? 'Bygone Brass Clawtips of Scouting' : baseTemplate.slots.hands?.name || 'Bygone Brass Gauntlets',
-      slot: 'hands',
-      slotLabel: 'Hands',
-      itemLevel: isMergood ? 780 : (level >= 100 ? 780 : level * 7),
-      equipLevel: level,
-      rarity: 'rare',
-      icon: isMergood ? 'https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F056000%2F056423_hr1.tex&format=png' : (baseTemplate.slots.hands?.icon || SLOT_DEFAULT_ICONS.hands),
-      gameTag: 'FFXIV',
-      shortSummary: 'ilvl 780 • Tomestones of Mnemonics',
-      upgrades: generateDynamicUpgradesForGear('hands', isMergood ? 'Bygone Brass Clawtips of Scouting' : 'Bygone Brass Gauntlets', level >= 100 ? 780 : level * 7, job),
-    };
-
-    slots.legs = {
-      id: `${jobLower}-legs`,
-      name: isMergood ? 'Bygone Brass Brais of Scouting' : baseTemplate.slots.legs?.name || 'Bygone Brass Brais',
-      slot: 'legs',
-      slotLabel: 'Legs',
-      itemLevel: isMergood ? 780 : (level >= 100 ? 780 : level * 7),
-      equipLevel: level,
-      rarity: 'rare',
-      icon: isMergood ? 'https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F057000%2F057442_hr1.tex&format=png' : (baseTemplate.slots.legs?.icon || SLOT_DEFAULT_ICONS.legs),
-      gameTag: 'FFXIV',
-      shortSummary: 'ilvl 780 • Tomestones of Mnemonics',
-      upgrades: generateDynamicUpgradesForGear('legs', isMergood ? 'Bygone Brass Brais of Scouting' : 'Bygone Brass Brais', level >= 100 ? 780 : level * 7, job),
-    };
-
-    slots.feet = {
-      id: `${jobLower}-feet`,
-      name: isMergood ? 'Bygone Brass Sabatons of Scouting' : baseTemplate.slots.feet?.name || 'Bygone Brass Sabatons',
-      slot: 'feet',
-      slotLabel: 'Feet',
-      itemLevel: isMergood ? 780 : (level >= 100 ? 780 : level * 7),
-      equipLevel: level,
-      rarity: 'rare',
-      icon: isMergood ? 'https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F057000%2F057933_hr1.tex&format=png' : (baseTemplate.slots.feet?.icon || SLOT_DEFAULT_ICONS.feet),
-      gameTag: 'FFXIV',
-      shortSummary: 'ilvl 780 • Tomestones of Mnemonics',
-      upgrades: generateDynamicUpgradesForGear('feet', isMergood ? 'Bygone Brass Sabatons of Scouting' : 'Bygone Brass Sabatons', level >= 100 ? 780 : level * 7, job),
-    };
-
-    slots.soul_crystal = {
-      id: `${jobLower}-soul-crystal`,
-      name: `Soul of the ${job}`,
-      slot: 'soul_crystal',
-      slotLabel: 'Soul Crystal',
-      itemLevel: 1,
-      equipLevel: 30,
-      rarity: 'rare',
-      icon: soulCrystalIcon,
-      gameTag: 'FFXIV',
-      shortSummary: `Soul Crystal • Lv ${character.activeJob?.level || 100}`,
-      upgrades: [],
-    };
-
-    slots.ears = {
-      id: `${jobLower}-ears`,
-      name: isMergood ? "Courtly Lover's Earrings of Aiming" : baseTemplate.slots.ears?.name || "Courtly Lover's Earrings",
-      slot: 'ears',
-      slotLabel: 'Earrings',
-      itemLevel: isMergood ? 770 : (level >= 100 ? 770 : level * 7),
-      equipLevel: level,
-      rarity: 'rare',
-      icon: isMergood ? 'https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F055000%2F055565_hr1.tex&format=png' : (baseTemplate.slots.ears?.icon || SLOT_DEFAULT_ICONS.ears),
-      gameTag: 'FFXIV',
-      shortSummary: 'ilvl 770 • Patch 7.4 Mastercraft',
-      upgrades: generateDynamicUpgradesForGear('ears', isMergood ? "Courtly Lover's Earrings of Aiming" : "Courtly Lover's Earrings", level >= 100 ? 770 : level * 7, job),
-    };
-
-    slots.neck = {
-      id: `${jobLower}-neck`,
-      name: isMergood ? "Courtly Lover's Choker of Aiming" : baseTemplate.slots.neck?.name || "Courtly Lover's Choker",
-      slot: 'neck',
-      slotLabel: 'Necklace',
-      itemLevel: isMergood ? 770 : (level >= 100 ? 770 : level * 7),
-      equipLevel: level,
-      rarity: 'rare',
-      icon: isMergood ? 'https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F055000%2F055110_hr1.tex&format=png' : (baseTemplate.slots.neck?.icon || SLOT_DEFAULT_ICONS.neck),
-      gameTag: 'FFXIV',
-      shortSummary: 'ilvl 770 • Patch 7.4 Mastercraft',
-      upgrades: generateDynamicUpgradesForGear('neck', isMergood ? "Courtly Lover's Choker of Aiming" : "Courtly Lover's Choker", level >= 100 ? 770 : level * 7, job),
-    };
-
-    slots.wrists = {
-      id: `${jobLower}-wrists`,
-      name: isMergood ? "Courtly Lover's Wristlet of Aiming" : baseTemplate.slots.wrists?.name || "Courtly Lover's Wristlet",
-      slot: 'wrists',
-      slotLabel: 'Bracelets',
-      itemLevel: isMergood ? 770 : (level >= 100 ? 770 : level * 7),
-      equipLevel: level,
-      rarity: 'rare',
-      icon: isMergood ? 'https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F055000%2F055908_hr1.tex&format=png' : (baseTemplate.slots.wrists?.icon || SLOT_DEFAULT_ICONS.wrists),
-      gameTag: 'FFXIV',
-      shortSummary: 'ilvl 770 • Patch 7.4 Mastercraft',
-      upgrades: generateDynamicUpgradesForGear('wrists', isMergood ? "Courtly Lover's Wristlet of Aiming" : "Courtly Lover's Wristlet", level >= 100 ? 770 : level * 7, job),
-    };
-
-    slots.right_ring = {
-      id: `${jobLower}-right-ring`,
-      name: isMergood ? "Courtly Lover's Ring of Aiming" : baseTemplate.slots.right_ring?.name || "Courtly Lover's Ring",
-      slot: 'right_ring',
-      slotLabel: 'Right Ring',
-      itemLevel: isMergood ? 770 : (level >= 100 ? 770 : level * 7),
-      equipLevel: level,
-      rarity: 'rare',
-      icon: isMergood ? 'https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F054000%2F054761_hr1.tex&format=png' : (baseTemplate.slots.right_ring?.icon || SLOT_DEFAULT_ICONS.right_ring),
-      gameTag: 'FFXIV',
-      shortSummary: 'ilvl 770 • Patch 7.4 Mastercraft',
-      upgrades: generateDynamicUpgradesForGear('right_ring', isMergood ? "Courtly Lover's Ring of Aiming" : "Courtly Lover's Ring", level >= 100 ? 770 : level * 7, job),
-    };
-
-    slots.left_ring = {
-      id: `${jobLower}-left-ring`,
-      name: isMergood ? "Courtly Lover's Ring of Aiming" : baseTemplate.slots.left_ring?.name || 'Bygone Brass Ring',
-      slot: 'left_ring',
-      slotLabel: 'Left Ring',
-      itemLevel: isMergood ? 770 : (level >= 100 ? 780 : level * 7),
-      equipLevel: level,
-      rarity: 'rare',
-      icon: isMergood ? 'https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F054000%2F054761_hr1.tex&format=png' : (baseTemplate.slots.left_ring?.icon || SLOT_DEFAULT_ICONS.left_ring),
-      gameTag: 'FFXIV',
-      shortSummary: isMergood ? 'ilvl 770 • Patch 7.4 Mastercraft' : 'ilvl 780 • Tomestones of Mnemonics',
-      upgrades: generateDynamicUpgradesForGear('left_ring', isMergood ? "Courtly Lover's Ring of Aiming" : 'Bygone Brass Ring', level >= 100 ? 770 : level * 7, job),
-    };
-
-    if (jobLower.includes('paladin')) {
-      slots.off_hand = {
-        id: 'pld-shield',
-        name: "Courtly Lover's Shield",
-        slot: 'off_hand',
-        slotLabel: 'Off Hand',
-        itemLevel: level >= 100 ? 770 : 660,
-        equipLevel: level,
-        rarity: 'rare',
-        icon: SLOT_DEFAULT_ICONS.off_hand,
-        gameTag: 'FFXIV',
-        shortSummary: 'Block Strength 850',
-        upgrades: [],
-      };
-    }
-  }
-
   const resolvedProfile = resolveJobProfile({
     jobName: character.activeJob?.name || job,
     soulCrystalName: slots.soul_crystal?.name,
@@ -2751,13 +2550,13 @@ export function buildDynamicGearSetFromLodestone(character: LodestoneCharacter):
   const role = resolvedProfile.role;
   const jobAbbr = resolvedProfile.abbr;
 
-  // Calculate dynamic average item level
+  // Calculate dynamic average item level strictly from real equipped slots
   const nonCrystalSlots = Object.entries(slots).filter(([key, s]) => key !== 'soul_crystal' && Boolean(s && s.itemLevel && s.itemLevel > 1));
   const avgIL = nonCrystalSlots.length > 0
     ? Math.round(nonCrystalSlots.reduce((sum, [, s]) => sum + (s?.itemLevel || 0), 0) / nonCrystalSlots.length)
-    : (baseTemplate.averageItemLevel || 715);
+    : 0;
 
-  const activeLv = character.activeJob?.level || 100;
+  const activeLv = character.activeJob?.level || 0;
   const usesDex =
     resolvedProfile.statCategory === 'phys_ranged' ||
     resolvedProfile.statCategory === 'melee_dex';
@@ -2768,13 +2567,14 @@ export function buildDynamicGearSetFromLodestone(character: LodestoneCharacter):
   const isCrafter = resolvedProfile.statCategory === 'crafter';
   const isGatherer = resolvedProfile.statCategory === 'gatherer';
 
-  const ilScale = avgIL >= 700 ? Math.max(0.9, avgIL / 775) : Math.max(0.25, avgIL / 775);
-  const lvScale = activeLv >= 100 ? 1 : Math.max(0.2, activeLv / 100);
+  const hasGearAndLevel = avgIL > 0 && activeLv > 0;
+  const ilScale = hasGearAndLevel ? (avgIL >= 700 ? Math.max(0.9, avgIL / 775) : Math.max(0.25, avgIL / 775)) : 0;
+  const lvScale = activeLv >= 100 ? 1 : (activeLv > 0 ? Math.max(0.2, activeLv / 100) : 0);
   const combinedScale = ilScale * lvScale;
 
   const computedDefaultStats = {
     hp: Math.round((isTank ? 248500 : isHealer || usesInt ? 156800 : 171450) * combinedScale),
-    mp: 10000,
+    mp: hasGearAndLevel ? 10000 : 0,
     str: Math.round((usesDex || usesInt || usesMnd ? 390 : 5785) * combinedScale),
     dex: usesDex ? Math.round(5785 * combinedScale) : undefined,
     int: usesInt ? Math.round(5740 * combinedScale) : undefined,
@@ -2831,13 +2631,13 @@ export function buildDynamicGearSetFromLodestone(character: LodestoneCharacter):
   return {
     id: `lodestone-${character.id || 'active'}`,
     characterName: charName,
-    job: resolvedProfile.name,
-    jobAbbr,
+    job: job ? resolvedProfile.name : '',
+    jobAbbr: job ? jobAbbr : '',
     role,
-    level: character.activeJob?.level || 100,
-    server: character.server || 'Gilgamesh',
-    datacenter: character.datacenter || 'Aether',
-    title: character.title || character.freeCompany || (character.companyTag ? `«${character.companyTag}»` : 'The Final Witness'),
+    level: activeLv,
+    server: character.server || '',
+    datacenter: character.datacenter || '',
+    title: character.title || '',
     avatarUrl: character.avatar || photoUrl,
     characterArtworkUrl: photoUrl,
     averageItemLevel: avgIL,
@@ -2847,27 +2647,18 @@ export function buildDynamicGearSetFromLodestone(character: LodestoneCharacter):
 }
 
 export function getGearSetForCharacter(characterName: string, jobName: string): CharacterGearSet {
-  // Check if there is an exact preset
-  const match = PRESET_GEAR_SETS.find(
-    (g) =>
-      g.characterName.toLowerCase() === characterName.toLowerCase() ||
-      g.job.toLowerCase() === jobName.toLowerCase()
-  );
-  if (match) return match;
-
-  // Build dynamic gear set matching character & job
   return buildDynamicGearSetFromLodestone({
-    id: 'default-active',
+    id: 'active',
     name: characterName,
-    server: characterName.toLowerCase().includes('mergood') ? 'Excalibur' : 'Gilgamesh',
-    datacenter: characterName.toLowerCase().includes('mergood') ? 'Primal' : 'Aether',
-    title: characterName.toLowerCase().includes('mergood') ? 'Drachen Forged' : 'The Final Witness',
-    avatar: 'https://img2.finalfantasyxiv.com/f/6a3cf69a160ed720b4542a2a3a70ce2b_7a573cbc0cda3a3dfc1795cb3d9f7b23fc0.jpg',
-    portrait: 'https://img2.finalfantasyxiv.com/f/6a3cf69a160ed720b4542a2a3a70ce2b_7a573cbc0cda3a3dfc1795cb3d9f7b23fl0.jpg',
+    server: '',
+    datacenter: '',
+    title: '',
+    avatar: '',
+    portrait: '',
     lastSynced: new Date().toISOString(),
     activeJob: {
-      name: jobName || (characterName.toLowerCase().includes('mergood') ? 'Monk' : 'Viper'),
-      level: characterName.toLowerCase().includes('mergood') ? 65 : 100,
+      name: jobName || '',
+      level: 0,
       role: 'melee',
     },
   });

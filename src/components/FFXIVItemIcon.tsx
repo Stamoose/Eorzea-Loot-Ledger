@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Shield,
   Hammer,
@@ -159,13 +159,23 @@ export const FFXIVItemIcon: React.FC<FFXIVItemIconProps> = React.memo(({
   const validPropIcon = icon && icon.trim() !== '' && !icon.includes('020000/020001.png') && !isSuspectIcon && !permanentlyFailedIconUrls.has(icon) ? icon : null;
   const initialUrl = validPropIcon || (isDbIconValid ? dbMatch!.icon : null) || (cachedUrl && !permanentlyFailedIconUrls.has(cachedUrl) ? cachedUrl : null);
   const [activeUrl, setActiveUrl] = useState<string | null>(initialUrl);
+  const prevCacheKeyRef = useRef<string>(cacheKey);
 
-  // Sync if props change
+  // Sync if props or item identity change
   useEffect(() => {
     const directUrl = (icon && icon.trim() !== '' && !icon.includes('020000/020001.png') && !isSuspectIcon && !permanentlyFailedIconUrls.has(icon) ? icon : null)
       || (isDbIconValid ? dbMatch!.icon : null)
       || (cachedUrl && !permanentlyFailedIconUrls.has(cachedUrl) ? cachedUrl : null);
-    
+
+    if (prevCacheKeyRef.current !== cacheKey) {
+      prevCacheKeyRef.current = cacheKey;
+      setDynamicIcon(null);
+      setFallbackQueue([]);
+      setFailedUrl(null);
+      setActiveUrl(directUrl);
+      return;
+    }
+
     if (directUrl && directUrl !== activeUrl && !permanentlyFailedIconUrls.has(directUrl)) {
       setActiveUrl(directUrl);
       setFallbackQueue([]);
@@ -241,7 +251,37 @@ export const FFXIVItemIcon: React.FC<FFXIVItemIconProps> = React.memo(({
           } catch {}
         }
 
-        // 3. GarlandTools client-side text search fallback
+        // 3. Direct XIVAPI v2 name search fallback (crisp _hr1 icons)
+        if (name && !name.startsWith('Item #')) {
+          try {
+            const cleanQ = name.replace(/"/g, '');
+            const v2Res = await fetch(
+              `https://v2.xivapi.com/api/search?sheets=Item&query=${encodeURIComponent(`Name~"${cleanQ}"`)}&fields=Name,Icon,EquipSlotCategory.row_id&limit=6`
+            );
+            if (v2Res.ok) {
+              const v2Json = await v2Res.json();
+              const list = Array.isArray(v2Json?.results) ? v2Json.results : [];
+              if (list.length > 0) {
+                const lower = name.trim().toLowerCase();
+                const found =
+                  list.find((r: any) => String(r?.fields?.Name || '').toLowerCase() === lower && Number(r?.fields?.EquipSlotCategory?.row_id || 0) > 0) ||
+                  list.find((r: any) => String(r?.fields?.Name || '').toLowerCase() === lower) ||
+                  list[0];
+                const iconPath = found?.fields?.Icon?.path_hr1 || found?.fields?.Icon?.path || '';
+                if (iconPath) {
+                  const fetchedIcon = `https://v2.xivapi.com/api/asset?path=${encodeURIComponent(iconPath)}&format=png`;
+                  if (!permanentlyFailedIconUrls.has(fetchedIcon)) {
+                    dynamicIconCache.set(cacheKey, fetchedIcon);
+                    dynamicIconCache.set(nameCacheKey, fetchedIcon);
+                    return fetchedIcon;
+                  }
+                }
+              }
+            }
+          } catch {}
+        }
+
+        // 4. GarlandTools client-side text search fallback (rendered via XIVAPI v2 _hr1 asset URL)
         if (name && !name.startsWith('Item #')) {
           const res = await fetch(`https://www.garlandtools.org/api/search.php?text=${encodeURIComponent(name)}&lang=en&type=item`);
           if (res.ok) {
@@ -249,7 +289,10 @@ export const FFXIVItemIcon: React.FC<FFXIVItemIconProps> = React.memo(({
             if (Array.isArray(list) && list.length > 0) {
               const found = list.find((x: any) => x.obj?.n?.toLowerCase() === name.toLowerCase()) || list[0];
               if (found && found.obj && found.obj.c) {
-                const fetchedIcon = `https://www.garlandtools.org/files/icons/item/${found.obj.c}.png`;
+                const iconNum = Number(found.obj.c);
+                const folder = String(Math.floor(iconNum / 1000) * 1000).padStart(6, '0');
+                const padded = String(iconNum).padStart(6, '0');
+                const fetchedIcon = `https://v2.xivapi.com/api/asset?path=${encodeURIComponent(`ui/icon/${folder}/${padded}_hr1.tex`)}&format=png`;
                 if (!permanentlyFailedIconUrls.has(fetchedIcon)) {
                   dynamicIconCache.set(cacheKey, fetchedIcon);
                   dynamicIconCache.set(nameCacheKey, fetchedIcon);

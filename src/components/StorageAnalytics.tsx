@@ -3,7 +3,6 @@ import {
   PieChart,
   Coins,
   Shield,
-  Award,
   Layers,
   HardDrive,
   History,
@@ -278,15 +277,83 @@ export const StorageAnalytics: React.FC<StorageAnalyticsProps> = ({
     }, 0);
   }, [inventory, cachedPrices, worldName]);
 
-  const totalGcSeals = inventory.reduce((acc, curr) => {
-    if (curr?.item?.utility?.grandCompany?.sealValue) {
-      return acc + curr.item.utility.grandCompany.sealValue * (curr.quantity || 1);
-    }
-    return acc;
-  }, 0);
+  const { totalGcSeals, eligibleGcPieceCount } = useMemo(() => {
+    const eligibleContainers = new Set<StorageLocation>([
+      'inventory_1',
+      'inventory_2',
+      'inventory_3',
+      'inventory_4',
+      'armory_chest',
+    ]);
 
-  const goalsList = inventory.filter((s) => (s?.targetGoalQuantity || 0) > 0);
-  const completedGoals = goalsList.filter((s) => (s?.quantity || 0) >= (s?.targetGoalQuantity || 0));
+    let seals = 0;
+    let pieces = 0;
+
+    inventory.forEach((curr) => {
+      if (!curr?.item || !eligibleContainers.has(curr.location)) return;
+      const qty = curr.quantity || 1;
+
+      if (curr.item.utility?.grandCompany?.sealValue && curr.item.utility.grandCompany.sealValue > 0) {
+        seals += curr.item.utility.grandCompany.sealValue * qty;
+        pieces += qty;
+        return;
+      }
+
+      const ilvl = Number(curr.item.itemLevel || 0);
+      if (ilvl <= 1) return;
+
+      const isEquipContainer = curr.location === 'armory_chest';
+      const effectiveCategory = isEquipContainer
+        ? 'Gear & Glamour'
+        : curr.item.uiCategory ||
+          (curr.item.category &&
+          curr.item.category !== 'Gear & Glamour' &&
+          curr.item.category !== 'Miscellany & Salvage'
+            ? curr.item.category
+            : undefined);
+
+      const cls = classifyFFXIVItem(
+        curr.item.name || '',
+        effectiveCategory,
+        curr.item.itemLevel,
+        isEquipContainer || curr.item.uiCategory
+          ? curr.item.equipLevel
+          : (curr.item.equipLevel || 0) > 1
+          ? curr.item.equipLevel
+          : 0,
+        curr.item.utility?.marketBoard?.isTradable,
+        curr.isHQ,
+        true,
+        curr.item.utility?.patchVersion,
+        curr.item.description
+      );
+
+      const metadataText = [
+        curr.item.utility?.verdictLabel,
+        curr.item.utility?.actionLabel,
+        curr.item.utility?.sourceBadge,
+        curr.item.utility?.sourceOrigin,
+        curr.item.category,
+        cls.sourceBadge,
+        cls.actionLabel,
+        cls.sourceOrigin,
+      ]
+        .filter(Boolean)
+        .join(' ');
+
+      const isEligibleGcGear =
+        /expert delivery|gc turn-?in|duty loot gear|tomestone gear|combat gear/i.test(metadataText) &&
+        !cls.relicInfo &&
+        (cls.authenticCategory === 'Gear & Glamour' || curr.item.category === 'Gear & Glamour');
+
+      if (isEligibleGcGear) {
+        seals += Math.round(ilvl * 5.75) * qty;
+        pieces += qty;
+      }
+    });
+
+    return { totalGcSeals: seals, eligibleGcPieceCount: pieces };
+  }, [inventory]);
 
   // Category distribution
   const categoryStats: Record<string, { count: number; items: number }> = {};
@@ -409,6 +476,20 @@ export const StorageAnalytics: React.FC<StorageAnalyticsProps> = ({
     [retainerBags, slotCountsByLocation]
   );
   const retainerMaxTotal = retainerBags.length * 175;
+  const bagsAndSaddlebagUsed = useMemo(
+    () => characterBags.reduce((sum, b) => sum + (slotCountsByLocation.get(b.id) || 0), 0),
+    [characterBags, slotCountsByLocation]
+  );
+  const bagsAndSaddlebagMax = useMemo(
+    () => characterBags.reduce((sum, b) => sum + b.maxSlots, 0),
+    [characterBags]
+  );
+  const armoryUsed = slotCountsByLocation.get('armory_chest') || 0;
+  const armoryMax = 700;
+  const storageUsedSlots = bagsAndSaddlebagUsed + armoryUsed + retainerUsedTotal;
+  const storageTotalSlots = bagsAndSaddlebagMax + armoryMax + retainerMaxTotal;
+  const storageUtilizationPct =
+    storageTotalSlots > 0 ? Math.min(100, Math.round((storageUsedSlots / storageTotalSlots) * 100)) : 0;
 
   // Filtered Recently Looted list (newest first, max 75)
   const filteredRecentLoot = useMemo(() => {
@@ -529,31 +610,36 @@ export const StorageAnalytics: React.FC<StorageAnalyticsProps> = ({
               {totalGcSeals.toLocaleString()}{' '}
               <span className={`text-xs font-sans font-normal ${isDarkMode ? 'text-slate-400' : 'text-slate-400'}`}>Seals</span>
             </h3>
-            <p className={`text-[11px] mt-1 ${isDarkMode ? 'text-slate-400' : 'text-slate-400'}`}>From Expert Delivery dungeon gear</p>
+            <p className={`text-[11px] mt-1 ${isDarkMode ? 'text-slate-400' : 'text-slate-400'}`}>
+              {eligibleGcPieceCount > 0
+                ? `From ${eligibleGcPieceCount.toLocaleString()} Expert Delivery gear ${eligibleGcPieceCount === 1 ? 'piece' : 'pieces'}`
+                : 'No eligible Expert Delivery gear in bags'}
+            </p>
           </div>
         </div>
 
-        {/* Metric 3: Active Goals */}
+        {/* Metric 3: Storage Utilization */}
         <div
           className={`p-5 rounded-2xl border transition-all duration-300 ${
             isDarkMode ? 'bg-[#0A0E1A]/90 border-emerald-950/70 hover:border-purple-500/50 hover:shadow-[0_0_20px_rgba(168,85,247,0.2)] shadow-md backdrop-blur-xl' : 'bg-white border-slate-200 shadow-sm'
           }`}
         >
           <div className="flex items-center justify-between">
-            <span className={`text-xs font-semibold ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>Goal Completion</span>
-            <div className={`p-2 rounded-xl ${isDarkMode ? 'bg-purple-950/50 text-purple-300 border border-purple-500/30 shadow-[0_0_10px_rgba(168,85,247,0.2)]' : 'bg-purple-500/15 text-purple-300'}`}>
-              <Award className="w-5 h-5" />
+            <span className={`text-xs font-semibold ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>Storage Utilization</span>
+            <div className={`p-2 rounded-xl ${isDarkMode ? 'bg-purple-950/50 text-purple-300 border border-purple-500/30 shadow-[0_0_10px_rgba(168,85,247,0.2)]' : 'bg-purple-500/10 text-purple-600'}`}>
+              <HardDrive className="w-5 h-5" />
             </div>
           </div>
           <div className="mt-3">
-            <h3 className="text-2xl font-bold font-mono text-purple-300">
-              {completedGoals.length} / {goalsList.length}{' '}
-              <span className={`text-xs font-sans font-normal ${isDarkMode ? 'text-slate-400' : 'text-slate-400'}`}>Ready</span>
+            <h3 className={`text-2xl font-bold font-mono ${isDarkMode ? 'text-purple-300' : 'text-purple-700'}`}>
+              {storageUtilizationPct}%{' '}
+              <span className={`text-xs font-sans font-normal ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                ({storageUsedSlots.toLocaleString()} / {storageTotalSlots.toLocaleString()} slots)
+              </span>
             </h3>
-            <p className={`text-[11px] mt-1 ${isDarkMode ? 'text-slate-400' : 'text-slate-400'}`}>
-              {goalsList.length > 0
-                ? `${Math.round((completedGoals.length / goalsList.length) * 100)}% active targets achieved`
-                : 'No target goals set'}
+            <p className={`text-[11px] mt-1 ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+              Bags {bagsAndSaddlebagUsed}/{bagsAndSaddlebagMax} · Armoury {armoryUsed}/{armoryMax}
+              {retainerBags.length > 0 ? ` · Retainers ${retainerUsedTotal}/${retainerMaxTotal}` : ''}
             </p>
           </div>
         </div>

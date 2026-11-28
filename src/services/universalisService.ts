@@ -27,7 +27,7 @@ export type MarketPriceScope = 'home' | 'all_na';
 
 const UNIVERSALIS_CACHE_KEY = 'ffxiv_universalis_price_cache_v2';
 export const UNIVERSALIS_CACHE_TTL_MS = 15 * 60 * 1000; // 15 minutes
-export const DEFAULT_UNIVERSALIS_WORLD = 'Excalibur';
+export const DEFAULT_UNIVERSALIS_WORLD = 'North-America';
 export const UNIVERSALIS_NA_REGION = 'North-America';
 const UNIVERSALIS_BATCH_CHUNK_SIZE = 100;
 
