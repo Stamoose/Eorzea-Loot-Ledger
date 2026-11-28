@@ -317,7 +317,8 @@ export const Header: React.FC<HeaderProps> = ({
                           </span>
                           {character.activeJob?.name ? (
                             <span className="text-[9.5px] px-1.5 py-0.2 rounded font-mono font-bold bg-cyan-950/80 text-cyan-300 border border-cyan-500/30 whitespace-nowrap shrink-0">
-                              {character.activeJob.level > 0 ? `Lv${character.activeJob.level} ` : ''}{formatJobName(character.activeJob.name)}
+                              {Number(character.activeJob.level) > 0 ? `Lv${Math.floor(Number(character.activeJob.level))} ` : ''}
+                              {formatJobName(character.activeJob.name)}
                             </span>
                           ) : null}
                         </div>

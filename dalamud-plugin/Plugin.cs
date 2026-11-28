@@ -1,5 +1,6 @@
 using Dalamud.Game.Addon.Lifecycle;
 using Dalamud.Game.Addon.Lifecycle.AddonArgTypes;
+using Dalamud.Interface.Windowing;
 using Dalamud.IoC;
 using Dalamud.Plugin;
 using Dalamud.Plugin.Services;
@@ -50,7 +51,19 @@ namespace EorzeaLootLedger
         [PluginService] public static IUnlockState UnlockState { get; private set; } = null!;
 
         public Configuration Configuration { get; init; }
-        public PluginUI PluginUi { get; init; }
+
+        private readonly WindowSystem windowSystem = new("EorzeaLootLedger");
+        private readonly StatusWindow statusWindow;
+        private long lastDesktopContactTicks = 0;
+
+        public bool IsDesktopAppConnected
+        {
+            get
+            {
+                var ticks = Interlocked.Read(ref lastDesktopContactTicks);
+                return ticks > 0 && (DateTime.UtcNow.Ticks - ticks) <= TimeSpan.FromSeconds(10).Ticks;
+            }
+        }
 
         private readonly HttpClient httpClient = new() { Timeout = TimeSpan.FromSeconds(4) };
         private DateTime lastPushTime = DateTime.MinValue;
@@ -78,7 +91,12 @@ namespace EorzeaLootLedger
             Configuration = PluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
             Configuration.Initialize(PluginInterface);
 
-            PluginUi = new PluginUI(this);
+            statusWindow = new StatusWindow(this);
+            windowSystem.AddWindow(statusWindow);
+
+            PluginInterface.UiBuilder.Draw += windowSystem.Draw;
+            PluginInterface.UiBuilder.OpenMainUi += ToggleStatusWindow;
+            PluginInterface.UiBuilder.OpenConfigUi += ToggleStatusWindow;
 
             // 1. Start Automatic Local Loopback Bridge (http://127.0.0.1:48921/) so the web/desktop app auto-connects with zero setup
             StartLocalBridgeServer();
@@ -116,8 +134,18 @@ namespace EorzeaLootLedger
             Log.Information("[EorzeaLootLedger] Headless real-time sync initialized on 127.0.0.1:48921 and localhost:3000.");
         }
 
+        private void ToggleStatusWindow()
+        {
+            statusWindow.IsOpen = !statusWindow.IsOpen;
+        }
+
         public void Dispose()
         {
+            PluginInterface.UiBuilder.Draw -= windowSystem.Draw;
+            PluginInterface.UiBuilder.OpenMainUi -= ToggleStatusWindow;
+            PluginInterface.UiBuilder.OpenConfigUi -= ToggleStatusWindow;
+            windowSystem.RemoveAllWindows();
+
             ClientState.TerritoryChanged -= OnTerritoryChanged;
             UnlockState.Unlock -= OnUnlockStateChanged;
 
@@ -130,7 +158,6 @@ namespace EorzeaLootLedger
             Framework.Update -= OnFrameworkUpdate;
 
             StopLocalBridgeServer();
-            PluginUi.Dispose();
             httpClient.Dispose();
         }
 
@@ -234,7 +261,7 @@ namespace EorzeaLootLedger
                 bridge = $"127.0.0.1:{LocalBridgePort}",
                 isLoggedIn = ClientState.IsLoggedIn,
                 itemCount = lastItemCount,
-                pluginVersion = typeof(Plugin).Assembly.GetName().Version?.ToString(3) ?? "1.3.0",
+                pluginVersion = typeof(Plugin).Assembly.GetName().Version?.ToString(3) ?? "1.3.2",
                 timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
             });
         }
@@ -261,6 +288,8 @@ namespace EorzeaLootLedger
                     res.Close();
                     return;
                 }
+
+                Interlocked.Exchange(ref lastDesktopContactTicks, DateTime.UtcNow.Ticks);
 
                 string path = req.Url?.AbsolutePath ?? "/";
                 string jsonPayload = string.Equals(path, "/status", StringComparison.OrdinalIgnoreCase)
@@ -319,6 +348,8 @@ namespace EorzeaLootLedger
                         await stream.WriteAsync(preflightBytes, 0, preflightBytes.Length);
                         return;
                     }
+
+                    Interlocked.Exchange(ref lastDesktopContactTicks, DateTime.UtcNow.Ticks);
 
                     string jsonPayload = string.Equals(path, "/status", StringComparison.OrdinalIgnoreCase)
                         ? BuildBridgeStatusJson()
@@ -450,7 +481,7 @@ namespace EorzeaLootLedger
             if (!Configuration.AutoSyncOnInventoryChange || !ClientState.IsLoggedIn)
                 return;
 
-            var player = ObjectTable.LocalPlayer;
+            var player = ClientState.LocalPlayer ?? ObjectTable.LocalPlayer;
             if (player == null) return;
 
             lastHashCheckTime = now;
@@ -464,7 +495,10 @@ namespace EorzeaLootLedger
                 if (invManager == null) return;
 
                 // Salt with Job and Level only (never HP/MP so combat never triggers syncs)
-                currentChecksum ^= ((ulong)player.ClassJob.RowId << 8) ^ ((ulong)player.Level << 16);
+                int checksumLevel = (ClientState.LocalPlayer?.Level ?? 0) > 0
+                    ? (int)ClientState.LocalPlayer!.Level
+                    : (int)player.Level;
+                currentChecksum ^= ((ulong)player.ClassJob.RowId << 8) ^ ((ulong)checksumLevel << 16);
                 currentChecksum *= 1099511628211UL;
 
                 var bagTypes = new[]
@@ -773,7 +807,7 @@ namespace EorzeaLootLedger
 
         private object? CollectInventoryPayload()
         {
-            var player = ObjectTable.LocalPlayer;
+            var player = ClientState.LocalPlayer ?? ObjectTable.LocalPlayer;
             if (!ClientState.IsLoggedIn || player == null) return null;
 
             unsafe
@@ -1343,36 +1377,40 @@ namespace EorzeaLootLedger
                 }
                 catch { }
 
-                string companyTag = player.CompanyTag.ToString() ?? string.Empty;
-                string rawJobName = player.ClassJob.Value.Name.ToString() ?? "Adventurer";
+                var activePlayer = ClientState.LocalPlayer ?? player;
+                string companyTag = activePlayer.CompanyTag.ToString() ?? string.Empty;
+                string rawJobName = activePlayer.ClassJob.Value.Name.ToString() ?? "Adventurer";
                 string jobName = !string.IsNullOrEmpty(rawJobName)
                     ? System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToTitleCase(rawJobName.ToLowerInvariant())
                     : "Paladin";
-                string jobAbbr = player.ClassJob.Value.Abbreviation.ToString() ?? "ADV";
-                string worldName = player.HomeWorld.Value.Name.ToString() ?? "Eorzea";
-                string dcName = player.HomeWorld.Value.DataCenter.Value.Name.ToString() ?? "Aether";
+                string jobAbbr = activePlayer.ClassJob.Value.Abbreviation.ToString() ?? "ADV";
+                string worldName = activePlayer.HomeWorld.Value.Name.ToString() ?? "Eorzea";
+                string dcName = activePlayer.HomeWorld.Value.DataCenter.Value.Name.ToString() ?? "Aether";
+                int playerLevel = (ClientState.LocalPlayer?.Level ?? 0) > 0
+                    ? (int)ClientState.LocalPlayer!.Level
+                    : (int)(ObjectTable.LocalPlayer?.Level ?? activePlayer.Level);
 
                 var (unlockedItemIds, unlockedItemNames) = CollectCharacterUnlocks();
 
                 return new
                 {
                     type = "FULL_SYNC",
-                    character = player.Name.TextValue,
+                    character = activePlayer.Name.TextValue,
                     world = worldName,
                     datacenter = dcName,
-                    currentWorld = player.CurrentWorld.Value.Name.ToString() ?? worldName,
+                    currentWorld = activePlayer.CurrentWorld.Value.Name.ToString() ?? worldName,
                     freeCompany = companyTag,
                     companyTag = companyTag,
                     job = jobName,
                     jobAbbr = jobAbbr,
-                    level = (int)player.Level,
-                    hp = (int)player.CurrentHp,
-                    maxHp = (int)player.MaxHp,
-                    mp = (int)player.CurrentMp,
-                    maxMp = (int)player.MaxMp,
+                    level = playerLevel,
+                    hp = (int)activePlayer.CurrentHp,
+                    maxHp = (int)activePlayer.MaxHp,
+                    mp = (int)activePlayer.CurrentMp,
+                    maxMp = (int)activePlayer.MaxMp,
                     timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
                     source = "Dalamud_EorzeaLootLedger",
-                    pluginVersion = typeof(Plugin).Assembly.GetName().Version?.ToString(3) ?? "1.3.0",
+                    pluginVersion = typeof(Plugin).Assembly.GetName().Version?.ToString(3) ?? "1.3.2",
                     bagSortMode = usedVisualBagSort ? "visual_odr" : "physical",
                     saddleBagSortMode = "physical",
                     retainerSortMode = "physical",
@@ -1402,11 +1440,12 @@ namespace EorzeaLootLedger
             {
                 payloadObj = await Framework.RunOnFrameworkThread(() =>
                 {
-                    if (!ClientState.IsLoggedIn || ObjectTable.LocalPlayer == null)
+                    var activePlayer = ClientState.LocalPlayer ?? ObjectTable.LocalPlayer;
+                    if (!ClientState.IsLoggedIn || activePlayer == null)
                         return null;
 
-                    characterName = ObjectTable.LocalPlayer.Name.TextValue;
-                    worldName = ObjectTable.LocalPlayer.HomeWorld.Value.Name.ToString();
+                    characterName = activePlayer.Name.TextValue;
+                    worldName = activePlayer.HomeWorld.Value.Name.ToString();
                     return CollectInventoryPayload();
                 });
             }
@@ -1452,6 +1491,7 @@ namespace EorzeaLootLedger
                 var code = (int)response.StatusCode;
                 if (response.IsSuccessStatusCode)
                 {
+                    Interlocked.Exchange(ref lastDesktopContactTicks, DateTime.UtcNow.Ticks);
                     var res = new SyncResult
                     {
                         Success = true,

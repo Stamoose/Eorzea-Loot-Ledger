@@ -1982,7 +1982,18 @@ function extractAllInventoryItems(payload: any): any[] {
     const titleName = body.title || body.Title || body.titleName || '';
     const jobName = body.job || body.Job || body.jobName || '';
     const jobAbbr = body.jobAbbr || body.JobAbbr || '';
-    const jobLevel = Number(body.level || body.Level) || undefined;
+    const rawJobLevel = Number(body.level ?? body.Level ?? body.jobLevel ?? body.activeJob?.level ?? 0);
+    const sameCharPrevLevel =
+      latestGlobalSnapshot &&
+      latestGlobalSnapshot.character === charName &&
+      latestGlobalSnapshot.world === worldName &&
+      Number(latestGlobalSnapshot.level) > 0
+        ? Math.floor(Number(latestGlobalSnapshot.level))
+        : undefined;
+    const jobLevel =
+      Number.isFinite(rawJobLevel) && rawJobLevel > 0
+        ? Math.floor(rawJobLevel)
+        : sameCharPrevLevel;
     const packetType = body.type || body.Type || (itemsCount > 0 ? 'FULL_SYNC' : 'TELEMETRY');
 
     // Extract equipped gear list

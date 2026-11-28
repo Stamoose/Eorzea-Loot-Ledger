@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { Radio, UserCheck, Sparkles, X } from 'lucide-react';
 import { Header } from './components/Header';
 import { SideNav } from './components/SideNav';
 import { InventoryView } from './components/InventoryView';
@@ -171,7 +172,15 @@ function computeSnapshotPayloadFingerprint(payloadData: any): string {
   const charName = String(payloadData.character ?? payloadData.Character ?? payloadData.player ?? payloadData.playerName ?? '');
   const worldName = String(payloadData.world ?? payloadData.World ?? payloadData.server ?? payloadData.worldName ?? '');
   const jobName = String(payloadData.job ?? payloadData.Job ?? '');
-  const jobLvl = Number(payloadData.level ?? payloadData.Level ?? 0) || 0;
+  const rawJobLvl = Number(
+    payloadData.level ??
+    payloadData.Level ??
+    payloadData.jobLevel ??
+    payloadData.JobLevel ??
+    payloadData.activeJob?.level ??
+    0
+  );
+  const jobLvl = Number.isFinite(rawJobLvl) && rawJobLvl > 0 ? Math.floor(rawJobLvl) : 0;
   const sortModes = `${payloadData.bagSortMode || ''}|${payloadData.saddleBagSortMode || ''}|${payloadData.retainerSortMode || ''}|${payloadData.armorySortMode || ''}`;
   h1 = hashStringFnv1a(h1, `${charName}|${worldName}|${jobName}|${jobLvl}|${sortModes}`);
 
@@ -415,9 +424,13 @@ export default function App() {
           parsed.avatar = '';
           parsed.portrait = '';
         }
-        if (parsed.activeJob && parsed.activeJob.name) {
-          parsed.activeJob.name = formatJobName(parsed.activeJob.name);
-          parsed.activeJob.role = resolveJobRole(parsed.activeJob.name, parsed.activeJob.role);
+        if (parsed.activeJob) {
+          const parsedLvl = Number(parsed.activeJob.level);
+          parsed.activeJob.level = Number.isFinite(parsedLvl) && parsedLvl > 0 ? Math.floor(parsedLvl) : 0;
+          if (parsed.activeJob.name) {
+            parsed.activeJob.name = formatJobName(parsed.activeJob.name);
+            parsed.activeJob.role = resolveJobRole(parsed.activeJob.name, parsed.activeJob.role);
+          }
         }
         return parsed;
       } catch (e) {
@@ -479,6 +492,9 @@ export default function App() {
   const [isLiveRelayOpen, setIsLiveRelayOpen] = useState(false);
   const [isUpdateModalOpen, setIsUpdateModalOpen] = useState(false);
   const [isItemLookupOpen, setIsItemLookupOpen] = useState(false);
+  const [isQuickSetupDismissed, setIsQuickSetupDismissed] = useState<boolean>(() => {
+    return safeGetItem('ffxiv_quick_setup_dismissed') === '1';
+  });
 
   // Resolved Application Version (Vite package.json define + Electron app.getVersion() IPC bridge)
   const [appVersion, setAppVersion] = useState<string>(CURRENT_APP_VERSION);
@@ -1120,6 +1136,8 @@ export default function App() {
   );
   const inventoryRef = useRef<InventorySlot[]>(inventory);
   inventoryRef.current = inventory;
+  const characterRef = useRef<LodestoneCharacter>(character);
+  characterRef.current = character;
   const lastAppliedPayloadFingerprintRef = useRef<string>('');
 
   const applyFullInventorySnapshot = (payloadData: any, sourceLabel: string = 'Live In-Game Sync') => {
@@ -1133,9 +1151,22 @@ export default function App() {
       sourceLabel.includes('Live Item');
     const isFreshLivePacket = isLiveSource || (packetTime > 0 && Date.now() - packetTime < 15000);
 
+    const rawIncomingLevel = Number(
+      payloadData.level ??
+      payloadData.Level ??
+      payloadData.jobLevel ??
+      payloadData.JobLevel ??
+      payloadData.activeJob?.level ??
+      0
+    );
+    const jobLvl = Number.isFinite(rawIncomingLevel) && rawIncomingLevel > 0 ? Math.floor(rawIncomingLevel) : 0;
+    const currentKnownLevel = Number(characterRef.current?.activeJob?.level) || 0;
+    const needsCharacterLevelHydration = jobLvl > 0 && currentKnownLevel <= 0;
+
     const payloadFingerprint = computeSnapshotPayloadFingerprint(payloadData);
     if (
       hasLoadedInitialInventoryRef.current &&
+      !needsCharacterLevelHydration &&
       payloadFingerprint &&
       lastAppliedPayloadFingerprintRef.current === payloadFingerprint
     ) {
@@ -1163,7 +1194,6 @@ export default function App() {
     const fcName = payloadData.freeCompany || payloadData.FreeCompany || payloadData.fc || payloadData.guild;
     const companyTag = payloadData.companyTag || payloadData.CompanyTag || payloadData.freeCompanyTag;
     const jobName = payloadData.job || payloadData.Job || payloadData.jobName;
-    const jobLvl = Number(payloadData.level || payloadData.Level);
     const rawEquippedList = payloadData.equipped || payloadData.Equipped || payloadData.equippedGear || payloadData.EquippedGear || payloadData.equipment;
     const statsData = payloadData.stats || (payloadData.hp ? { hp: payloadData.hp, mp: payloadData.mp } : undefined);
 
@@ -1775,7 +1805,8 @@ export default function App() {
         const nextTag = cleanCompanyTag ?? cleanFcName ?? (isDifferentCharacter ? '' : prev.companyTag);
         const rawJobCandidate = (!isStaleSolarPayload && jobName) ? jobName : (isDifferentCharacter ? '' : (prev.activeJob?.name || ''));
         const nextJobName = rawJobCandidate ? formatJobName(rawJobCandidate) : '';
-        const nextJobLvl = jobLvl || (isDifferentCharacter ? 0 : (prev.activeJob?.level || 0));
+        const existingLevel = Number(prev.activeJob?.level) > 0 ? Math.floor(Number(prev.activeJob.level)) : 0;
+        const nextJobLvl = jobLvl > 0 ? jobLvl : (isDifferentCharacter ? 0 : existingLevel);
         const nextJobRole = nextJobName ? resolveJobRole(nextJobName, isDifferentCharacter ? undefined : prev.activeJob?.role) : 'melee';
         const jobChanged = isDifferentCharacter || prev.activeJob?.name !== nextJobName;
         const hasEquippedPayload = !isStaleSolarPayload && Object.keys(resolvedEquippedGear).length > 0;
@@ -2513,12 +2544,25 @@ export default function App() {
         applyIncomingUnlockSnapshot(parsed);
         isRetainerVisualSortedImport = !Array.isArray(parsed) && parsed.retainerSortMode === 'visual_odr';
         if (parsed.character && parsed.character !== 'Warrior of Light') {
-          setCharacter((prev) => ({
-            ...prev,
-            name: parsed.character || prev.name,
-            server: parsed.world || prev.server,
-            lastSynced: new Date().toISOString(),
-          }));
+          setCharacter((prev) => {
+            const rawImportLvl = Number(parsed.level ?? parsed.Level ?? parsed.activeJob?.level ?? 0);
+            const importLvl = Number.isFinite(rawImportLvl) && rawImportLvl > 0 ? Math.floor(rawImportLvl) : 0;
+            const existingLvl = Number(prev.activeJob?.level) > 0 ? Math.floor(Number(prev.activeJob.level)) : 0;
+            const rawImportJob = parsed.job || parsed.Job || parsed.activeJob?.name;
+            const nextJobName = rawImportJob ? formatJobName(rawImportJob) : (prev.activeJob?.name || '');
+            return {
+              ...prev,
+              name: parsed.character || prev.name,
+              server: parsed.world || prev.server,
+              activeJob: {
+                ...prev.activeJob,
+                name: nextJobName,
+                level: importLvl > 0 ? importLvl : existingLvl,
+                role: nextJobName ? resolveJobRole(nextJobName, prev.activeJob?.role) : (prev.activeJob?.role || 'melee'),
+              },
+              lastSynced: new Date().toISOString(),
+            };
+          });
         }
 
         const retainerNameToLoc = new Map<string, StorageLocation>();
@@ -3089,8 +3133,13 @@ export default function App() {
           updateConnectionTelemetry('in_game_active', true);
 
           const bridgeFingerprint = computeSnapshotPayloadFingerprint(data);
+          const incomingBridgeLevel = Number(data.level ?? data.Level ?? data.jobLevel ?? data.activeJob?.level ?? 0) || 0;
+          const needsCharacterLevelSync =
+            incomingBridgeLevel > 0 &&
+            !(Number(characterRef.current?.activeJob?.level) > 0);
           const isUnchangedBridgePayload =
             hasLoadedInitialInventoryRef.current &&
+            !needsCharacterLevelSync &&
             bridgeFingerprint !== '' &&
             bridgeFingerprint === lastAppliedPayloadFingerprintRef.current;
 
@@ -3099,9 +3148,9 @@ export default function App() {
               lastAppliedSnapshotTimeRef.current = snapTime;
               safeSetItem(LAST_SNAPSHOT_TS_KEY, String(snapTime));
             }
-          } else if (snapTime > lastAppliedSnapshotTimeRef.current || forcePushToServer) {
-            if (snapTime > lastAppliedSnapshotTimeRef.current && !isUnchangedBridgePayload) {
-              lastAppliedSnapshotTimeRef.current = snapTime;
+          } else if (snapTime > lastAppliedSnapshotTimeRef.current || forcePushToServer || needsCharacterLevelSync) {
+            if ((snapTime > lastAppliedSnapshotTimeRef.current || needsCharacterLevelSync) && !isUnchangedBridgePayload) {
+              lastAppliedSnapshotTimeRef.current = Math.max(lastAppliedSnapshotTimeRef.current, snapTime);
               applyFullInventorySnapshot(data, 'Dalamud Live Bridge (127.0.0.1:48921)');
             }
             // Also forward to backend relay so server-side item metadata enrichment stays warm
@@ -3365,6 +3414,83 @@ export default function App() {
           <AtmosphericBackdrop activeTab="gear" isDarkMode={isDarkMode} opacity={40} scoped />
         )}
 
+        {(() => {
+          const hasSyncedItems = inventory.length > 0;
+          const hasLinkedCharacter = Boolean(
+            (character?.id && character.id.trim()) ||
+              (character?.name && character.name.trim())
+          );
+          if (isQuickSetupDismissed || hasSyncedItems || hasLinkedCharacter) {
+            return null;
+          }
+
+          const handleDismissQuickSetup = () => {
+            setIsQuickSetupDismissed(true);
+            safeSetItem('ffxiv_quick_setup_dismissed', '1');
+          };
+
+          return (
+            <div
+              id="quick-setup-onboarding-banner"
+              className={
+                activeTab === 'gear'
+                  ? 'max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-7 pt-5 pb-2 relative z-10'
+                  : 'mb-5 relative z-10'
+              }
+            >
+              <div className="relative rounded-2xl border border-cyan-500/35 bg-gradient-to-r from-[#0B1220]/95 via-[#0B101D]/95 to-[#141722]/95 px-4 py-3.5 sm:px-5 sm:py-4 shadow-[0_10px_30px_rgba(0,0,0,0.45)] backdrop-blur-md">
+                <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3.5 pr-8 lg:pr-0">
+                  <div className="flex items-start sm:items-center gap-3 min-w-0">
+                    <div className="w-9 h-9 rounded-xl bg-cyan-500/15 border border-cyan-400/40 flex items-center justify-center shrink-0 text-cyan-300 shadow-[0_0_12px_rgba(34,211,238,0.2)]">
+                      <Sparkles className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <h2 className="text-sm font-bold text-white tracking-wide">
+                        Quick Setup
+                      </h2>
+                      <p className="text-xs text-slate-300 mt-0.5 leading-relaxed">
+                        Connect live in-game inventory sync or link your Lodestone profile to populate your bags, retainers, and equipped gear.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2.5 shrink-0 lg:mr-7">
+                    <button
+                      id="quick-setup-relay-btn"
+                      type="button"
+                      onClick={() => setIsLiveRelayOpen(true)}
+                      className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-200 border border-cyan-400/50 hover:border-cyan-300 transition-all shadow-[0_0_14px_rgba(34,211,238,0.18)] cursor-pointer"
+                    >
+                      <Radio className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
+                      <span>Step 1: Connect Dalamud Relay</span>
+                    </button>
+                    <button
+                      id="quick-setup-lodestone-btn"
+                      type="button"
+                      onClick={() => setIsSyncModalOpen(true)}
+                      className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold bg-amber-500/15 hover:bg-amber-500/25 text-amber-200 border border-amber-400/50 hover:border-amber-300 transition-all shadow-[0_0_14px_rgba(245,158,11,0.16)] cursor-pointer"
+                    >
+                      <UserCheck className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                      <span>Step 2: Link Lodestone Character</span>
+                    </button>
+                  </div>
+                </div>
+
+                <button
+                  id="quick-setup-dismiss-btn"
+                  type="button"
+                  onClick={handleDismissQuickSetup}
+                  aria-label="Dismiss Quick Setup banner"
+                  title="Dismiss Quick Setup"
+                  className="absolute top-3 right-3 p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          );
+        })()}
+
         {activeTab === 'inventory' && (
           <InventoryView
             inventory={inventory}
@@ -3503,17 +3629,45 @@ export default function App() {
         onClose={() => setIsSyncModalOpen(false)}
         currentCharacter={character}
         onSelectCharacter={(char) => {
-          const nextKey = char.name
-            ? `${char.name.trim().toLowerCase()}@${(char.server || '').trim().toLowerCase()}`
-            : '';
-          if (nextKey && activeSyncCharacterKeyRef.current && nextKey !== activeSyncCharacterKeyRef.current) {
-            seenContainerBaselinesRef.current.clear();
-          }
-          if (nextKey) {
-            activeSyncCharacterKeyRef.current = nextKey;
-          }
-          safeSetItem('ffxiv_character', JSON.stringify(char));
-          setCharacter(char);
+          setCharacter((prev) => {
+            const prevName = (prev.name || '').trim().toLowerCase();
+            const nextName = (char.name || '').trim().toLowerCase();
+            const prevServer = (prev.server || '').trim().toLowerCase();
+            const nextServer = (char.server || '').trim().toLowerCase();
+            const isSameChar = Boolean(
+              prevName &&
+                nextName &&
+                prevName === nextName &&
+                (!prevServer || !nextServer || prevServer === nextServer)
+            );
+            const rawIncomingLevel = Number(char.activeJob?.level);
+            const incomingLevel =
+              Number.isFinite(rawIncomingLevel) && rawIncomingLevel > 0 ? Math.floor(rawIncomingLevel) : 0;
+            const prevLevel =
+              isSameChar && Number.isFinite(Number(prev.activeJob?.level)) && Number(prev.activeJob.level) > 0
+                ? Math.floor(Number(prev.activeJob.level))
+                : 0;
+            const mergedChar: LodestoneCharacter = {
+              ...char,
+              activeJob: {
+                name: char.activeJob?.name || (isSameChar ? prev.activeJob?.name || '' : ''),
+                level: incomingLevel > 0 ? incomingLevel : prevLevel,
+                role: char.activeJob?.role || (isSameChar ? prev.activeJob?.role || 'melee' : 'melee'),
+              },
+              stats: char.stats ?? (isSameChar ? prev.stats : undefined),
+            };
+            const nextKey = mergedChar.name
+              ? `${mergedChar.name.trim().toLowerCase()}@${(mergedChar.server || '').trim().toLowerCase()}`
+              : '';
+            if (nextKey && activeSyncCharacterKeyRef.current && nextKey !== activeSyncCharacterKeyRef.current) {
+              seenContainerBaselinesRef.current.clear();
+            }
+            if (nextKey) {
+              activeSyncCharacterKeyRef.current = nextKey;
+            }
+            safeSetItem('ffxiv_character', JSON.stringify(mergedChar));
+            return mergedChar;
+          });
         }}
         isDarkMode={isDarkMode}
       />

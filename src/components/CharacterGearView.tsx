@@ -422,7 +422,14 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
   const currentAvgIL = activeGearSet.averageItemLevel || 0;
   const currentSlotBiSCap = currentItem ? getSlotMaxBiSItemLevel(currentItem.slot) : 790;
   const isCurrentItemBiS = Boolean(currentItem && currentItem.itemLevel >= currentSlotBiSCap);
-  const activeJobLevel = character.activeJob?.level ?? activeGearSet.level ?? 0;
+  const rawCharJobLevel = Number(character.activeJob?.level);
+  const rawSetJobLevel = Number(activeGearSet.level);
+  const activeJobLevel =
+    Number.isFinite(rawCharJobLevel) && rawCharJobLevel > 0
+      ? Math.floor(rawCharJobLevel)
+      : Number.isFinite(rawSetJobLevel) && rawSetJobLevel > 0
+      ? Math.floor(rawSetJobLevel)
+      : 0;
   const hasSyncedCharacter = Boolean(character.name && character.name.trim().length > 0);
   const hasEquippedSlots = Object.keys(activeGearSet.slots).length > 0;
   const resolvedJobProfile = useMemo(
@@ -685,7 +692,7 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
               {(character.activeJob?.name || activeGearSet.job) && (
                 <span className="px-3 py-1 rounded-full bg-cyan-950/70 border border-cyan-500/30 text-cyan-200 font-semibold shadow-[0_0_10px_rgba(34,211,238,0.2)]">
                   {activeJobLevel > 0 ? `Level ${activeJobLevel} ` : ''}
-                  {formatJobName(character.activeJob?.name ?? activeGearSet.job)}
+                  {formatJobName(character.activeJob?.name || activeGearSet.job)}
                 </span>
               )}
               {currentAvgIL > 0 && (
