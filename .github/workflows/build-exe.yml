@@ -64,6 +64,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path release | Out-Null
           New-Item -ItemType Directory -Force -Path dist-plugin | Out-Null
+          New-Item -ItemType Directory -Force -Path public | Out-Null
           try {
             dotnet restore dalamud-plugin/EorzeaLootLedger.csproj
             dotnet build dalamud-plugin/EorzeaLootLedger.csproj --configuration Release --no-restore
@@ -73,8 +74,9 @@ jobs:
               Copy-Item -Path "dalamud-plugin/bin/Release/*" -Destination "dist-plugin/" -Recurse -Force -Exclude "*.pdb"
             }
             Copy-Item -Path "dalamud-plugin/EorzeaLootLedger.json" -Destination "dist-plugin/" -Force
-            Compress-Archive -Path "dist-plugin/*" -DestinationPath "release/EorzeaLootLedger-Dalamud-Plugin.zip" -Force
-            Write-Host "Dalamud plugin packaged successfully."
+            Compress-Archive -Path "dist-plugin/*" -DestinationPath "release/EorzeaLootLedger-Plugin.zip" -Force
+            Copy-Item -Path "release/EorzeaLootLedger-Plugin.zip" -Destination "public/EorzeaLootLedger-Plugin.zip" -Force
+            Write-Host "Pre-compiled Dalamud plugin packaged successfully into release/ and public/."
           } catch {
             Write-Warning "Dalamud plugin build bypassed."
           }
@@ -96,6 +98,7 @@ jobs:
           path: |
             release/*.exe
             release/*.zip
+            release/*.yml
 
       - name: Release to GitHub
         uses: softprops/action-gh-release@v2
@@ -104,6 +107,7 @@ jobs:
           files: |
             release/*.exe
             release/*.zip
+            release/*.yml
           generate_release_notes: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

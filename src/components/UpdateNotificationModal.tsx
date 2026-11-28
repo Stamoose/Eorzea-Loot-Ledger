@@ -16,6 +16,7 @@ interface UpdateNotificationModalProps {
   isOpen: boolean;
   onClose: () => void;
   releaseInfo: AppReleaseInfo | null;
+  appVersion?: string;
   isChecking: boolean;
   onManualCheck: () => void;
 }
@@ -24,11 +25,13 @@ export function UpdateNotificationModal({
   isOpen,
   onClose,
   releaseInfo,
+  appVersion = CURRENT_APP_VERSION,
   isChecking,
   onManualCheck,
 }: UpdateNotificationModalProps) {
   if (!isOpen) return null;
 
+  const displayVersion = (appVersion || CURRENT_APP_VERSION).replace(/^v/i, '').trim();
   const hasUpdate = releaseInfo?.hasUpdate;
 
   return (
@@ -72,7 +75,7 @@ export function UpdateNotificationModal({
                   )}
                 </h2>
                 <p className="text-xs text-slate-400 mt-0.5">
-                  Current installed version: <span className="font-mono text-slate-300">v{CURRENT_APP_VERSION}</span>
+                  Current installed version: <span className="font-mono text-slate-300">v{displayVersion}</span>
                 </p>
               </div>
             </div>
@@ -144,10 +147,12 @@ export function UpdateNotificationModal({
               </div>
               <div className="space-y-1">
                 <p className="text-sm font-medium text-slate-200">
-                  You are running the latest version of Eorzea Loot Ledger.
+                  {releaseInfo?.statusMessage || 'You are running the latest version of Eorzea Loot Ledger.'}
                 </p>
                 <p className="text-xs text-slate-400 max-w-sm mx-auto">
-                  Automatic background checks occur every 20 minutes to keep your app and market data tools up to date.
+                  {releaseInfo?.statusMessage
+                    ? 'No release artifacts have been published on GitHub yet for Stamoose/Eorzea-Loot-Ledger.'
+                    : 'Click below to check GitHub Releases for newer desktop builds and patch notes.'}
                 </p>
               </div>
 

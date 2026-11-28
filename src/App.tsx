@@ -1,26 +1,38 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Header } from './components/Header';
+import { SideNav } from './components/SideNav';
 import { InventoryView } from './components/InventoryView';
 import { LodestoneSyncModal } from './components/LodestoneSyncModal';
 import { ItemUtilityModal } from './components/ItemUtilityModal';
 import { RelicAndQuestPlanner } from './components/RelicAndQuestPlanner';
+import { RaidGearTracker } from './components/RaidGearTracker';
 import { EncyclopediaView } from './components/EncyclopediaView';
+import { CompendiumView } from './components/CompendiumView';
 import { StorageAnalytics } from './components/StorageAnalytics';
 import { GlamourView } from './components/GlamourView';
-import { AiLootAdvisor } from './components/AiLootAdvisor';
 import { CharacterGearView } from './components/CharacterGearView';
 import { LiveRelayModal } from './components/LiveRelayModal';
 import { LootToastContainer } from './components/LootToastContainer';
 import { AtmosphericBackdrop } from './components/AtmosphericBackdrop';
 import { BottomBar } from './components/BottomBar';
 import { UpdateNotificationModal } from './components/UpdateNotificationModal';
-import { checkGitHubForUpdates, AppReleaseInfo } from './services/updateService';
+import { ItemLookupModal } from './components/ItemLookupModal';
+import { ViewDensityProvider } from './contexts/ViewDensityContext';
+import {
+  checkGitHubForUpdates,
+  AppReleaseInfo,
+  CURRENT_APP_VERSION,
+  resolveAppVersion,
+} from './services/updateService';
 import { FFXIV_DATABASE } from './data/ffxivDatabase';
+import { inferGearItemLevel } from './data/gearDatabase';
 import {
   FFXIVItem,
   InventorySlot,
   LodestoneCharacter,
   StorageLocation,
+  GearSlotKey,
+  RecentLootEntry,
 } from './types/ffxiv';
 import {
   RelayConnectionStatus,
@@ -28,28 +40,55 @@ import {
   LiveLootToast,
   InGameItemPayload,
   AttachedFileInfo,
+  SyncedCharacterUnlocks,
 } from './types/relay';
 import { resolveItemFromDatabase, SIMULATION_PRESETS } from './services/liveRelayService';
 import {
   parseStorageLocation,
+  getRetainerPageInfo,
+  resolveExplicitRetainerRef,
+  normalizeRetainerSlotIndex,
+  RetainerSlotStats,
   fetchLiveItemData,
   getSmartIconFallback,
   resolveItemSynchronous,
   batchResolveItemsFromServer,
   enrichInventoryItems,
   extractAllInventoryItems,
+  isSlotMissingCanonicalLevelItem,
+  isSuspectPoisonedIlvl400,
 } from './services/ffxivApiService';
 import {
   saveInventoryToStorage,
   loadInventoryFromStorage,
+  saveRetainerNames,
+  loadRetainerNames,
+  sanitizeInventorySlots,
   safeSetItem,
   safeGetItem,
+  touchContainerTimestamps,
+  loadRecentLootHistory,
+  appendRecentLootEntries,
+  saveRecentLootHistory,
+  clearRecentLootHistory,
+  classifyLootAcquisitionSource,
+  isNewLootActive,
+  NEW_LOOT_DURATION_MS,
 } from './services/storageService';
 import { apiFetch, getApiUrl } from './services/apiConfig';
-import { formatJobName } from './utils/jobHelper';
+import { UniversalisPriceEntry, getEffectiveMarketPrice } from './services/universalisService';
+import { formatJobName, resolveJobRole } from './utils/jobHelper';
+import { applyVisualBagSortToInventorySlots } from './utils/ffxivBagSorter';
+import { classifyFFXIVItem, isExplicitlyNonUniqueItem, shouldShowItemLevel } from './utils/itemClassificationHelper';
+import {
+  SyncedCurrencyBalances,
+  loadSyncedCurrencies,
+  saveSyncedCurrencies,
+  extractCurrenciesFromRelayPayload,
+} from './utils/currencyTracker';
 
 const DEFAULT_CHARACTER: LodestoneCharacter = {
-  id: '48192304',
+  id: '26578570',
   name: 'Mergood Windwalker',
   server: 'Excalibur',
   datacenter: 'Primal',
@@ -57,11 +96,171 @@ const DEFAULT_CHARACTER: LodestoneCharacter = {
   portrait: 'https://img2.finalfantasyxiv.com/f/6a3cf69a160ed720b4542a2a3a70ce2b_7a573cbc0cda3a3dfc1795cb3d9f7b23fl0.jpg?1787620861',
   title: 'Drachen Forged',
   freeCompany: 'Drachen Forged',
+  companyTag: 'Drachen Forged',
   grandCompany: 'Immortal Flames',
-  activeJob: { name: 'Monk', level: 65, role: 'melee' },
+  activeJob: { name: 'Viper', level: 100, role: 'melee' },
+  equippedGear: {
+    main_hand: {
+      id: 'lodestone-main_hand-0',
+      slot: 'main_hand',
+      slotLabel: 'MAIN HAND',
+      name: "Courtly Lover's Twinfangs",
+      icon: 'https://lds-img.finalfantasyxiv.com/itemicon/8e/8e7f66c96e12a293e6c6b6e953c9c3e0a248adeb.png?n7.58',
+      itemLevel: 770,
+      equipLevel: 100,
+      isHQ: true,
+      rarity: 'rare',
+      gameTag: 'FFXIV',
+      upgrades: [],
+    },
+    head: {
+      id: 'lodestone-head-2',
+      slot: 'head',
+      slotLabel: 'HEAD',
+      name: 'Bygone Brass Cap of Scouting',
+      icon: 'https://lds-img.finalfantasyxiv.com/itemicon/7c/7c1a8a5d540a7b397064a75d21f460a1504301b8.png?n7.58',
+      itemLevel: 780,
+      equipLevel: 100,
+      isHQ: false,
+      rarity: 'rare',
+      gameTag: 'FFXIV',
+      upgrades: [],
+    },
+    body: {
+      id: 'lodestone-body-3',
+      slot: 'body',
+      slotLabel: 'BODY',
+      name: 'Bygone Brass Jacket of Scouting',
+      icon: 'https://lds-img.finalfantasyxiv.com/itemicon/33/3317bad334a8a7ced5f5843148af2574405030a1.png?n7.58',
+      itemLevel: 780,
+      equipLevel: 100,
+      isHQ: false,
+      rarity: 'rare',
+      gameTag: 'FFXIV',
+      upgrades: [],
+    },
+    hands: {
+      id: 'lodestone-hands-4',
+      slot: 'hands',
+      slotLabel: 'HANDS',
+      name: 'Bygone Brass Clawtips of Scouting',
+      icon: 'https://lds-img.finalfantasyxiv.com/itemicon/da/dad80068c6513034bed9bcd978609d97793abcf0.png?n7.58',
+      itemLevel: 780,
+      equipLevel: 100,
+      isHQ: false,
+      rarity: 'rare',
+      gameTag: 'FFXIV',
+      upgrades: [],
+    },
+    legs: {
+      id: 'lodestone-legs-6',
+      slot: 'legs',
+      slotLabel: 'LEGS',
+      name: 'Bygone Brass Brais of Scouting',
+      icon: 'https://lds-img.finalfantasyxiv.com/itemicon/2f/2f46b016c62ad9e47cd74724c9d20938e5cbf98d.png?n7.58',
+      itemLevel: 780,
+      equipLevel: 100,
+      isHQ: false,
+      rarity: 'rare',
+      gameTag: 'FFXIV',
+      upgrades: [],
+    },
+    feet: {
+      id: 'lodestone-feet-7',
+      slot: 'feet',
+      slotLabel: 'FEET',
+      name: 'Bygone Brass Sabatons of Scouting',
+      icon: 'https://lds-img.finalfantasyxiv.com/itemicon/98/98fb7353056f6074e84d39776df371fd9742ada3.png?n7.58',
+      itemLevel: 780,
+      equipLevel: 100,
+      isHQ: false,
+      rarity: 'rare',
+      gameTag: 'FFXIV',
+      upgrades: [],
+    },
+    ears: {
+      id: 'lodestone-ears-8',
+      slot: 'ears',
+      slotLabel: 'EARRINGS',
+      name: "Courtly Lover's Earrings of Aiming",
+      icon: 'https://lds-img.finalfantasyxiv.com/itemicon/88/88d22c06ac51784ee38b1c65339b7fd5de8dab41.png?n7.58',
+      itemLevel: 770,
+      equipLevel: 100,
+      isHQ: true,
+      rarity: 'rare',
+      gameTag: 'FFXIV',
+      upgrades: [],
+    },
+    neck: {
+      id: 'lodestone-neck-9',
+      slot: 'neck',
+      slotLabel: 'NECKLACE',
+      name: "Courtly Lover's Choker of Aiming",
+      icon: 'https://lds-img.finalfantasyxiv.com/itemicon/56/563391662fd69568b01210073636e62cb6cdcc30.png?n7.58',
+      itemLevel: 770,
+      equipLevel: 100,
+      isHQ: true,
+      rarity: 'rare',
+      gameTag: 'FFXIV',
+      upgrades: [],
+    },
+    wrists: {
+      id: 'lodestone-wrists-10',
+      slot: 'wrists',
+      slotLabel: 'BRACELETS',
+      name: "Courtly Lover's Wristlet of Aiming",
+      icon: 'https://lds-img.finalfantasyxiv.com/itemicon/99/993942683d4efcc5575c429f8291b675c985419a.png?n7.58',
+      itemLevel: 770,
+      equipLevel: 100,
+      isHQ: true,
+      rarity: 'rare',
+      gameTag: 'FFXIV',
+      upgrades: [],
+    },
+    right_ring: {
+      id: 'lodestone-right_ring-11',
+      slot: 'right_ring',
+      slotLabel: 'RIGHT RING',
+      name: "Courtly Lover's Ring of Aiming",
+      icon: 'https://lds-img.finalfantasyxiv.com/itemicon/f6/f60695985bb44b0318301571e6da05de95596110.png?n7.58',
+      itemLevel: 770,
+      equipLevel: 100,
+      isHQ: true,
+      rarity: 'rare',
+      gameTag: 'FFXIV',
+      upgrades: [],
+    },
+    left_ring: {
+      id: 'lodestone-left_ring-12',
+      slot: 'left_ring',
+      slotLabel: 'LEFT RING',
+      name: "Courtly Lover's Ring of Aiming",
+      icon: 'https://lds-img.finalfantasyxiv.com/itemicon/f6/f60695985bb44b0318301571e6da05de95596110.png?n7.58',
+      itemLevel: 770,
+      equipLevel: 100,
+      isHQ: true,
+      rarity: 'rare',
+      gameTag: 'FFXIV',
+      upgrades: [],
+    },
+    soul_crystal: {
+      id: 'lodestone-soul_crystal-13',
+      slot: 'soul_crystal',
+      slotLabel: 'SOUL CRYSTAL',
+      name: 'Soul of the Viper',
+      icon: 'https://lds-img.finalfantasyxiv.com/itemicon/6b/6b7d922a41c2c935205292352183595a7dc2ebbc.png?n7.58',
+      itemLevel: 1,
+      equipLevel: 30,
+      isHQ: false,
+      rarity: 'rare',
+      gameTag: 'FFXIV',
+      shortSummary: 'Soul Crystal • Lv 100',
+      upgrades: [],
+    },
+  },
   jobs: [
-    { name: 'Monk', level: 65, role: 'melee' },
     { name: 'Viper', level: 100, role: 'melee' },
+    { name: 'Monk', level: 65, role: 'melee' },
     { name: 'Paladin', level: 90, role: 'tank' },
     { name: 'White Mage', level: 90, role: 'healer' },
     { name: 'Black Mage', level: 80, role: 'magic_ranged' },
@@ -72,17 +271,279 @@ const DEFAULT_CHARACTER: LodestoneCharacter = {
   lastSynced: new Date().toISOString(),
 };
 
+function haveSameSlotItemMeta(a: InventorySlot, b: InventorySlot): boolean {
+  if (a === b) return true;
+  if (
+    a.id !== b.id ||
+    a.itemId !== b.itemId ||
+    a.quantity !== b.quantity ||
+    Boolean(a.isHQ) !== Boolean(b.isHQ) ||
+    a.location !== b.location ||
+    a.slotIndex !== b.slotIndex ||
+    (a.armorySlot || '') !== (b.armorySlot || '') ||
+    (a.retainerId || '') !== (b.retainerId || '') ||
+    (a.retainerName || '') !== (b.retainerName || '') ||
+    (a.containerLabel || '') !== (b.containerLabel || '') ||
+    Boolean(a.isPinned) !== Boolean(b.isPinned) ||
+    (a.purposeNote || '') !== (b.purposeNote || '') ||
+    (a.targetGoalQuantity || 0) !== (b.targetGoalQuantity || 0) ||
+    Boolean(a.isNewInSession) !== Boolean(b.isNewInSession)
+  ) {
+    return false;
+  }
+  const itemA = a.item;
+  const itemB = b.item;
+  if (!itemA || !itemB) return itemA === itemB;
+  return (
+    itemA.name === itemB.name &&
+    (itemA.icon || '') === (itemB.icon || '') &&
+    itemA.category === itemB.category &&
+    (itemA.uiCategory || '') === (itemB.uiCategory || '') &&
+    (itemA.itemLevel || 0) === (itemB.itemLevel || 0) &&
+    (itemA.equipLevel || 0) === (itemB.equipLevel || 0) &&
+    Boolean(itemA.utility?.isUntradable) === Boolean(itemB.utility?.isUntradable) &&
+    (itemA.utility?.marketBoard?.isTradable !== false) === (itemB.utility?.marketBoard?.isTradable !== false) &&
+    (itemA.utility?.marketBoard?.marketEstimateGil || 0) === (itemB.utility?.marketBoard?.marketEstimateGil || 0)
+  );
+}
+
+function areInventoryArraysEquivalent(prevList: InventorySlot[], nextList: InventorySlot[]): boolean {
+  if (prevList === nextList) return true;
+  if (prevList.length !== nextList.length) return false;
+  for (let i = 0; i < prevList.length; i++) {
+    if (!haveSameSlotItemMeta(prevList[i], nextList[i])) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function hashStringFnv1a(h: number, str: string): number {
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+function computeSnapshotPayloadFingerprint(payloadData: any): string {
+  if (!payloadData || typeof payloadData !== 'object') return '';
+  const items = extractAllInventoryItems(payloadData);
+  let h1 = 2166136261;
+  let h2 = 0x9e3779b9;
+
+  const charName = String(payloadData.character ?? payloadData.Character ?? payloadData.player ?? payloadData.playerName ?? '');
+  const worldName = String(payloadData.world ?? payloadData.World ?? payloadData.server ?? payloadData.worldName ?? '');
+  const jobName = String(payloadData.job ?? payloadData.Job ?? '');
+  const jobLvl = Number(payloadData.level ?? payloadData.Level ?? 0) || 0;
+  const sortModes = `${payloadData.bagSortMode || ''}|${payloadData.saddleBagSortMode || ''}|${payloadData.retainerSortMode || ''}|${payloadData.armorySortMode || ''}`;
+  h1 = hashStringFnv1a(h1, `${charName}|${worldName}|${jobName}|${jobLvl}|${sortModes}`);
+
+  const retNames = payloadData.retainerNames || payloadData.RetainerNames;
+  if (retNames && typeof retNames === 'object') {
+    const keys = Object.keys(retNames).sort();
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i];
+      h1 = hashStringFnv1a(h1, `${k}=${retNames[k] || ''};`);
+    }
+  }
+
+  const equipped = payloadData.equipped || payloadData.Equipped || payloadData.equippedGear || payloadData.EquippedGear || payloadData.equipment;
+  let eqCount = 0;
+  if (Array.isArray(equipped)) {
+    eqCount = equipped.length;
+    for (let i = 0; i < equipped.length; i++) {
+      const g = equipped[i];
+      if (!g) continue;
+      const gSlot = String(g.slot || g.Slot || '');
+      const gId = Number(g.itemId ?? g.ItemId ?? g.id ?? g.Id) || 0;
+      const gHq = (g.isHQ ?? g.IsHQ) ? 1 : 0;
+      h2 = hashStringFnv1a(h2, `${gSlot}:${gId}:${gHq};`);
+    }
+  }
+
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i];
+    if (!it) continue;
+    const itemId = Number(it.itemId ?? it.ItemId ?? it.item_id ?? it.id ?? it.Id ?? it.item?.id ?? it.Item?.Id) || 0;
+    const qty = Number(it.quantity ?? it.Quantity ?? it.qty ?? it.Qty ?? it.count ?? it.Count ?? 1) || 0;
+    const hq = (it.isHQ ?? it.IsHQ ?? it.ishq ?? it.is_hq) ? 1 : 0;
+    const loc = String(it.location ?? it.Location ?? it.containerId ?? it.ContainerId ?? '');
+    const cid = String(it.containerId ?? it.ContainerId ?? '');
+    const slot = String(it.slot ?? it.Slot ?? it.slotIndex ?? it.SlotIndex ?? '');
+    const armory = String(it.armorySlot ?? it.ArmorySlot ?? it.compartment ?? '');
+    const rId = String(it.retainerId ?? it.RetainerId ?? '');
+    const rName = String(it.retainerName ?? it.RetainerName ?? '');
+    const sig = `${itemId}:${qty}:${hq}:${loc}:${cid}:${slot}:${armory}:${rId}:${rName}`;
+    h1 = hashStringFnv1a(h1, sig);
+    h2 = (h2 ^ ((Math.imul(itemId, 2654435761) + Math.imul(qty, 374761393) + (i + 1)) >>> 0)) >>> 0;
+  }
+
+  const rawUnlockIds = payloadData.unlockedItemIds || payloadData.UnlockedItemIds;
+  const rawMountIds = payloadData.unlockedMountIds || payloadData.unlockedMounts || payloadData.UnlockedMounts;
+  const unlockCount =
+    (Array.isArray(rawUnlockIds) ? rawUnlockIds.length : 0) +
+    (Array.isArray(rawMountIds) ? rawMountIds.length : 0);
+
+  return `${items.length}:${eqCount}:${unlockCount}:${h1.toString(16)}:${h2.toString(16)}`;
+}
+
+function areEquippedGearMapsEquivalent(
+  a?: Record<string, any>,
+  b?: Record<string, any>
+): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  const keysA = Object.keys(a);
+  const keysB = Object.keys(b);
+  if (keysA.length !== keysB.length) return false;
+  for (let i = 0; i < keysA.length; i++) {
+    const k = keysA[i];
+    const ga = a[k];
+    const gb = b[k];
+    if (!ga || !gb) return ga === gb;
+    if (
+      ga.itemId !== gb.itemId ||
+      ga.name !== gb.name ||
+      (ga.itemLevel || 0) !== (gb.itemLevel || 0) ||
+      Boolean(ga.isHQ) !== Boolean(gb.isHQ)
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
 export default function App() {
   // Theme State (Dark mode locked)
   const isDarkMode = true;
 
-  // Active Navigation Tab
+  // Active Navigation Tab & Selected Inventory Container
   const [activeTab, setActiveTab] = useState<
-    'inventory' | 'gear' | 'relic_planner' | 'encyclopedia' | 'glamour' | 'analytics'
+    'inventory' | 'gear' | 'relic_planner' | 'raid_gear' | 'encyclopedia' | 'compendium' | 'glamour' | 'analytics'
   >('inventory');
+  const [syncedCurrencies, setSyncedCurrencies] = useState<SyncedCurrencyBalances>(() =>
+    loadSyncedCurrencies()
+  );
 
-  // AI Advisor Prompt State
-  const [aiAdvisorPrompt, setAiAdvisorPrompt] = useState<string | undefined>(undefined);
+  const applyIncomingCurrencySnapshot = useCallback((payloadData: any) => {
+    const incoming = extractCurrenciesFromRelayPayload(payloadData);
+    if (Object.keys(incoming).length === 0) return;
+    setSyncedCurrencies((prev) => {
+      let changed = false;
+      const next: SyncedCurrencyBalances = { ...prev };
+      for (const [key, val] of Object.entries(incoming)) {
+        if (next[key] !== val) {
+          next[key] = val;
+          changed = true;
+        }
+      }
+      if (!changed) return prev;
+      saveSyncedCurrencies(next);
+      return next;
+    });
+  }, []);
+
+  const [syncedUnlocks, setSyncedUnlocks] = useState<SyncedCharacterUnlocks>(() => {
+    try {
+      const saved = safeGetItem('ffxiv_synced_character_unlocks_v1');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && Array.isArray(parsed.unlockedItemIds)) {
+          return {
+            unlockedItemIds: parsed.unlockedItemIds.map(Number).filter((n: number) => Number.isFinite(n) && n > 0),
+            unlockedItemNames: Array.isArray(parsed.unlockedItemNames)
+              ? parsed.unlockedItemNames.map((n: any) => String(n || '').trim()).filter(Boolean)
+              : [],
+            unlockedMountIds: Array.isArray(parsed.unlockedMountIds)
+              ? parsed.unlockedMountIds.map(Number).filter((n: number) => Number.isFinite(n) && n > 0)
+              : [],
+            characterName: typeof parsed.characterName === 'string' ? parsed.characterName : undefined,
+            world: typeof parsed.world === 'string' ? parsed.world : undefined,
+            updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : undefined,
+          };
+        }
+      }
+    } catch {}
+    return { unlockedItemIds: [], unlockedItemNames: [], unlockedMountIds: [] };
+  });
+
+  const applyIncomingUnlockSnapshot = useCallback((payloadData: any) => {
+    if (!payloadData || typeof payloadData !== 'object') return;
+    const rawIds =
+      payloadData.unlockedItemIds ||
+      payloadData.UnlockedItemIds ||
+      payloadData.data?.unlockedItemIds;
+    const rawNames =
+      payloadData.unlockedItemNames ||
+      payloadData.UnlockedItemNames ||
+      payloadData.data?.unlockedItemNames;
+    const rawMountIds =
+      payloadData.unlockedMountIds ||
+      payloadData.unlockedMounts ||
+      payloadData.UnlockedMounts ||
+      payloadData.data?.unlockedMountIds ||
+      payloadData.data?.unlockedMounts;
+    if (!Array.isArray(rawIds) && !Array.isArray(rawNames) && !Array.isArray(rawMountIds)) return;
+
+    const incomingIds = Array.isArray(rawIds)
+      ? Array.from(new Set(rawIds.map((id: any) => Number(id)).filter((id: number) => Number.isFinite(id) && id > 0)))
+      : [];
+    const incomingNames = Array.isArray(rawNames)
+      ? Array.from(new Set(rawNames.map((n: any) => String(n || '').trim()).filter(Boolean)))
+      : [];
+    const incomingMountIds = Array.isArray(rawMountIds)
+      ? Array.from(new Set(rawMountIds.map((id: any) => Number(id)).filter((id: number) => Number.isFinite(id) && id > 0)))
+      : [];
+
+    if (incomingIds.length === 0 && incomingNames.length === 0 && incomingMountIds.length === 0) return;
+
+    const charName = typeof (payloadData.character || payloadData.Character) === 'string'
+      ? String(payloadData.character || payloadData.Character).trim()
+      : undefined;
+    const worldName = typeof (payloadData.world || payloadData.World) === 'string'
+      ? String(payloadData.world || payloadData.World).trim()
+      : undefined;
+
+    setSyncedUnlocks((prev) => {
+      const sameChar =
+        (!charName || !prev.characterName || prev.characterName === charName) &&
+        (!worldName || !prev.world || prev.world === worldName);
+      const nextIds = sameChar
+        ? Array.from(new Set([...prev.unlockedItemIds, ...incomingIds])).sort((a, b) => a - b)
+        : incomingIds.sort((a, b) => a - b);
+      const nextNames = sameChar
+        ? Array.from(new Set([...prev.unlockedItemNames, ...incomingNames]))
+        : incomingNames;
+      const prevMountIds = prev.unlockedMountIds || [];
+      const nextMountIds = sameChar
+        ? Array.from(new Set([...prevMountIds, ...incomingMountIds])).sort((a, b) => a - b)
+        : incomingMountIds.sort((a, b) => a - b);
+
+      if (
+        nextIds.length === prev.unlockedItemIds.length &&
+        nextNames.length === prev.unlockedItemNames.length &&
+        nextMountIds.length === prevMountIds.length &&
+        nextIds.every((id, idx) => prev.unlockedItemIds[idx] === id) &&
+        nextMountIds.every((id, idx) => prevMountIds[idx] === id)
+      ) {
+        return prev;
+      }
+
+      const nextState: SyncedCharacterUnlocks = {
+        unlockedItemIds: nextIds,
+        unlockedItemNames: nextNames,
+        unlockedMountIds: nextMountIds,
+        characterName: charName || prev.characterName,
+        world: worldName || prev.world,
+        updatedAt: Date.now(),
+      };
+      safeSetItem('ffxiv_synced_character_unlocks_v1', JSON.stringify(nextState));
+      return nextState;
+    });
+  }, []);
+  const [selectedLocation, setSelectedLocation] = useState<StorageLocation>('inventory_1');
+  const [quickJumpRequest, setQuickJumpRequest] = useState<{ slotId: string; nonce: number } | null>(null);
 
   // Character State
   const [character, setCharacter] = useState<LodestoneCharacter>(() => {
@@ -90,7 +551,14 @@ export default function App() {
     if (saved) {
       try {
         const parsed = JSON.parse(saved);
-        if (parsed.name === 'Warrior of Light' || !parsed.name) {
+        if (
+          parsed.name === 'Warrior of Light' ||
+          !parsed.name ||
+          parsed.freeCompany === 'SOLAR' ||
+          parsed.companyTag === 'SOLAR' ||
+          (parsed.equippedGear && Object.keys(parsed.equippedGear).length <= 8 && !parsed.equippedGear.ears)
+        ) {
+          safeSetItem('ffxiv_character', JSON.stringify(DEFAULT_CHARACTER));
           return DEFAULT_CHARACTER;
         }
         if (parsed.freeCompany === 'Free Company Adventurer') {
@@ -105,6 +573,7 @@ export default function App() {
         }
         if (parsed.activeJob && parsed.activeJob.name) {
           parsed.activeJob.name = formatJobName(parsed.activeJob.name);
+          parsed.activeJob.role = resolveJobRole(parsed.activeJob.name, parsed.activeJob.role);
         }
         return parsed;
       } catch (e) {
@@ -114,47 +583,133 @@ export default function App() {
     return DEFAULT_CHARACTER;
   });
 
+  // Track which storage locations have already established a baseline in this open app session
+  // so items looted BEFORE opening the app are never falsely marked as "New!"
+  const seenContainerBaselinesRef = useRef<Set<string>>(new Set());
+
   // Inventory Slots State with deep sanitation and hydration
   const [inventory, setInventory] = useState<InventorySlot[]>(() => {
     const savedInventory = loadInventoryFromStorage();
     if (savedInventory && savedInventory.length > 0) {
+      savedInventory.forEach((s) => {
+        if (s.location) seenContainerBaselinesRef.current.add(s.location);
+      });
+      if (savedInventory.some((s) => s.location?.startsWith('inventory_'))) {
+        seenContainerBaselinesRef.current.add('inventory_1');
+        seenContainerBaselinesRef.current.add('inventory_2');
+        seenContainerBaselinesRef.current.add('inventory_3');
+        seenContainerBaselinesRef.current.add('inventory_4');
+        seenContainerBaselinesRef.current.add('armory_chest');
+      }
       return savedInventory;
     }
     return [];
   });
 
+  // Automatically expire the "New!" RGB tag and border glow after 60 minutes
+  useEffect(() => {
+    const interval = setInterval(() => {
+      const now = Date.now();
+      setInventory((prev) => {
+        const hasExpired = prev.some(
+          (slot) => slot.isNewInSession && typeof slot.newDetectedAt === 'number' && now - slot.newDetectedAt >= NEW_LOOT_DURATION_MS
+        );
+        if (!hasExpired) return prev;
+        const cleaned = prev.map((slot) =>
+          slot.isNewInSession && typeof slot.newDetectedAt === 'number' && now - slot.newDetectedAt >= NEW_LOOT_DURATION_MS
+            ? { ...slot, isNewInSession: false, newDetectedAt: undefined }
+            : slot
+        );
+        saveInventoryToStorage(cleaned);
+        return cleaned;
+      });
+    }, 15000);
+    return () => clearInterval(interval);
+  }, []);
+
+  // Chronological Recently Looted History (up to 75 items)
+  const [recentLootHistory, setRecentLootHistory] = useState<RecentLootEntry[]>(() =>
+    loadRecentLootHistory()
+  );
+
   // Modals state
   const [isSyncModalOpen, setIsSyncModalOpen] = useState(false);
-  const [isAiAdvisorOpen, setIsAiAdvisorOpen] = useState(false);
   const [isLiveRelayOpen, setIsLiveRelayOpen] = useState(false);
   const [isUpdateModalOpen, setIsUpdateModalOpen] = useState(false);
+  const [isItemLookupOpen, setIsItemLookupOpen] = useState(false);
 
-  // GitHub Release Update State & Periodic 20-minute polling
+  // Resolved Application Version (Vite package.json define + Electron app.getVersion() IPC bridge)
+  const [appVersion, setAppVersion] = useState<string>(CURRENT_APP_VERSION);
+
+  // GitHub Release Update State (passive 5s-delayed startup + 45m periodic checks + manual trigger)
   const [releaseInfo, setReleaseInfo] = useState<AppReleaseInfo | null>(null);
   const [isCheckingUpdate, setIsCheckingUpdate] = useState<boolean>(false);
 
-  const performUpdateCheck = useCallback(async () => {
-    setIsCheckingUpdate(true);
-    try {
-      const latest = await checkGitHubForUpdates();
-      if (latest) {
-        setReleaseInfo(latest);
+  const performUpdateCheck = useCallback(
+    async (versionOverride?: string, options?: { silent?: boolean; force?: boolean }) => {
+      const isSilent = Boolean(options?.silent);
+      if (!isSilent) {
+        setIsCheckingUpdate(true);
       }
-    } finally {
-      setIsCheckingUpdate(false);
-    }
-  }, []);
+      try {
+        const resolved = versionOverride || (await resolveAppVersion());
+        setAppVersion((prev) => (prev === resolved ? prev : resolved));
+        const latest = await checkGitHubForUpdates(resolved, { force: options?.force });
+        if (latest) {
+          setReleaseInfo((prev) => {
+            if (
+              prev &&
+              prev.version === latest.version &&
+              prev.hasUpdate === latest.hasUpdate &&
+              (prev.statusMessage || '') === (latest.statusMessage || '')
+            ) {
+              return prev;
+            }
+            return latest;
+          });
+        }
+      } finally {
+        if (!isSilent) {
+          setIsCheckingUpdate(false);
+        }
+      }
+    },
+    []
+  );
+
+  const handleOpenUpdateModal = useCallback(() => {
+    setIsUpdateModalOpen(true);
+    performUpdateCheck(appVersion, { force: true });
+  }, [appVersion, performUpdateCheck]);
 
   useEffect(() => {
-    // Initial check on startup
-    performUpdateCheck();
+    document.title = `Eorzea Loot Ledger v${appVersion}`;
+  }, [appVersion]);
 
-    // Poll GitHub every 20 minutes (20 * 60 * 1000 ms)
-    const interval = setInterval(() => {
-      performUpdateCheck();
-    }, 20 * 60 * 1000);
+  useEffect(() => {
+    let active = true;
+    resolveAppVersion().then((resolved) => {
+      if (!active) return;
+      setAppVersion(resolved);
+    });
 
-    return () => clearInterval(interval);
+    const startupTimer = setTimeout(() => {
+      if (active) {
+        performUpdateCheck(undefined, { silent: true });
+      }
+    }, 5000);
+
+    const periodicTimer = setInterval(() => {
+      if (active) {
+        performUpdateCheck(undefined, { silent: true });
+      }
+    }, 45 * 60 * 1000);
+
+    return () => {
+      active = false;
+      clearTimeout(startupTimer);
+      clearInterval(periodicTimer);
+    };
   }, [performUpdateCheck]);
 
   // Live Relay & Real-Time Sync State
@@ -201,10 +756,32 @@ export default function App() {
   const sseRef = useRef<EventSource | null>(null);
   const pollTimerRef = useRef<number | null>(null);
   const relayStatusRef = useRef<RelayConnectionStatus>(relayStatus);
+  const isGameRunningRef = useRef<boolean>(isGameRunning);
+  const isPollingTelemetryRef = useRef<boolean>(false);
+  const isProbingBridgeRef = useRef<boolean>(false);
+  const lastForcePushRef = useRef<number>(0);
 
   useEffect(() => {
     relayStatusRef.current = relayStatus;
   }, [relayStatus]);
+
+  useEffect(() => {
+    isGameRunningRef.current = isGameRunning;
+  }, [isGameRunning]);
+
+  const updateConnectionTelemetry = useCallback(
+    (nextStatus: RelayConnectionStatus, nextRunning: boolean) => {
+      if (relayStatusRef.current !== nextStatus) {
+        relayStatusRef.current = nextStatus;
+        setRelayStatus(nextStatus);
+      }
+      if (isGameRunningRef.current !== nextRunning) {
+        isGameRunningRef.current = nextRunning;
+        setIsGameRunning(nextRunning);
+      }
+    },
+    []
+  );
 
   // Selected item for Utility Inspector Modal
   const [selectedInspectItem, setSelectedInspectItem] = useState<{
@@ -217,14 +794,15 @@ export default function App() {
     safeSetItem('ffxiv_theme', 'dark');
     document.documentElement.classList.add('dark');
 
-    // Automatically purge legacy test demo slots from active state and storage
+    // Automatically purge legacy test demo slots only if present in active state
     setInventory((prev) => {
-      const cleaned = prev.filter((s) => !String(s.id).startsWith('inv-init-'));
-      if (cleaned.length !== prev.length) {
-        saveInventoryToStorage(cleaned);
-        return cleaned;
-      }
-      return prev;
+      const hasLegacyDemo = prev.some((s) => String(s.id).startsWith('inv-init-'));
+      if (!hasLegacyDemo) return prev;
+      const cleaned = sanitizeInventorySlots(
+        prev.filter((s) => !String(s.id).startsWith('inv-init-'))
+      );
+      saveInventoryToStorage(cleaned);
+      return cleaned;
     });
   }, []);
 
@@ -245,29 +823,65 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [inventory]);
 
-  // Background auto-enrichment: query official GarlandTools/XIVAPI for any items needing verified names, thumbnails, or ilvls
-  const prevInventorySignatureRef = useRef<string>('');
+  // Background auto-enrichment: query official GarlandTools/XIVAPI only for items missing verified names or icons
+  const prevEnrichSignatureRef = useRef<string>('');
   useEffect(() => {
     if (inventory.length === 0) return;
 
-    // Create signature based on length and unnamed items count
-    const unnamedCount = inventory.filter((s) => !s.item?.name || s.item.name.startsWith('Item #')).length;
-    const signature = `${inventory.length}-${unnamedCount}`;
+    const needsResolveSlots = inventory.filter(
+      (s) =>
+        !s.item?.name ||
+        s.item.name.startsWith('Item #') ||
+        !s.item.icon ||
+        s.item.icon.includes('020000/020001.png') ||
+        isSlotMissingCanonicalLevelItem(s)
+    );
+    if (needsResolveSlots.length === 0) return;
 
-    if (prevInventorySignatureRef.current === signature) return;
-    prevInventorySignatureRef.current = signature;
+    const signature = needsResolveSlots
+      .slice(0, 40)
+      .map((s) => `${s.id}:${s.itemId}:${s.item?.itemLevel || 0}`)
+      .join('|') + `:${needsResolveSlots.length}`;
 
+    if (prevEnrichSignatureRef.current === signature) return;
+    prevEnrichSignatureRef.current = signature;
+
+    let cancelled = false;
     const timer = setTimeout(() => {
       enrichInventoryItems(
-        inventory,
-        (updated) => {
-          setInventory(updated);
+        needsResolveSlots,
+        (updatedSubset) => {
+          if (cancelled || updatedSubset.length === 0) return;
+          const byId = new Map(updatedSubset.map((u) => [u.id, u]));
+          setInventory((curr) => {
+            let changed = false;
+            const next = curr.map((slot) => {
+              const enriched = byId.get(slot.id);
+              if (!enriched) return slot;
+              const mergedSlot: InventorySlot = {
+                ...slot,
+                itemId: enriched.itemId,
+                item: enriched.item,
+              };
+              if (!haveSameSlotItemMeta(slot, mergedSlot)) {
+                changed = true;
+                return mergedSlot;
+              }
+              return slot;
+            });
+            if (!changed) return curr;
+            saveInventoryToStorage(next);
+            return next;
+          });
         },
         character.datacenter
       );
     }, 400);
 
-    return () => clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, [character.datacenter, inventory]);
 
   // Persist Relay URL
@@ -310,10 +924,15 @@ export default function App() {
     const rawContainerId = Number(payload.containerId ?? payload.ContainerId ?? payload.container_id ?? payload.inventoryType ?? payload.InventoryType);
     const rawLoc = payload.bag ?? payload.Bag ?? payload.bagNumber ?? payload.BagNumber ?? payload.page ?? payload.Page ?? payload.tab ?? payload.Tab ?? payload.location ?? payload.Location ?? payload.loc ?? payload.Loc ?? payload.container ?? payload.Container ?? (isNaN(rawContainerId) ? undefined : rawContainerId) ?? 'inventory_1';
     const rawSlot = payload.slot ?? payload.Slot ?? payload.slotIndex ?? payload.SlotIndex ?? payload.index ?? payload.Index;
-    const loc = parseStorageLocation(rawLoc, rawSlot, isNaN(rawContainerId) ? undefined : rawContainerId);
+    const rawRetId = payload.retainerId ?? payload.RetainerId ?? payload.retainer_id ?? payload.retainerIndex ?? payload.RetainerIndex;
+    const loc = parseStorageLocation(rawLoc, rawSlot, isNaN(rawContainerId) ? undefined : rawContainerId, rawRetId);
 
     const item = resolveItemSynchronous(rawId, rawName, isHq);
-    let reachedGoal = false;
+    const lootCls = classifyFFXIVItem(item.name, item.category, item.itemLevel, item.equipLevel || 0, item.utility?.marketBoard?.isTradable, isHq, true, item.utility?.patchVersion, item.description);
+    const isUniqueItem = isExplicitlyNonUniqueItem(item.name, item.id)
+      ? false
+      : Boolean(item.utility?.isUnique || lootCls.isUnique);
+    const effectiveQty = isUniqueItem ? 1 : qty;
 
     setInventory((prev) => {
       const existingIndex = prev.findIndex(
@@ -323,13 +942,12 @@ export default function App() {
       if (existingIndex >= 0) {
         return prev.map((slot, idx) => {
           if (idx === existingIndex) {
-            const updatedQty = slot.quantity + qty;
-            if (slot.targetGoalQuantity && updatedQty >= slot.targetGoalQuantity && slot.quantity < slot.targetGoalQuantity) {
-              reachedGoal = true;
-            }
+            const updatedQty = isUniqueItem ? 1 : slot.quantity + effectiveQty;
             return {
               ...slot,
               quantity: updatedQty,
+              isNewInSession: true,
+              newDetectedAt: Date.now(),
               lastUpdated: new Date().toISOString(),
             };
           }
@@ -340,49 +958,149 @@ export default function App() {
           id: `live-slot-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
           itemId: item.id,
           item,
-          quantity: qty,
+          quantity: effectiveQty,
           isHQ: isHq,
           location: loc,
           isPinned: false,
+          isNewInSession: true,
+          newDetectedAt: Date.now(),
           lastUpdated: new Date().toISOString(),
         };
         return [newSlot, ...prev];
       }
     });
+    touchContainerTimestamps(['all', loc]);
+    seenContainerBaselinesRef.current.add(loc);
+
+    // Record in the 75-item Recently Looted ledger
+    const sourceInfo = classifyLootAcquisitionSource(item, isHq, payload.source || payload.Source);
+    const displayIlvl = shouldShowItemLevel(item.itemLevel, item.category, item.name, item.equipLevel, item.description)
+      ? (item.itemLevel || 0)
+      : 0;
+    const lootEntry: RecentLootEntry = {
+      id: `recent-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+      itemId: item.id,
+      name: item.name,
+      icon: item.icon,
+      quantity: effectiveQty,
+      isHQ: isHq,
+      itemLevel: displayIlvl,
+      category: item.category,
+      location: loc,
+      sourceType: sourceInfo.sourceType,
+      sourceDetail: sourceInfo.sourceDetail,
+      estimatedGil:
+        !item.utility?.isUntradable && item.utility?.marketBoard?.isTradable !== false && item.utility?.marketBoard?.isLiveUniversalis
+          ? item.utility.marketBoard.marketEstimateGil
+          : undefined,
+      isLiveUniversalis: Boolean(
+        !item.utility?.isUntradable &&
+          item.utility?.marketBoard?.isTradable !== false &&
+          item.utility?.marketBoard?.isLiveUniversalis &&
+          (item.utility?.marketBoard?.marketEstimateGil || 0) > 0
+      ),
+      timestamp: new Date().toISOString(),
+    };
+    setRecentLootHistory(appendRecentLootEntries([lootEntry]));
 
     // Toasts & Logs
-    if (reachedGoal) {
-      triggerLootToast({
-        type: 'goal_reached',
-        title: `Goal Accomplished!`,
-        description: `You've gathered all required stacks for ${item.name}!`,
-        icon: item.icon,
-      });
-    } else {
-      triggerLootToast({
-        type: 'loot',
-        title: `+${qty} ${item.name}`,
-        description: `Deposited into ${loc.replace('_', ' ').toUpperCase()}`,
-        icon: item.icon,
-        quantity: qty,
-        isHQ: isHq,
-      });
-    }
+    triggerLootToast({
+      type: 'loot',
+      title: `+${effectiveQty} ${item.name}`,
+      description: `Deposited into ${loc.replace('_', ' ').toUpperCase()}`,
+      icon: item.icon,
+      quantity: effectiveQty,
+      isHQ: isHq,
+    });
 
     addRelayLog({
       type: 'ITEM_LOOTED',
-      summary: `Acquired +${qty}x ${item.name} (${isHq ? 'HQ' : 'NQ'}) into ${loc}`,
+      summary: `Acquired +${effectiveQty}x ${item.name} (${isHq ? 'HQ' : 'NQ'}) into ${loc}`,
       status: 'success',
-      details: { itemId: item.id, location: loc, qty },
+      details: { itemId: item.id, location: loc, qty: effectiveQty },
     });
 
     // Asynchronous background catalog enrichment for newly looted item
     if (item.id && (!item.name || item.name.startsWith('Item #'))) {
       fetchLiveItemData(item.id, rawName, character.datacenter).then((liveData) => {
         if (liveData && liveData.name) {
-          setInventory((current) =>
-            current.map((s) => (s.itemId === item.id ? { ...s, item: { ...s.item, ...liveData } } : s))
-          );
+          setInventory((current) => {
+            let changed = false;
+            const next = current.map((s) => {
+              if (s.itemId !== item.id) return s;
+              const mergedItem = { ...s.item, ...liveData };
+              const candidate: InventorySlot = { ...s, item: mergedItem };
+              if (!haveSameSlotItemMeta(s, candidate)) {
+                changed = true;
+                return candidate;
+              }
+              return s;
+            });
+            return changed ? next : current;
+          });
+          setRecentLootHistory((prevLoot) => {
+            const updatedLoot = prevLoot.map((entry) => {
+              if (entry.itemId === item.id) {
+                const enrichedItem = { ...item, ...liveData } as FFXIVItem;
+                const nextSrc = classifyLootAcquisitionSource(enrichedItem, entry.isHQ);
+                const enrichedCls = classifyFFXIVItem(
+                  enrichedItem.name,
+                  enrichedItem.category,
+                  enrichedItem.itemLevel,
+                  enrichedItem.equipLevel || 0,
+                  enrichedItem.utility?.marketBoard?.isTradable,
+                  entry.isHQ,
+                  true,
+                  enrichedItem.utility?.patchVersion,
+                  enrichedItem.description
+                );
+                const enrichedIsUnique = isExplicitlyNonUniqueItem(enrichedItem.name, enrichedItem.id)
+                  ? false
+                  : Boolean(enrichedItem.utility?.isUnique || enrichedCls.isUnique);
+                const nextIlvl = shouldShowItemLevel(
+                  enrichedItem.itemLevel,
+                  enrichedItem.category,
+                  enrichedItem.name,
+                  enrichedItem.equipLevel,
+                  enrichedItem.description
+                )
+                  ? (enrichedItem.itemLevel || 0)
+                  : 0;
+                return {
+                  ...entry,
+                  name: liveData.name || entry.name,
+                  icon: liveData.icon || entry.icon,
+                  quantity: enrichedIsUnique ? 1 : entry.quantity,
+                  itemLevel: nextIlvl,
+                  category: (liveData.category as any) || entry.category,
+                  sourceType: nextSrc.sourceType,
+                  sourceDetail: nextSrc.sourceDetail,
+                  estimatedGil:
+                    !liveData.utility?.isUntradable &&
+                    liveData.utility?.marketBoard?.isTradable !== false &&
+                    liveData.utility?.marketBoard?.isLiveUniversalis
+                      ? liveData.utility.marketBoard.marketEstimateGil
+                      : liveData.utility?.isUntradable || liveData.utility?.marketBoard?.isTradable === false
+                        ? undefined
+                        : entry.isLiveUniversalis
+                          ? entry.estimatedGil
+                          : undefined,
+                  isLiveUniversalis: Boolean(
+                    (!liveData.utility?.isUntradable &&
+                      liveData.utility?.marketBoard?.isTradable !== false &&
+                      liveData.utility?.marketBoard?.isLiveUniversalis &&
+                      (liveData.utility?.marketBoard?.marketEstimateGil || 0) > 0) ||
+                      (!(liveData.utility?.isUntradable || liveData.utility?.marketBoard?.isTradable === false) &&
+                        entry.isLiveUniversalis &&
+                        (entry.estimatedGil || 0) > 0)
+                  ),
+                };
+              }
+              return entry;
+            });
+            saveRecentLootHistory(updatedLoot);
+            return updatedLoot;
+          });
         }
       });
     }
@@ -397,7 +1115,8 @@ export default function App() {
     const rawContainerId = Number(payload.containerId ?? payload.ContainerId ?? payload.container_id ?? payload.inventoryType ?? payload.InventoryType);
     const rawLoc = payload.bag ?? payload.Bag ?? payload.bagNumber ?? payload.BagNumber ?? payload.page ?? payload.Page ?? payload.tab ?? payload.Tab ?? payload.location ?? payload.Location ?? payload.loc ?? payload.Loc ?? payload.container ?? payload.Container ?? (isNaN(rawContainerId) ? undefined : rawContainerId) ?? 'inventory_1';
     const rawSlot = payload.slot ?? payload.Slot ?? payload.slotIndex ?? payload.SlotIndex ?? payload.index ?? payload.Index;
-    const loc = parseStorageLocation(rawLoc, rawSlot, isNaN(rawContainerId) ? undefined : rawContainerId);
+    const rawRetId = payload.retainerId ?? payload.RetainerId ?? payload.retainer_id ?? payload.retainerIndex ?? payload.RetainerIndex;
+    const loc = parseStorageLocation(rawLoc, rawSlot, isNaN(rawContainerId) ? undefined : rawContainerId, rawRetId);
 
     const item = resolveItemSynchronous(rawId, rawName, isHq);
 
@@ -416,6 +1135,7 @@ export default function App() {
         })
         .filter((slot) => slot.quantity > 0);
     });
+    touchContainerTimestamps(['all', loc]);
 
     triggerLootToast({
       type: 'used',
@@ -441,8 +1161,10 @@ export default function App() {
     const rawName = payload.itemName ?? payload.ItemName ?? payload.name ?? payload.Name ?? payload.item?.name;
     const rawSrcContainerId = Number(payload.sourceContainerId ?? payload.sourceContainer ?? payload.containerId ?? payload.ContainerId);
     const rawDstContainerId = Number(payload.destinationContainerId ?? payload.destinationContainer ?? payload.targetContainerId ?? payload.TargetContainerId);
-    const srcLoc = parseStorageLocation(payload.sourceLocation ?? payload.location ?? payload.Location ?? 'inventory_1', payload.slot ?? payload.Slot, isNaN(rawSrcContainerId) ? undefined : rawSrcContainerId);
-    const dstLoc = parseStorageLocation(payload.destinationLocation ?? payload.DestinationLocation ?? payload.targetLocation ?? payload.TargetLocation ?? 'retainer_1', payload.destinationSlot ?? payload.DestinationSlot, isNaN(rawDstContainerId) ? undefined : rawDstContainerId);
+    const rawSrcRetId = payload.sourceRetainerId ?? payload.SourceRetainerId ?? payload.retainerId ?? payload.RetainerId ?? payload.retainer_id;
+    const rawDstRetId = payload.destinationRetainerId ?? payload.DestinationRetainerId ?? payload.targetRetainerId ?? payload.TargetRetainerId ?? payload.retainerId ?? payload.RetainerId ?? payload.retainer_id;
+    const srcLoc = parseStorageLocation(payload.sourceLocation ?? payload.location ?? payload.Location ?? 'inventory_1', payload.slot ?? payload.Slot, isNaN(rawSrcContainerId) ? undefined : rawSrcContainerId, rawSrcRetId);
+    const dstLoc = parseStorageLocation(payload.destinationLocation ?? payload.DestinationLocation ?? payload.targetLocation ?? payload.TargetLocation ?? 'retainer_1', payload.destinationSlot ?? payload.DestinationSlot, isNaN(rawDstContainerId) ? undefined : rawDstContainerId, rawDstRetId);
     const item = resolveItemSynchronous(rawId, rawName, isHq);
 
     setInventory((prev) => {
@@ -477,7 +1199,6 @@ export default function App() {
           quantity: moveCount,
           isHQ: srcSlot.isHQ,
           location: dstLoc,
-          targetGoalQuantity: srcSlot.targetGoalQuantity,
           purposeNote: srcSlot.purposeNote,
           isPinned: srcSlot.isPinned,
           lastUpdated: new Date().toISOString(),
@@ -487,6 +1208,7 @@ export default function App() {
 
       return nextInventory;
     });
+    touchContainerTimestamps(['all', srcLoc, dstLoc]);
 
     triggerLootToast({
       type: 'moved',
@@ -504,16 +1226,82 @@ export default function App() {
     });
   };
 
-  const lastAppliedSnapshotTimeRef = useRef<number>(0);
+  const LAST_SNAPSHOT_TS_KEY = 'ffxiv_last_snapshot_ts_v1_3';
+  const lastAppliedSnapshotTimeRef = useRef<number>((() => {
+    try {
+      const saved = safeGetItem('ffxiv_last_snapshot_ts_v1_3');
+      const parsed = saved ? Number(saved) : 0;
+      return !isNaN(parsed) && parsed > 0 ? parsed : 0;
+    } catch {
+      return 0;
+    }
+  })());
   const lastInGameActivityTimeRef = useRef<number>(0);
   const lastSyncToastTimeRef = useRef<number>(0);
   const seenEventIdsRef = useRef<Set<string>>(new Set());
+  const hasLoadedInitialInventoryRef = useRef<boolean>(inventory.length > 0);
+  const inventoryRef = useRef<InventorySlot[]>(inventory);
+  inventoryRef.current = inventory;
+  const lastAppliedPayloadFingerprintRef = useRef<string>('');
 
   const applyFullInventorySnapshot = (payloadData: any, sourceLabel: string = 'Live In-Game Sync') => {
     if (!payloadData) return false;
+    applyIncomingCurrencySnapshot(payloadData);
+    applyIncomingUnlockSnapshot(payloadData);
+    const packetTime = Math.max(Number(payloadData.timestamp || 0), Number(payloadData.receivedAt || 0));
+    const isLiveSource =
+      sourceLabel.includes('Live Bridge') ||
+      sourceLabel.includes('Live Loot') ||
+      sourceLabel.includes('Live Item');
+    const isFreshLivePacket = isLiveSource || (packetTime > 0 && Date.now() - packetTime < 15000);
+
+    const payloadFingerprint = computeSnapshotPayloadFingerprint(payloadData);
+    if (
+      hasLoadedInitialInventoryRef.current &&
+      payloadFingerprint &&
+      lastAppliedPayloadFingerprintRef.current === payloadFingerprint
+    ) {
+      if (packetTime > 0) {
+        lastAppliedSnapshotTimeRef.current = Math.max(lastAppliedSnapshotTimeRef.current, packetTime);
+        safeSetItem(LAST_SNAPSHOT_TS_KEY, String(lastAppliedSnapshotTimeRef.current));
+      }
+      if (isFreshLivePacket) {
+        lastInGameActivityTimeRef.current = Date.now();
+        updateConnectionTelemetry('in_game_active', true);
+      } else if (lastInGameActivityTimeRef.current === 0 || Date.now() - lastInGameActivityTimeRef.current >= 15000) {
+        updateConnectionTelemetry('waiting_for_game', false);
+      }
+      return true;
+    }
+
     const items = extractAllInventoryItems(payloadData);
       
     if (!Array.isArray(items) || items.length === 0) return false;
+
+    // Persist any custom retainer names dictionary sent directly by the Dalamud plugin
+    const incomingRetainerNames = payloadData.retainerNames || payloadData.RetainerNames;
+    let activeRetainerNames = loadRetainerNames();
+    const demoScionNames = new Set(["y'shtola", 'urianger', 'tataru']);
+    if (incomingRetainerNames && typeof incomingRetainerNames === 'object') {
+      const validIncoming: Record<string, string> = {};
+      Object.entries(incomingRetainerNames).forEach(([k, v]) => {
+        if (typeof v === 'string') {
+          const trimmed = v.trim();
+          if (
+            trimmed &&
+            !trimmed.includes('Span<') &&
+            !trimmed.startsWith('System.') &&
+            !demoScionNames.has(trimmed.toLowerCase())
+          ) {
+            validIncoming[k] = trimmed;
+          }
+        }
+      });
+      if (Object.keys(validIncoming).length > 0) {
+        activeRetainerNames = { ...activeRetainerNames, ...validIncoming };
+        saveRetainerNames(activeRetainerNames);
+      }
+    }
 
     // Support all casing (camelCase, PascalCase, or snake_case) and filter phantom slots
     const validItems = items.filter((it: any) => {
@@ -525,58 +1313,479 @@ export default function App() {
 
     if (validItems.length === 0) return false;
 
-    const formatted: InventorySlot[] = validItems.map((it: any, idx: number) => {
+    const retainerSlotMeta = new Map<StorageLocation, RetainerSlotStats>();
+
+    const retainerNameToLoc = new Map<string, StorageLocation>();
+    Object.entries(activeRetainerNames).forEach(([k, v]) => {
+      if (k.startsWith('retainer_') && typeof v === 'string' && v.trim()) {
+        retainerNameToLoc.set(v.trim().toLowerCase(), k as StorageLocation);
+      }
+    });
+
+    const retainerIdToLoc = new Map<string, StorageLocation>();
+    const claimedRetainerSlots = new Set<number>();
+    for (let rIdx = 1; rIdx <= 10; rIdx++) {
+      if (activeRetainerNames[`retainer_${rIdx}`]) {
+        claimedRetainerSlots.add(rIdx);
+      }
+    }
+    const rawRetainersCollection = payloadData.retainers || payloadData.Retainers;
+    if (Array.isArray(rawRetainersCollection)) {
+      rawRetainersCollection.forEach((ret: any, idx: number) => {
+        if (!ret || typeof ret !== 'object' || idx >= 10) return;
+        const locKey = `retainer_${idx + 1}` as StorageLocation;
+        claimedRetainerSlots.add(idx + 1);
+        const rId = ret.retainerId ?? ret.RetainerId ?? ret.retainer_id ?? ret.id ?? ret.Id;
+        if (rId !== undefined && rId !== null && String(rId).trim() && String(rId).trim() !== '0') {
+          retainerIdToLoc.set(String(rId).trim().toLowerCase(), locKey);
+        }
+        const rName = typeof (ret.name ?? ret.Name ?? ret.retainerName ?? ret.RetainerName) === 'string'
+          ? String(ret.name ?? ret.Name ?? ret.retainerName ?? ret.RetainerName).trim()
+          : '';
+        if (rName && !demoScionNames.has(rName.toLowerCase()) && !retainerNameToLoc.has(rName.toLowerCase())) {
+          retainerNameToLoc.set(rName.toLowerCase(), locKey);
+        }
+      });
+    } else if (rawRetainersCollection && typeof rawRetainersCollection === 'object') {
+      Object.entries(rawRetainersCollection).forEach(([key, ret]: [string, any], idx: number) => {
+        if (idx >= 10) return;
+        const explicitKeyMatch = key.trim().toLowerCase().match(/^retainer[\s_-]*([1-9]|10)$/);
+        const retNum = explicitKeyMatch ? Number(explicitKeyMatch[1]) : idx + 1;
+        const locKey = `retainer_${retNum}` as StorageLocation;
+        claimedRetainerSlots.add(retNum);
+        const rId = ret && typeof ret === 'object' ? (ret.retainerId ?? ret.RetainerId ?? ret.retainer_id ?? ret.id ?? ret.Id) : undefined;
+        if (rId !== undefined && rId !== null && String(rId).trim() && String(rId).trim() !== '0') {
+          retainerIdToLoc.set(String(rId).trim().toLowerCase(), locKey);
+        }
+        const rawCandidateName =
+          ret && typeof ret === 'object' && typeof (ret.name ?? ret.Name ?? ret.retainerName ?? ret.RetainerName) === 'string'
+            ? String(ret.name ?? ret.Name ?? ret.retainerName ?? ret.RetainerName).trim()
+            : (!explicitKeyMatch ? key.trim() : '');
+        if (rawCandidateName && !demoScionNames.has(rawCandidateName.toLowerCase()) && !retainerNameToLoc.has(rawCandidateName.toLowerCase())) {
+          retainerNameToLoc.set(rawCandidateName.toLowerCase(), locKey);
+        }
+      });
+    }
+    const allocateNextRetainerLoc = (): StorageLocation => {
+      for (let i = 1; i <= 10; i++) {
+        if (!claimedRetainerSlots.has(i)) {
+          claimedRetainerSlots.add(i);
+          return `retainer_${i}` as StorageLocation;
+        }
+      }
+      return 'retainer_1';
+    };
+
+    const isRetainerVisualSorted = payloadData.retainerSortMode === 'visual_odr';
+
+    const preParsed = validItems.map((it: any) => {
+      const rawCidVal = it.containerId ?? it.ContainerId ?? it.container_id ?? it.inventoryType ?? it.InventoryType;
+      const rawContainerId = rawCidVal !== undefined && rawCidVal !== null && rawCidVal !== '' ? Number(rawCidVal) : NaN;
+      const rawLoc = it.location ?? it.Location ?? it.loc ?? it.Loc ?? it.bag ?? it.Bag ?? it.bagNumber ?? it.BagNumber ?? it.page ?? it.Page ?? it.tab ?? it.Tab ?? it.container ?? it.Container ?? (isNaN(rawContainerId) ? undefined : rawContainerId) ?? 'inventory_1';
+      const rawSlot = it.slot ?? it.Slot ?? it.slotIndex ?? it.SlotIndex ?? it.index ?? it.Index;
+      const slotNum = typeof rawSlot === 'number' ? rawSlot : (rawSlot !== undefined && rawSlot !== null && rawSlot !== '' && !isNaN(parseInt(String(rawSlot), 10))) ? parseInt(String(rawSlot), 10) : undefined;
+      const rawPage = it.page ?? it.Page;
+      const pageNum = typeof rawPage === 'number' ? rawPage : (rawPage !== undefined && rawPage !== null && rawPage !== '' && !isNaN(parseInt(String(rawPage), 10))) ? parseInt(String(rawPage), 10) : undefined;
+      const rawRetainerId = it.retainerId ?? it.RetainerId ?? it.retainer_id ?? it.retainerIndex ?? it.RetainerIndex;
+      let loc = parseStorageLocation(rawLoc, slotNum, isNaN(rawContainerId) ? undefined : rawContainerId, rawRetainerId);
+      const itemRetName = typeof (it.retainerName ?? it.RetainerName) === 'string' ? String(it.retainerName ?? it.RetainerName).trim() : '';
+
+      // Group items under their parent retainerId or retainerName across all 7 pages (10000..10006),
+      // while keeping 'retainer_equipped' intact with a resolved retainerId
+      const explicitRetFromMap = resolveExplicitRetainerRef(rawRetainerId, retainerIdToLoc);
+      let resolvedRetainerId: string | undefined = explicitRetFromMap;
+      if (loc === 'retainer_equipped') {
+        if (itemRetName && retainerNameToLoc.has(itemRetName.toLowerCase())) {
+          resolvedRetainerId = retainerNameToLoc.get(itemRetName.toLowerCase())!;
+        } else if (!resolvedRetainerId && rawRetainerId !== undefined && rawRetainerId !== null && String(rawRetainerId).trim() && String(rawRetainerId).trim() !== '0') {
+          const retIdKey = String(rawRetainerId).trim().toLowerCase();
+          const directMatch = retIdKey.match(/^retainer[\s_-]*([1-9]|10)$/);
+          if (directMatch) resolvedRetainerId = `retainer_${directMatch[1]}`;
+          else if (/^(?:[1-9]|10)$/.test(retIdKey)) resolvedRetainerId = `retainer_${retIdKey}`;
+        }
+      } else if (itemRetName && retainerNameToLoc.has(itemRetName.toLowerCase())) {
+        loc = retainerNameToLoc.get(itemRetName.toLowerCase())!;
+      } else if (explicitRetFromMap) {
+        loc = explicitRetFromMap;
+      } else if (loc.startsWith('retainer_') && rawRetainerId !== undefined && rawRetainerId !== null && String(rawRetainerId).trim() && String(rawRetainerId).trim() !== '0') {
+        const retIdKey = String(rawRetainerId).trim().toLowerCase();
+        const isPageOnlyLoc =
+          getRetainerPageInfo(isNaN(rawContainerId) ? undefined : rawContainerId, rawLoc) !== null &&
+          !/^retainer[\s_-]*([1-9]|10)$/i.test(String(rawLoc ?? '').trim());
+        const assignedLoc = isPageOnlyLoc ? allocateNextRetainerLoc() : loc;
+        const retNumMatch = assignedLoc.match(/^retainer_(\d+)$/);
+        if (retNumMatch) claimedRetainerSlots.add(Number(retNumMatch[1]));
+        retainerIdToLoc.set(retIdKey, assignedLoc);
+        loc = assignedLoc;
+      }
+
+      if (loc.startsWith('retainer_') && loc !== 'retainer_equipped') {
+        if (!retainerSlotMeta.has(loc)) {
+          retainerSlotMeta.set(loc, {
+            minSlot: Infinity,
+            maxSlot: -Infinity,
+            hasZeroSlot: false,
+            pages: new Set<number>(),
+            rawSlots: new Set<number>(),
+            hasDuplicateRawSlot: false,
+            minExplicitPage: Infinity,
+            hasExplicitPageZero: false,
+          });
+        }
+        const meta = retainerSlotMeta.get(loc)!;
+        if (slotNum !== undefined && !isNaN(slotNum)) {
+          if (slotNum === 0) meta.hasZeroSlot = true;
+          if (slotNum < meta.minSlot) meta.minSlot = slotNum;
+          if (slotNum > meta.maxSlot) meta.maxSlot = slotNum;
+          if (meta.rawSlots.has(slotNum)) meta.hasDuplicateRawSlot = true;
+          meta.rawSlots.add(slotNum);
+        }
+        const pageInfo = getRetainerPageInfo(isNaN(rawContainerId) ? undefined : rawContainerId, rawLoc);
+        if (pageInfo) {
+          meta.pages.add(pageInfo.pageIndex);
+        }
+        if (pageNum !== undefined && !isNaN(pageNum)) {
+          if (pageNum === 0) meta.hasExplicitPageZero = true;
+          if (pageNum < meta.minExplicitPage) meta.minExplicitPage = pageNum;
+        }
+      }
+
+      return { it, rawContainerId, rawLoc, slotNum, pageNum, loc, resolvedRetainerId };
+    });
+
+    const rawFormatted: InventorySlot[] = preParsed.map(({ it, rawContainerId, rawLoc, slotNum, pageNum, loc, resolvedRetainerId }, idx: number) => {
       const rawId = Number(it.itemId ?? it.ItemId ?? it.item_id ?? it.id ?? it.Id ?? it.item?.id ?? it.Item?.Id) || 1;
       const isHQ = Boolean(it.isHQ ?? it.IsHQ ?? it.ishq ?? it.is_hq) || rawId > 1000000;
       const itemId = rawId > 1000000 ? rawId % 1000000 : rawId;
-      const rawContainerId = Number(it.containerId ?? it.ContainerId ?? it.container_id ?? it.inventoryType ?? it.InventoryType);
-      const rawLoc = it.location ?? it.Location ?? it.loc ?? it.Loc ?? it.bag ?? it.Bag ?? it.bagNumber ?? it.BagNumber ?? it.page ?? it.Page ?? it.tab ?? it.Tab ?? it.container ?? it.Container ?? (isNaN(rawContainerId) ? undefined : rawContainerId) ?? 'inventory_1';
-      const rawSlot = it.slot ?? it.Slot ?? it.slotIndex ?? it.SlotIndex ?? it.index ?? it.Index;
-      const slotNum = typeof rawSlot === 'number' ? rawSlot : (rawSlot !== undefined && !isNaN(parseInt(rawSlot, 10))) ? parseInt(rawSlot, 10) : idx;
-      const loc = parseStorageLocation(rawLoc, slotNum, isNaN(rawContainerId) ? undefined : rawContainerId);
 
-      // Normalize slot index within bags so Bag 2/3/4 show slots 0..34 (Slot #1..35)
+      // Normalize slot index within bags (0..34) and across all 7 retainer pages (10000..10006 -> 0..174)
       let normalizedSlot = slotNum;
-      if (loc === 'inventory_2' && normalizedSlot >= 35 && normalizedSlot < 70) {
-        normalizedSlot = normalizedSlot - 35;
-      } else if (loc === 'inventory_3' && normalizedSlot >= 70 && normalizedSlot < 105) {
-        normalizedSlot = normalizedSlot - 70;
-      } else if (loc === 'inventory_4' && normalizedSlot >= 105 && normalizedSlot < 140) {
-        normalizedSlot = normalizedSlot - 105;
+      if (normalizedSlot !== undefined && !isNaN(normalizedSlot)) {
+        if (loc === 'inventory_2' && normalizedSlot >= 35 && normalizedSlot < 70) {
+          normalizedSlot = normalizedSlot - 35;
+        } else if (loc === 'inventory_3' && normalizedSlot >= 70 && normalizedSlot < 105) {
+          normalizedSlot = normalizedSlot - 70;
+        } else if (loc === 'inventory_4' && normalizedSlot >= 105 && normalizedSlot < 140) {
+          normalizedSlot = normalizedSlot - 105;
+        } else if (loc.startsWith('retainer_') && loc !== 'retainer_equipped') {
+          const meta = retainerSlotMeta.get(loc);
+          const pageInfo = getRetainerPageInfo(isNaN(rawContainerId) ? undefined : rawContainerId, rawLoc);
+          normalizedSlot = normalizeRetainerSlotIndex(
+            normalizedSlot,
+            pageInfo,
+            pageNum,
+            meta,
+            isRetainerVisualSorted
+          );
+        }
       }
 
       const rawName = it.itemName ?? it.ItemName ?? it.name ?? it.Name ?? it.item?.name;
       const rawIcon = it.icon ?? it.Icon ?? it.item?.icon;
       const rawIlvl = Number(it.itemLevel ?? it.ItemLevel ?? it.ilvl ?? it.Ilvl ?? it.item?.itemLevel) || undefined;
-      const rawCategory = it.category ?? it.Category ?? it.item?.category;
-      const itemObj = resolveItemSynchronous(itemId, rawName, isHQ, rawIcon, rawIlvl, rawCategory);
-      const qty = Math.min(9999, Math.max(1, Number(it.quantity ?? it.Quantity ?? it.qty ?? it.Qty ?? it.count ?? it.Count) || 1));
+      const rawUiCategory = it.uiCategory ?? it.UiCategory ?? it.item?.uiCategory;
+      const rawCategory = rawUiCategory ?? it.category ?? it.Category ?? it.item?.category;
+      const resolvedBaseObj = resolveItemSynchronous(itemId, rawName, isHQ, rawIcon, rawIlvl, rawCategory);
+      const itemObj = rawUiCategory ? { ...resolvedBaseObj, uiCategory: rawUiCategory } : resolvedBaseObj;
+      const snapCls = classifyFFXIVItem(itemObj.name, itemObj.category, itemObj.itemLevel, itemObj.equipLevel || 0, itemObj.utility?.marketBoard?.isTradable, isHQ, true, itemObj.utility?.patchVersion, itemObj.description);
+      const isUniqueSnapItem = isExplicitlyNonUniqueItem(itemObj.name, itemObj.id)
+        ? false
+        : Boolean(itemObj.utility?.isUnique || snapCls.isUnique);
+      const qty = isUniqueSnapItem
+        ? 1
+        : Math.min(9999, Math.max(1, Number(it.quantity ?? it.Quantity ?? it.qty ?? it.Qty ?? it.count ?? it.Count) || 1));
+      const resolvedRetainerName =
+        it.retainerName ||
+        it.RetainerName ||
+        (loc === 'retainer_equipped' && resolvedRetainerId
+          ? activeRetainerNames[resolvedRetainerId]
+          : loc.startsWith('retainer_')
+            ? activeRetainerNames[loc]
+            : undefined);
+      const resolvedContainerLabel =
+        it.containerLabel ||
+        it.ContainerLabel ||
+        (loc === 'retainer_equipped' && resolvedRetainerName ? `${resolvedRetainerName} (Equipped)` : undefined);
       return {
-        id: `cloud-sync-${loc}-${itemId}-${isHQ ? 'hq' : 'nq'}-${normalizedSlot}-${idx}`,
+        id:
+          loc === 'retainer_equipped'
+            ? `cloud-sync-${loc}-${resolvedRetainerId || resolvedRetainerName || 'ret'}-${itemId}-${isHQ ? 'hq' : 'nq'}-${normalizedSlot ?? idx}`
+            : `cloud-sync-${loc}-${itemId}-${isHQ ? 'hq' : 'nq'}-${normalizedSlot ?? idx}`,
         itemId: itemId,
         item: itemObj,
         quantity: qty,
         location: loc,
         slotIndex: normalizedSlot,
         armorySlot: it.armorySlot || it.ArmorySlot || it.compartment || it.Compartment,
-        retainerName: it.retainerName || it.RetainerName,
+        retainerId: resolvedRetainerId,
+        retainerName: resolvedRetainerName,
+        containerLabel: resolvedContainerLabel,
         isHQ: isHQ,
         lastUpdated: new Date().toISOString(),
       };
     })
-    // Filter out equipped items from general inventory (equipped items belong strictly to equippedGear / Gear & Upgrades tab)
+    // Filter out player equipped items from general inventory (kept strictly in equippedGear), while preserving retainer_equipped
     .filter((slot) => slot.location !== 'equipped');
 
-    // Smart Container Merge: keep locations not touched in this snapshot (preserves Retainer 1 vs Retainer 2 vs Saddlebag)
-    const incomingLocations = new Set(formatted.map((it) => it.location));
-    let mergedInventory: InventorySlot[] = [];
+    const sortModes = {
+      isBagVisualSorted: payloadData.bagSortMode === 'visual_odr',
+      isSaddleBagVisualSorted: payloadData.saddleBagSortMode === 'visual_odr',
+      isRetainerVisualSorted: payloadData.retainerSortMode === 'visual_odr',
+      isArmoryVisualSorted: payloadData.armorySortMode === 'visual_odr',
+    };
 
-    setInventory((prev) => {
-      const untouchedSlots = prev.filter((slot) => !incomingLocations.has(slot.location));
-      mergedInventory = [...untouchedSlots, ...formatted];
-      saveInventoryToStorage(mergedInventory);
-      return mergedInventory;
+    // Track all locations present in the raw payload (even if a retainer was stripped as a phantom slab dump)
+    const rawIncomingLocations = new Set(rawFormatted.map((it) => it.location));
+    const formatted = sanitizeInventorySlots(rawFormatted, activeRetainerNames, sortModes);
+
+    const incomingLocations = new Set([
+      ...Array.from(rawIncomingLocations),
+      ...formatted.map((it) => it.location),
+    ]);
+
+    const snapshotTimeMs = Number(payloadData.timestamp || payloadData.receivedAt || Date.now());
+    const snapshotIso = !isNaN(snapshotTimeMs) && snapshotTimeMs > 0
+      ? new Date(snapshotTimeMs).toISOString()
+      : new Date().toISOString();
+
+    const allSnapshotContainers = [
+      'inventory_1',
+      'inventory_2',
+      'inventory_3',
+      'inventory_4',
+      'armory_chest',
+      ...Array.from(incomingLocations),
+    ];
+
+    const previouslyBaselined = new Set(seenContainerBaselinesRef.current);
+    allSnapshotContainers.forEach((loc) => seenContainerBaselinesRef.current.add(loc));
+
+    const prevSnapshotList = inventoryRef.current;
+    const nowMs = Date.now();
+    // Preserve active "New!" flags (up to 60 minutes), pins, notes, and already-resolved rich metadata
+    const prevNewSlotTimestamps = new Map<string, number>();
+    const prevSlotByKey = new Map<string, InventorySlot>();
+    const prevContainerTotals = new Map<string, number>();
+    const prevGlobalTotals = new Map<string, number>();
+
+    prevSnapshotList.forEach((s) => {
+      const slotKey =
+        s.location === 'retainer_equipped'
+          ? `${s.location}:${s.retainerId || s.retainerName || ''}:${s.itemId}:${s.isHQ ? '1' : '0'}:${s.slotIndex ?? ''}`
+          : `${s.location}:${s.itemId}:${s.isHQ ? '1' : '0'}:${s.slotIndex ?? ''}`;
+      prevSlotByKey.set(slotKey, s);
+      if (isNewLootActive(s, nowMs)) {
+        prevNewSlotTimestamps.set(slotKey, s.newDetectedAt || nowMs);
+      }
+      const locItemKey = `${s.location}:${s.itemId}:${s.isHQ ? '1' : '0'}`;
+      prevContainerTotals.set(locItemKey, (prevContainerTotals.get(locItemKey) || 0) + (s.quantity || 1));
+      if (previouslyBaselined.has(s.location)) {
+        const globalKey = `${s.itemId}:${s.isHQ ? '1' : '0'}`;
+        prevGlobalTotals.set(globalKey, (prevGlobalTotals.get(globalKey) || 0) + (s.quantity || 1));
+      }
     });
+
+    const preservedFormatted = formatted.map((slot) => {
+      const slotKey =
+        slot.location === 'retainer_equipped'
+          ? `${slot.location}:${slot.retainerId || slot.retainerName || ''}:${slot.itemId}:${slot.isHQ ? '1' : '0'}:${slot.slotIndex ?? ''}`
+          : `${slot.location}:${slot.itemId}:${slot.isHQ ? '1' : '0'}:${slot.slotIndex ?? ''}`;
+      const existing = prevSlotByKey.get(slotKey);
+      if (!existing) return slot;
+
+      const keepExistingName =
+        (!slot.item.name || slot.item.name.startsWith('Item #')) &&
+        existing.item.name &&
+        !existing.item.name.startsWith('Item #');
+      const keepExistingIcon =
+        (!slot.item.icon || slot.item.icon.includes('020000/020001.png')) &&
+        existing.item.icon &&
+        !existing.item.icon.includes('020000/020001.png');
+      const keepExistingUiCat = !slot.item.uiCategory && existing.item.uiCategory;
+      const keepExistingIlvl =
+        (existing.item.itemLevel || 0) > 1 &&
+        !isSuspectPoisonedIlvl400(existing.item.itemLevel, existing.item.name) &&
+        (slot.item.itemLevel || 0) <= 1;
+      const keepExistingEquipLvl =
+        (existing.item.equipLevel || 0) > 1 &&
+        !isSuspectPoisonedIlvl400(existing.item.itemLevel, existing.item.name) &&
+        (slot.item.equipLevel || 0) <= 1;
+      const keepExistingClassJob =
+        !slot.item.classJobCategory && existing.item.classJobCategory;
+      const keepExistingDyeCount =
+        typeof slot.item.dyeCount !== 'number' && typeof existing.item.dyeCount === 'number';
+      const keepExistingMarket =
+        !slot.item.utility?.marketBoard?.isLiveUniversalis &&
+        existing.item.utility?.marketBoard?.isLiveUniversalis &&
+        !slot.item.utility?.isUntradable;
+
+      return {
+        ...slot,
+        isPinned: existing.isPinned ?? slot.isPinned,
+        purposeNote: existing.purposeNote ?? slot.purposeNote,
+        targetGoalQuantity: existing.targetGoalQuantity ?? slot.targetGoalQuantity,
+        lastUpdated: existing.lastUpdated || slot.lastUpdated,
+        item: {
+          ...slot.item,
+          name: keepExistingName ? existing.item.name : slot.item.name,
+          icon: keepExistingIcon ? existing.item.icon : slot.item.icon,
+          uiCategory: keepExistingUiCat ? existing.item.uiCategory : slot.item.uiCategory,
+          itemLevel: keepExistingIlvl ? existing.item.itemLevel : slot.item.itemLevel,
+          equipLevel: keepExistingEquipLvl ? existing.item.equipLevel : slot.item.equipLevel,
+          classJobCategory: keepExistingClassJob
+            ? existing.item.classJobCategory
+            : slot.item.classJobCategory,
+          dyeCount: keepExistingDyeCount ? existing.item.dyeCount : slot.item.dyeCount,
+          utility: keepExistingMarket
+            ? {
+                ...slot.item.utility,
+                marketBoard: existing.item.utility?.marketBoard,
+              }
+            : slot.item.utility,
+        },
+      };
+    });
+
+    const syncedRetainerEquippedSet = new Set<string>();
+    const hasExplicitSyncedRetainerIds = Array.isArray(payloadData.syncedRetainerEquippedIds);
+    if (hasExplicitSyncedRetainerIds) {
+      for (const rId of payloadData.syncedRetainerEquippedIds) {
+        if (typeof rId === 'string' && rId.trim()) {
+          syncedRetainerEquippedSet.add(rId.trim().toLowerCase());
+        }
+      }
+    } else {
+      for (const loc of incomingLocations) {
+        if (loc.startsWith('retainer_') && loc !== 'retainer_equipped') {
+          syncedRetainerEquippedSet.add(loc.toLowerCase());
+        }
+      }
+    }
+    for (const s of formatted) {
+      if (s.location === 'retainer_equipped') {
+        const key = (s.retainerId || s.retainerName || '').trim().toLowerCase();
+        if (key) syncedRetainerEquippedSet.add(key);
+      }
+    }
+
+    const untouchedSlots = prevSnapshotList.filter((slot) => {
+      if (slot.location === 'retainer_equipped') {
+        if (syncedRetainerEquippedSet.size === 0) return true;
+        const rIdKey = (slot.retainerId || '').trim().toLowerCase();
+        const rNameKey = (slot.retainerName || '').trim().toLowerCase();
+        const rLocFromName = rNameKey && retainerNameToLoc.has(rNameKey) ? retainerNameToLoc.get(rNameKey)!.toLowerCase() : '';
+        if (rIdKey && syncedRetainerEquippedSet.has(rIdKey)) return false;
+        if (rLocFromName && syncedRetainerEquippedSet.has(rLocFromName)) return false;
+        if (rNameKey && syncedRetainerEquippedSet.has(rNameKey)) return false;
+        return true;
+      }
+      return !incomingLocations.has(slot.location);
+    });
+    const nextCombined = sanitizeInventorySlots([...untouchedSlots, ...preservedFormatted], activeRetainerNames, sortModes);
+
+    // Compute new totals across baselined containers to distinguish genuine loot/purchases from bag-to-bag moves
+    const nextGlobalTotals = new Map<string, number>();
+    const nextContainerTotals = new Map<string, number>();
+    nextCombined.forEach((s) => {
+      if (previouslyBaselined.has(s.location)) {
+        const globalKey = `${s.itemId}:${s.isHQ ? '1' : '0'}`;
+        nextGlobalTotals.set(globalKey, (nextGlobalTotals.get(globalKey) || 0) + (s.quantity || 1));
+      }
+      const locItemKey = `${s.location}:${s.itemId}:${s.isHQ ? '1' : '0'}`;
+      nextContainerTotals.set(locItemKey, (nextContainerTotals.get(locItemKey) || 0) + (s.quantity || 1));
+    });
+
+    const newlyDetectedLootEntries: RecentLootEntry[] = [];
+    const recordedGainKeys = new Set<string>();
+
+    const mergedInventory: InventorySlot[] = nextCombined.map((slot) => {
+      const slotKey =
+        slot.location === 'retainer_equipped'
+          ? `${slot.location}:${slot.retainerId || slot.retainerName || ''}:${slot.itemId}:${slot.isHQ ? '1' : '0'}:${slot.slotIndex ?? ''}`
+          : `${slot.location}:${slot.itemId}:${slot.isHQ ? '1' : '0'}:${slot.slotIndex ?? ''}`;
+      const existingNewTs = prevNewSlotTimestamps.get(slotKey);
+      if (typeof existingNewTs === 'number') {
+        return { ...slot, isNewInSession: true, newDetectedAt: existingNewTs };
+      }
+
+      // Only mark as "New!" if this container was ALREADY baselined while the app was open
+      if (previouslyBaselined.has(slot.location)) {
+        const globalKey = `${slot.itemId}:${slot.isHQ ? '1' : '0'}`;
+        const locItemKey = `${slot.location}:${slot.itemId}:${slot.isHQ ? '1' : '0'}`;
+        const prevGlobal = prevGlobalTotals.get(globalKey) || 0;
+        const nextGlobal = nextGlobalTotals.get(globalKey) || 0;
+        const prevLoc = prevContainerTotals.get(locItemKey) || 0;
+        const nextLoc = nextContainerTotals.get(locItemKey) || 0;
+
+        if (nextGlobal > prevGlobal && nextLoc > prevLoc) {
+          const slotCls = classifyFFXIVItem(slot.item.name, slot.item.category, slot.item.itemLevel, slot.item.equipLevel || 0, slot.item.utility?.marketBoard?.isTradable, slot.isHQ, true, slot.item.utility?.patchVersion, slot.item.description);
+          const slotIsUnique = isExplicitlyNonUniqueItem(slot.item.name, slot.itemId)
+            ? false
+            : Boolean(slot.item.utility?.isUnique || slotCls.isUnique);
+          const gainedQty = slotIsUnique ? 1 : Math.min(nextGlobal - prevGlobal, nextLoc - prevLoc);
+          if (!recordedGainKeys.has(locItemKey) && gainedQty > 0) {
+            recordedGainKeys.add(locItemKey);
+            const srcInfo = classifyLootAcquisitionSource(slot.item, slot.isHQ);
+            const snapDisplayIlvl = shouldShowItemLevel(
+              slot.item.itemLevel,
+              slot.item.category,
+              slot.item.name,
+              slot.item.equipLevel,
+              slot.item.description
+            )
+              ? (slot.item.itemLevel || 0)
+              : 0;
+            newlyDetectedLootEntries.push({
+              id: `recent-${Date.now()}-${slot.itemId}-${Math.random().toString(36).substring(2, 6)}`,
+              itemId: slot.itemId,
+              name: slot.item.name,
+              icon: slot.item.icon,
+              quantity: gainedQty,
+              isHQ: slot.isHQ,
+              itemLevel: snapDisplayIlvl,
+              category: slot.item.category,
+              location: slot.location,
+              sourceType: srcInfo.sourceType,
+              sourceDetail: srcInfo.sourceDetail,
+              estimatedGil:
+                !slot.item.utility?.isUntradable &&
+                slot.item.utility?.marketBoard?.isTradable !== false &&
+                slot.item.utility?.marketBoard?.isLiveUniversalis
+                  ? slot.item.utility.marketBoard.marketEstimateGil
+                  : undefined,
+              isLiveUniversalis: Boolean(
+                !slot.item.utility?.isUntradable &&
+                  slot.item.utility?.marketBoard?.isTradable !== false &&
+                  slot.item.utility?.marketBoard?.isLiveUniversalis &&
+                  (slot.item.utility?.marketBoard?.marketEstimateGil || 0) > 0
+              ),
+              timestamp: snapshotIso,
+            });
+          }
+          return { ...slot, isNewInSession: true, newDetectedAt: nowMs };
+        }
+      }
+
+      return slot;
+    });
+
+    hasLoadedInitialInventoryRef.current = mergedInventory.length > 0;
+    if (payloadFingerprint) {
+      lastAppliedPayloadFingerprintRef.current = payloadFingerprint;
+    }
+
+    const didInventoryMutate = !areInventoryArraysEquivalent(prevSnapshotList, mergedInventory);
+
+    if (didInventoryMutate) {
+      inventoryRef.current = mergedInventory;
+      setInventory(mergedInventory);
+      saveInventoryToStorage(mergedInventory);
+      touchContainerTimestamps(['all', ...allSnapshotContainers], snapshotIso);
+    }
+
+    if (newlyDetectedLootEntries.length > 0) {
+      setRecentLootHistory(appendRecentLootEntries(newlyDetectedLootEntries));
+    }
 
     // Update active character info from in-game payload
     const charName = payloadData.character || payloadData.Character || payloadData.player || payloadData.Player || payloadData.playerName || payloadData.PlayerName;
@@ -604,9 +1813,10 @@ export default function App() {
         const resolved = resolveItemSynchronous(rawId, name, isHQ, icon, ilvl, category);
 
         if (slotKey) {
-          const effectiveIlvl = (resolved.itemLevel && resolved.itemLevel > 1)
+          const candidateIlvl = (resolved.itemLevel && resolved.itemLevel > 1 && resolved.itemLevel !== 400 && resolved.itemLevel !== 710)
             ? resolved.itemLevel
-            : (ilvl && ilvl > 1 ? ilvl : (jobLvl && jobLvl >= 100 ? 750 : 710));
+            : (ilvl && ilvl > 1 ? ilvl : undefined);
+          const effectiveIlvl = inferGearItemLevel(resolved.name, candidateIlvl, slotKey as GearSlotKey, jobLvl || 100);
           const effectiveIcon = (resolved.icon && !resolved.icon.includes('020000/020001.png'))
             ? resolved.icon
             : (icon || (rawId ? getSmartIconFallback(resolved.name, rawId) : ''));
@@ -618,12 +1828,12 @@ export default function App() {
             slot: slotKey,
             slotLabel: slotKey.replace('_', ' ').toUpperCase(),
             itemLevel: effectiveIlvl,
-            equipLevel: (resolved.equipLevel && resolved.equipLevel > 0) ? resolved.equipLevel : (jobLvl || 100),
+            equipLevel: slotKey === 'soul_crystal' ? 30 : ((resolved.equipLevel && resolved.equipLevel > 0) ? resolved.equipLevel : (jobLvl || 100)),
             rarity: (resolved.rarity as any) || 'rare',
             icon: effectiveIcon,
             isHQ: isHQ,
             gameTag: 'FFXIV',
-            shortSummary: `IL ${effectiveIlvl} • In-Game Equipped`,
+            shortSummary: slotKey === 'soul_crystal' ? `Soul Crystal • Lv ${jobLvl || 100}` : undefined,
             materiaSlots: rawG.materiaSlots || (Array.isArray(rawG.materia) ? rawG.materia.length : 2),
             meldedMateria: Array.isArray(rawG.materia) ? rawG.materia : (rawG.meldedMateria || []),
             upgrades: [],
@@ -632,32 +1842,88 @@ export default function App() {
       });
     }
 
-    setCharacter((prev) => {
-      const updated: LodestoneCharacter = {
-        ...prev,
-        name: (charName && charName !== 'Warrior of Light') ? charName : prev.name,
-        server: (worldName && worldName !== 'Eorzea') ? worldName : prev.server,
-        datacenter: dcName || prev.datacenter,
-        title: titleName !== undefined ? titleName : prev.title,
-        freeCompany: fcName !== undefined ? fcName : prev.freeCompany,
-        companyTag: companyTag !== undefined ? companyTag : (fcName || prev.companyTag),
-        activeJob: {
-          ...prev.activeJob,
-          name: formatJobName(jobName || prev.activeJob?.name || 'Monk'),
-          level: jobLvl || prev.activeJob?.level || 100,
-        },
-        rawEquipped: Array.isArray(rawEquippedList) && rawEquippedList.length > 0 ? rawEquippedList : prev.rawEquipped,
-        equippedGear: Object.keys(resolvedEquippedGear).length > 0 ? resolvedEquippedGear : prev.equippedGear,
-        stats: statsData ? { ...prev.stats, ...statsData } : prev.stats,
-        lastSynced: new Date().toISOString(),
-      };
-      safeSetItem('ffxiv_character', JSON.stringify(updated));
-      return updated;
-    });
+    const isStaleSolarPayload =
+      fcName === 'SOLAR' || companyTag === 'SOLAR';
+    const rawFcClean =
+      fcName && fcName !== 'SOLAR' && fcName.trim() !== '' ? fcName.trim() : undefined;
+    const rawTagClean =
+      companyTag && companyTag !== 'SOLAR' && companyTag.trim() !== '' ? companyTag.trim() : undefined;
+    const cleanFcName =
+      rawFcClean?.toUpperCase() === 'DRACH' ? 'Drachen Forged' : rawFcClean;
+    const cleanCompanyTag =
+      rawTagClean?.toUpperCase() === 'DRACH' ? 'Drachen Forged' : rawTagClean;
 
-    // Asynchronously resolve any gear that has placeholder names or missing icons
+    if (didInventoryMutate || (charName && charName !== 'Warrior of Light') || Object.keys(resolvedEquippedGear).length >= 10) {
+      setCharacter((prev) => {
+        const nextName = (charName && charName !== 'Warrior of Light') ? charName : prev.name;
+        const nextServer = (worldName && worldName !== 'Eorzea') ? worldName : prev.server;
+        const nextDc = dcName || prev.datacenter;
+        const nextTitle = titleName || prev.title;
+        const nextFc = cleanFcName || prev.freeCompany || 'Drachen Forged';
+        const nextTag = cleanCompanyTag || cleanFcName || prev.companyTag || 'Drachen Forged';
+        const nextJobName = formatJobName(
+          (!isStaleSolarPayload && jobName) ? jobName : (prev.activeJob?.name || 'Viper')
+        );
+        const nextJobLvl = jobLvl || prev.activeJob?.level || 100;
+        const nextJobRole = resolveJobRole(nextJobName, prev.activeJob?.role);
+        const jobChanged = prev.activeJob?.name !== nextJobName;
+        const hasEquippedPayload = !isStaleSolarPayload && Object.keys(resolvedEquippedGear).length >= 10;
+        const equippedChanged =
+          hasEquippedPayload && !areEquippedGearMapsEquivalent(prev.equippedGear, resolvedEquippedGear);
+
+        if (
+          !didInventoryMutate &&
+          !equippedChanged &&
+          prev.name === nextName &&
+          prev.server === nextServer &&
+          prev.datacenter === nextDc &&
+          prev.title === nextTitle &&
+          prev.freeCompany === nextFc &&
+          prev.companyTag === nextTag &&
+          prev.activeJob?.name === nextJobName &&
+          prev.activeJob?.level === nextJobLvl &&
+          prev.activeJob?.role === nextJobRole
+        ) {
+          return prev;
+        }
+
+        const updated: LodestoneCharacter = {
+          ...prev,
+          name: nextName,
+          server: nextServer,
+          datacenter: nextDc,
+          title: nextTitle,
+          freeCompany: nextFc,
+          companyTag: nextTag,
+          activeJob: {
+            ...prev.activeJob,
+            name: nextJobName,
+            level: nextJobLvl,
+            role: nextJobRole,
+          },
+          rawEquipped:
+            !isStaleSolarPayload && Array.isArray(rawEquippedList) && rawEquippedList.length >= 10
+              ? rawEquippedList
+              : (prev.rawEquipped && prev.rawEquipped.length >= 10 ? prev.rawEquipped : undefined),
+          equippedGear:
+            hasEquippedPayload
+              ? resolvedEquippedGear
+              : (prev.equippedGear && Object.keys(prev.equippedGear).length >= 10
+                  ? prev.equippedGear
+                  : DEFAULT_CHARACTER.equippedGear),
+          stats: statsData
+            ? (jobChanged ? statsData : { ...prev.stats, ...statsData })
+            : (jobChanged ? undefined : prev.stats),
+          lastSynced: new Date().toISOString(),
+        };
+        safeSetItem('ffxiv_character', JSON.stringify(updated));
+        return updated;
+      });
+    }
+
+    // Asynchronously resolve any gear that has placeholder names, missing icons, or unverified 710 item levels
     const unresolvedGearIds = Object.values(resolvedEquippedGear)
-      .filter((g: any) => g && (g.name?.startsWith('Item #') || !g.icon || g.icon.includes('020000/020001.png')))
+      .filter((g: any) => g && g.slot !== 'soul_crystal' && (g.name?.startsWith('Item #') || !g.icon || g.icon.includes('020000/020001.png') || (g.itemLevel === 710 && !g.name?.toLowerCase().includes('archeo kingdom'))))
       .map((g: any) => g.itemId)
       .filter((id: any) => typeof id === 'number' && id > 0);
 
@@ -673,15 +1939,21 @@ export default function App() {
               if (!currentG) return;
               const remote = batchResult[currentG.itemId];
               if (remote && remote.name && !remote.name.startsWith('Item #')) {
+                const nextIlvl = inferGearItemLevel(
+                  remote.name,
+                  (remote.itemLevel && remote.itemLevel > 1) ? remote.itemLevel : currentG.itemLevel,
+                  slot as GearSlotKey,
+                  prev.activeJob?.level || 100
+                );
                 changed = true;
                 updatedGear[slot as any] = {
                   ...currentG,
                   name: remote.name,
                   icon: remote.icon || currentG.icon,
-                  itemLevel: (remote.itemLevel && remote.itemLevel > 1) ? remote.itemLevel : currentG.itemLevel,
+                  itemLevel: nextIlvl,
                   equipLevel: remote.equipLevel || currentG.equipLevel,
                   rarity: remote.rarity || currentG.rarity,
-                  shortSummary: `IL ${(remote.itemLevel && remote.itemLevel > 1) ? remote.itemLevel : currentG.itemLevel} • In-Game Equipped`,
+                  shortSummary: slot === 'soul_crystal' ? `Soul Crystal • Lv ${prev.activeJob?.level || 100}` : undefined,
                 };
               }
             });
@@ -694,20 +1966,24 @@ export default function App() {
       });
     }
 
-    const packetTime = Number(payloadData.receivedAt || payloadData.timestamp || Date.now());
-    const isRecent = Date.now() - packetTime < 45000;
+    // Advance lastAppliedSnapshotTimeRef so background telemetry polling never overwrites a newer snapshot
+    if (packetTime > 0) {
+      lastAppliedSnapshotTimeRef.current = Math.max(
+        lastAppliedSnapshotTimeRef.current,
+        packetTime
+      );
+      safeSetItem(LAST_SNAPSHOT_TS_KEY, String(lastAppliedSnapshotTimeRef.current));
+    }
 
-    lastInGameActivityTimeRef.current = packetTime;
-    if (isRecent) {
-      setRelayStatus('in_game_active');
-      setIsGameRunning(true);
-      // Option 1: Silent live sync - No intrusive toast popups on routine bag updates.
-      // Header pulsing badge and last-synced indicator reflect real-time activity seamlessly.
-    } else if (Date.now() - packetTime < 90000) {
-      setRelayStatus('in_game_synced');
-      setIsGameRunning(true);
+    if (isFreshLivePacket) {
+      lastInGameActivityTimeRef.current = Date.now();
+      updateConnectionTelemetry('in_game_active', true);
     } else {
-      setRelayStatus('waiting_for_game');
+      updateConnectionTelemetry('waiting_for_game', false);
+    }
+
+    if (!didInventoryMutate) {
+      return true;
     }
 
     // Auto-update attached file info
@@ -735,13 +2011,119 @@ export default function App() {
       },
     });
 
-    // Background asynchronous enrichment for market prices and icons
+    // Background asynchronous enrichment for market prices, icons, and exact FFXIV sort tuples
     enrichInventoryItems(formatted, (enriched) => {
       setInventory((curr) => {
         const enrichedMap = new Map(enriched.map((e) => [e.id, e]));
-        const updated = curr.map((slot) => enrichedMap.get(slot.id) || slot);
-        saveInventoryToStorage(updated);
-        return updated;
+        let fieldChanged = false;
+        const updated = curr.map((slot) => {
+          const match = enrichedMap.get(slot.id);
+          if (!match) return slot;
+          const candidate: InventorySlot = {
+            ...match,
+            isNewInSession: slot.isNewInSession,
+            newDetectedAt: slot.newDetectedAt,
+            isPinned: slot.isPinned,
+            purposeNote: slot.purposeNote,
+            targetGoalQuantity: slot.targetGoalQuantity,
+          };
+          if (!haveSameSlotItemMeta(slot, candidate)) {
+            fieldChanged = true;
+            return candidate;
+          }
+          return slot;
+        });
+        if (!fieldChanged) return curr;
+
+        const reSorted = applyVisualBagSortToInventorySlots(
+          updated,
+          Boolean(sortModes.isBagVisualSorted),
+          Boolean(sortModes.isSaddleBagVisualSorted),
+          Boolean(sortModes.isRetainerVisualSorted),
+          Boolean(sortModes.isArmoryVisualSorted)
+        );
+        if (areInventoryArraysEquivalent(curr, reSorted)) {
+          return curr;
+        }
+        saveInventoryToStorage(reSorted);
+        return reSorted;
+      });
+      setRecentLootHistory((prevLoot) => {
+        if (prevLoot.length === 0) return prevLoot;
+        const enrichedByItemId = new Map(enriched.map((e) => [e.itemId, e.item]));
+        let changed = false;
+        const updatedLoot = prevLoot.map((entry) => {
+          const resolvedItem = enrichedByItemId.get(entry.itemId);
+          if (resolvedItem && resolvedItem.name && !resolvedItem.name.startsWith('Item #')) {
+            const nextSrc = classifyLootAcquisitionSource(resolvedItem, entry.isHQ);
+            const resolvedCls = classifyFFXIVItem(
+              resolvedItem.name,
+              resolvedItem.category,
+              resolvedItem.itemLevel,
+              resolvedItem.equipLevel || 0,
+              resolvedItem.utility?.marketBoard?.isTradable,
+              entry.isHQ,
+              true,
+              resolvedItem.utility?.patchVersion,
+              resolvedItem.description
+            );
+            const resolvedIsUnique = isExplicitlyNonUniqueItem(resolvedItem.name, resolvedItem.id)
+              ? false
+              : Boolean(resolvedItem.utility?.isUnique || resolvedCls.isUnique);
+            const resolvedDisplayIlvl = shouldShowItemLevel(
+              resolvedItem.itemLevel,
+              resolvedItem.category,
+              resolvedItem.name,
+              resolvedItem.equipLevel,
+              resolvedItem.description
+            )
+              ? (resolvedItem.itemLevel || 0)
+              : 0;
+            if (
+              entry.name !== resolvedItem.name ||
+              entry.icon !== resolvedItem.icon ||
+              entry.sourceType !== nextSrc.sourceType ||
+              entry.itemLevel !== resolvedDisplayIlvl ||
+              (resolvedIsUnique && entry.quantity !== 1)
+            ) {
+              changed = true;
+              return {
+                ...entry,
+                name: resolvedItem.name,
+                icon: resolvedItem.icon || entry.icon,
+                quantity: resolvedIsUnique ? 1 : entry.quantity,
+                itemLevel: resolvedDisplayIlvl,
+                category: resolvedItem.category || entry.category,
+                sourceType: nextSrc.sourceType,
+                sourceDetail: nextSrc.sourceDetail,
+                estimatedGil:
+                  !resolvedItem.utility?.isUntradable &&
+                  resolvedItem.utility?.marketBoard?.isTradable !== false &&
+                  resolvedItem.utility?.marketBoard?.isLiveUniversalis
+                    ? resolvedItem.utility.marketBoard.marketEstimateGil
+                    : resolvedItem.utility?.isUntradable || resolvedItem.utility?.marketBoard?.isTradable === false
+                      ? undefined
+                      : entry.isLiveUniversalis
+                        ? entry.estimatedGil
+                        : undefined,
+                isLiveUniversalis: Boolean(
+                  (!resolvedItem.utility?.isUntradable &&
+                    resolvedItem.utility?.marketBoard?.isTradable !== false &&
+                    resolvedItem.utility?.marketBoard?.isLiveUniversalis &&
+                    (resolvedItem.utility?.marketBoard?.marketEstimateGil || 0) > 0) ||
+                    (!(resolvedItem.utility?.isUntradable || resolvedItem.utility?.marketBoard?.isTradable === false) &&
+                      entry.isLiveUniversalis &&
+                      (entry.estimatedGil || 0) > 0)
+                ),
+              };
+            }
+          }
+          return entry;
+        });
+        if (changed) {
+          saveRecentLootHistory(updatedLoot);
+        }
+        return changed ? updatedLoot : prevLoot;
       });
     });
 
@@ -749,7 +2131,7 @@ export default function App() {
   };
 
   // Helper to fetch latest snapshot directly from server
-  const fetchLatestServerSnapshot = async (force: boolean = false): Promise<{ success: boolean; count: number; character?: string; world?: string }> => {
+  const fetchLatestServerSnapshotImpl = async (force: boolean = false): Promise<{ success: boolean; count: number; character?: string; world?: string }> => {
     try {
       const res = await apiFetch(`/api/relay/latest?t=${Date.now()}`, {
         cache: 'no-store',
@@ -757,12 +2139,15 @@ export default function App() {
       });
       if (res.ok) {
         const data = await res.json();
+        applyIncomingCurrencySnapshot(data);
         if (data.hasSnapshot && data.snapshot) {
-          const snapshotTime = Number(data.snapshot.receivedAt || data.snapshot.timestamp || 1);
+          applyIncomingCurrencySnapshot(data.snapshot);
+          applyIncomingUnlockSnapshot(data.snapshot);
+          const snapshotTime = Math.max(Number(data.snapshot.receivedAt || 0), Number(data.snapshot.timestamp || 0)) || 1;
           const rawItems = data.snapshot.items || [];
           const snapItemCount = data.itemCount || (Array.isArray(rawItems) ? rawItems.length : 0);
 
-          if (force || snapshotTime !== lastAppliedSnapshotTimeRef.current || inventory.length !== snapItemCount) {
+          if (force || snapshotTime > lastAppliedSnapshotTimeRef.current || !hasLoadedInitialInventoryRef.current) {
             lastAppliedSnapshotTimeRef.current = snapshotTime;
             const applied = applyFullInventorySnapshot(data.snapshot, 'Live In-Game Sync');
             return {
@@ -772,6 +2157,22 @@ export default function App() {
               world: data.world || data.snapshot.world,
             };
           }
+          return {
+            success: true,
+            count: snapItemCount,
+            character: data.character || data.snapshot.character,
+            world: data.world || data.snapshot.world,
+          };
+        } else if (force || !hasLoadedInitialInventoryRef.current) {
+          const scanned = await handleScanWorkspace();
+          if (scanned.success && scanned.found) {
+            return {
+              success: true,
+              count: scanned.count,
+              character: scanned.character,
+              world: scanned.world,
+            };
+          }
         }
       }
     } catch (e) {
@@ -779,6 +2180,12 @@ export default function App() {
     }
     return { success: false, count: 0 };
   };
+  const fetchLatestServerSnapshotRef = useRef(fetchLatestServerSnapshotImpl);
+  fetchLatestServerSnapshotRef.current = fetchLatestServerSnapshotImpl;
+  const fetchLatestServerSnapshot = useCallback(
+    (force: boolean = false) => fetchLatestServerSnapshotRef.current(force),
+    []
+  );
 
   // Helper to scan workspace files for inventory.json and auto-apply
   const handleScanWorkspace = async (): Promise<{ success: boolean; found: boolean; count: number; character?: string; world?: string; file?: string; message?: string }> => {
@@ -793,7 +2200,7 @@ export default function App() {
         return {
           success: true,
           found: true,
-          count: data.itemCount || data.snapshot.items?.length || 0,
+          count: data.count || data.itemCount || data.snapshot.items?.length || 0,
           character: data.character || data.snapshot.character,
           world: data.world || data.snapshot.world,
           file: data.file,
@@ -811,8 +2218,60 @@ export default function App() {
     }
   };
 
+  // Helper to upload a local inventory.json file from the user's PC directly into the relay and client state
+  const handleUploadJsonPayload = async (
+    rawJson: string,
+    fileName: string = 'inventory.json'
+  ): Promise<{ success: boolean; count: number; character?: string; world?: string; error?: string }> => {
+    try {
+      const parsed = JSON.parse(rawJson);
+      const uploadTimestamp = Date.now();
+      parsed.receivedAt = uploadTimestamp;
+
+      // 1. Immediately apply the uploaded snapshot on the client so all bags, retainers, and glamour_dresser items update right away
+      const extractedItems = extractAllInventoryItems(parsed);
+      const appliedClient = applyFullInventorySnapshot(parsed, `Uploaded ${fileName}`);
+      lastAppliedSnapshotTimeRef.current = Math.max(lastAppliedSnapshotTimeRef.current, uploadTimestamp, Date.now());
+
+      // 2. Also push to the backend relay server so server cache & metadata resolver stay in sync
+      try {
+        const res = await apiFetch('/api/relay/push', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(parsed),
+        });
+        if (res.ok) {
+          const pushRes = await res.json();
+          lastAppliedSnapshotTimeRef.current = Math.max(
+            lastAppliedSnapshotTimeRef.current,
+            Number(pushRes.timestamp || Date.now())
+          );
+          return {
+            success: true,
+            count: pushRes.itemsReceived || extractedItems.length || parsed.items?.length || 0,
+            character: pushRes.character || parsed.character,
+            world: pushRes.world || parsed.world,
+          };
+        }
+      } catch {
+        // Ignore network error if client already applied the snapshot locally
+      }
+
+      return {
+        success: appliedClient,
+        count: extractedItems.length || parsed.items?.length || 0,
+        character: parsed.character,
+        world: parsed.world,
+      };
+    } catch (e: any) {
+      return { success: false, count: 0, error: e?.message || 'Invalid JSON file' };
+    }
+  };
+
   // Poll server for new telemetry events & snapshot changes
   const pollServerTelemetry = async () => {
+    if (isPollingTelemetryRef.current) return;
+    isPollingTelemetryRef.current = true;
     try {
       const res = await apiFetch(`/api/relay/events?t=${Date.now()}`, {
         cache: 'no-store',
@@ -833,68 +2292,78 @@ export default function App() {
         }
       }
 
-      // Check if global snapshot timestamp is newer than what we applied or if inventory length differs from snapshot count
+      // Check if global snapshot timestamp is newer than what we applied or if no initial inventory was loaded yet
       if (data.hasSnapshot && (data.snapshotTimestamp || data.snapshotItemCount > 0)) {
         const snapTime = Number(data.snapshotTimestamp || 1);
-        if (snapTime > lastAppliedSnapshotTimeRef.current || (data.snapshotItemCount > 0 && inventory.length !== data.snapshotItemCount)) {
-          await fetchLatestServerSnapshot(true);
+        if (snapTime > lastAppliedSnapshotTimeRef.current || (!hasLoadedInitialInventoryRef.current && data.snapshotItemCount > 0)) {
+          await fetchLatestServerSnapshot(false);
+        }
+      } else if (data.needsFreshPush) {
+        const now = Date.now();
+        if (now - lastForcePushRef.current > 10000) {
+          lastForcePushRef.current = now;
+          probeLocalPluginBridge(true);
         }
       }
 
-      // Update in-game activity timer based on actual elapsed time since last in-game packet
+      // Update in-game activity timer based strictly on live heartbeat from the running game (within last 15s)
       const now = Date.now();
-      if (lastInGameActivityTimeRef.current > 0) {
-        const elapsed = now - lastInGameActivityTimeRef.current;
-        if (elapsed < 60000) {
-          setRelayStatus('in_game_active');
-          setIsGameRunning(true);
-        } else if (elapsed < 300000) {
-          setRelayStatus('in_game_synced');
-          setIsGameRunning(true);
-        } else if (data.hasSnapshot) {
-          setRelayStatus('in_game_synced');
-          setIsGameRunning(false);
-        } else {
-          setRelayStatus('waiting_for_game');
-          setIsGameRunning(false);
-        }
-      } else if (data.hasSnapshot) {
-        setRelayStatus('in_game_synced');
-        setIsGameRunning(false);
+      if (lastInGameActivityTimeRef.current > 0 && now - lastInGameActivityTimeRef.current < 15000) {
+        updateConnectionTelemetry('in_game_active', true);
       } else {
-        setRelayStatus('waiting_for_game');
-        setIsGameRunning(false);
+        updateConnectionTelemetry('waiting_for_game', false);
       }
     } catch (e) {
       // transient network poll error
+    } finally {
+      isPollingTelemetryRef.current = false;
     }
   };
 
   const handleIncomingPacket = (packet: any) => {
     if (!packet) return;
 
-    const packetTime = Number(packet.receivedAt || packet.timestamp || Date.now());
-    lastInGameActivityTimeRef.current = Date.now();
-    setRelayStatus('in_game_active');
-
     const packetType = (packet.type || packet.Type || '').toUpperCase();
+    const payloadData = packet.data || packet;
+    const packetTime = Math.max(
+      Number(payloadData.timestamp || packet.timestamp || 0),
+      Number(payloadData.receivedAt || packet.receivedAt || 0)
+    );
+    const isFreshLivePacket =
+      packetType !== 'RECENT_SNAPSHOT' &&
+      packetTime > 0 &&
+      Date.now() - packetTime < 15000;
+
+    if (isFreshLivePacket) {
+      lastInGameActivityTimeRef.current = Date.now();
+      setRelayStatus('in_game_active');
+      setIsGameRunning(true);
+    }
+
     const itemData = packet.item || packet.Item || packet.data?.item || packet.data?.Item || packet.payload?.item || packet.payload?.Item || packet.payload;
     const itemsList = packet.items || packet.Items || packet.data?.items || packet.data?.Items || packet.payload?.items || packet.payload?.Items;
+    applyIncomingCurrencySnapshot(payloadData);
+    if (payloadData !== packet) {
+      applyIncomingCurrencySnapshot(packet);
+    }
+    applyIncomingUnlockSnapshot(payloadData);
 
-    if (packetType === 'ITEM_LOOTED' || packetType === 'ITEM_ADDED') {
+    if (packetType === 'CURRENCY_UPDATE') {
+      return;
+    } else if (packetType === 'ITEM_LOOTED' || packetType === 'ITEM_ADDED') {
       if (itemData) handleLiveLootAction(itemData);
       if (Array.isArray(itemsList) && itemsList.length > 0) {
-        applyFullInventorySnapshot(packet.data || packet, 'Live Loot Ingest');
+        applyFullInventorySnapshot(payloadData, 'Live Loot Ingest');
       }
     } else if (packetType === 'ITEM_USED' || packetType === 'ITEM_REMOVED') {
       if (itemData) handleLiveConsumeAction(itemData);
       if (Array.isArray(itemsList) && itemsList.length > 0) {
-        applyFullInventorySnapshot(packet.data || packet, 'Live Item Used Ingest');
+        applyFullInventorySnapshot(payloadData, 'Live Item Used Ingest');
       }
     } else if (packetType === 'ITEM_MOVED') {
       if (itemData) handleLiveMoveAction(itemData);
       if (Array.isArray(itemsList) && itemsList.length > 0) {
-        applyFullInventorySnapshot(packet.data || packet, 'Live Item Move Ingest');
+        applyFullInventorySnapshot(payloadData, 'Live Item Move Ingest');
       }
     } else if (
       packetType === 'FULL_SYNC' ||
@@ -902,9 +2371,24 @@ export default function App() {
       packetType === 'RECENT_SNAPSHOT' ||
       (Array.isArray(itemsList) && itemsList.length > 0)
     ) {
-      const payloadData = packet.data || packet;
-      lastAppliedSnapshotTimeRef.current = packetTime;
-      applyFullInventorySnapshot(payloadData, 'Live In-Game Sync');
+      const isInitialOrCachedSseSnap =
+        packetType === 'RECENT_SNAPSHOT' || String(packet.id || '').startsWith('snap-');
+      if (
+        isInitialOrCachedSseSnap &&
+        hasLoadedInitialInventoryRef.current &&
+        packetTime > 0 &&
+        packetTime <= lastAppliedSnapshotTimeRef.current
+      ) {
+        return;
+      }
+      if (packetTime > 0) {
+        lastAppliedSnapshotTimeRef.current = Math.max(lastAppliedSnapshotTimeRef.current, packetTime);
+        safeSetItem(LAST_SNAPSHOT_TS_KEY, String(lastAppliedSnapshotTimeRef.current));
+      }
+      applyFullInventorySnapshot(
+        payloadData,
+        packetType === 'RECENT_SNAPSHOT' ? 'Cached Snapshot' : 'Live In-Game Sync'
+      );
     } else {
       addRelayLog({
         type: packet.type || 'PONG',
@@ -953,8 +2437,8 @@ export default function App() {
           summary: `✅ Web server stream connected. Polling standby: waiting for in-game automatic sync...`,
           status: 'info',
         });
-        // Check for any snapshot already waiting on server
-        fetchLatestServerSnapshot(true);
+        // Check for any snapshot already waiting on server (without forcing duplicate re-apply)
+        fetchLatestServerSnapshot(false);
       };
 
       sse.onmessage = (e) => {
@@ -1019,7 +2503,27 @@ export default function App() {
 
   // Auto-connect to Cloud Live Stream and Direct Local Bridge on mount
   useEffect(() => {
-    fetchLatestServerSnapshot(true);
+    fetchLatestServerSnapshot(false);
+    // Hydrate saved wallet balances from server cache (or seed server cache from localStorage if empty)
+    apiFetch(`/api/relay/currencies?t=${Date.now()}`, { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((curData) => {
+        if (!curData) return;
+        const incoming = extractCurrenciesFromRelayPayload(curData);
+        if (Object.keys(incoming).length > 0) {
+          applyIncomingCurrencySnapshot(curData);
+        } else {
+          const localCur = loadSyncedCurrencies();
+          if (Object.keys(localCur).length > 0) {
+            apiFetch('/api/relay/currencies', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ currencies: localCur }),
+            }).catch(() => {});
+          }
+        }
+      })
+      .catch(() => {});
     connectLiveWebSocket();
     connectDirectLocalBridge();
     return () => {
@@ -1071,10 +2575,29 @@ export default function App() {
   const handleImportRawInventory = (rawText: string): { success: boolean; count: number; error?: string } => {
     try {
       const trimmed = rawText.trim();
-      let importedItems: { itemId?: number; name?: string; quantity: number; location: StorageLocation; isHQ: boolean }[] = [];
+      let importedItems: {
+        itemId?: number;
+        name?: string;
+        quantity: number;
+        location: StorageLocation;
+        isHQ: boolean;
+        slotIndex?: number;
+        armorySlot?: string;
+        retainerId?: string;
+        retainerName?: string;
+        containerLabel?: string;
+        rawPage?: number;
+        rawContainerId?: number;
+        rawLoc?: string | number;
+      }[] = [];
+      let isRetainerVisualSortedImport = false;
+      const activeImportRetainerNames = loadRetainerNames();
 
       if (trimmed.startsWith('[') || trimmed.startsWith('{')) {
         const parsed = JSON.parse(trimmed);
+        applyIncomingCurrencySnapshot(parsed);
+        applyIncomingUnlockSnapshot(parsed);
+        isRetainerVisualSortedImport = !Array.isArray(parsed) && parsed.retainerSortMode === 'visual_odr';
         if (parsed.character && parsed.character !== 'Warrior of Light') {
           setCharacter((prev) => ({
             ...prev,
@@ -1084,12 +2607,86 @@ export default function App() {
           }));
         }
 
+        const retainerNameToLoc = new Map<string, StorageLocation>();
+        const retainerIdToLoc = new Map<string, StorageLocation>();
+        const claimedImportRetainers = new Set<number>();
+
+        const incomingRetNames = !Array.isArray(parsed) ? (parsed.retainerNames || parsed.RetainerNames) : undefined;
+        if (incomingRetNames && typeof incomingRetNames === 'object') {
+          Object.entries(incomingRetNames).forEach(([k, v]) => {
+            if (k.startsWith('retainer_') && typeof v === 'string' && v.trim()) {
+              activeImportRetainerNames[k] = v.trim();
+            }
+          });
+        }
+        Object.entries(activeImportRetainerNames).forEach(([k, v]) => {
+          if (k.startsWith('retainer_') && typeof v === 'string' && v.trim()) {
+            const num = parseInt(k.replace('retainer_', ''), 10);
+            if (!isNaN(num)) claimedImportRetainers.add(num);
+            retainerNameToLoc.set(v.trim().toLowerCase(), k as StorageLocation);
+          }
+        });
+
+        const parsedRetainers = !Array.isArray(parsed) ? (parsed.retainers || parsed.Retainers) : undefined;
+        if (Array.isArray(parsedRetainers)) {
+          parsedRetainers.forEach((ret: any, idx: number) => {
+            if (!ret || typeof ret !== 'object' || idx >= 10) return;
+            const locKey = `retainer_${idx + 1}` as StorageLocation;
+            claimedImportRetainers.add(idx + 1);
+            const rId = ret.retainerId ?? ret.RetainerId ?? ret.retainer_id ?? ret.id ?? ret.Id;
+            if (rId !== undefined && rId !== null && String(rId).trim() && String(rId).trim() !== '0') {
+              retainerIdToLoc.set(String(rId).trim().toLowerCase(), locKey);
+            }
+            const rName = typeof (ret.name ?? ret.Name ?? ret.retainerName ?? ret.RetainerName) === 'string'
+              ? String(ret.name ?? ret.Name ?? ret.retainerName ?? ret.RetainerName).trim()
+              : '';
+            if (rName) {
+              activeImportRetainerNames[locKey] = rName;
+              retainerNameToLoc.set(rName.toLowerCase(), locKey);
+            }
+          });
+        } else if (parsedRetainers && typeof parsedRetainers === 'object') {
+          Object.entries(parsedRetainers).forEach(([key, ret]: [string, any], idx: number) => {
+            if (idx >= 10) return;
+            const explicitKeyMatch = key.trim().toLowerCase().match(/^retainer[\s_-]*([1-9]|10)$/);
+            const retNum = explicitKeyMatch ? Number(explicitKeyMatch[1]) : idx + 1;
+            const locKey = `retainer_${retNum}` as StorageLocation;
+            claimedImportRetainers.add(retNum);
+            const rId = ret && typeof ret === 'object' ? (ret.retainerId ?? ret.RetainerId ?? ret.retainer_id ?? ret.id ?? ret.Id) : undefined;
+            if (rId !== undefined && rId !== null && String(rId).trim() && String(rId).trim() !== '0') {
+              retainerIdToLoc.set(String(rId).trim().toLowerCase(), locKey);
+            }
+            const rName =
+              ret && typeof ret === 'object' && typeof (ret.name ?? ret.Name ?? ret.retainerName ?? ret.RetainerName) === 'string'
+                ? String(ret.name ?? ret.Name ?? ret.retainerName ?? ret.RetainerName).trim()
+                : (!explicitKeyMatch ? key.trim() : '');
+            if (rName) {
+              activeImportRetainerNames[locKey] = rName;
+              retainerNameToLoc.set(rName.toLowerCase(), locKey);
+            }
+          });
+        }
+        if (Object.keys(activeImportRetainerNames).length > 0) {
+          saveRetainerNames(activeImportRetainerNames);
+        }
+
+        const allocateNextImportRetainerLoc = (): StorageLocation => {
+          for (let i = 1; i <= 10; i++) {
+            if (!claimedImportRetainers.has(i)) {
+              claimedImportRetainers.add(i);
+              return `retainer_${i}` as StorageLocation;
+            }
+          }
+          return 'retainer_1';
+        };
+
         const list = extractAllInventoryItems(parsed);
         list.forEach((entry) => {
           const rawId = entry.itemId ?? entry.ItemId ?? entry.item_id ?? entry.id ?? entry.Id ?? entry.rowId ?? entry.RowId;
           const rawName = entry.name ?? entry.Name ?? entry.itemName ?? entry.ItemName ?? entry.item_name ?? entry.english ?? entry.English;
           const rawCount = entry.quantity ?? entry.Quantity ?? entry.count ?? entry.Count ?? entry.qty ?? entry.Qty ?? entry.amount ?? entry.Amount ?? 1;
-          const rawContainerId = Number(entry.containerId ?? entry.ContainerId ?? entry.container_id ?? entry.inventoryType ?? entry.InventoryType);
+          const rawCidVal = entry.containerId ?? entry.ContainerId ?? entry.container_id ?? entry.inventoryType ?? entry.InventoryType;
+          const rawContainerId = rawCidVal !== undefined && rawCidVal !== null && rawCidVal !== '' ? Number(rawCidVal) : NaN;
           const rawLoc =
             entry.location ??
             entry.Location ??
@@ -1119,6 +2716,19 @@ export default function App() {
             entry.SlotIndex ??
             entry.index ??
             entry.Index;
+          const parsedSlot =
+            typeof rawSlot === 'number'
+              ? rawSlot
+              : rawSlot !== undefined && rawSlot !== null && rawSlot !== '' && !isNaN(parseInt(String(rawSlot), 10))
+                ? parseInt(String(rawSlot), 10)
+                : undefined;
+          const rawPageVal = entry.page ?? entry.Page;
+          const parsedPage =
+            typeof rawPageVal === 'number'
+              ? rawPageVal
+              : rawPageVal !== undefined && rawPageVal !== null && rawPageVal !== '' && !isNaN(parseInt(String(rawPageVal), 10))
+                ? parseInt(String(rawPageVal), 10)
+                : undefined;
           const rawHQ = !!(
             entry.isHQ ??
             entry.isHq ??
@@ -1129,14 +2739,65 @@ export default function App() {
             entry.highQuality ??
             entry.HighQuality
           );
+          const rawRetainerId = entry.retainerId ?? entry.RetainerId ?? entry.retainer_id ?? entry.retainerIndex ?? entry.RetainerIndex;
+          let resolvedLoc = parseStorageLocation(rawLoc, parsedSlot, isNaN(rawContainerId) ? undefined : rawContainerId, rawRetainerId);
+          const entryRetainerName =
+            typeof (entry.retainerName ?? entry.RetainerName) === 'string'
+              ? String(entry.retainerName ?? entry.RetainerName).trim()
+              : undefined;
+
+          const explicitRetFromMap = resolveExplicitRetainerRef(rawRetainerId, retainerIdToLoc);
+          let resolvedImportRetId: string | undefined = explicitRetFromMap;
+          if (resolvedLoc === 'retainer_equipped') {
+            if (entryRetainerName && retainerNameToLoc.has(entryRetainerName.toLowerCase())) {
+              resolvedImportRetId = retainerNameToLoc.get(entryRetainerName.toLowerCase())!;
+            } else if (!resolvedImportRetId && rawRetainerId !== undefined && rawRetainerId !== null && String(rawRetainerId).trim() && String(rawRetainerId).trim() !== '0') {
+              const retIdKey = String(rawRetainerId).trim().toLowerCase();
+              const directMatch = retIdKey.match(/^retainer[\s_-]*([1-9]|10)$/);
+              if (directMatch) resolvedImportRetId = `retainer_${directMatch[1]}`;
+              else if (/^(?:[1-9]|10)$/.test(retIdKey)) resolvedImportRetId = `retainer_${retIdKey}`;
+            }
+          } else if (entryRetainerName && retainerNameToLoc.has(entryRetainerName.toLowerCase())) {
+            resolvedLoc = retainerNameToLoc.get(entryRetainerName.toLowerCase())!;
+          } else if (explicitRetFromMap) {
+            resolvedLoc = explicitRetFromMap;
+          } else if (resolvedLoc.startsWith('retainer_') && rawRetainerId !== undefined && rawRetainerId !== null && String(rawRetainerId).trim() && String(rawRetainerId).trim() !== '0') {
+            const retIdKey = String(rawRetainerId).trim().toLowerCase();
+            const isPageOnlyLoc =
+              getRetainerPageInfo(isNaN(rawContainerId) ? undefined : rawContainerId, rawLoc) !== null &&
+              !/^retainer[\s_-]*([1-9]|10)$/i.test(String(rawLoc ?? '').trim());
+            const assignedLoc = isPageOnlyLoc ? allocateNextImportRetainerLoc() : resolvedLoc;
+            const retNumMatch = assignedLoc.match(/^retainer_(\d+)$/);
+            if (retNumMatch) claimedImportRetainers.add(Number(retNumMatch[1]));
+            retainerIdToLoc.set(retIdKey, assignedLoc);
+            resolvedLoc = assignedLoc;
+          }
 
           if (rawId || rawName) {
+            const finalRetainerName =
+              entryRetainerName ||
+              (resolvedLoc === 'retainer_equipped' && resolvedImportRetId
+                ? activeImportRetainerNames[resolvedImportRetId]
+                : resolvedLoc.startsWith('retainer_')
+                  ? activeImportRetainerNames[resolvedLoc]
+                  : undefined);
             importedItems.push({
               itemId: typeof rawId === 'number' ? rawId : parseInt(String(rawId), 10) || undefined,
               name: rawName,
               quantity: Math.max(1, typeof rawCount === 'number' ? rawCount : parseInt(String(rawCount), 10) || 1),
-              location: parseStorageLocation(rawLoc, typeof rawSlot === 'number' ? rawSlot : parseInt(String(rawSlot), 10), isNaN(rawContainerId) ? undefined : rawContainerId),
+              location: resolvedLoc,
               isHQ: rawHQ,
+              slotIndex: parsedSlot,
+              armorySlot: entry.armorySlot || entry.ArmorySlot || entry.compartment || entry.Compartment,
+              retainerId: resolvedImportRetId,
+              retainerName: finalRetainerName,
+              containerLabel:
+                entry.containerLabel ||
+                entry.ContainerLabel ||
+                (resolvedLoc === 'retainer_equipped' && finalRetainerName ? `${finalRetainerName} (Equipped)` : undefined),
+              rawPage: parsedPage,
+              rawContainerId: isNaN(rawContainerId) ? undefined : rawContainerId,
+              rawLoc,
             });
           }
         });
@@ -1300,6 +2961,8 @@ export default function App() {
                   quantity: Math.max(1, qty),
                   location: loc,
                   isHQ,
+                  slotIndex: rawSlotNum !== undefined && !isNaN(rawSlotNum) ? rawSlotNum : undefined,
+                  retainerName: loc.startsWith('retainer_') && rawLocationStr && !/^retainer[\s_-]*\d+$/i.test(rawLocationStr.trim()) ? rawLocationStr.trim() : undefined,
                 });
                 return;
               }
@@ -1331,23 +2994,97 @@ export default function App() {
         return { success: false, count: 0, error: 'Could not find valid items in the pasted text.' };
       }
 
+      // Pre-pass retainer slot stats for 7-page (10000..10006 -> 0..174) & 1-based (1..175) normalization
+      const importRetainerStats = new Map<StorageLocation, RetainerSlotStats>();
+      importedItems.forEach((it) => {
+        if (!it.location.startsWith('retainer_') || it.location === 'retainer_equipped') return;
+        if (!importRetainerStats.has(it.location)) {
+          importRetainerStats.set(it.location, {
+            minSlot: Infinity,
+            maxSlot: -Infinity,
+            hasZeroSlot: false,
+            pages: new Set<number>(),
+            rawSlots: new Set<number>(),
+            hasDuplicateRawSlot: false,
+            minExplicitPage: Infinity,
+            hasExplicitPageZero: false,
+          });
+        }
+        const meta = importRetainerStats.get(it.location)!;
+        if (typeof it.slotIndex === 'number' && !isNaN(it.slotIndex)) {
+          if (it.slotIndex === 0) meta.hasZeroSlot = true;
+          if (it.slotIndex < meta.minSlot) meta.minSlot = it.slotIndex;
+          if (it.slotIndex > meta.maxSlot) meta.maxSlot = it.slotIndex;
+          if (meta.rawSlots.has(it.slotIndex)) meta.hasDuplicateRawSlot = true;
+          meta.rawSlots.add(it.slotIndex);
+        }
+        const pageInfo = getRetainerPageInfo(it.rawContainerId, it.rawLoc);
+        if (pageInfo) {
+          meta.pages.add(pageInfo.pageIndex);
+        }
+        if (typeof it.rawPage === 'number' && !isNaN(it.rawPage)) {
+          if (it.rawPage === 0) meta.hasExplicitPageZero = true;
+          if (it.rawPage < meta.minExplicitPage) meta.minExplicitPage = it.rawPage;
+        }
+      });
+
       // Format clean inventory snapshot
-      const formatted: InventorySlot[] = importedItems.map((it, idx) => {
+      const rawFormatted: InventorySlot[] = importedItems.map((it, idx) => {
         const rawId = it.itemId || 1;
         const isHQ = it.isHQ || rawId > 1000000;
         const cleanId = rawId > 1000000 ? rawId % 1000000 : rawId;
         const itemObj = resolveItemSynchronous(cleanId, it.name, isHQ);
+        let normalizedSlot = it.slotIndex;
+        if (
+          typeof normalizedSlot === 'number' &&
+          !isNaN(normalizedSlot) &&
+          it.location.startsWith('retainer_') &&
+          it.location !== 'retainer_equipped'
+        ) {
+          const meta = importRetainerStats.get(it.location);
+          const pageInfo = getRetainerPageInfo(it.rawContainerId, it.rawLoc);
+          normalizedSlot = normalizeRetainerSlotIndex(
+            normalizedSlot,
+            pageInfo,
+            it.rawPage,
+            meta,
+            isRetainerVisualSortedImport
+          );
+        }
         return {
-          id: `import-${it.location}-${cleanId}-${isHQ ? 'hq' : 'nq'}-${idx}`,
+          id:
+            it.location === 'retainer_equipped'
+              ? `import-${it.location}-${it.retainerId || it.retainerName || 'ret'}-${cleanId}-${isHQ ? 'hq' : 'nq'}-${normalizedSlot ?? idx}`
+              : `import-${it.location}-${cleanId}-${isHQ ? 'hq' : 'nq'}-${normalizedSlot ?? idx}`,
           itemId: cleanId,
           item: itemObj,
           quantity: Math.min(9999, Math.max(1, it.quantity)),
           location: it.location,
+          slotIndex: normalizedSlot,
+          armorySlot: it.armorySlot,
+          retainerId: it.retainerId,
+          retainerName: it.retainerName,
+          containerLabel: it.containerLabel,
           isHQ: isHQ,
           lastUpdated: new Date().toISOString(),
         };
       });
 
+      const formatted = sanitizeInventorySlots(
+        rawFormatted,
+        activeImportRetainerNames,
+        { isRetainerVisualSorted: isRetainerVisualSortedImport }
+      );
+
+      const importedLocs = Array.from(new Set(formatted.map((s) => s.location)));
+      touchContainerTimestamps(['all', ...importedLocs]);
+
+      const importTs = Date.now();
+      lastAppliedSnapshotTimeRef.current = Math.max(lastAppliedSnapshotTimeRef.current, importTs);
+      lastAppliedPayloadFingerprintRef.current = '';
+      safeSetItem(LAST_SNAPSHOT_TS_KEY, String(lastAppliedSnapshotTimeRef.current));
+
+      inventoryRef.current = formatted;
       setInventory(formatted);
       saveInventoryToStorage(formatted);
 
@@ -1414,11 +3151,13 @@ export default function App() {
     }
   };
 
-  // Direct Local Bridge probe (http://127.0.0.1:48921/)
-  const probeLocalPluginBridge = async () => {
+  // Direct Local Bridge probe (http://127.0.0.1:48921/) for zero-config real-time sync
+  const probeLocalPluginBridge = async (forcePushToServer: boolean = false) => {
+    if (isProbingBridgeRef.current) return;
+    isProbingBridgeRef.current = true;
     try {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 1200);
+      const timeoutId = setTimeout(() => controller.abort(), 1400);
       const res = await fetch('http://127.0.0.1:48921/', {
         signal: controller.signal,
         mode: 'cors',
@@ -1426,24 +3165,53 @@ export default function App() {
       clearTimeout(timeoutId);
       if (res.ok) {
         const data = await res.json();
+        if (data) {
+          applyIncomingCurrencySnapshot(data);
+          applyIncomingUnlockSnapshot(data);
+        }
         if (data && Array.isArray(data.items) && data.items.length > 0) {
           const snapTime = Number(data.timestamp || Date.now());
-          if (snapTime > lastAppliedSnapshotTimeRef.current) {
-            lastAppliedSnapshotTimeRef.current = snapTime;
-            lastInGameActivityTimeRef.current = Date.now();
-            setRelayStatus('in_game_active');
-            applyFullInventorySnapshot(data, 'Local Native Bridge (127.0.0.1:48921)');
+          lastInGameActivityTimeRef.current = Date.now();
+          updateConnectionTelemetry('in_game_active', true);
+
+          const bridgeFingerprint = computeSnapshotPayloadFingerprint(data);
+          const isUnchangedBridgePayload =
+            hasLoadedInitialInventoryRef.current &&
+            bridgeFingerprint !== '' &&
+            bridgeFingerprint === lastAppliedPayloadFingerprintRef.current;
+
+          if (isUnchangedBridgePayload && !forcePushToServer) {
+            if (snapTime > lastAppliedSnapshotTimeRef.current) {
+              lastAppliedSnapshotTimeRef.current = snapTime;
+              safeSetItem(LAST_SNAPSHOT_TS_KEY, String(snapTime));
+            }
+          } else if (snapTime > lastAppliedSnapshotTimeRef.current || forcePushToServer) {
+            if (snapTime > lastAppliedSnapshotTimeRef.current && !isUnchangedBridgePayload) {
+              lastAppliedSnapshotTimeRef.current = snapTime;
+              applyFullInventorySnapshot(data, 'Dalamud Live Bridge (127.0.0.1:48921)');
+            }
+            // Also forward to backend relay so server-side item metadata enrichment stays warm
+            fetch('/api/relay/push', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(data),
+            }).catch(() => {});
           }
         }
       }
     } catch {
-      // Local bridge not running or game not focused
+      // Local bridge not running yet
+    } finally {
+      isProbingBridgeRef.current = false;
     }
   };
 
-  const lastPastedClipboardTextRef = useRef<string>('');
+  // Keep hasLoadedInitialInventoryRef in sync with inventory state
+  useEffect(() => {
+    hasLoadedInitialInventoryRef.current = inventory.length > 0;
+  }, [inventory.length]);
 
-  // Global window paste listener and window focus listener: auto-syncs when switching back from FFXIV
+  // Global window paste listener: allows quick Ctrl+V of JSON/CSV inventory anywhere in the app
   useEffect(() => {
     const handleGlobalPaste = (e: ClipboardEvent) => {
       const target = e.target as HTMLElement;
@@ -1465,41 +3233,23 @@ export default function App() {
       }
     };
 
-    const handleWindowFocus = async () => {
-      try {
-        if (document.hasFocus() && navigator.clipboard && navigator.clipboard.readText) {
-          const text = await navigator.clipboard.readText();
-          if (
-            text &&
-            text.length > 50 &&
-            (text.includes('FULL_SYNC') || text.includes('Dalamud Native Plugin') || (text.includes('itemId') && text.includes('location')))
-          ) {
-            if (text !== lastPastedClipboardTextRef.current) {
-              lastPastedClipboardTextRef.current = text;
-              handleImportRawInventory(text);
-            }
-          }
-        }
-      } catch {
-        // Clipboard read may need direct user permission
-      }
-    };
-
     window.addEventListener('paste', handleGlobalPaste);
-    window.addEventListener('focus', handleWindowFocus);
     return () => {
       window.removeEventListener('paste', handleGlobalPaste);
-      window.removeEventListener('focus', handleWindowFocus);
     };
   }, []);
 
-  // Background probe for local bridge disabled by default (syncs via localhost:3000 relay)
+  // Automatic real-time polling of the headless Dalamud Local Bridge (http://127.0.0.1:48921/)
   useEffect(() => {
-    // No direct socket needed when using localhost:3000 relay
+    probeLocalPluginBridge();
+    const bridgeTimer = setInterval(() => {
+      probeLocalPluginBridge();
+    }, 2000);
+    return () => clearInterval(bridgeTimer);
   }, []);
 
   // Inventory Slot Handlers
-  const handleUpdateSlotQuantity = (slotId: string, delta: number) => {
+  const handleUpdateSlotQuantity = useCallback((slotId: string, delta: number) => {
     setInventory((prev) =>
       prev.map((slot) => {
         if (slot.id === slotId) {
@@ -1513,9 +3263,9 @@ export default function App() {
         return slot;
       })
     );
-  };
+  }, []);
 
-  const handleSetSlotQuantity = (slotId: string, quantity: number) => {
+  const handleSetSlotQuantity = useCallback((slotId: string, quantity: number) => {
     setInventory((prev) =>
       prev.map((slot) => {
         if (slot.id === slotId) {
@@ -1528,60 +3278,9 @@ export default function App() {
         return slot;
       })
     );
-  };
+  }, []);
 
-  const handleTogglePin = (slotId: string) => {
-    setInventory((prev) =>
-      prev.map((slot) => {
-        if (slot.id === slotId) {
-          return { ...slot, isPinned: !slot.isPinned };
-        }
-        return slot;
-      })
-    );
-  };
-
-  const handleToggleGoal = (slotId: string) => {
-    setInventory((prev) =>
-      prev.map((slot) => {
-        if (slot.id === slotId) {
-          const hasGoal = (slot.targetGoalQuantity || 0) > 0;
-          if (hasGoal) {
-            triggerLootToast({
-              type: 'goal_reached',
-              title: 'Goal Cleared',
-              description: `Removed active goal tracking for ${slot.item.name}.`,
-            });
-            return {
-              ...slot,
-              targetGoalQuantity: undefined,
-              lastUpdated: new Date().toISOString(),
-            };
-          } else {
-            const recCount =
-              slot.item.utility?.quests?.[0]?.countNeeded ||
-              slot.item.utility?.tradeIns?.[0]?.costsCount ||
-              (slot.quantity > 0 ? (slot.quantity < 5 ? 5 : slot.quantity < 10 ? 10 : slot.quantity + 5) : 10);
-
-            triggerLootToast({
-              type: 'goal_reached',
-              title: 'Goal Target Set!',
-              description: `Tracking target of ${recCount}x ${slot.item.name}.`,
-            });
-            return {
-              ...slot,
-              targetGoalQuantity: recCount,
-              purposeNote: slot.purposeNote || (slot.item.utility?.verdictLabel ? `Target: ${slot.item.utility.verdictLabel}` : undefined),
-              lastUpdated: new Date().toISOString(),
-            };
-          }
-        }
-        return slot;
-      })
-    );
-  };
-
-  const handleMoveLocation = (slotId: string, newLocation: StorageLocation) => {
+  const handleMoveLocation = useCallback((slotId: string, newLocation: StorageLocation) => {
     setInventory((prev) =>
       prev.map((slot) => {
         if (slot.id === slotId) {
@@ -1590,20 +3289,81 @@ export default function App() {
         return slot;
       })
     );
-  };
+  }, []);
 
-  const handleDeleteSlot = (slotId: string) => {
+  const handleDeleteSlot = useCallback((slotId: string) => {
     setInventory((prev) => prev.filter((slot) => slot.id !== slotId));
-  };
+  }, []);
 
-  const handleUpdateInventorySlot = (updatedSlot: InventorySlot) => {
+  const handleUpdateInventorySlot = useCallback((updatedSlot: InventorySlot) => {
     setInventory((prev) =>
       prev.map((s) => (s.id === updatedSlot.id ? updatedSlot : s))
     );
-  };
+  }, []);
 
-  const handleEnrichAndFixAll = () => {
-    enrichInventoryItems(inventory, (updated) => {
+  const handleSelectInspectItem = useCallback((item: FFXIVItem, slot: InventorySlot | null = null) => {
+    setSelectedInspectItem({ item, slot });
+  }, []);
+
+  const handleOpenLiveRelay = useCallback(() => {
+    setIsLiveRelayOpen(true);
+  }, []);
+
+  const handleApplyMarketPrices = useCallback(
+    (priceMap: Record<number, UniversalisPriceEntry>) => {
+      if (!priceMap || Object.keys(priceMap).length === 0) return;
+      setInventory((prev) => {
+        let changed = false;
+        const next = prev.map((slot) => {
+          const itemId = slot.itemId || slot.item.id;
+          const entry = priceMap[itemId];
+          if (!entry) return slot;
+
+          const nextIsTradable = entry.isTradable;
+          const nextGil = nextIsTradable
+            ? getEffectiveMarketPrice(entry, slot.isHQ, character.server || 'Excalibur')
+            : 0;
+          const existingMb = slot.item.utility?.marketBoard;
+          const prevGil = existingMb?.marketEstimateGil || 0;
+          const prevTradable = existingMb?.isTradable !== false;
+          const prevLive = Boolean(existingMb?.isLiveUniversalis);
+          const nextLive = nextIsTradable && nextGil > 0;
+
+          if (
+            prevGil === nextGil &&
+            prevTradable === nextIsTradable &&
+            prevLive === nextLive
+          ) {
+            return slot;
+          }
+
+          changed = true;
+          return {
+            ...slot,
+            item: {
+              ...slot.item,
+              utility: {
+                ...slot.item.utility,
+                isUntradable: !nextIsTradable,
+                marketBoard: {
+                  ...existingMb,
+                  isTradable: nextIsTradable,
+                  marketEstimateGil: nextGil,
+                  isLiveUniversalis: nextLive,
+                },
+              },
+            },
+          };
+        });
+        return changed ? next : prev;
+      });
+    },
+    [character.server]
+  );
+
+  const handleEnrichAndFixAll = useCallback(() => {
+    enrichInventoryItems(inventoryRef.current, (updated) => {
+      inventoryRef.current = updated;
       setInventory(updated);
       saveInventoryToStorage(updated);
     }, character.datacenter);
@@ -1612,7 +3372,25 @@ export default function App() {
       title: 'Auto-Resolved Item Names',
       description: 'Looked up all placeholder and missing items in the Eorzean database.',
     });
-  };
+  }, [character.datacenter]);
+
+  const handlePasteFromClipboardRef = useRef(handlePasteFromClipboard);
+  handlePasteFromClipboardRef.current = handlePasteFromClipboard;
+  const handlePasteFromClipboardStable = useCallback(
+    () => handlePasteFromClipboardRef.current(),
+    []
+  );
+
+  const handleImportRawInventoryRef = useRef(handleImportRawInventory);
+  handleImportRawInventoryRef.current = handleImportRawInventory;
+  const handleImportRawInventoryStable = useCallback(
+    (rawText: string) => handleImportRawInventoryRef.current(rawText),
+    []
+  );
+
+  const handleQuickJumpSlot = useCallback((slot: InventorySlot) => {
+    setQuickJumpRequest({ slotId: slot.id, nonce: Date.now() });
+  }, []);
 
   const handleDetachFile = () => {
     setAttachedFile(null);
@@ -1621,77 +3399,106 @@ export default function App() {
 
   const handleTriggerGamePulse = () => {
     lastInGameActivityTimeRef.current = Date.now();
-    setRelayStatus('in_game_active');
-    setIsGameRunning(true);
+    updateConnectionTelemetry('in_game_active', true);
   };
 
   return (
+    <ViewDensityProvider>
     <div
       className={`min-h-screen relative transition-colors duration-200 ${
         isDarkMode ? 'bg-[#06080E] text-slate-100' : 'bg-[#F8FAFC] text-slate-900'
       }`}
     >
       {/* Dynamic Thematic FFXIV Atmospheric Backdrop in Dark Mode (Custom Art per Page) */}
-      <AtmosphericBackdrop activeTab={activeTab} isDarkMode={isDarkMode} opacity={40} />
+      {activeTab !== 'gear' && (
+        <AtmosphericBackdrop activeTab={activeTab} isDarkMode={isDarkMode} opacity={40} />
+      )}
 
       {/* Unified Static Application Header, Character Status & Window Controls */}
       <Header
         character={character}
-        inventory={inventory}
-        activeTab={activeTab}
-        setActiveTab={setActiveTab}
         onOpenSyncModal={() => setIsSyncModalOpen(true)}
-        onOpenAiAdvisor={() => setIsAiAdvisorOpen(true)}
-        onOpenLiveRelay={() => setIsLiveRelayOpen(true)}
+        onOpenLiveRelay={handleOpenLiveRelay}
+        onOpenItemLookup={() => setIsItemLookupOpen(true)}
         relayStatus={relayStatus}
-        isJsonAttached={attachedFile !== null}
         isGameRunning={isGameRunning}
-        attachedFileName={attachedFile?.name}
-        lastSyncedAt={attachedFile?.lastSyncedAt || lastInGameActivityTimeRef.current}
         releaseInfo={releaseInfo}
-        onOpenUpdateModal={() => setIsUpdateModalOpen(true)}
+        onOpenUpdateModal={handleOpenUpdateModal}
       />
 
-      {/* Main Container Body */}
-      <main className={activeTab === 'gear' ? 'w-full relative z-10 pb-12' : 'max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-14 relative z-10'}>
+      {/* Left Sidebar Navigation + Fluid Main Workspace */}
+      <div className="flex flex-col lg:flex-row relative z-10 min-h-[calc(100vh-3.5rem)]">
+        <SideNav
+          inventory={inventory}
+          activeTab={activeTab}
+          setActiveTab={setActiveTab}
+          selectedLocation={selectedLocation}
+          onSelectLocation={setSelectedLocation}
+          onQuickJumpSlot={handleQuickJumpSlot}
+          onSelectItem={handleSelectInspectItem}
+          appVersion={appVersion}
+        />
+
+        {/* Main Container Body */}
+        <main
+          className={
+            activeTab === 'gear'
+              ? 'flex-1 min-w-0 relative z-10 pb-12'
+              : 'flex-1 min-w-0 w-full max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-7 py-5 pb-14 relative z-10'
+          }
+        >
+        {activeTab === 'gear' && (
+          <AtmosphericBackdrop activeTab="gear" isDarkMode={isDarkMode} opacity={40} scoped />
+        )}
+
         {activeTab === 'inventory' && (
           <InventoryView
             inventory={inventory}
-            onSelectItem={(item, slot) => setSelectedInspectItem({ item, slot })}
+            selectedLocation={selectedLocation}
+            onSelectLocation={setSelectedLocation}
+            quickJumpRequest={quickJumpRequest}
+            onSelectItem={handleSelectInspectItem}
             onUpdateSlotQuantity={handleUpdateSlotQuantity}
             onSetSlotQuantity={handleSetSlotQuantity}
-            onTogglePin={handleTogglePin}
-            onToggleGoal={handleToggleGoal}
             onMoveLocation={handleMoveLocation}
             onDeleteSlot={handleDeleteSlot}
-            onOpenLiveRelay={() => setIsLiveRelayOpen(true)}
+            onOpenLiveRelay={handleOpenLiveRelay}
             onForcePullSnapshot={fetchLatestServerSnapshot}
             onEnrichAndFixAll={handleEnrichAndFixAll}
-            onPasteClipboard={handlePasteFromClipboard}
-            onImportRawText={handleImportRawInventory}
+            onPasteClipboard={handlePasteFromClipboardStable}
+            onImportRawText={handleImportRawInventoryStable}
+            onApplyMarketPrices={handleApplyMarketPrices}
+            worldName={character.server || 'Excalibur'}
             relayStatus={relayStatus}
             isDarkMode={isDarkMode}
           />
         )}
 
-        {activeTab === 'gear' && (
+        <div className={activeTab === 'gear' ? 'block relative z-10' : 'hidden'}>
           <CharacterGearView
             character={character}
+            inventory={inventory}
             isDarkMode={isDarkMode}
+            isActive={activeTab === 'gear'}
             onUpdateCharacter={setCharacter}
             onNavigateToTab={(tab) => setActiveTab(tab)}
-            onOpenAiAdvisorWithPrompt={(prompt) => {
-              setAiAdvisorPrompt(prompt);
-              setIsAiAdvisorOpen(true);
-            }}
             onOpenLodestoneSyncModal={() => setIsSyncModalOpen(true)}
           />
-        )}
+        </div>
 
         {activeTab === 'relic_planner' && (
           <RelicAndQuestPlanner
             inventory={inventory}
-            onSelectItem={(item) => setSelectedInspectItem({ item, slot: null })}
+            onSelectItem={(item, slot) => setSelectedInspectItem({ item, slot: slot || null })}
+            isDarkMode={isDarkMode}
+          />
+        )}
+
+        {activeTab === 'raid_gear' && (
+          <RaidGearTracker
+            inventory={inventory}
+            equippedItems={Object.values(character.equippedGear || {})}
+            onSelectItem={(item, slot) => setSelectedInspectItem({ item, slot: slot || null })}
             isDarkMode={isDarkMode}
           />
         )}
@@ -1699,7 +3506,19 @@ export default function App() {
         {activeTab === 'encyclopedia' && (
           <EncyclopediaView
             inventory={inventory}
-            onSelectItem={(item) => setSelectedInspectItem({ item, slot: null })}
+            equippedItems={Object.values(character.equippedGear || {})}
+            syncedCurrencies={syncedCurrencies}
+            syncedUnlocks={syncedUnlocks}
+            onSelectItem={(item, slot) => setSelectedInspectItem({ item, slot: slot || null })}
+            isDarkMode={isDarkMode}
+          />
+        )}
+
+        {activeTab === 'compendium' && (
+          <CompendiumView
+            inventory={inventory}
+            syncedUnlocks={syncedUnlocks}
+            onSelectItem={(item, slot) => setSelectedInspectItem({ item, slot: slot || null })}
             isDarkMode={isDarkMode}
           />
         )}
@@ -1709,6 +3528,7 @@ export default function App() {
             inventory={inventory}
             onSelectItem={(item, slot) => setSelectedInspectItem({ item, slot })}
             onUpdateInventorySlot={handleUpdateInventorySlot}
+            onUploadJsonPayload={handleUploadJsonPayload}
             isDarkMode={isDarkMode}
           />
         )}
@@ -1716,10 +3536,19 @@ export default function App() {
         {activeTab === 'analytics' && (
           <StorageAnalytics
             inventory={inventory}
+            recentLoot={recentLootHistory}
+            onClearRecentLoot={() => {
+              clearRecentLootHistory();
+              setRecentLootHistory([]);
+            }}
+            onSelectItem={(item) => setSelectedInspectItem({ item, slot: null })}
+            onApplyMarketPrices={handleApplyMarketPrices}
+            worldName={character.server || 'Excalibur'}
             isDarkMode={isDarkMode}
           />
         )}
       </main>
+      </div>
 
       {/* Real-time In-Game Loot Toast Notifications */}
       <LootToastContainer
@@ -1733,8 +3562,11 @@ export default function App() {
         isOpen={isLiveRelayOpen}
         onClose={() => setIsLiveRelayOpen(false)}
         isDarkMode={isDarkMode}
+        appVersion={appVersion}
         status={relayStatus}
         isGameRunning={isGameRunning}
+        onScanWorkspace={handleScanWorkspace}
+        onUploadJsonPayload={handleUploadJsonPayload}
       />
 
       {/* Deep Item Utility Inspector Modal */}
@@ -1759,34 +3591,33 @@ export default function App() {
         isDarkMode={isDarkMode}
       />
 
-      {/* Tataru & Ironworks AI Advisor Drawer */}
-      <AiLootAdvisor
-        isOpen={isAiAdvisorOpen}
-        onClose={() => {
-          setIsAiAdvisorOpen(false);
-          setAiAdvisorPrompt(undefined);
-        }}
-        inventory={inventory}
-        character={character}
-        isDarkMode={isDarkMode}
-        initialPrompt={aiAdvisorPrompt}
-      />
-
       {/* Update Notification Modal */}
       <UpdateNotificationModal
         isOpen={isUpdateModalOpen}
         onClose={() => setIsUpdateModalOpen(false)}
         releaseInfo={releaseInfo}
+        appVersion={appVersion}
         isChecking={isCheckingUpdate}
-        onManualCheck={performUpdateCheck}
+        onManualCheck={() => performUpdateCheck(appVersion, { force: true })}
       />
 
-      {/* Static Bottom Bar (Dawntrail 7.1 Badge & Version Updater aligned to bottom left) */}
+      {/* Global Item Lookup Modal */}
+      <ItemLookupModal
+        isOpen={isItemLookupOpen}
+        onClose={() => setIsItemLookupOpen(false)}
+        inventory={inventory}
+        onSelectItem={(item) => setSelectedInspectItem({ item, slot: null })}
+        isDarkMode={isDarkMode}
+      />
+
+      {/* Static Bottom Bar (Dawntrail 7.5 Badge & Version Updater aligned to bottom left) */}
       <BottomBar
         releaseInfo={releaseInfo}
-        onOpenUpdateModal={() => setIsUpdateModalOpen(true)}
+        appVersion={appVersion}
+        onOpenUpdateModal={handleOpenUpdateModal}
         isDarkMode={isDarkMode}
       />
     </div>
+    </ViewDensityProvider>
   );
 }

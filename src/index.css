@@ -1,9 +1,29 @@
 @import "tailwindcss";
 
+@theme {
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-display: "Cinzel", Georgia, serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
 @layer base {
   body {
-    @apply transition-colors duration-200 antialiased selection:bg-[#C9A227] selection:text-[#0A0A0C];
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    @apply font-sans transition-colors duration-200 antialiased selection:bg-[#C9A227] selection:text-[#0A0A0C];
+  }
+
+  h1,
+  h2 {
+    font-family: var(--font-display);
+    letter-spacing: 0.02em;
+  }
+
+  .font-mono {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .font-readable {
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    letter-spacing: 0.01em;
   }
 }
 
@@ -166,4 +186,80 @@ a,
   -webkit-app-region: no-drag !important;
 }
 
+/* GPU-composited RGB border glow for recently looted items (zero box-shadow/border-color repainting) */
+@keyframes rgbHueCycle {
+  0% {
+    filter: hue-rotate(0deg);
+  }
+  100% {
+    filter: hue-rotate(360deg);
+  }
+}
 
+.new-loot-rgb-glow {
+  border-color: rgba(34, 211, 238, 0.72) !important;
+  isolation: isolate;
+}
+
+.new-loot-rgb-glow::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1.5px;
+  background: linear-gradient(120deg, #22d3ee, #a855f7, #ec4899, #34d399, #22d3ee);
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+  z-index: 1;
+  transform: translate3d(0, 0, 0);
+  backface-visibility: hidden;
+  will-change: filter;
+  animation: rgbHueCycle 4.5s linear infinite;
+}
+
+/* GPU-composited sliding RGB gradient for New! badges */
+@keyframes rgbSlideTransform {
+  0% {
+    transform: translate3d(0%, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.new-loot-rgb-badge {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  background-color: #0891b2;
+}
+
+.new-loot-rgb-badge::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 200%;
+  background: linear-gradient(90deg, #06b6d4, #a855f7, #ec4899, #10b981, #06b6d4, #a855f7, #ec4899, #10b981, #06b6d4);
+  z-index: -1;
+  pointer-events: none;
+  transform: translate3d(0, 0, 0);
+  will-change: transform;
+  animation: rgbSlideTransform 3.6s linear infinite;
+}
+
+/* Virtualized paint skipping & lightweight hover containment for large inventory row lists */
+.inventory-row-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 76px;
+  contain: layout style paint;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .new-loot-rgb-glow::before,
+  .new-loot-rgb-badge::before {
+    animation: none;
+  }
+}

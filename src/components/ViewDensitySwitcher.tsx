@@ -1,0 +1,108 @@
+import React from 'react';
+import { List, LayoutGrid, Rows3 } from 'lucide-react';
+import { useViewDensity, ViewDensityMode } from '../contexts/ViewDensityContext';
+
+interface ViewDensitySwitcherProps {
+  isDarkMode?: boolean;
+  accent?: 'orange' | 'cyan' | 'rose' | 'indigo' | 'purple';
+  className?: string;
+}
+
+const MODE_OPTIONS: Array<{
+  id: ViewDensityMode;
+  label: string;
+  title: string;
+  Icon: React.ComponentType<{ className?: string }>;
+}> = [
+  {
+    id: 'compact',
+    label: 'Compact',
+    title: 'Compact — dense single-line rows (~34px) with full hover details',
+    Icon: List,
+  },
+  {
+    id: 'grid',
+    label: 'Grid',
+    title: 'Grid — FFXIV-style icon grid grouped by in-game pages',
+    Icon: LayoutGrid,
+  },
+  {
+    id: 'detailed',
+    label: 'Cards',
+    title: 'Cards — expanded multi-line cards with inline tags & metadata',
+    Icon: Rows3,
+  },
+];
+
+function getActiveClasses(accent: NonNullable<ViewDensitySwitcherProps['accent']>, isDarkMode: boolean): string {
+  if (!isDarkMode) {
+    switch (accent) {
+      case 'rose':
+        return 'bg-white text-rose-700 border-rose-300 shadow-sm';
+      case 'indigo':
+        return 'bg-white text-indigo-700 border-indigo-300 shadow-sm';
+      case 'purple':
+        return 'bg-white text-purple-700 border-purple-300 shadow-sm';
+      case 'orange':
+        return 'bg-white text-orange-700 border-orange-300 shadow-sm';
+      default:
+        return 'bg-white text-sky-700 border-sky-300 shadow-sm';
+    }
+  }
+  switch (accent) {
+    case 'rose':
+      return 'bg-rose-500/20 text-rose-200 border-rose-400/50 shadow-[0_0_8px_rgba(244,63,94,0.2)]';
+    case 'indigo':
+      return 'bg-indigo-500/20 text-indigo-200 border-indigo-400/50 shadow-[0_0_8px_rgba(99,102,241,0.2)]';
+    case 'purple':
+      return 'bg-purple-500/20 text-purple-200 border-purple-400/50 shadow-[0_0_8px_rgba(168,85,247,0.2)]';
+    case 'orange':
+      return 'bg-orange-500/20 text-orange-200 border-orange-400/50 shadow-[0_0_8px_rgba(249,115,22,0.2)]';
+    default:
+      return 'bg-cyan-500/20 text-cyan-200 border-cyan-400/50 shadow-[0_0_8px_rgba(6,182,212,0.2)]';
+  }
+}
+
+export const ViewDensitySwitcher: React.FC<ViewDensitySwitcherProps> = ({
+  isDarkMode = true,
+  accent = 'cyan',
+  className = '',
+}) => {
+  const { viewDensity, setViewDensity } = useViewDensity();
+  const activeClass = getActiveClasses(accent, isDarkMode);
+
+  return (
+    <div
+      role="group"
+      aria-label="View density and layout mode"
+      className={`inline-flex items-center h-9 p-0.5 rounded-xl border text-[11px] font-semibold shrink-0 ${
+        isDarkMode
+          ? 'bg-[#07090E] border-slate-800/90'
+          : 'bg-slate-100 border-slate-200'
+      } ${className}`}
+    >
+      {MODE_OPTIONS.map(({ id, label, title, Icon }) => {
+        const isActive = viewDensity === id;
+        return (
+          <button
+            key={id}
+            type="button"
+            aria-pressed={isActive}
+            title={title}
+            onClick={() => setViewDensity(id)}
+            className={`inline-flex items-center gap-1.5 h-full px-2.5 rounded-lg border transition-all whitespace-nowrap cursor-pointer ${
+              isActive
+                ? activeClass
+                : isDarkMode
+                ? 'border-transparent text-slate-400 hover:text-slate-200'
+                : 'border-transparent text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <Icon className="w-3.5 h-3.5 shrink-0" />
+            <span>{label}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+};

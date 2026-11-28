@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { LodestoneCharacter } from '../types/ffxiv';
 import { apiFetch } from '../services/apiConfig';
-import { formatJobName } from '../utils/jobHelper';
+import { formatJobName, resolveJobRole } from '../utils/jobHelper';
 
 interface LodestoneSyncModalProps {
   isOpen: boolean;
@@ -208,24 +208,27 @@ export const LodestoneSyncModal: React.FC<LodestoneSyncModalProps> = ({
           id: String(char.ID || charId),
           name: char.Name || searchName || 'Warrior of Light',
           server: char.Server || selectedServer,
-          datacenter: char.DC || 'Aether',
+          datacenter: char.DC || 'Primal',
           avatar: char.Avatar || currentCharacter.avatar,
           portrait: char.Portrait || char.Avatar || currentCharacter.portrait,
           title: char.Title?.Name || '',
           freeCompany: char.FreeCompanyName || '',
-          grandCompany: char.GrandCompanyName || 'Grand Company Associate',
+          companyTag: char.FreeCompanyName || '',
+          grandCompany: char.GrandCompanyName || 'Immortal Flames',
           activeJob: {
-            name: char.ActiveClassJob?.UnlockedState?.Name || char.ActiveClassJob?.Name || 'Monk',
-            level: char.ActiveClassJob?.Level || 65,
-            role: 'melee',
+            name: formatJobName(char.ActiveClassJob?.UnlockedState?.Name || char.ActiveClassJob?.Name || 'Viper'),
+            level: char.ActiveClassJob?.Level || 100,
+            role: resolveJobRole(char.ActiveClassJob?.UnlockedState?.Name || char.ActiveClassJob?.Name || 'Viper'),
           },
+          equippedGear: char.EquippedGear || currentCharacter.equippedGear,
+          rawEquipped: char.RawEquipped || currentCharacter.rawEquipped,
           lastSynced: new Date().toISOString(),
         };
 
         onSelectCharacter(syncedChar);
         setSearchStatus({
           type: 'success',
-          message: `Successfully synced ${syncedChar.name} directly from Lodestone with authentic character photo!`,
+          message: `Successfully synced ${syncedChar.name} (${syncedChar.freeCompany || syncedChar.server}) and 12 equipped gear slots from Lodestone!`,
         });
         setTimeout(() => {
           onClose();
@@ -243,7 +246,41 @@ export const LodestoneSyncModal: React.FC<LodestoneSyncModalProps> = ({
     }
   };
 
-  const handleApplyCharacter = (char: LodestoneCharacter) => {
+  const handleApplyCharacter = async (char: LodestoneCharacter) => {
+    setIsDirectSyncing(true);
+    try {
+      const res = await apiFetch(`/api/character/${char.id}`);
+      if (res.ok) {
+        const data = await res.json();
+        const detail = data?.Character;
+        if (detail) {
+          onSelectCharacter({
+            ...char,
+            id: String(detail.ID || char.id),
+            name: detail.Name || char.name,
+            server: detail.Server || char.server,
+            datacenter: detail.DC || char.datacenter,
+            avatar: detail.Avatar || char.avatar,
+            portrait: detail.Portrait || char.portrait,
+            title: detail.Title?.Name || char.title,
+            freeCompany: detail.FreeCompanyName || char.freeCompany,
+            companyTag: detail.FreeCompanyName || char.companyTag,
+            grandCompany: detail.GrandCompanyName || char.grandCompany,
+            activeJob: {
+              name: formatJobName(detail.ActiveClassJob?.UnlockedState?.Name || char.activeJob.name),
+              level: detail.ActiveClassJob?.Level || char.activeJob.level,
+              role: resolveJobRole(detail.ActiveClassJob?.UnlockedState?.Name || char.activeJob.name, char.activeJob.role),
+            },
+            equippedGear: detail.EquippedGear || char.equippedGear,
+            rawEquipped: detail.RawEquipped || char.rawEquipped,
+            lastSynced: new Date().toISOString(),
+          });
+          onClose();
+          return;
+        }
+      }
+    } catch {}
+    setIsDirectSyncing(false);
     onSelectCharacter({
       ...char,
       lastSynced: new Date().toISOString(),

@@ -1,34 +1,49 @@
 import React, { useMemo } from 'react';
 
 interface AtmosphericBackdropProps {
-  activeTab: 'inventory' | 'gear' | 'glamour' | 'relic_planner' | 'encyclopedia' | 'analytics';
+  activeTab: 'inventory' | 'gear' | 'glamour' | 'relic_planner' | 'raid_gear' | 'encyclopedia' | 'compendium' | 'analytics';
   isDarkMode: boolean;
   opacity?: number; // 0 to 100
+  scoped?: boolean;
 }
 
 export const AtmosphericBackdrop: React.FC<AtmosphericBackdropProps> = ({
   activeTab,
   isDarkMode,
   opacity = 40,
+  scoped = false,
 }) => {
   if (!isDarkMode) return null;
 
   return (
     <div
       aria-hidden="true"
-      className="fixed inset-0 pointer-events-none z-0 overflow-hidden select-none transition-opacity duration-300 ease-out"
-      style={{ opacity: opacity / 100 }}
+      className={`${
+        scoped ? 'absolute' : 'fixed'
+      } inset-0 pointer-events-none z-0 overflow-hidden select-none transition-opacity duration-300 ease-out`}
+      style={{ opacity: opacity / 100, backgroundPosition: 'center' }}
     >
       {/* Full-Page Unified Procedural Vector Linework Backgrounds */}
       {activeTab === 'inventory' && <InventoryVaultArt />}
       {activeTab === 'gear' && <CrystalSanctuaryArt />}
       {activeTab === 'glamour' && <FashionAtelierArt />}
       {activeTab === 'relic_planner' && <RelicForgeArt />}
+      {activeTab === 'raid_gear' && <RaidArenaColosseumArt />}
       {activeTab === 'encyclopedia' && <GubalLibraryArt />}
+      {activeTab === 'compendium' && <EorzeanAtlasArt />}
       {activeTab === 'analytics' && <AstrologianObservatoryArt />}
 
-      {/* Atmospheric Soft Depth Vignette */}
-      <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_40%,transparent_20%,rgba(6,8,14,0.45)_70%,#06080E_100%)]" />
+      {/* Atmospheric Soft Depth Vignette (centered on portrait column when scoped to <main>) */}
+      <div
+        className={
+          scoped
+            ? 'absolute inset-0 bg-[radial-gradient(circle_at_50%_42%,transparent_18%,rgba(6,8,14,0.45)_68%,#06080E_100%)]'
+            : 'absolute inset-0 bg-[radial-gradient(circle_at_50%_40%,transparent_20%,rgba(6,8,14,0.45)_70%,#06080E_100%)]'
+        }
+      />
+      {scoped && (
+        <div className="absolute inset-0 bg-gradient-to-r from-[#06080E]/55 via-transparent to-[#06080E]/55" />
+      )}
       <div className="absolute inset-0 bg-gradient-to-t from-[#06080E] via-transparent to-[#06080E]/60" />
     </div>
   );
@@ -533,4 +548,173 @@ function FashionAtelierArt() {
     </div>
   );
 }
+
+/** 8. Raid Gear & Tokens: Allagan / Arcadion Raid Arena Colosseum in Deep Indigo & Cobalt **/
+function RaidArenaColosseumArt() {
+  const sparks = useMemo(() => {
+    return Array.from({ length: 44 }).map((_, i) => ({
+      id: i,
+      x: (i * 23 + 17) % 100,
+      y: (i * 43 + 9) % 100,
+      size: (i % 3) + 1.2,
+      opacity: 0.24 + (i % 4) * 0.11,
+    }));
+  }, []);
+
+  return (
+    <div className="absolute inset-0 w-full h-full">
+      <svg
+        className="w-full h-full object-cover"
+        viewBox="0 0 1920 1080"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+        preserveAspectRatio="xMidYMid slice"
+      >
+        <defs>
+          <radialGradient id="raidIndigoGlowFull" cx="50%" cy="46%" r="65%">
+            <stop offset="0%" stopColor="#4f46e5" stopOpacity="0.32" />
+            <stop offset="38%" stopColor="#3730a3" stopOpacity="0.18" />
+            <stop offset="72%" stopColor="#1e1b4b" stopOpacity="0.09" />
+            <stop offset="100%" stopColor="#06080E" stopOpacity="0" />
+          </radialGradient>
+          <radialGradient id="raidArenaFloorGlow" cx="50%" cy="74%" r="48%">
+            <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.18" />
+            <stop offset="55%" stopColor="#6366f1" stopOpacity="0.08" />
+            <stop offset="100%" stopColor="#06080E" stopOpacity="0" />
+          </radialGradient>
+        </defs>
+
+        <circle cx="960" cy="480" r="880" fill="url(#raidIndigoGlowFull)" />
+        <ellipse cx="960" cy="790" rx="820" ry="260" fill="url(#raidArenaFloorGlow)" />
+
+        {/* Arcadion / Allagan Raid Arena Perspective & Tactical Floor Linework */}
+        <g stroke="#818cf8" opacity="0.33" strokeWidth="1.2" fill="none">
+          {/* Monumental Colosseum Stadium Arches */}
+          <path d="M 80 1080 L 80 420 Q 960 40 1840 420 L 1840 1080" stroke="#6366f1" strokeWidth="1.6" />
+          <path d="M 240 1080 L 240 460 Q 960 120 1680 460 L 1680 1080" stroke="#818cf8" strokeDasharray="10 6" strokeWidth="1.2" />
+
+          {/* Colosseum Tier Pylons & Floodlight Truss Beams */}
+          <line x1="220" y1="160" x2="220" y2="1080" stroke="#4f46e5" strokeWidth="1.4" />
+          <line x1="430" y1="240" x2="430" y2="1080" stroke="#6366f1" strokeDasharray="6 6" strokeWidth="1.1" />
+          <line x1="1490" y1="240" x2="1490" y2="1080" stroke="#6366f1" strokeDasharray="6 6" strokeWidth="1.1" />
+          <line x1="1700" y1="160" x2="1700" y2="1080" stroke="#4f46e5" strokeWidth="1.4" />
+
+          {/* Diagonal Arena Floodlight Vectors */}
+          <line x1="140" y1="120" x2="960" y2="760" stroke="#38bdf8" strokeDasharray="8 10" opacity="0.4" />
+          <line x1="1780" y1="120" x2="960" y2="760" stroke="#38bdf8" strokeDasharray="8 10" opacity="0.4" />
+
+          {/* Perspective Boss Arena Floor Concentric Boundary & Target Rings */}
+          <ellipse cx="960" cy="790" rx="760" ry="190" stroke="#6366f1" strokeWidth="1.8" />
+          <ellipse cx="960" cy="790" rx="590" ry="145" stroke="#38bdf8" strokeDasharray="12 8" strokeWidth="1.3" />
+          <ellipse cx="960" cy="790" rx="390" ry="95" stroke="#818cf8" strokeWidth="1.2" />
+          <ellipse cx="960" cy="790" rx="180" ry="44" stroke="#a5b4fc" strokeDasharray="4 4" strokeWidth="1" />
+
+          {/* Cardinal & Intercardinal Arena Clock-Spot Spokes */}
+          <line x1="200" y1="790" x2="1720" y2="790" stroke="#818cf8" strokeDasharray="8 6" opacity="0.55" />
+          <line x1="960" y1="600" x2="960" y2="980" stroke="#818cf8" strokeDasharray="8 6" opacity="0.55" />
+          <line x1="420" y1="655" x2="1500" y2="925" stroke="#38bdf8" strokeDasharray="4 8" opacity="0.45" />
+          <line x1="1500" y1="655" x2="420" y2="925" stroke="#38bdf8" strokeDasharray="4 8" opacity="0.45" />
+
+          {/* Central Tactical Raid Crest & Crossed Blade Emblems */}
+          <polygon
+            points="960,210 1070,350 960,510 850,350"
+            stroke="#818cf8"
+            strokeWidth="1.6"
+          />
+          <polygon
+            points="960,248 1040,350 960,472 880,350"
+            stroke="#38bdf8"
+            strokeDasharray="6 4"
+            strokeWidth="1.1"
+          />
+          <line x1="780" y1="220" x2="1140" y2="480" stroke="#a5b4fc" strokeWidth="1.4" opacity="0.65" />
+          <line x1="1140" y1="220" x2="780" y2="480" stroke="#a5b4fc" strokeWidth="1.4" opacity="0.65" />
+          <circle cx="960" cy="350" r="14" stroke="#38bdf8" strokeWidth="1.4" />
+
+          {/* Side Octagonal Waymark Anchors (West / East) */}
+          <g transform="translate(360, 460)">
+            <polygon points="0,-42 30,-30 42,0 30,30 0,42 -30,30 -42,0 -30,-30" stroke="#6366f1" strokeWidth="1.2" />
+            <circle cx="0" cy="0" r="16" stroke="#38bdf8" strokeDasharray="3 3" />
+          </g>
+          <g transform="translate(1560, 460)">
+            <polygon points="0,-42 30,-30 42,0 30,30 0,42 -30,30 -42,0 -30,-30" stroke="#6366f1" strokeWidth="1.2" />
+            <circle cx="0" cy="0" r="16" stroke="#38bdf8" strokeDasharray="3 3" />
+          </g>
+        </g>
+
+        {/* Ambient Floating Indigo & Steel-Blue Aether Sparks */}
+        {sparks.map((s) => (
+          <circle
+            key={s.id}
+            cx={`${s.x}%`}
+            cy={`${s.y}%`}
+            r={s.size}
+            fill={s.id % 3 === 0 ? '#818cf8' : s.id % 3 === 1 ? '#38bdf8' : '#a5b4fc'}
+            opacity={s.opacity}
+          />
+        ))}
+      </svg>
+    </div>
+  );
+}
+
+/** 9. Duty & Drop Compendium: Eorzean Expedition Compass & Cartographic Atlas Grid **/
+function EorzeanAtlasArt() {
+  const waypoints = useMemo(() => {
+    return Array.from({ length: 42 }).map((_, i) => ({
+      id: i,
+      x: (i * 29 + 11) % 100,
+      y: (i * 43 + 17) % 100,
+      size: (i % 3) + 1.2,
+      opacity: 0.22 + (i % 4) * 0.1,
+    }));
+  }, []);
+
+  return (
+    <div className="absolute inset-0 w-full h-full">
+      <svg
+        className="w-full h-full object-cover"
+        viewBox="0 0 1920 1080"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+        preserveAspectRatio="xMidYMid slice"
+      >
+        <defs>
+          <radialGradient id="atlasCyanGlow" cx="50%" cy="46%" r="65%">
+            <stop offset="0%" stopColor="#0891b2" stopOpacity="0.28" />
+            <stop offset="40%" stopColor="#0284c7" stopOpacity="0.16" />
+            <stop offset="75%" stopColor="#0f172a" stopOpacity="0.08" />
+            <stop offset="100%" stopColor="#06080E" stopOpacity="0" />
+          </radialGradient>
+        </defs>
+
+        <circle cx="960" cy="500" r="880" fill="url(#atlasCyanGlow)" />
+
+        <g stroke="#22d3ee" opacity="0.32" strokeWidth="1.2" fill="none">
+          <circle cx="960" cy="540" r="460" strokeDasharray="10 8" stroke="#06b6d4" strokeWidth="1.5" />
+          <circle cx="960" cy="540" r="340" stroke="#38bdf8" strokeWidth="1.2" />
+          <circle cx="960" cy="540" r="210" strokeDasharray="6 6" stroke="#67e8f9" />
+          <polygon points="960,160 1010,490 1340,540 1010,590 960,920 910,590 580,540 910,490" stroke="#38bdf8" strokeWidth="1.4" />
+          <line x1="80" y1="540" x2="1840" y2="540" strokeDasharray="8 8" opacity="0.45" />
+          <line x1="960" y1="40" x2="960" y2="1040" strokeDasharray="8 8" opacity="0.45" />
+          <line x1="280" y1="120" x2="1640" y2="960" strokeDasharray="4 10" opacity="0.35" />
+          <line x1="1640" y1="120" x2="280" y2="960" strokeDasharray="4 10" opacity="0.35" />
+        </g>
+
+        {waypoints.map((w) => (
+          <circle
+            key={w.id}
+            cx={`${w.x}%`}
+            cy={`${w.y}%`}
+            r={w.size}
+            fill={w.id % 2 === 0 ? '#22d3ee' : '#38bdf8'}
+            opacity={w.opacity}
+          />
+        ))}
+      </svg>
+    </div>
+  );
+}
+
+
 

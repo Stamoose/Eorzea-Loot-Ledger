@@ -1,13 +1,35 @@
-import { ALL_REPLIC_PROJECTS, PlannerProject } from '../data/relicProjectsData';
+import {
+  RELIC_SERIES_CATALOG,
+  RelicSeriesDefinition,
+  findRelicUsagesForItem,
+} from '../data/relicSeriesData';
+import { findRaidCurrencyByItemIdOrName } from '../data/raidGearData';
+import { isTurnInComplete, RaidOwnershipIndex } from './raidProgressManager';
 import { InventorySlot } from '../types/ffxiv';
+import { formatSlotLocationLabel } from './locationHelper';
+import { identifyRelicWeapon, JOB_NAME_TO_CODE, RelicWeaponInfo } from './relicWeaponData';
 
-const STORAGE_KEY_TRACKED = 'ffxiv_tracked_projects_v2';
-const STORAGE_KEY_COMPLETED = 'ffxiv_completed_projects_v2';
+const STORAGE_KEY_TRACKED = 'ffxiv_tracked_projects_v3';
+const STORAGE_KEY_COMPLETED = 'ffxiv_completed_projects_v3';
+const STORAGE_KEY_RELIC_PROGRESS = 'ffxiv_relic_series_progress_v1';
 
 export interface SafeDiscardStatus {
   isSafe: boolean;
   projectName?: string;
   reason?: string;
+}
+
+export interface RelicSeriesProgressState {
+  // seriesId -> jobCode -> manually recorded highest step completed (0..totalSteps)
+  jobSteps: Record<string, Record<string, number>>;
+  // one-time prerequisite IDs marked complete by the player
+  completedOneTimePrereqs: string[];
+}
+
+export interface DetectedJobWeapon {
+  slot: InventorySlot;
+  info: RelicWeaponInfo;
+  locationLabel: string;
 }
 
 export function loadTrackedProjectIds(): string[] {
@@ -17,11 +39,10 @@ export function loadTrackedProjectIds(): string[] {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) return parsed;
     }
-  } catch (e) {
+  } catch {
     // fallback
   }
-  // Default tracked projects
-  return ALL_REPLIC_PROJECTS.filter((p) => p.isDefaultTracked).map((p) => p.id);
+  return [];
 }
 
 export function saveTrackedProjectIds(ids: string[]): void {
@@ -39,7 +60,7 @@ export function loadCompletedProjectIds(): string[] {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) return parsed;
     }
-  } catch (e) {
+  } catch {
     // fallback
   }
   return [];
@@ -48,42 +69,193 @@ export function loadCompletedProjectIds(): string[] {
 export function saveCompletedProjectIds(ids: string[]): void {
   try {
     localStorage.setItem(STORAGE_KEY_COMPLETED, JSON.stringify(ids));
-    // Dispatch custom event so other components (InventoryView, Modals) can re-render immediately
     window.dispatchEvent(new CustomEvent('ffxiv_projects_updated', { detail: { completedIds: ids } }));
   } catch (e) {
     console.error('Failed to save completed projects:', e);
   }
 }
 
+export function loadRelicSeriesProgress(): RelicSeriesProgressState {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_RELIC_PROGRESS);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return {
+        jobSteps: parsed?.jobSteps && typeof parsed.jobSteps === 'object' ? parsed.jobSteps : {},
+        completedOneTimePrereqs: Array.isArray(parsed?.completedOneTimePrereqs)
+          ? parsed.completedOneTimePrereqs
+          : [],
+      };
+    }
+  } catch {
+    // fallback
+  }
+  return { jobSteps: {}, completedOneTimePrereqs: [] };
+}
+
+export function saveRelicSeriesProgress(state: RelicSeriesProgressState): void {
+  try {
+    localStorage.setItem(STORAGE_KEY_RELIC_PROGRESS, JSON.stringify(state));
+    window.dispatchEvent(new CustomEvent('ffxiv_projects_updated', { detail: { relicProgress: state } }));
+  } catch (e) {
+    console.error('Failed to save relic series progress:', e);
+  }
+}
+
 /**
- * Checks if a specific item belongs to a relic/project that has already been completed,
- * making any leftover quantity safe to discard or vendor.
+ * Scans inventory across Bags, Chocobo Saddlebag, Retainers, Armoury Chest, Glamour Dresser, and Armoire
+ * for non-replica relic weapons to infer per-job current relic step.
  */
-export function checkItemSafeToDiscard(itemId: number, completedIds?: string[]): SafeDiscardStatus {
-  const completed = completedIds || loadCompletedProjectIds();
-  if (!completed || completed.length === 0) {
-    return { isSafe: false };
+export function detectSeriesJobWeapons(
+  inventory: InventorySlot[]
+): Record<string, Record<string, DetectedJobWeapon[]>> {
+  const result: Record<string, Record<string, DetectedJobWeapon[]>> = {};
+
+  for (const slot of inventory) {
+    if (!slot || !slot.item?.name) continue;
+    const info = identifyRelicWeapon(slot.item.name);
+    if (!info || info.isReplica) continue;
+
+    const series = RELIC_SERIES_CATALOG.find((s) => s.weaponSeriesKey === info.series);
+    if (!series) continue;
+
+    const jobCode = JOB_NAME_TO_CODE[info.baseJob];
+    if (!jobCode) continue;
+
+    const formattedLabel = formatSlotLocationLabel(slot);
+    const locationLabel = formattedLabel.startsWith('Retainer: ')
+      ? formattedLabel.slice('Retainer: '.length)
+      : formattedLabel;
+
+    if (!result[series.id]) result[series.id] = {};
+    if (!result[series.id][jobCode]) result[series.id][jobCode] = [];
+    result[series.id][jobCode].push({ slot, info, locationLabel });
   }
 
-  // Find all projects requiring this itemId
-  const relatedProjects = ALL_REPLIC_PROJECTS.filter((proj) =>
-    proj.requirements.some((req) => req.itemId === itemId)
+  return result;
+}
+
+export function getEffectiveJobStep(
+  series: RelicSeriesDefinition,
+  jobCode: string,
+  progress: RelicSeriesProgressState,
+  detectedBySeries?: Record<string, Record<string, DetectedJobWeapon[]>>
+): {
+  effectiveStep: number;
+  manualStep: number;
+  detectedStep: number;
+  detectedWeapons: DetectedJobWeapon[];
+} {
+  const manualStep = progress.jobSteps[series.id]?.[jobCode] || 0;
+  const detectedWeapons = detectedBySeries?.[series.id]?.[jobCode] || [];
+  const detectedStep = detectedWeapons.reduce((max, w) => Math.max(max, w.info.step), 0);
+  return {
+    effectiveStep: Math.min(series.totalSteps, Math.max(manualStep, detectedStep)),
+    manualStep,
+    detectedStep,
+    detectedWeapons,
+  };
+}
+
+export function isOneTimePrereqCompleted(
+  series: RelicSeriesDefinition,
+  prereqId: string,
+  prereqProjectId: string,
+  unlocksStep: number,
+  progress: RelicSeriesProgressState,
+  completedIds: string[],
+  detectedBySeries?: Record<string, Record<string, DetectedJobWeapon[]>>
+): boolean {
+  if (progress.completedOneTimePrereqs.includes(prereqId) || completedIds.includes(prereqProjectId)) {
+    return true;
+  }
+  // If the user has already reached or passed unlocksStep on at least one job manually or via real weapon,
+  // or completed all jobs in the series: still let explicit toggle/prereq check decide unless all jobs passed unlocksStep.
+  const allJobsPassed = series.jobs.every(
+    (j) => getEffectiveJobStep(series, j.code, progress, detectedBySeries).effectiveStep >= unlocksStep
   );
+  return allJobsPassed;
+}
 
-  if (relatedProjects.length === 0) {
-    return { isSafe: false };
-  }
+/**
+ * Checks if a specific item is genuinely safe to discard:
+ * - For repeatable per-job relic materials (Scalepowder, Memories, Raw Emotion, Arcanite, Atmas, etc.),
+ *   returns FALSE unless EVERY job in that expansion's relic series has completed that step!
+ * - For one-time character unlock items (Demiatmas, Haunting/Vexatious Memories, Compact Axle/Spring/Bleak/Lurid Memories),
+ *   returns TRUE once that one-time unlock prerequisite is completed.
+ */
+export function checkItemSafeToDiscard(
+  itemId: number,
+  completedIds?: string[],
+  relicProgress?: RelicSeriesProgressState,
+  detectedBySeries?: Record<string, Record<string, DetectedJobWeapon[]>>,
+  raidOwnershipIndex?: RaidOwnershipIndex
+): SafeDiscardStatus {
+  const completed = completedIds || loadCompletedProjectIds();
+  const progress = relicProgress || loadRelicSeriesProgress();
 
-  // Check if ALL related projects are in the completed list
-  const allCompleted = relatedProjects.every((proj) => completed.includes(proj.id));
+  const { repeatableSteps, oneTimePrereqs } = findRelicUsagesForItem(itemId);
 
-  if (allCompleted) {
-    const mainProject = relatedProjects[0];
+  // 1. If the item is used by ANY repeatable per-job relic step, EVERY job in those series must finish that step
+  if (repeatableSteps.length > 0) {
+    let totalRemainingJobs = 0;
+    for (const { series, step } of repeatableSteps) {
+      const remainingJobs = series.jobs.filter(
+        (job) => getEffectiveJobStep(series, job.code, progress, detectedBySeries).effectiveStep < step.stepNumber
+      ).length;
+      totalRemainingJobs += remainingJobs;
+    }
+
+    if (totalRemainingJobs > 0) {
+      return { isSafe: false };
+    }
+
+    const first = repeatableSteps[0];
     return {
       isSafe: true,
-      projectName: mainProject.title,
-      reason: `You have completed «${mainProject.rewardName}». Leftover ${relatedProjects[0].requirements.find(r => r.itemId === itemId)?.name || 'materials'} have no further required steps and are safe to discard or sell.`,
+      projectName: `${first.series.title} — ${first.step.title}`,
+      reason: `All ${first.series.jobs.length}/${first.series.jobs.length} jobs in «${first.series.title}» have completed ${first.step.shortTitle}. Remaining ${first.req.name} are genuinely safe to discard or vendor.`,
     };
+  }
+
+  // 2. If the item is ONLY used by a one-time-per-character relic unlock quest
+  if (oneTimePrereqs.length > 0) {
+    const allDone = oneTimePrereqs.every(({ series, prereq }) =>
+      isOneTimePrereqCompleted(
+        series,
+        prereq.id,
+        prereq.projectId,
+        prereq.unlocksStep,
+        progress,
+        completed,
+        detectedBySeries
+      )
+    );
+    if (allDone) {
+      const first = oneTimePrereqs[0];
+      return {
+        isSafe: true,
+        projectName: first.prereq.title,
+        reason: `You have completed the one-time unlock «${first.prereq.title}». Leftover ${first.req.name} are not needed for additional jobs and are safe to discard.`,
+      };
+    }
+    return { isSafe: false };
+  }
+
+  // 3. Raid Gear & Tokens currencies (safe to discard only once all exchangeable pieces are automatically detected in storage)
+  const raidMatch = findRaidCurrencyByItemIdOrName(itemId);
+  if (raidMatch && raidOwnershipIndex) {
+    const allTurnInsDone =
+      raidMatch.currency.turnIns.length > 0 &&
+      raidMatch.currency.turnIns.every((opt) => isTurnInComplete(opt, raidOwnershipIndex));
+    if (allTurnInsDone) {
+      return {
+        isSafe: true,
+        projectName: `${raidMatch.tier.title} — ${raidMatch.currency.name}`,
+        reason: `All gear pieces for «${raidMatch.currency.name}» are automatically detected in your storage. Leftovers are safe to discard or spend on extra desynth/glamour.`,
+      };
+    }
+    return { isSafe: false };
   }
 
   return { isSafe: false };

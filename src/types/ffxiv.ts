@@ -11,6 +11,7 @@ export type ItemCategory =
   | 'Food & Tincture'
   | 'Gear & Glamour'
   | 'Housing & Furnishing'
+  | 'Music & Orchestrion'
   | 'Miscellany & Salvage';
 
 export type VerdictType =
@@ -38,14 +39,26 @@ export interface QuestUtility {
   notes?: string;
 }
 
+export interface CraftingIngredient {
+  itemId: number;
+  name: string;
+  quantity: number;
+}
+
 export interface CraftingUtility {
+  recipeId?: number;
   recipeName: string;
   job: 'CRP' | 'BSM' | 'ARM' | 'GSM' | 'LTW' | 'WVR' | 'ALC' | 'CUL' | string;
   level: number;
   stars?: number;
   countNeeded: number;
+  resultItemId?: number;
   resultItemName: string;
+  amountResult?: number;
   isMasterRecipe?: boolean;
+  masterRecipeBook?: string;
+  role?: 'result' | 'ingredient';
+  ingredients?: CraftingIngredient[];
 }
 
 export interface TradeInUtility {
@@ -78,6 +91,7 @@ export interface LootUtility {
     vendorSellPrice?: number;
     marketEstimateGil?: number;
     universalisItemId?: number;
+    isLiveUniversalis?: boolean;
   };
   verdict: VerdictType;
   verdictLabel: string;
@@ -100,6 +114,9 @@ export interface FFXIVItem {
   icon: string;
   itemLevel: number;
   equipLevel?: number;
+  uiCategory?: string;
+  classJobCategory?: string;
+  dyeCount?: number;
   rarity: ItemRarity;
   category: ItemCategory;
   description: string;
@@ -124,6 +141,7 @@ export type StorageLocation =
   | 'retainer_8'
   | 'retainer_9'
   | 'retainer_10'
+  | 'retainer_equipped'
   | 'armory_chest'
   | 'equipped'
   | 'glamour_dresser'
@@ -140,6 +158,31 @@ export interface RetainerInfo {
   totalSlots: number;
 }
 
+export type LootAcquisitionSourceType =
+  | 'Enemy / Duty Drop'
+  | 'Raid / Trial Drop'
+  | 'Market Board / Trade'
+  | 'Vendor / Shop Purchase'
+  | 'Gathered / Field Drop'
+  | 'Quest / Coffer Reward';
+
+export interface RecentLootEntry {
+  id: string;
+  itemId: number;
+  name: string;
+  icon: string;
+  quantity: number;
+  isHQ: boolean;
+  itemLevel: number;
+  category: ItemCategory;
+  location: StorageLocation;
+  sourceType: LootAcquisitionSourceType;
+  sourceDetail: string;
+  estimatedGil?: number;
+  isLiveUniversalis?: boolean;
+  timestamp: string;
+}
+
 export interface InventorySlot {
   id: string;
   itemId: number;
@@ -149,10 +192,14 @@ export interface InventorySlot {
   location: StorageLocation;
   slotIndex?: number;
   armorySlot?: string;
+  retainerId?: string;
   retainerName?: string;
+  containerLabel?: string;
   targetGoalQuantity?: number;
   purposeNote?: string;
   isPinned?: boolean;
+  isNewInSession?: boolean;
+  newDetectedAt?: number;
   lastUpdated: string;
 }
 
@@ -188,6 +235,12 @@ export interface LodestoneCharacter {
     skillSpeed?: number;
     spellSpeed?: number;
     piety?: number;
+    craftsmanship?: number;
+    control?: number;
+    cp?: number;
+    gathering?: number;
+    perception?: number;
+    gp?: number;
   };
   equippedGear?: Partial<Record<GearSlotKey, GearItem | null>>;
   rawEquipped?: any[];
@@ -307,7 +360,7 @@ export interface CharacterGearSet {
   characterName: string;
   job: string;
   jobAbbr: string;
-  role: 'tank' | 'healer' | 'melee' | 'phys_ranged' | 'magic_ranged';
+  role: 'tank' | 'healer' | 'melee' | 'phys_ranged' | 'magic_ranged' | 'crafter' | 'gatherer';
   level: number;
   server: string;
   datacenter: string;
@@ -329,6 +382,13 @@ export interface CharacterGearSet {
     tenacity?: number;
     spellSpeed?: number;
     skillSpeed?: number;
+    piety?: number;
+    craftsmanship?: number;
+    control?: number;
+    cp?: number;
+    gathering?: number;
+    perception?: number;
+    gp?: number;
   };
   slots: Partial<Record<GearSlotKey, GearItem | null>>;
 }

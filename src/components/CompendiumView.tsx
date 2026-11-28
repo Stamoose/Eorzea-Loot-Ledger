@@ -1,0 +1,2790 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Compass,
+  Search,
+  CheckCircle2,
+  Sparkles,
+  Shield,
+  Music,
+  Layers,
+  Footprints,
+  Glasses,
+  PackageCheck,
+  Loader2,
+  MapPin,
+  Swords,
+  Castle,
+  Skull,
+  Mountain,
+  ChevronDown,
+  ChevronUp,
+  ChevronRight,
+  ChevronsUpDown,
+} from 'lucide-react';
+import { FFXIVItem, InventorySlot, ItemCategory } from '../types/ffxiv';
+import { SyncedCharacterUnlocks } from '../types/relay';
+import {
+  CompendiumCollectibleCategory,
+  CompendiumDutyLootTable,
+  CompendiumDutySummary,
+  CompendiumDutyType,
+  CompendiumExpansion,
+  CompendiumGearDrop,
+  CompendiumGearRole,
+  CompendiumRareDrop,
+  OwnedItemLocation,
+} from '../types/compendium';
+import { COMPENDIUM_DUTIES, COMPENDIUM_ROLES } from '../data/compendiumCatalog';
+import {
+  buildOwnedItemLookup,
+  buildSyncedCollectibleUnlockSet,
+  computeDutyProgress,
+  findOwnedLocation,
+  isCollectibleUnlockedInSet,
+} from '../utils/compendiumTracker';
+import {
+  loadAllCachedDutyLoot,
+  loadCachedCompendiumCatalog,
+  saveCachedCompendiumCatalog,
+  saveCachedDutyLoot,
+  saveCachedDutyLootBatch,
+} from '../utils/compendiumDb';
+import { FFXIVItemIcon } from './FFXIVItemIcon';
+import { ItemHoverTooltip } from './ItemHoverTooltip';
+import { useViewDensity, ViewDensityMode } from '../contexts/ViewDensityContext';
+import { ViewDensitySwitcher } from './ViewDensitySwitcher';
+import { scanExTrialTotems, ScannedExTrialTotem } from '../utils/completionistProgressManager';
+import { getLocationBadgeStyle } from '../utils/locationHelper';
+
+interface CompendiumViewProps {
+  inventory?: InventorySlot[];
+  syncedUnlocks?: SyncedCharacterUnlocks;
+  onSelectItem: (item: FFXIVItem, slot?: InventorySlot | null) => void;
+  isDarkMode: boolean;
+}
+
+type CompendiumSubTab = 'by_duty' | 'by_category';
+
+const EXPANSION_ORDER: CompendiumExpansion[] = [
+  'Dawntrail',
+  'Endwalker',
+  'Shadowbringers',
+  'Stormblood',
+  'Heavensward',
+  'A Realm Reborn',
+];
+
+const DUTY_TYPE_ORDER: CompendiumDutyType[] = [
+  'dungeons',
+  'trials',
+  'raids',
+  'field_operations',
+];
+
+const DUTY_TYPE_LABELS: Record<CompendiumDutyType, string> = {
+  dungeons: 'Dungeons',
+  trials: 'Trials',
+  raids: 'Alliance Raids',
+  field_operations: 'Field Operations',
+};
+
+const COLLECTIBLE_CATEGORIES: CompendiumCollectibleCategory[] = [
+  'Mounts',
+  'Minions',
+  'Orchestrion Rolls',
+  'Triple Triad Cards',
+  'Fashion Accessories',
+];
+
+const EXPANSION_BADGE_CLASS: Record<CompendiumExpansion, string> = {
+  Dawntrail: 'bg-amber-500/15 text-amber-300 border-amber-500/35',
+  Endwalker: 'bg-sky-500/15 text-sky-300 border-sky-500/35',
+  Shadowbringers: 'bg-purple-500/15 text-purple-300 border-purple-500/35',
+  Stormblood: 'bg-rose-500/15 text-rose-300 border-rose-500/35',
+  Heavensward: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/35',
+  'A Realm Reborn': 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35',
+};
+
+const ROLE_ACCENT_CLASS: Record<CompendiumGearRole, string> = {
+  Fending: 'text-sky-300 border-sky-500/35 bg-sky-500/10',
+  Maiming: 'text-rose-300 border-rose-500/35 bg-rose-500/10',
+  Striking: 'text-amber-300 border-amber-500/35 bg-amber-500/10',
+  Scouting: 'text-teal-300 border-teal-500/35 bg-teal-500/10',
+  Aiming: 'text-emerald-300 border-emerald-500/35 bg-emerald-500/10',
+  Casting: 'text-purple-300 border-purple-500/35 bg-purple-500/10',
+  Healing: 'text-lime-300 border-lime-500/35 bg-lime-500/10',
+};
+
+function getDutyTypeIcon(dutyType: CompendiumDutyType) {
+  switch (dutyType) {
+    case 'dungeons':
+      return Castle;
+    case 'trials':
+      return Swords;
+    case 'raids':
+      return Skull;
+    case 'field_operations':
+      return Mountain;
+  }
+}
+
+function getCategoryIcon(category: CompendiumCollectibleCategory) {
+  switch (category) {
+    case 'Mounts':
+      return Footprints;
+    case 'Minions':
+      return Sparkles;
+    case 'Orchestrion Rolls':
+      return Music;
+    case 'Triple Triad Cards':
+      return Layers;
+    case 'Fashion Accessories':
+      return Glasses;
+  }
+}
+
+function mapCollectibleToItemCategory(category?: CompendiumCollectibleCategory): ItemCategory {
+  if (category === 'Orchestrion Rolls') return 'Music & Orchestrion';
+  if (category === 'Mounts' || category === 'Minions' || category === 'Triple Triad Cards') {
+    return 'Miscellany & Salvage';
+  }
+  return 'Gear & Glamour';
+}
+
+const COMPENDIUM_ICON_CACHE_KEY = 'ffxiv_compendium_xivapi_icons_v1';
+const MAX_CACHED_ICON_ENTRIES = 1200;
+
+interface ResolvedIconEntry {
+  id?: number;
+  icon: string;
+  ts?: number;
+}
+
+function isUsableXivapiIconUrl(url: string | undefined): boolean {
+  if (!url || typeof url !== 'string') return false;
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+  if (
+    trimmed.includes('020000/020001.png') ||
+    trimmed.includes('020000/020801.png') ||
+    trimmed.includes('020000/020501.png') ||
+    trimmed.includes('026000/026168.png') ||
+    trimmed.includes('065000/065089.png') ||
+    trimmed.includes('065000/065088.png') ||
+    trimmed.includes('21203') ||
+    trimmed.includes('files/icons/item/26880.png') ||
+    trimmed.includes('/060000/') ||
+    trimmed.includes('/061000/') ||
+    trimmed.includes('/062000/') ||
+    trimmed.includes('/063000/') ||
+    trimmed.includes('/064000/')
+  ) {
+    return false;
+  }
+  return true;
+}
+
+function loadCompendiumIconCache(): Record<string, ResolvedIconEntry> {
+  try {
+    const raw = localStorage.getItem(COMPENDIUM_ICON_CACHE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return {};
+    const result: Record<string, ResolvedIconEntry> = {};
+    for (const [k, v] of Object.entries(parsed as Record<string, any>)) {
+      if (v && typeof v === 'object' && isUsableXivapiIconUrl(v.icon)) {
+        result[k.toLowerCase()] = {
+          id: typeof v.id === 'number' && v.id > 0 ? v.id : undefined,
+          icon: v.icon,
+          ts: typeof v.ts === 'number' ? v.ts : undefined,
+        };
+      }
+    }
+    return result;
+  } catch {
+    return {};
+  }
+}
+
+function saveCompendiumIconCache(cache: Record<string, ResolvedIconEntry>): void {
+  try {
+    const entries = Object.entries(cache);
+    let trimmed = cache;
+    if (entries.length > MAX_CACHED_ICON_ENTRIES) {
+      entries.sort((a, b) => (b[1].ts || 0) - (a[1].ts || 0));
+      trimmed = Object.fromEntries(entries.slice(0, MAX_CACHED_ICON_ENTRIES - 200));
+    }
+    localStorage.setItem(COMPENDIUM_ICON_CACHE_KEY, JSON.stringify(trimmed));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function buildLookupCandidates(name: string, slot?: string): string[] {
+  const clean = name.trim();
+  if (!clean) return [];
+  if (slot !== 'Coffer' && !/\bcoffer\b/i.test(clean)) {
+    return [clean];
+  }
+  // Strip role suffix like "(Fending)" because XIVAPI coffer items use "(IL xxx)"
+  const withoutRole = clean
+    .replace(/\s*\((Fending|Maiming|Striking|Scouting|Aiming|Casting|Healing)\)\s*$/i, '')
+    .trim();
+  const candidates = [withoutRole];
+  if (/accessory coffer/i.test(withoutRole)) {
+    const prefix = withoutRole.replace(/\s*accessory coffer/i, '').trim();
+    candidates.push(`${prefix} Ring Coffer`, `${prefix} Earring Coffer`, `${prefix} Ring of Fending`);
+  } else if (/(body|armor|gear|chest) coffer/i.test(withoutRole)) {
+    const prefix = withoutRole.replace(/\s*(body|armor|gear|chest) coffer/i, '').trim();
+    candidates.push(
+      `${prefix} Chest Coffer`,
+      `${prefix} Weapon Coffer`,
+      `${prefix} Cuirass of Fending`,
+      `${prefix} Mail of Fending`,
+      `${prefix} Coat of Fending`
+    );
+  } else if (/weapon coffer/i.test(withoutRole)) {
+    const prefix = withoutRole.replace(/\s*weapon coffer/i, '').trim();
+    candidates.push(`${prefix} Weapon Coffer`, `${prefix} Sword`, `${prefix} Blade`);
+  }
+  return Array.from(new Set(candidates.filter((c) => c.length >= 2)));
+}
+
+const TRAILING_GEAR_SLOT_WORDS = new Set([
+  'helm', 'hat', 'cap', 'hood', 'mask', 'visor', 'beret', 'circlet', 'coronet', 'headgear',
+  'hairpin', 'crown', 'eyepatch', 'monocle', 'spectacles', 'barbut', 'sallet', 'kabuto', 'serpus',
+  'armet', 'burgonet', 'celata', 'elmo', 'calot', 'bonnet', 'chapeau', 'coif', 'cowl', 'goggles',
+  'scope', 'eyeglasses', 'blinder', 'halfmask', 'headband', 'hachigane', 'hachimaki', 'mengu',
+  'tiara', 'tricorne', 'turban', 'ushanka', 'wimple', 'bandana', 'klobuk', 'petasos', 'sandogasa',
+  'plunder',
+  'coat', 'armor', 'armour', 'cuirass', 'mail', 'jacket', 'tunic', 'chiton', 'robe', 'gown',
+  'shirt', 'top', 'surcoat', 'doublet', 'haori', 'tabard', 'cyclas', 'vest', 'poncho',
+  'chestpiece', 'chestwrap', 'brigandine', 'hauberk', 'haubergeon', 'jerkin', 'bliaud', 'acton',
+  'dalmatica', 'hara-ate', 'togi', 'dogi', 'joi', 'corselet', 'gambison', 'greatcoat',
+  'vestments', 'breastplate', 'alb', 'bolero', 'casaque', 'chasuble', 'cloak', 'cape', 'dolman',
+  'fur', 'gilet', 'harness', 'halfrobe', 'justaucorps', 'koromo', 'longcoat', 'lorica', 'mantle',
+  'pelt', 'shroud', 'toga',
+  'gloves', 'gauntlets', 'vambraces', 'armguards', 'mitts', 'halfgloves', 'grips', 'wristguards',
+  'bracelets', 'bracelet', 'wristlet', 'wristlets', 'bracers', 'kote', 'sleeves', 'armlets',
+  'armwraps', 'clawtips', 'fingerwraps', 'ringbands', 'tekko', 'yugake', 'wristwraps',
+  'wristband', 'wristbands', 'wristdress', 'wristgloves', 'gantai',
+  'trousers', 'hose', 'brais', 'chausses', 'breeches', 'pantaloons', 'sarouel', 'kecks', 'slops',
+  'skirt', 'culottes', 'tassets', 'kilt', 'hakama', 'subligar', 'loincloth', 'bottoms', 'chaps',
+  'cuisses', 'flanchard', 'gaskin', 'gaskins', 'haidate', 'halfslops', 'kohakama', 'longkilt',
+  'smalls', 'tights', 'tsutsu-hakama',
+  'boots', 'greaves', 'sollerets', 'shoes', 'sandals', 'sabatons', 'moccasins', 'leggings',
+  'thigboots', 'thighboots', 'highboots', 'jackboots', 'crakows', 'caligae', 'babouches',
+  'duckbills', 'espadrilles', 'gaiters', 'kyahan', 'pattens', 'pigaches', 'poleyns', 'poulaines',
+  'pumps', 'sune-ate', 'zori',
+  'earring', 'earrings', 'choker', 'necklace', 'gorget', 'ribbon', 'ribbons', 'collar', 'ring',
+  'amulet', 'band', 'bangle', 'bangles', 'chaplets', 'cuffs', 'neckband', 'scarf', 'armillae',
+  'sword', 'falchion', 'shamshir', 'longsword', 'broadsword', 'scimitar', 'blade', 'shield',
+  'scutum', 'buckler', 'targe', 'axe', 'battleaxe', 'labrys', 'bardiche', 'greatsword',
+  'claymore', 'guillotine', 'bill', 'gunblade', 'bayonet', 'manatrigger', 'faussar', 'spear',
+  'lance', 'halberd', 'partisan', 'partizan', 'trident', 'fork', 'scythe', 'sickle', 'zaghnal', 'naigama', 'fists',
+  'claws', 'knuckles', 'baghnakhs', 'tonfa', 'patas', 'sainti', 'katana', 'tachi', 'odachi',
+  'daggers', 'knives', 'kunai', 'cleavers', 'dzi', 'twinfangs', 'bow', 'longbow', 'shortbow', 'greatbow',
+  'pistol', 'musketoon', 'arquebus', 'revolver', 'handgonne', 'culverin', 'chakrams', 'glaives',
+  'tathlums', 'quoits', 'rod', 'staff', 'wand', 'cane', 'crook', 'scepter', 'grimoire', 'index',
+  'codex', 'rapier', 'foil', 'brush', 'paintbrush', 'wings', 'globe', 'planisphere',
+  'astrometer', 'torquetum', 'pendulums', 'nouliths', 'milpreves', 'syrinxi', 'hanbo',
+]);
+
+const MULTI_WORD_TRAILING_SLOTS = new Set([
+  'star globe',
+  'round brush',
+  'flat brush',
+  'filbert brush',
+  'war axe',
+  'war quoits',
+  'war scythe',
+  'ear cuffs',
+  'pot helm',
+  'kite shield',
+  'temple chain',
+  'face guard',
+  'leg guards',
+  'leg wraps',
+  'head wrap',
+  'field dressing',
+  'chain hose',
+  'celestial gloves',
+]);
+
+const KNOWN_ZERO_DROP_DUTY_CIDS = new Set<number>([
+  20001, // The Bowl of Embers
+  20002, // The Navel
+  20003, // The Howling Eye
+  20019, // A Relic Reborn: the Chimera
+  20020, // A Relic Reborn: the Hydra
+  20029, // The Chrysalis
+  20035, // The Singularity Reactor
+  20053, // The Great Hunt
+  20082, // The Porta Decumana
+  64013, // Shinryu's Domain (Unreal)
+  20102, // The Windward Wilds
+  20104, // The Ageless Necropolis
+  20106, // Hell on Rails
+  20108, // The Unmaking
+]);
+
+function deriveCleanGearSetLabel(
+  itemName: string,
+  role: string,
+  existingDropSource?: string,
+  dutyName?: string
+): string {
+  const raw = (existingDropSource || '').trim();
+  const shouldRederiveFromItem =
+    !raw ||
+    /xivapi matched duty item level/i.test(raw) ||
+    /^boss chest/i.test(raw) ||
+    /^dungeon boss/i.test(raw) ||
+    /^boss coffer/i.test(raw) ||
+    /\s+set$/i.test(raw);
+
+  if (!shouldRederiveFromItem) {
+    return raw;
+  }
+
+  const cleanName = String(itemName || '').trim();
+  if (!cleanName) {
+    return dutyName ? `${dutyName} ${role} Set` : `${role} Set`;
+  }
+  if (/\bof Naught$/i.test(cleanName)) {
+    return `Unmaking ${role} Set`;
+  }
+  if (/\bof the Forgiven$/i.test(cleanName)) {
+    return `Forgiven ${role} Set`;
+  }
+  if (/^(Book of the Doomed|Word of the Rail)$/i.test(cleanName)) {
+    return `Runaway ${role} Set`;
+  }
+  if (/^(Book of Chivalry|Word of the Knighthood)$/i.test(cleanName)) {
+    return `Queensknight ${role} Set`;
+  }
+  if (/coffer\b/i.test(cleanName)) {
+    const base = cleanName
+      .replace(/\s*\((Fending|Maiming|Striking|Scouting|Aiming|Casting|Healing)\)\s*$/i, '')
+      .replace(/\s*\(IL\s*\d+\)\s*$/i, '')
+      .replace(
+        /\s*(Weapon|Armor|Gear|Body|Chest|Head|Hands|Legs|Feet|Accessory|Earring|Necklace|Bracelet|Ring)\s*Coffer$/i,
+        ''
+      )
+      .trim();
+    return base ? `${base} ${role} Coffer` : `${role} Coffer`;
+  }
+
+  const stem = cleanName
+    .replace(/\s+of\s+(Fending|Maiming|Striking|Scouting|Aiming|Casting|Healing|Slaying)$/i, '')
+    .trim();
+
+  const slotOfMatch = stem.match(
+    /^(?:Helm|Crown|Hat|Cap|Hood|Mask|Visor|Beret|Circlet|Coronet|Headgear|Tricorne|Eyepatch|Barbut|Sallet|Armet|Armor|Armour|Coat|Cuirass|Breastplate|Mail|Hauberk|Tunic|Surcoat|Vest|Jacket|Robe|Gown|Gauntlets|Gloves|Armguards|Vambraces|Sleeves|Breeches|Trousers|Braies|Brais|Chausses|Loincloth|Greaves|Sabatons|Boots|Shoes|Sandals|Earrings|Earring|Necklace|Choker|Bracelet|Bracelets|Bangle|Armillae|Ring|Axe|Labrys|Blade|Greatsword|Sword|Shield|Buckler|Fists|Claws|Spear|Lance|Halberd|Partisan|Partizan|War Scythe|Scythe|Naigama|Bow|Longbow|Greatbow|Gun|Musketoon|Staff|Rod|Wand|Cane|Grimoire|Codex|Index|Daggers|Cleavers|Knives|Katana|Gunblade|Rapier|Brush|Glaives|Chakrams|Quoits|Van|Gaze|Beak|Wile|Will|Pain|Abandon|Lift|Tail|Blood|Honor|Spine|Plumes|Embrace|Star Globe|Planisphere|Astrometer|Torquetum|Nouliths|Pendulums)\s+of\s+(?:the\s+)?(.+)$/i
+  );
+  if (slotOfMatch && slotOfMatch[1] && slotOfMatch[1].trim().length >= 2) {
+    return `${slotOfMatch[1].trim()} ${role} Set`;
+  }
+
+  const words = stem.split(/\s+/);
+  while (words.length > 1) {
+    const last = words[words.length - 1].toLowerCase();
+    const lastTwo = words.length >= 2 ? `${words[words.length - 2].toLowerCase()} ${last}` : '';
+    if (MULTI_WORD_TRAILING_SLOTS.has(lastTwo)) {
+      words.pop();
+      words.pop();
+    } else if (TRAILING_GEAR_SLOT_WORDS.has(last)) {
+      words.pop();
+    } else {
+      break;
+    }
+  }
+  const prefix = words.join(' ').trim();
+  if (!prefix || prefix.length < 2) {
+    return dutyName ? `${dutyName} ${role} Set` : `${role} Set`;
+  }
+  return `${prefix} ${role} Set`;
+}
+
+interface CompendiumDropRowProps {
+  name: string;
+  itemId?: number;
+  directIcon?: string;
+  subtitle: string;
+  badgeText: string;
+  badgeClassName?: string;
+  itemLevel?: number;
+  collectibleCategory?: CompendiumCollectibleCategory;
+  gearSlot?: string;
+  expansion: CompendiumExpansion;
+  isConsumable: boolean;
+  ownedLocation: OwnedItemLocation | null;
+  isUnlocked: boolean;
+  resolvedMeta?: ResolvedIconEntry;
+  viewDensity: ViewDensityMode;
+  onInspect: (
+    name: string,
+    itemId: number | undefined,
+    expansion: CompendiumExpansion,
+    subtitle: string,
+    itemLevel: number | undefined,
+    collectibleCategory: CompendiumCollectibleCategory | undefined,
+    resolvedMeta: ResolvedIconEntry | undefined,
+    ownedLocation: OwnedItemLocation | null
+  ) => void;
+  onHoverDrop: (
+    name: string,
+    itemId: number | undefined,
+    expansion: CompendiumExpansion,
+    subtitle: string,
+    itemLevel: number | undefined,
+    collectibleCategory: CompendiumCollectibleCategory | undefined,
+    resolvedMeta: ResolvedIconEntry | undefined,
+    ownedLocation: OwnedItemLocation | null,
+    isUnlocked: boolean,
+    rect: DOMRect
+  ) => void;
+  onLeaveDrop: () => void;
+}
+
+const CompendiumDropRow = React.memo<CompendiumDropRowProps>(
+  ({
+    name,
+    itemId,
+    directIcon,
+    subtitle,
+    badgeText,
+    badgeClassName,
+    itemLevel,
+    collectibleCategory,
+    gearSlot,
+    expansion,
+    isConsumable,
+    ownedLocation,
+    isUnlocked,
+    resolvedMeta,
+    viewDensity,
+    onInspect,
+    onHoverDrop,
+    onLeaveDrop,
+  }) => {
+    // Prefer live inventory icon -> XIVAPI v2 loot table icon -> cached XIVAPI lookup icon
+    const verifiedIconItemId = ownedLocation?.itemId || itemId || resolvedMeta?.id;
+    const effectiveIcon = ownedLocation?.slot.item?.icon || directIcon || resolvedMeta?.icon || '';
+    const effectiveMeta: ResolvedIconEntry | undefined =
+      resolvedMeta || (effectiveIcon ? { id: verifiedIconItemId, icon: effectiveIcon } : undefined);
+    const inspectItemId = verifiedIconItemId;
+    const isCollected = Boolean(ownedLocation) || (isConsumable && isUnlocked);
+
+    if (viewDensity === 'grid') {
+      return (
+        <button
+          type="button"
+          onClick={() => {
+            onLeaveDrop();
+            onInspect(
+              name,
+              inspectItemId,
+              expansion,
+              subtitle,
+              itemLevel,
+              collectibleCategory,
+              effectiveMeta,
+              ownedLocation
+            );
+          }}
+          onMouseEnter={(e) =>
+            onHoverDrop(
+              name,
+              inspectItemId,
+              expansion,
+              subtitle,
+              itemLevel,
+              collectibleCategory,
+              effectiveMeta,
+              ownedLocation,
+              isUnlocked,
+              e.currentTarget.getBoundingClientRect()
+            )
+          }
+          onMouseLeave={onLeaveDrop}
+          className={`group relative aspect-square rounded-xl border p-1 transition-all cursor-pointer flex items-center justify-center ${
+            isCollected
+              ? 'bg-emerald-950/20 border-emerald-500/45 hover:border-emerald-400'
+              : 'bg-[#070A12]/90 border-slate-800/80 hover:border-cyan-400/60'
+          }`}
+        >
+          <FFXIVItemIcon
+            icon={effectiveIcon}
+            name={name}
+            itemId={verifiedIconItemId}
+            category={mapCollectibleToItemCategory(collectibleCategory)}
+            collectibleCategory={collectibleCategory}
+            gearSlot={gearSlot}
+            deferSelfLookup={!ownedLocation && !directIcon && !resolvedMeta?.icon}
+            sizeClassName="w-full h-full"
+          />
+          {typeof itemLevel === 'number' && itemLevel > 1 ? (
+            <span className="absolute top-0.5 left-0.5 px-1 rounded text-[8.5px] font-mono font-bold bg-black/80 text-slate-200 leading-tight pointer-events-none">
+              i{itemLevel}
+            </span>
+          ) : (
+            <span className="absolute top-0.5 left-0.5 px-1 rounded text-[8px] font-bold bg-black/80 text-amber-200 leading-tight pointer-events-none max-w-[90%] truncate">
+              {badgeText.slice(0, 5)}
+            </span>
+          )}
+          <span
+            className={`absolute bottom-0.5 right-0.5 w-2 h-2 rounded-full border border-black/60 pointer-events-none ${
+              isUnlocked || (ownedLocation && !isConsumable)
+                ? 'bg-emerald-400'
+                : ownedLocation
+                ? 'bg-cyan-400'
+                : 'bg-slate-600'
+            }`}
+          />
+        </button>
+      );
+    }
+
+    if (viewDensity === 'compact') {
+      return (
+        <button
+          type="button"
+          onClick={() => {
+            onLeaveDrop();
+            onInspect(
+              name,
+              inspectItemId,
+              expansion,
+              subtitle,
+              itemLevel,
+              collectibleCategory,
+              effectiveMeta,
+              ownedLocation
+            );
+          }}
+          onMouseEnter={(e) =>
+            onHoverDrop(
+              name,
+              inspectItemId,
+              expansion,
+              subtitle,
+              itemLevel,
+              collectibleCategory,
+              effectiveMeta,
+              ownedLocation,
+              isUnlocked,
+              e.currentTarget.getBoundingClientRect()
+            )
+          }
+          onMouseLeave={onLeaveDrop}
+          className={`group w-full min-h-[34px] py-1.5 px-2.5 rounded-lg border flex items-center justify-between gap-2 text-left transition-colors cursor-pointer ${
+            isCollected
+              ? 'bg-emerald-950/15 border-emerald-500/30 hover:border-emerald-400/50'
+              : 'bg-[#070A12]/90 border-slate-800/80 hover:border-cyan-500/45'
+          }`}
+        >
+          <div className="flex items-center gap-2 min-w-0 flex-1">
+            <FFXIVItemIcon
+              icon={effectiveIcon}
+              name={name}
+              itemId={verifiedIconItemId}
+              category={mapCollectibleToItemCategory(collectibleCategory)}
+              collectibleCategory={collectibleCategory}
+              gearSlot={gearSlot}
+              deferSelfLookup={!ownedLocation && !directIcon && !resolvedMeta?.icon}
+              sizeClassName="w-6 h-6 shrink-0"
+            />
+            <span
+              className={`text-xs font-semibold truncate min-w-0 transition-colors ${
+                isCollected
+                  ? 'text-emerald-200 group-hover:text-emerald-100'
+                  : 'text-slate-100 group-hover:text-cyan-200'
+              }`}
+              title={name}
+            >
+              {name}
+            </span>
+            <span
+              className={`hidden sm:inline-block px-1.5 py-0.2 rounded border text-[10px] font-semibold whitespace-nowrap shrink-0 ${
+                badgeClassName || 'bg-slate-800/80 text-slate-300 border-slate-700/80'
+              }`}
+            >
+              {badgeText}
+            </span>
+            {typeof itemLevel === 'number' && itemLevel > 1 && (
+              <span className="hidden md:inline-block px-1 py-0.2 rounded bg-slate-900/90 border border-slate-700/80 text-[10px] font-mono tabular-nums text-slate-300 whitespace-nowrap shrink-0">
+                i{itemLevel}
+              </span>
+            )}
+            <span className="hidden lg:inline-block flex-1 min-w-0 text-[11px] text-slate-400 truncate" title={subtitle}>
+              {subtitle}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            {isConsumable ? (
+              isUnlocked ? (
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded bg-emerald-500/20 border border-emerald-400/60 text-emerald-200 text-[10px] font-semibold whitespace-nowrap">
+                  <CheckCircle2 className="w-3 h-3 text-emerald-400 shrink-0" />
+                  <span>Unlocked</span>
+                </span>
+              ) : ownedLocation ? (
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[10px] font-semibold whitespace-nowrap">
+                  <PackageCheck className="w-3 h-3 shrink-0" />
+                  <span>In Bag · {ownedLocation.locationLabel}</span>
+                </span>
+              ) : (
+                <span className="inline-flex items-center px-1.5 py-0.2 rounded bg-[#0B101B] border border-slate-800 text-[10px] font-medium text-slate-500 whitespace-nowrap">
+                  Missing
+                </span>
+              )
+            ) : ownedLocation ? (
+              <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[10px] font-semibold whitespace-nowrap">
+                <PackageCheck className="w-3 h-3 shrink-0" />
+                <span>{ownedLocation.locationLabel}</span>
+              </span>
+            ) : (
+              <span className="inline-flex items-center px-1.5 py-0.2 rounded bg-[#0B101B] border border-slate-800 text-[10px] font-medium text-slate-500 whitespace-nowrap">
+                Missing
+              </span>
+            )}
+          </div>
+        </button>
+      );
+    }
+
+    return (
+      <div
+        className={`group flex flex-col justify-between gap-2.5 p-3 rounded-xl border transition-colors ${
+          isCollected
+            ? 'bg-emerald-950/15 border-emerald-500/30 hover:border-emerald-400/50'
+            : 'bg-[#070A12]/90 border-slate-800/80 hover:border-cyan-500/45'
+        }`}
+      >
+        <button
+          type="button"
+          onClick={() =>
+            onInspect(
+              name,
+              inspectItemId,
+              expansion,
+              subtitle,
+              itemLevel,
+              collectibleCategory,
+              effectiveMeta,
+              ownedLocation
+            )
+          }
+          className="flex items-start gap-2.5 min-w-0 text-left cursor-pointer"
+        >
+          <FFXIVItemIcon
+            icon={effectiveIcon}
+            name={name}
+            itemId={verifiedIconItemId}
+            category={mapCollectibleToItemCategory(collectibleCategory)}
+            collectibleCategory={collectibleCategory}
+            gearSlot={gearSlot}
+            deferSelfLookup={!ownedLocation && !directIcon && !resolvedMeta?.icon}
+            sizeClassName="w-10 h-10"
+          />
+
+          <div className="min-w-0 flex-1">
+            <div
+              className={`text-[13px] font-semibold leading-snug break-words transition-colors ${
+                isCollected
+                  ? 'text-emerald-200 group-hover:text-emerald-100'
+                  : 'text-slate-100 group-hover:text-cyan-200'
+              }`}
+              title={name}
+            >
+              {name}
+            </div>
+            <p className="text-[11px] text-slate-400 break-words leading-snug mt-0.5" title={subtitle}>
+              {subtitle}
+            </p>
+          </div>
+        </button>
+
+        {/* Bottom Metadata & Ownership Row */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800/60">
+          <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+            <span
+              className={`px-1.5 py-0.5 rounded-md border text-[10px] font-semibold whitespace-nowrap shrink-0 ${
+                badgeClassName || 'bg-slate-800/80 text-slate-300 border-slate-700/80'
+              }`}
+            >
+              {badgeText}
+            </span>
+            {typeof itemLevel === 'number' && itemLevel > 1 && (
+              <span className="px-1.5 py-0.5 rounded-md bg-slate-900/90 border border-slate-700/80 text-[10px] font-mono tabular-nums text-slate-300 whitespace-nowrap shrink-0">
+                ilvl {itemLevel}
+              </span>
+            )}
+          </div>
+
+          <div className="min-w-0 max-w-full">
+            {isConsumable ? (
+              isUnlocked ? (
+                <span
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-400/60 text-emerald-200 text-[11px] font-semibold whitespace-nowrap"
+                  title={
+                    ownedLocation
+                      ? `Unlocked on character (auto-synced via Dalamud) · Also in ${ownedLocation.locationLabel}`
+                      : 'Unlocked on character (auto-synced via Dalamud)'
+                  }
+                >
+                  <CheckCircle2 className="w-3 h-3 text-emerald-400 shrink-0" />
+                  <span>Unlocked</span>
+                </span>
+              ) : ownedLocation ? (
+                <span
+                  className="inline-flex flex-wrap items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[11px] font-semibold"
+                  title={`In storage (${ownedLocation.locationLabel}) — use item to unlock`}
+                >
+                  <PackageCheck className="w-3 h-3 shrink-0" />
+                  <span>In Bag</span>
+                  <span className="text-emerald-500/70">·</span>
+                  <span className="text-emerald-200 break-words">
+                    {ownedLocation.locationLabel}
+                  </span>
+                  {ownedLocation.quantity > 1 && (
+                    <span className="font-mono tabular-nums text-[10px] text-emerald-300/90">
+                      ×{ownedLocation.quantity}
+                    </span>
+                  )}
+                </span>
+              ) : null
+            ) : ownedLocation ? (
+              <div
+                className="inline-flex flex-wrap items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[11px] font-semibold"
+                title={
+                  ownedLocation.matchedViaCoffer
+                    ? `Owned in ${ownedLocation.locationLabel} · Matched via ${ownedLocation.matchedViaCoffer}`
+                    : `Owned in ${ownedLocation.locationLabel}`
+                }
+              >
+                <PackageCheck className="w-3 h-3 shrink-0" />
+                <span>Owned</span>
+                <span className="text-emerald-500/70">·</span>
+                <span className="text-emerald-200 break-words">
+                  {ownedLocation.locationLabel}
+                </span>
+                {!ownedLocation.matchedViaCoffer && ownedLocation.quantity > 1 && (
+                  <span className="font-mono tabular-nums text-[10px] text-emerald-300/90">
+                    ×{ownedLocation.quantity}
+                  </span>
+                )}
+              </div>
+            ) : (
+              <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-[#0B101B] border border-slate-800 text-[10.5px] font-medium text-slate-500 whitespace-nowrap">
+                Missing
+              </span>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+);
+CompendiumDropRow.displayName = 'CompendiumDropRow';
+
+export const CompendiumView: React.FC<CompendiumViewProps> = ({
+  inventory = [],
+  syncedUnlocks,
+  onSelectItem,
+  isDarkMode,
+}) => {
+  const { viewDensity } = useViewDensity();
+  const [subTab, setSubTab] = useState<CompendiumSubTab>('by_duty');
+  const [selectedExpansion, setSelectedExpansion] = useState<'All' | CompendiumExpansion>('All');
+  const [selectedDutyType, setSelectedDutyType] = useState<'All' | CompendiumDutyType>('All');
+  const [selectedCategory, setSelectedCategory] = useState<'All' | CompendiumCollectibleCategory>('All');
+  const [selectedRoleFilter, setSelectedRoleFilter] = useState<'All' | CompendiumGearRole>('All');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [hoveredSlotState, setHoveredSlotState] = useState<{
+    slot: InventorySlot;
+    rect: DOMRect;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!hoveredSlotState) return;
+    const handleScrollOrResize = () => setHoveredSlotState(null);
+    window.addEventListener('scroll', handleScrollOrResize, true);
+    window.addEventListener('resize', handleScrollOrResize);
+    return () => {
+      window.removeEventListener('scroll', handleScrollOrResize, true);
+      window.removeEventListener('resize', handleScrollOrResize);
+    };
+  }, [hoveredSlotState]);
+  const [showAllExTrials, setShowAllExTrials] = useState<boolean>(false);
+  const [expandedExpansions, setExpandedExpansions] = useState<
+    Partial<Record<CompendiumExpansion, boolean>>
+  >({});
+
+  const [selectedDutyId, setSelectedDutyId] = useState<string>('');
+  const [gridColumns, setGridColumns] = useState<1 | 2 | 3>(() => {
+    if (typeof window === 'undefined') return 3;
+    if (window.innerWidth >= 1280) return 3;
+    if (window.innerWidth >= 768) return 2;
+    return 1;
+  });
+
+  useEffect(() => {
+    const xlQuery = window.matchMedia('(min-width: 1280px)');
+    const mdQuery = window.matchMedia('(min-width: 768px)');
+    const updateCols = () => {
+      if (xlQuery.matches) setGridColumns(3);
+      else if (mdQuery.matches) setGridColumns(2);
+      else setGridColumns(1);
+    };
+    updateCols();
+    xlQuery.addEventListener('change', updateCols);
+    mdQuery.addEventListener('change', updateCols);
+    return () => {
+      xlQuery.removeEventListener('change', updateCols);
+      mdQuery.removeEventListener('change', updateCols);
+    };
+  }, []);
+
+  const FIELD_OPS_DUTIES = useMemo(
+    () => COMPENDIUM_DUTIES.filter((d) => d.dutyType === 'field_operations'),
+    []
+  );
+
+  // Full XIVAPI Duty Catalog (seeded from IndexedDB offline cache -> automatically updated on version/TTL expiration)
+  const [catalogDuties, setCatalogDuties] = useState<CompendiumDutySummary[]>(COMPENDIUM_DUTIES);
+  const [isLoadingCatalog, setIsLoadingCatalog] = useState<boolean>(true);
+  const [catalogUpdatedAt, setCatalogUpdatedAt] = useState<number | null>(null);
+
+  // Lazy-loaded duty loot cache (hydrated from IndexedDB)
+  const [loadedLootTables, setLoadedLootTables] = useState<
+    Record<string, CompendiumDutyLootTable>
+  >({});
+  const [isLoadingDutyLoot, setIsLoadingDutyLoot] = useState<boolean>(false);
+
+  // Lazy-loaded all-category collectibles
+  const [categoryCollectibles, setCategoryCollectibles] = useState<CompendiumRareDrop[] | null>(
+    null
+  );
+  const [isLoadingCategories, setIsLoadingCategories] = useState<boolean>(false);
+
+  // Auto-resolved character unlocks from live Dalamud sync (Minions, Mounts, Cards, Orchestrions, Fashion)
+  const unlockedSet = useMemo(
+    () => buildSyncedCollectibleUnlockSet(syncedUnlocks),
+    [syncedUnlocks]
+  );
+
+  // Resolved XIVAPI icon/ID cache backed by localStorage
+  const [resolvedIcons, setResolvedIcons] = useState<Record<string, ResolvedIconEntry>>(() =>
+    loadCompendiumIconCache()
+  );
+  const requestedNamesRef = useRef<Set<string>>(new Set());
+  const prefetchedDutyIdsRef = useRef<Set<string>>(new Set());
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  const mergeWithFieldOpsAndCachedLoot = useCallback(
+    (
+      dynamicDuties: CompendiumDutySummary[],
+      lootMap: Record<string, CompendiumDutyLootTable>
+    ): CompendiumDutySummary[] => {
+      const mergedDynamic = dynamicDuties.map((d) => {
+        const cachedTable = lootMap[d.id];
+        if (cachedTable) {
+          const rebuiltKeys = [
+            ...cachedTable.rareDrops.map((r) => ({
+              name: r.name,
+              itemId: r.itemId,
+              kind: 'rare' as const,
+              isConsumable: true,
+            })),
+            ...cachedTable.gearDrops.map((g) => ({
+              name: g.name,
+              itemId: g.itemId,
+              kind: 'gear' as const,
+              cofferMatch: g.cofferMatch,
+            })),
+          ];
+          return { ...d, summaryKeys: rebuiltKeys };
+        }
+        return d;
+      });
+      return [...mergedDynamic, ...FIELD_OPS_DUTIES];
+    },
+    [FIELD_OPS_DUTIES]
+  );
+
+  // Initial load: hydrate instantly from IndexedDB, then fetch/sync XIVAPI catalog if needed
+  useEffect(() => {
+    let cancelled = false;
+
+    async function initCatalog() {
+      const [cachedCatalog, cachedLoot] = await Promise.all([
+        loadCachedCompendiumCatalog(),
+        loadAllCachedDutyLoot(),
+      ]);
+
+      if (cancelled || !isMountedRef.current) return;
+
+      if (Object.keys(cachedLoot).length > 0) {
+        setLoadedLootTables((prev) => ({ ...cachedLoot, ...prev }));
+      }
+
+      const CATALOG_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+      const hasValidCache = Boolean(cachedCatalog && cachedCatalog.duties.length > 50);
+
+      if (hasValidCache && cachedCatalog) {
+        setCatalogDuties(mergeWithFieldOpsAndCachedLoot(cachedCatalog.duties, cachedLoot));
+        setCatalogUpdatedAt(cachedCatalog.updatedAt);
+        setIsLoadingCatalog(false);
+        // Automatically refresh in background if cached catalog is older than 7 days
+        if (Date.now() - (cachedCatalog.updatedAt || 0) < CATALOG_TTL_MS) {
+          return;
+        }
+      }
+
+      // First-time load or expired cache: fetch full XIVAPI roster automatically
+      try {
+        const res = await fetch('/api/compendium/catalog');
+        if (res.ok) {
+          const json = await res.json();
+          if (!cancelled && isMountedRef.current && Array.isArray(json?.duties) && json.duties.length > 0) {
+            const updatedAt = typeof json.updatedAt === 'number' ? json.updatedAt : Date.now();
+            const merged = mergeWithFieldOpsAndCachedLoot(json.duties, cachedLoot);
+            setCatalogDuties(merged);
+            setCatalogUpdatedAt(updatedAt);
+            await saveCachedCompendiumCatalog({ duties: json.duties, updatedAt });
+          }
+        }
+      } catch {
+        // Keep static/cached catalog offline fallback if API is unavailable
+      } finally {
+        if (!cancelled && isMountedRef.current) {
+          setIsLoadingCatalog(false);
+        }
+      }
+    }
+
+    initCatalog();
+    return () => {
+      cancelled = true;
+    };
+  }, [mergeWithFieldOpsAndCachedLoot]);
+
+  // Memoized inventory ownership lookup across all synced containers
+  const ownedItemLookup = useMemo(() => buildOwnedItemLookup(inventory), [inventory]);
+
+  // Compute progress per duty from catalog metadata
+  const dutyProgressMap = useMemo(() => {
+    const map = new Map<
+      string,
+      { collected: number; total: number; percent: number; isCompleted: boolean }
+    >();
+    for (const duty of catalogDuties) {
+      map.set(duty.id, computeDutyProgress(duty, ownedItemLookup, unlockedSet));
+    }
+    return map;
+  }, [catalogDuties, ownedItemLookup, unlockedSet]);
+
+  const isZeroDropDuty = useCallback(
+    (duty: CompendiumDutySummary): boolean => {
+      if (duty.contentId && KNOWN_ZERO_DROP_DUTY_CIDS.has(duty.contentId)) return true;
+      const loaded = loadedLootTables[duty.id];
+      if (loaded) {
+        return loaded.rareDrops.length === 0 && loaded.gearDrops.length === 0;
+      }
+      return false;
+    },
+    [loadedLootTables]
+  );
+
+  // Global summary metrics across active duties (excludes 0/0 zero-drop story/Unreal trials)
+  const catalogTotals = useMemo(() => {
+    let totalTracked = 0;
+    let totalCollected = 0;
+    let completedDuties = 0;
+    let activeDutyCount = 0;
+    for (const duty of catalogDuties) {
+      if (isZeroDropDuty(duty)) continue;
+      activeDutyCount += 1;
+      const p = dutyProgressMap.get(duty.id);
+      if (p && p.total > 0) {
+        totalTracked += p.total;
+        totalCollected += p.collected;
+        if (p.isCompleted) completedDuties += 1;
+      }
+    }
+    return {
+      totalTracked,
+      totalCollected,
+      completedDuties,
+      totalDuties: activeDutyCount,
+    };
+  }, [catalogDuties, dutyProgressMap, isZeroDropDuty]);
+
+  // Filter duties in "By Duty" (hides 0/0 zero-drop duties so players aren't cluttered by empty loot tables)
+  const filteredDuties = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return catalogDuties.filter((duty) => {
+      if (isZeroDropDuty(duty)) return false;
+      if (selectedExpansion !== 'All' && duty.expansion !== selectedExpansion) return false;
+      if (selectedDutyType !== 'All' && duty.dutyType !== selectedDutyType) return false;
+      if (q) {
+        const matchesDuty =
+          duty.name.toLowerCase().includes(q) ||
+          duty.patch.toLowerCase().includes(q) ||
+          duty.expansion.toLowerCase().includes(q);
+        const matchesDrop = duty.summaryKeys.some((k) => k.name.toLowerCase().includes(q));
+        if (!matchesDuty && !matchesDrop) return false;
+      }
+      return true;
+    });
+  }, [
+    catalogDuties,
+    isZeroDropDuty,
+    selectedExpansion,
+    selectedDutyType,
+    searchQuery,
+  ]);
+
+  // Group filtered duties by Expansion -> DutyType
+  const groupedDuties = useMemo(() => {
+    const byExpansion: Array<{
+      expansion: CompendiumExpansion;
+      groups: Array<{
+        dutyType: CompendiumDutyType;
+        duties: CompendiumDutySummary[];
+      }>;
+    }> = [];
+
+    for (const exp of EXPANSION_ORDER) {
+      const expDuties = filteredDuties.filter((d) => d.expansion === exp);
+      if (expDuties.length === 0) continue;
+
+      const groups: Array<{ dutyType: CompendiumDutyType; duties: CompendiumDutySummary[] }> = [];
+      for (const dt of DUTY_TYPE_ORDER) {
+        const list = expDuties.filter((d) => d.dutyType === dt);
+        if (list.length > 0) {
+          groups.push({ dutyType: dt, duties: list });
+        }
+      }
+      if (groups.length > 0) {
+        byExpansion.push({ expansion: exp, groups });
+      }
+    }
+    return byExpansion;
+  }, [filteredDuties]);
+
+  const groupedDutiesRef = useRef(groupedDuties);
+  groupedDutiesRef.current = groupedDuties;
+
+  // Auto-expand matching expansions whenever a search query or specific expansion filter becomes active
+  useEffect(() => {
+    if (selectedExpansion !== 'All') {
+      setExpandedExpansions((prev) =>
+        prev[selectedExpansion] ? prev : { ...prev, [selectedExpansion]: true }
+      );
+      return;
+    }
+    if (searchQuery.trim()) {
+      const visibleExps = groupedDutiesRef.current.map((g) => g.expansion);
+      if (visibleExps.length > 0) {
+        setExpandedExpansions((prev) => {
+          let changed = false;
+          const next = { ...prev };
+          for (const exp of visibleExps) {
+            if (!next[exp]) {
+              next[exp] = true;
+              changed = true;
+            }
+          }
+          return changed ? next : prev;
+        });
+      }
+    }
+  }, [selectedExpansion, searchQuery]);
+
+  const activeDuty = useMemo(
+    () => filteredDuties.find((d) => d.id === selectedDutyId) || null,
+    [filteredDuties, selectedDutyId]
+  );
+
+  // Batch XIVAPI icon/ID resolution helper (fallback for items missing direct XIVAPI v2 icon URLs)
+  const resolveMissingDropIcons = useCallback(
+    async (items: Array<{ name: string; slot?: string; icon?: string }>) => {
+      const candidateToTargetKeys = new Map<string, { rawCandidate: string; targetKeys: string[] }>();
+
+      for (const it of items) {
+        if (it.icon) continue;
+        const lower = it.name.trim().toLowerCase();
+        if (!lower) continue;
+        if (resolvedIcons[lower] || requestedNamesRef.current.has(lower)) continue;
+
+        requestedNamesRef.current.add(lower);
+
+        const candidates = buildLookupCandidates(it.name, it.slot);
+        for (const cand of candidates) {
+          const candLower = cand.toLowerCase();
+          const existing = candidateToTargetKeys.get(candLower);
+          if (existing) {
+            if (!existing.targetKeys.includes(lower)) existing.targetKeys.push(lower);
+          } else {
+            candidateToTargetKeys.set(candLower, { rawCandidate: cand, targetKeys: [lower] });
+          }
+        }
+      }
+
+      if (candidateToTargetKeys.size === 0) return;
+
+      const queryNames = Array.from(candidateToTargetKeys.values()).map((v) => v.rawCandidate);
+      const CHUNK_SIZE = 35;
+
+      for (let i = 0; i < queryNames.length; i += CHUNK_SIZE) {
+        const chunk = queryNames.slice(i, i + CHUNK_SIZE);
+        try {
+          const res = await fetch('/api/items/resolve-names', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ names: chunk }),
+          });
+          if (!res.ok) continue;
+          const data = await res.json();
+          if (!isMountedRef.current || !data?.items) continue;
+
+          const resolvedMap = data.items as Record<string, { id?: number; icon?: string }>;
+          const updates: Record<string, ResolvedIconEntry> = {};
+          const now = Date.now();
+
+          for (const cand of chunk) {
+            const candLower = cand.toLowerCase();
+            const val = resolvedMap[candLower];
+            if (val && isUsableXivapiIconUrl(val.icon)) {
+              const mapping = candidateToTargetKeys.get(candLower);
+              if (mapping) {
+                for (const targetKey of mapping.targetKeys) {
+                  if (!updates[targetKey]) {
+                    updates[targetKey] = {
+                      id: typeof val.id === 'number' && val.id > 0 ? val.id : undefined,
+                      icon: val.icon!,
+                      ts: now,
+                    };
+                  }
+                }
+              }
+            }
+          }
+
+          if (Object.keys(updates).length > 0) {
+            setResolvedIcons((prev) => {
+              const next = { ...prev, ...updates };
+              saveCompendiumIconCache(next);
+              return next;
+            });
+          }
+        } catch {
+          // Leave slot fallback intact if batch fails
+        }
+      }
+    },
+    [resolvedIcons]
+  );
+
+  // Normalize resolved duty loot tables: strip phantom armor/accessory sets from Trials & ensure clean <Set Name> labels
+  const normalizeResolvedDutyTable = useCallback(
+    (duty: CompendiumDutySummary, rawTable: CompendiumDutyLootTable): CompendiumDutyLootTable => {
+      let rareDrops = rawTable.rareDrops || [];
+      if (/worqor lar dor \(extreme\)/i.test(duty.name)) {
+        rareDrops = rareDrops.map((r) =>
+          r.name === 'Wings of Ruin'
+            ? {
+                ...r,
+                itemId: 43594,
+                name: 'Wings of Resolve',
+              }
+            : r
+        );
+      } else if (/everkeep \(extreme\)/i.test(duty.name)) {
+        rareDrops = rareDrops.map((r) =>
+          r.name === 'Wings of Resolve'
+            ? {
+                ...r,
+                itemId: 43593,
+                name: 'Wings of Ruin',
+              }
+            : r
+        );
+      }
+
+      const isTrial = duty.dutyType === 'trials';
+      const isExOrUnreal =
+        isTrial && /(\((?:extreme|unreal)\)|minstrel's ballad|urth's fount)/i.test(duty.name);
+      const isNormalTrial = isTrial && !isExOrUnreal;
+
+      let gearDrops = (rawTable.gearDrops || []).filter((g) => {
+        if (!isTrial) return true;
+        if (isNormalTrial) {
+          return g.slot === 'Weapon';
+        }
+        if (g.slot === 'Coffer') {
+          return /(?:weapon|accessory) coffer/i.test(g.name);
+        }
+        return true;
+      });
+
+      gearDrops = gearDrops.map((g) => ({
+        ...g,
+        dropSource: deriveCleanGearSetLabel(g.name, g.role, g.dropSource, duty.name),
+      }));
+
+      return {
+        dutyId: duty.id,
+        rareDrops,
+        gearDrops,
+        resolvedAt: rawTable.resolvedAt || Date.now(),
+      };
+    },
+    []
+  );
+
+  // Lazy-load duty loot table dynamically from XIVAPI/GarlandTools when a duty is expanded
+  useEffect(() => {
+    if (subTab !== 'by_duty' || !activeDuty) return;
+    const cached = loadedLootTables[activeDuty.id];
+    if (cached) {
+      resolveMissingDropIcons([...cached.rareDrops, ...cached.gearDrops]);
+      return;
+    }
+
+    let cancelled = false;
+    setIsLoadingDutyLoot(true);
+
+    const loadLoot = async () => {
+      if (activeDuty.contentId) {
+        try {
+          const qs = new URLSearchParams({
+            dutyId: activeDuty.id,
+            name: activeDuty.name,
+            expansion: activeDuty.expansion,
+            dutyType: activeDuty.dutyType,
+            ...(activeDuty.itemLevel ? { ilvl: String(activeDuty.itemLevel) } : {}),
+          });
+          const res = await fetch(`/api/compendium/duty/${activeDuty.contentId}?${qs.toString()}`);
+          if (res.ok) {
+            const json = await res.json();
+            if (cancelled || !isMountedRef.current) return;
+            const table = normalizeResolvedDutyTable(activeDuty, {
+              dutyId: activeDuty.id,
+              rareDrops: Array.isArray(json.rareDrops) ? json.rareDrops : [],
+              gearDrops: Array.isArray(json.gearDrops) ? json.gearDrops : [],
+              resolvedAt: Date.now(),
+            });
+            setLoadedLootTables((prev) => ({ ...prev, [activeDuty.id]: table }));
+            saveCachedDutyLoot(table);
+
+            const nextSummaryKeys = [
+              ...table.rareDrops.map((r) => ({
+                name: r.name,
+                itemId: r.itemId,
+                kind: 'rare' as const,
+                isConsumable: true,
+              })),
+              ...table.gearDrops.map((g) => ({
+                name: g.name,
+                itemId: g.itemId,
+                kind: 'gear' as const,
+                cofferMatch: g.cofferMatch,
+              })),
+            ];
+            setCatalogDuties((prev) => {
+              const next = prev.map((d) =>
+                d.id === activeDuty.id
+                  ? {
+                      ...d,
+                      patch: json.patch || d.patch,
+                      unlockNote: json.unlockNote || d.unlockNote,
+                      summaryKeys: nextSummaryKeys,
+                    }
+                  : d
+              );
+              saveCachedCompendiumCatalog({
+                duties: next.filter((d) => d.dutyType !== 'field_operations'),
+                updatedAt: catalogUpdatedAt || Date.now(),
+              });
+              return next;
+            });
+            resolveMissingDropIcons([...table.rareDrops, ...table.gearDrops]);
+            return;
+          }
+        } catch {
+          // Fall back to static module if server is unreachable
+        }
+      }
+
+      try {
+        const mod = await import('../data/compendiumLootTables');
+        if (cancelled || !isMountedRef.current) return;
+        const table = mod.loadDutyLootTable(activeDuty.id);
+        setLoadedLootTables((prev) => ({ ...prev, [activeDuty.id]: table }));
+        resolveMissingDropIcons([...table.rareDrops, ...table.gearDrops]);
+      } catch {}
+    };
+
+    loadLoot().finally(() => {
+      if (!cancelled && isMountedRef.current) {
+        setIsLoadingDutyLoot(false);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    subTab,
+    activeDuty,
+    loadedLootTables,
+    resolveMissingDropIcons,
+    normalizeResolvedDutyTable,
+    catalogUpdatedAt,
+  ]);
+
+  // Progressive background prefetch for visible unresolved XIVAPI duties so card progress counts populate automatically
+  useEffect(() => {
+    if (subTab !== 'by_duty' || isLoadingCatalog) return;
+    const candidates = filteredDuties
+      .filter(
+        (d) =>
+          Boolean(d.contentId) &&
+          !loadedLootTables[d.id] &&
+          !prefetchedDutyIdsRef.current.has(d.id)
+      )
+      .slice(0, 10);
+
+    if (candidates.length === 0) return;
+
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      for (const c of candidates) {
+        prefetchedDutyIdsRef.current.add(c.id);
+      }
+      try {
+        const res = await fetch('/api/compendium/duties/prefetch', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            duties: candidates.map((d) => ({
+              contentId: d.contentId,
+              dutyId: d.id,
+              dutyName: d.name,
+              expansion: d.expansion,
+              dutyType: d.dutyType,
+              itemLevel: d.itemLevel,
+            })),
+          }),
+        });
+        if (!res.ok || cancelled || !isMountedRef.current) return;
+        const json = await res.json();
+        const tablesRaw = Array.isArray(json?.tables) ? json.tables : [];
+        if (tablesRaw.length === 0) return;
+
+        const newTables: CompendiumDutyLootTable[] = [];
+        const patchMap = new Map<string, { patch?: string; unlockNote?: string; summaryKeys: any[] }>();
+        const candidateById = new Map(candidates.map((c) => [c.id, c]));
+
+        for (const raw of tablesRaw) {
+          const duty = candidateById.get(raw.dutyId);
+          if (!duty) continue;
+          const norm = normalizeResolvedDutyTable(duty, {
+            dutyId: duty.id,
+            rareDrops: Array.isArray(raw.rareDrops) ? raw.rareDrops : [],
+            gearDrops: Array.isArray(raw.gearDrops) ? raw.gearDrops : [],
+            resolvedAt: Date.now(),
+          });
+          newTables.push(norm);
+          patchMap.set(duty.id, {
+            patch: raw.patch,
+            unlockNote: raw.unlockNote,
+            summaryKeys: [
+              ...norm.rareDrops.map((r) => ({
+                name: r.name,
+                itemId: r.itemId,
+                kind: 'rare' as const,
+                isConsumable: true,
+              })),
+              ...norm.gearDrops.map((g) => ({
+                name: g.name,
+                itemId: g.itemId,
+                kind: 'gear' as const,
+                cofferMatch: g.cofferMatch,
+              })),
+            ],
+          });
+        }
+
+        if (newTables.length > 0 && !cancelled && isMountedRef.current) {
+          setLoadedLootTables((prev) => {
+            const next = { ...prev };
+            for (const t of newTables) next[t.dutyId] = t;
+            return next;
+          });
+          saveCachedDutyLootBatch(newTables);
+
+          setCatalogDuties((prev) => {
+            const next = prev.map((d) => {
+              const info = patchMap.get(d.id);
+              return info
+                ? {
+                    ...d,
+                    patch: info.patch || d.patch,
+                    unlockNote: info.unlockNote || d.unlockNote,
+                    summaryKeys: info.summaryKeys,
+                  }
+                : d;
+            });
+            saveCachedCompendiumCatalog({
+              duties: next.filter((d) => d.dutyType !== 'field_operations'),
+              updatedAt: catalogUpdatedAt || Date.now(),
+            });
+            return next;
+          });
+        }
+      } catch {
+        // Ignore transient prefetch errors
+      }
+    }, 350);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [
+    subTab,
+    isLoadingCatalog,
+    filteredDuties,
+    loadedLootTables,
+    normalizeResolvedDutyTable,
+    catalogUpdatedAt,
+  ]);
+
+  // Lazy-load category collectibles & merge dynamically resolved collectibles
+  useEffect(() => {
+    if (subTab !== 'by_category') return;
+    if (categoryCollectibles) {
+      resolveMissingDropIcons(categoryCollectibles);
+      return;
+    }
+
+    let cancelled = false;
+    setIsLoadingCategories(true);
+    import('../data/compendiumLootTables')
+      .then((mod) => {
+        if (cancelled || !isMountedRef.current) return;
+        const baseList = mod.getAllCategoryCollectibles();
+        const seen = new Set(baseList.map((i) => i.name.trim().toLowerCase()));
+        const merged = [...baseList];
+        for (const table of Object.values(loadedLootTables)) {
+          for (const rare of table.rareDrops || []) {
+            const k = rare.name.trim().toLowerCase();
+            if (!seen.has(k)) {
+              seen.add(k);
+              merged.push(rare);
+            }
+          }
+        }
+        setCategoryCollectibles(merged);
+        resolveMissingDropIcons(merged);
+      })
+      .finally(() => {
+        if (!cancelled && isMountedRef.current) {
+          setIsLoadingCategories(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [subTab, categoryCollectibles, loadedLootTables, resolveMissingDropIcons]);
+
+  const activeDutyLoot: CompendiumDutyLootTable | null = activeDuty
+    ? loadedLootTables[activeDuty.id] || null
+    : null;
+
+  // Separate Rare Drops vs Flat Ordered Gear Drops inside active duty
+  const { visibleRareDrops, visibleGearDrops } = useMemo(() => {
+    if (!activeDutyLoot) {
+      return {
+        visibleRareDrops: [] as CompendiumRareDrop[],
+        visibleGearDrops: [] as CompendiumGearDrop[],
+      };
+    }
+
+    const q = searchQuery.trim().toLowerCase();
+    const matchesQuery = (name: string, src: string) =>
+      !q ||
+      name.toLowerCase().includes(q) ||
+      src.toLowerCase().includes(q) ||
+      (activeDuty?.name.toLowerCase().includes(q) ?? false);
+
+    const rares = activeDutyLoot.rareDrops.filter((drop) =>
+      matchesQuery(drop.name, drop.dropSource)
+    );
+
+    const gearList: CompendiumGearDrop[] = [];
+    for (const role of COMPENDIUM_ROLES) {
+      if (selectedRoleFilter !== 'All' && selectedRoleFilter !== role) continue;
+      for (const g of activeDutyLoot.gearDrops) {
+        if (g.role !== role) continue;
+        if (!matchesQuery(g.name, g.dropSource)) continue;
+        gearList.push(g);
+      }
+    }
+
+    return {
+      visibleRareDrops: rares,
+      visibleGearDrops: gearList,
+    };
+  }, [
+    activeDutyLoot,
+    activeDuty,
+    searchQuery,
+    selectedRoleFilter,
+  ]);
+
+  const mergedCategoryCollectibles = useMemo(() => {
+    if (!categoryCollectibles) return null;
+    const seen = new Set(categoryCollectibles.map((i) => i.name.trim().toLowerCase()));
+    const combined = [...categoryCollectibles];
+    for (const table of Object.values(loadedLootTables)) {
+      for (const rare of table.rareDrops || []) {
+        const k = rare.name.trim().toLowerCase();
+        if (!seen.has(k)) {
+          seen.add(k);
+          combined.push(rare);
+        }
+      }
+    }
+    return combined;
+  }, [categoryCollectibles, loadedLootTables]);
+
+  // Filtered Category collectibles & completion counts
+  const { filteredCategoryItems, categoryStats } = useMemo(() => {
+    if (!mergedCategoryCollectibles) {
+      return {
+        filteredCategoryItems: [] as CompendiumRareDrop[],
+        categoryStats: { collected: 0, total: 0, percent: 0 },
+      };
+    }
+
+    const q = searchQuery.trim().toLowerCase();
+    const scopedByExpAndCat = mergedCategoryCollectibles.filter((item) => {
+      if (selectedCategory !== 'All' && item.category !== selectedCategory) return false;
+      if (selectedExpansion !== 'All' && item.expansion !== selectedExpansion) return false;
+      if (
+        q &&
+        !item.name.toLowerCase().includes(q) &&
+        !item.dutyName.toLowerCase().includes(q) &&
+        !item.dropSource.toLowerCase().includes(q)
+      ) {
+        return false;
+      }
+      return true;
+    });
+
+    let collected = 0;
+    for (const item of scopedByExpAndCat) {
+      const owned = findOwnedLocation(ownedItemLookup, item.itemId, item.name);
+      const resolvedId = item.itemId || resolvedIcons[item.name.trim().toLowerCase()]?.id;
+      const unlocked = isCollectibleUnlockedInSet(unlockedSet, item.name, resolvedId);
+      if (owned || unlocked) collected += 1;
+    }
+
+    const total = scopedByExpAndCat.length;
+    return {
+      filteredCategoryItems: scopedByExpAndCat,
+      categoryStats: {
+        collected,
+        total,
+        percent: total > 0 ? Math.round((collected / total) * 100) : 0,
+      },
+    };
+  }, [
+    mergedCategoryCollectibles,
+    selectedCategory,
+    selectedExpansion,
+    searchQuery,
+    ownedItemLookup,
+    unlockedSet,
+    resolvedIcons,
+  ]);
+
+  const handleInspectDrop = useCallback(
+    (
+      name: string,
+      itemId: number | undefined,
+      expansion: CompendiumExpansion,
+      subtitle: string,
+      itemLevel: number | undefined,
+      collectibleCategory: CompendiumCollectibleCategory | undefined,
+      resolvedMeta: ResolvedIconEntry | undefined,
+      ownedLocation: OwnedItemLocation | null
+    ) => {
+      if (ownedLocation?.slot?.item) {
+        onSelectItem(ownedLocation.slot.item, ownedLocation.slot);
+        return;
+      }
+      const syntheticItem: FFXIVItem = {
+        id: itemId || resolvedMeta?.id || 0,
+        name,
+        icon: resolvedMeta?.icon || '',
+        itemLevel: itemLevel || 1,
+        rarity: 'rare',
+        category: mapCollectibleToItemCategory(collectibleCategory),
+        description: subtitle,
+        stackSize: 1,
+        canBeHQ: false,
+        utility: {
+          marketBoard: { isTradable: false },
+          verdict: 'collectible',
+          verdictLabel: collectibleCategory || 'Duty Drop',
+          verdictReason: subtitle,
+          sourceOrigin: subtitle,
+          expansion,
+        },
+      };
+      onSelectItem(syntheticItem);
+    },
+    [onSelectItem]
+  );
+
+  const handleHoverDrop = useCallback(
+    (
+      name: string,
+      itemId: number | undefined,
+      expansion: CompendiumExpansion,
+      subtitle: string,
+      itemLevel: number | undefined,
+      collectibleCategory: CompendiumCollectibleCategory | undefined,
+      resolvedMeta: ResolvedIconEntry | undefined,
+      ownedLocation: OwnedItemLocation | null,
+      isUnlocked: boolean,
+      rect: DOMRect
+    ) => {
+      if (ownedLocation?.slot) {
+        setHoveredSlotState({ slot: ownedLocation.slot, rect });
+        return;
+      }
+      const syntheticItem: FFXIVItem = {
+        id: itemId || resolvedMeta?.id || 0,
+        name,
+        icon: resolvedMeta?.icon || '',
+        itemLevel: itemLevel || 1,
+        rarity: 'rare',
+        category: mapCollectibleToItemCategory(collectibleCategory),
+        description: subtitle,
+        stackSize: 1,
+        canBeHQ: false,
+        utility: {
+          marketBoard: { isTradable: false },
+          verdict: 'collectible',
+          verdictLabel: collectibleCategory || 'Duty Drop',
+          verdictReason: subtitle,
+          sourceOrigin: subtitle,
+          expansion,
+        },
+      };
+      const syntheticSlot: InventorySlot = {
+        id: `compendium-hover-${syntheticItem.id}-${name}`,
+        location: 'inventory_1',
+        itemId: syntheticItem.id,
+        item: syntheticItem,
+        quantity: isUnlocked ? 1 : 0,
+        isHQ: false,
+        purposeNote: isUnlocked ? `Unlocked on character · ${subtitle}` : subtitle,
+        lastUpdated: new Date().toISOString(),
+      };
+      setHoveredSlotState({ slot: syntheticSlot, rect });
+    },
+    []
+  );
+
+  const handleLeaveDrop = useCallback(() => {
+    setHoveredSlotState(null);
+  }, []);
+
+  const scannedExTotems = useMemo(
+    () => scanExTrialTotems(inventory, syncedUnlocks),
+    [inventory, syncedUnlocks]
+  );
+
+  const displayedExTotems = useMemo(() => {
+    if (selectedCategory !== 'All' && selectedCategory !== 'Mounts') return [];
+    let list = [...scannedExTotems];
+    if (selectedExpansion !== 'All') {
+      list = list.filter((t) => t.expansion === selectedExpansion);
+    } else if (!showAllExTrials && !searchQuery.trim()) {
+      list = list.filter(
+        (t) => t.ownedCount > 0 || t.isMountObtained || t.expansion === 'Dawntrail'
+      );
+    }
+
+    if (searchQuery.trim()) {
+      const q = searchQuery.trim().toLowerCase();
+      list = list.filter(
+        (t) =>
+          t.totemName.toLowerCase().includes(q) ||
+          t.trialName.toLowerCase().includes(q) ||
+          t.mountName.toLowerCase().includes(q) ||
+          t.expansion.toLowerCase().includes(q) ||
+          t.vendorNpc.toLowerCase().includes(q)
+      );
+    }
+
+    return list.sort((a, b) => {
+      // Surface active unowned trials with totems first, then unowned, then unlocked mounts at the bottom
+      const aScore = a.isMountObtained ? 2 : a.ownedCount > 0 ? 0 : 1;
+      const bScore = b.isMountObtained ? 2 : b.ownedCount > 0 ? 0 : 1;
+      if (aScore !== bScore) return aScore - bScore;
+      const expDiff = EXPANSION_ORDER.indexOf(a.expansion) - EXPANSION_ORDER.indexOf(b.expansion);
+      if (expDiff !== 0) return expDiff;
+      return b.ownedCount - a.ownedCount;
+    });
+  }, [scannedExTotems, selectedCategory, selectedExpansion, showAllExTrials, searchQuery]);
+
+  const exRadarSummary = useMemo(() => {
+    const unlockedCount = scannedExTotems.filter((t) => t.isMountObtained).length;
+    const totalTotems = scannedExTotems.reduce((sum, t) => sum + t.ownedCount, 0);
+    const leftoverCount = scannedExTotems.filter((t) => t.isMountObtained && t.ownedCount > 0).length;
+    return {
+      unlockedCount,
+      totalTrials: scannedExTotems.length,
+      totalTotems,
+      leftoverCount,
+    };
+  }, [scannedExTotems]);
+
+  const handleInspectExTotem = useCallback(
+    (totem: ScannedExTrialTotem) => {
+      const realSlot =
+        totem.sampleSlot ||
+        inventory.find(
+          (s) =>
+            s.itemId === totem.itemId ||
+            s.item?.name?.trim().toLowerCase() === totem.totemName.trim().toLowerCase()
+        ) ||
+        null;
+
+      const totemItem: FFXIVItem = realSlot?.item
+        ? {
+            ...realSlot.item,
+            icon: totem.icon || realSlot.item.icon,
+          }
+        : {
+            id: totem.itemId,
+            name: totem.totemName,
+            icon: totem.icon,
+            itemLevel: 1,
+            rarity: 'rare',
+            category: 'Raid Totem & Token',
+            description: `Exchange ${totem.totemsNeededForMount} ${totem.totemName} at ${totem.vendorNpc} in ${totem.vendorLocation} for the ${totem.mountName} mount.`,
+            stackSize: 999,
+            canBeHQ: false,
+            utility: {
+              expansion: totem.expansion,
+              patchVersion: totem.patch,
+              verdict: 'raid_exchange',
+              verdictLabel: `${totem.trialName} Pity Totem`,
+              verdictReason: `Exchange 99 at ${totem.vendorNpc} (${totem.vendorLocation}) for ${totem.mountName}.`,
+              sourceOrigin: `${totem.trialName} (${totem.patch})`,
+              isUntradable: true,
+              marketBoard: { isTradable: false, marketEstimateGil: 0, vendorSellPrice: 0 },
+              tradeIns: [
+                {
+                  shopName: totem.trialName,
+                  npc: totem.vendorNpc,
+                  location: totem.vendorLocation,
+                  costsCount: totem.totemsNeededForMount,
+                  rewardItem: totem.mountName,
+                  category: 'Mount',
+                },
+              ],
+            },
+          };
+
+      onSelectItem(totemItem, realSlot);
+    },
+    [inventory, onSelectItem]
+  );
+
+  const activeDutyProgress = activeDuty ? dutyProgressMap.get(activeDuty.id) : undefined;
+
+  return (
+    <div className="space-y-5">
+      {/* Header Banner */}
+      <section className="rounded-2xl border border-cyan-950/70 bg-[#0B101B]/90 backdrop-blur-xl p-5">
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2.5">
+              <div className="p-2 rounded-xl bg-cyan-500/15 border border-cyan-500/35 text-cyan-300">
+                <Compass className="w-5 h-5" />
+              </div>
+              <div>
+                <h1 className="text-xl font-bold text-slate-100 tracking-tight">
+                  Duty Loot &amp; Collectibles
+                </h1>
+                <p className="text-xs text-slate-400">
+                  Direct gear drops from Dungeons, Trials &amp; Alliance Raids, plus duty collectibles
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="px-3.5 py-2 rounded-xl bg-[#070A12] border border-slate-800/80 flex items-center gap-3">
+              <div>
+                <div className="text-[10px] uppercase tracking-wider text-slate-500 font-semibold">
+                  Tracked Drops
+                </div>
+                <div className="text-sm font-mono tabular-nums font-bold text-cyan-300">
+                  {catalogTotals.totalCollected} / {catalogTotals.totalTracked}
+                </div>
+              </div>
+              <div className="h-7 w-px bg-slate-800" />
+              <div>
+                <div className="text-[10px] uppercase tracking-wider text-slate-500 font-semibold">
+                  Duties Complete
+                </div>
+                <div className="text-sm font-mono tabular-nums font-bold text-emerald-300">
+                  {catalogTotals.completedDuties} / {catalogTotals.totalDuties}
+                </div>
+              </div>
+            </div>
+
+            {/* Primary Sub-Tab Switcher */}
+            <div className="inline-flex p-1 rounded-xl bg-[#070A12] border border-slate-800/90">
+              <button
+                type="button"
+                onClick={() => {
+                  setSubTab('by_duty');
+                  setSelectedDutyId('');
+                }}
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                  subTab === 'by_duty'
+                    ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-400/50 shadow-[0_0_10px_rgba(34,211,238,0.2)]'
+                    : 'text-slate-400 hover:text-slate-200 border border-transparent'
+                }`}
+              >
+                By Duty
+              </button>
+              <button
+                type="button"
+                onClick={() => setSubTab('by_category')}
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                  subTab === 'by_category'
+                    ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-400/50 shadow-[0_0_10px_rgba(34,211,238,0.2)]'
+                    : 'text-slate-400 hover:text-slate-200 border border-transparent'
+                }`}
+              >
+                Collectibles
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Filter Bar */}
+        <div className="mt-4 pt-4 border-t border-slate-800/80 flex flex-wrap items-center gap-x-2.5 gap-y-2">
+          {/* Search Input */}
+          <div className="relative flex-1 min-w-[200px] max-w-sm">
+            <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={
+                subTab === 'by_duty'
+                  ? 'Filter duties or drop names...'
+                  : 'Filter collectibles...'
+              }
+              className="w-full pl-8 pr-3 py-1.5 rounded-xl text-xs bg-[#070A12] border border-slate-800 text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-cyan-400/70"
+            />
+          </div>
+
+          {/* Expansion Select */}
+          <select
+            aria-label="Filter by Expansion"
+            value={selectedExpansion}
+            onChange={(e) => setSelectedExpansion(e.target.value as 'All' | CompendiumExpansion)}
+            className="px-3 py-1.5 rounded-xl text-xs font-medium bg-[#070A12] border border-slate-800 text-slate-200 focus:outline-none focus:border-cyan-400/70 cursor-pointer max-w-full min-w-0"
+          >
+            <option value="All">All Expansions</option>
+            {EXPANSION_ORDER.map((exp) => (
+              <option key={exp} value={exp}>
+                {exp}
+              </option>
+            ))}
+          </select>
+
+          {/* Duty Type or Collectible Category Filter */}
+          {subTab === 'by_duty' ? (
+            <select
+              aria-label="Filter by Duty Type"
+              value={selectedDutyType}
+              onChange={(e) => setSelectedDutyType(e.target.value as 'All' | CompendiumDutyType)}
+              className="px-3 py-1.5 rounded-xl text-xs font-medium bg-[#070A12] border border-slate-800 text-slate-200 focus:outline-none focus:border-cyan-400/70 cursor-pointer max-w-full min-w-0"
+            >
+              <option value="All">All Duty Types</option>
+              {DUTY_TYPE_ORDER.map((dt) => (
+                <option key={dt} value={dt}>
+                  {DUTY_TYPE_LABELS[dt]}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <select
+              aria-label="Filter by Collectible Category"
+              value={selectedCategory}
+              onChange={(e) =>
+                setSelectedCategory(e.target.value as 'All' | CompendiumCollectibleCategory)
+              }
+              className="px-3 py-1.5 rounded-xl text-xs font-medium bg-[#070A12] border border-slate-800 text-slate-200 focus:outline-none focus:border-cyan-400/70 cursor-pointer max-w-full min-w-0"
+            >
+              <option value="All">All Categories</option>
+              {COLLECTIBLE_CATEGORIES.map((cat) => (
+                <option key={cat} value={cat}>
+                  {cat}
+                </option>
+              ))}
+            </select>
+          )}
+
+          <div className="ml-auto flex items-center gap-2 flex-wrap">
+            {subTab === 'by_duty' && groupedDuties.length > 0 && (() => {
+              const areAllExpanded = groupedDuties.every(({ expansion }) =>
+                Boolean(expandedExpansions[expansion])
+              );
+              return (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = { ...expandedExpansions };
+                    groupedDuties.forEach(({ expansion }) => {
+                      next[expansion] = !areAllExpanded;
+                    });
+                    setExpandedExpansions(next);
+                  }}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all whitespace-nowrap shrink-0 bg-[#070A12] text-slate-300 hover:text-cyan-200 border-slate-800 hover:border-cyan-500/50 cursor-pointer"
+                >
+                  <ChevronsUpDown className="w-3.5 h-3.5 text-cyan-400" />
+                  <span>{areAllExpanded ? 'Collapse All' : 'Expand All'}</span>
+                </button>
+              );
+            })()}
+            <ViewDensitySwitcher isDarkMode={isDarkMode} accent="cyan" />
+          </div>
+        </div>
+      </section>
+
+      {/* SUB-TAB 1: BY DUTY (3-Column Grid Always Visible + Inline col-span-full Expansion Drawer) */}
+      {subTab === 'by_duty' && (
+        <div className="space-y-6">
+          {groupedDuties.length === 0 ? (
+            <div className="rounded-2xl border border-slate-800/80 bg-[#0B101B]/90 backdrop-blur-xl py-16 px-4 text-center space-y-1.5">
+              <p className="text-sm font-semibold text-slate-300">No matching duties</p>
+              <p className="text-xs text-slate-500">
+                Adjust your expansion, duty type, or search filter.
+              </p>
+            </div>
+          ) : (
+            groupedDuties.map(({ expansion, groups }) => {
+              const isExpanded = Boolean(expandedExpansions[expansion]);
+              const totalDutiesInExp = groups.reduce((sum, g) => sum + g.duties.length, 0);
+              let expCollectedDrops = 0;
+              let expTotalDrops = 0;
+              for (const g of groups) {
+                for (const d of g.duties) {
+                  const prog = dutyProgressMap.get(d.id);
+                  if (prog) {
+                    expCollectedDrops += prog.collected;
+                    expTotalDrops += prog.total;
+                  }
+                }
+              }
+              const isExpComplete = expTotalDrops > 0 && expCollectedDrops >= expTotalDrops;
+              const expPct =
+                expTotalDrops > 0
+                  ? Math.min(100, Math.round((expCollectedDrops / expTotalDrops) * 100))
+                  : 0;
+
+              return (
+                <section
+                  key={expansion}
+                  className="rounded-2xl border border-slate-800/80 bg-[#0B101B]/90 backdrop-blur-xl overflow-hidden"
+                >
+                  <button
+                    type="button"
+                    aria-expanded={isExpanded}
+                    onClick={() =>
+                      setExpandedExpansions((prev) => ({
+                        ...prev,
+                        [expansion]: !prev[expansion],
+                      }))
+                    }
+                    className={`w-full px-5 py-4 space-y-3 text-left transition-colors cursor-pointer hover:bg-slate-900/40 ${
+                      isExpanded ? 'border-b border-slate-800/80' : ''
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+                      <div className="flex items-center gap-2.5 shrink-0">
+                        <span
+                          className={`px-2.5 py-0.5 rounded-md border text-[11px] font-bold uppercase tracking-wider shrink-0 ${EXPANSION_BADGE_CLASS[expansion]}`}
+                        >
+                          {expansion}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span className="text-xs font-mono tabular-nums text-slate-400">
+                          {expTotalDrops > 0 && (
+                            <>
+                              <span
+                                className={`font-semibold ${
+                                  isExpComplete ? 'text-emerald-300' : 'text-cyan-300'
+                                }`}
+                              >
+                                {expCollectedDrops.toLocaleString()} / {expTotalDrops.toLocaleString()} drops ({expPct}%)
+                              </span>
+                              <span className="mx-1.5 text-slate-600">·</span>
+                            </>
+                          )}
+                          <span>
+                            {totalDutiesInExp} {totalDutiesInExp === 1 ? 'duty' : 'duties'}
+                          </span>
+                        </span>
+                        {isExpanded ? (
+                          <ChevronDown className="w-4 h-4 text-cyan-300 shrink-0" />
+                        ) : (
+                          <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="w-full h-1.5 rounded-full bg-slate-800/80 overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-all duration-300 ${
+                          isExpComplete
+                            ? 'bg-emerald-400'
+                            : 'bg-gradient-to-r from-cyan-400 to-amber-400'
+                        }`}
+                        style={{ width: `${expPct}%` }}
+                      />
+                    </div>
+                  </button>
+
+                  {isExpanded && (
+                    <div className="p-5 space-y-5">
+                      {groups.map(({ dutyType, duties }) => {
+                  const DutyIcon = getDutyTypeIcon(dutyType);
+                  const activeIndexInGroup = activeDuty
+                    ? duties.findIndex((d) => d.id === activeDuty.id)
+                    : -1;
+                  const drawerInsertAfterIndex =
+                    activeIndexInGroup >= 0
+                      ? Math.min(
+                          duties.length - 1,
+                          Math.floor(activeIndexInGroup / gridColumns) * gridColumns +
+                            gridColumns -
+                            1
+                        )
+                      : -1;
+
+                  return (
+                    <div key={`${expansion}-${dutyType}`} className="space-y-2.5">
+                      <div className="flex items-center gap-2 text-xs font-semibold text-slate-300">
+                        <DutyIcon className="w-3.5 h-3.5 text-cyan-400" />
+                        <span>{DUTY_TYPE_LABELS[dutyType]}</span>
+                        <span className="text-[11px] font-mono tabular-nums text-slate-500">
+                          ({duties.length})
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+                        {duties.map((duty, idx) => {
+                          const prog = dutyProgressMap.get(duty.id) || {
+                            collected: 0,
+                            total: 0,
+                            percent: 0,
+                            isCompleted: false,
+                          };
+                          const collectibleCount = duty.summaryKeys.filter(
+                            (k) => k.kind === 'rare'
+                          ).length;
+                          const isSelected = activeDuty?.id === duty.id;
+                          return (
+                            <React.Fragment key={duty.id}>
+                              <button
+                                type="button"
+                                aria-expanded={isSelected}
+                                onClick={() =>
+                                  setSelectedDutyId((prev) => (prev === duty.id ? '' : duty.id))
+                                }
+                                className={`text-left p-3.5 rounded-xl border transition-all cursor-pointer group ${
+                                  isSelected
+                                    ? 'bg-cyan-950/20 border-cyan-400/80 ring-1 ring-cyan-400/35 shadow-[0_0_18px_rgba(34,211,238,0.14)]'
+                                    : prog.isCompleted
+                                    ? 'bg-emerald-950/15 border-emerald-500/30 hover:border-emerald-400/55'
+                                    : 'bg-[#070A12]/85 border-slate-800/80 hover:border-cyan-400/50 hover:bg-[#0B101B]'
+                                }`}
+                              >
+                                <div className="flex items-start justify-between gap-2">
+                                  <span
+                                    className={`text-xs font-semibold line-clamp-2 leading-snug ${
+                                      isSelected
+                                        ? 'text-cyan-200'
+                                        : 'text-slate-100 group-hover:text-cyan-200'
+                                    }`}
+                                  >
+                                    {duty.name}
+                                  </span>
+                                  {isSelected ? (
+                                    <ChevronDown className="w-4 h-4 text-cyan-300 shrink-0 mt-0.5 transition-transform" />
+                                  ) : (
+                                    <ChevronRight className="w-4 h-4 text-slate-600 group-hover:text-cyan-300 shrink-0 mt-0.5 transition-colors" />
+                                  )}
+                                </div>
+
+                                <div className="flex flex-wrap items-center justify-between gap-2 mt-2.5">
+                                  <span className="text-[10.5px] font-mono text-slate-500 break-words min-w-0">
+                                    Lv {duty.level} · Patch {duty.patch}
+                                    {duty.itemLevel ? ` · ilvl ${duty.itemLevel}` : ''}
+                                    {collectibleCount > 0 && (
+                                      <span className="text-amber-300/85">
+                                        {' '}
+                                        · {collectibleCount}{' '}
+                                        {collectibleCount === 1 ? 'collectible' : 'collectibles'}
+                                      </span>
+                                    )}
+                                  </span>
+                                  <span
+                                    className={`text-[11px] font-mono tabular-nums font-bold shrink-0 ${
+                                      prog.total > 0 && prog.isCompleted
+                                        ? 'text-emerald-300'
+                                        : prog.total === 0 && !loadedLootTables[duty.id]
+                                        ? 'text-slate-500'
+                                        : 'text-cyan-300'
+                                    }`}
+                                  >
+                                    {prog.total === 0 && !loadedLootTables[duty.id]
+                                      ? 'Syncing...'
+                                      : `${prog.collected} / ${prog.total}`}
+                                  </span>
+                                </div>
+
+                                <div className="w-full h-1.5 rounded-full bg-slate-800/90 overflow-hidden mt-2">
+                                  <div
+                                    className={`h-full rounded-full transition-all ${
+                                      prog.total > 0 && prog.isCompleted
+                                        ? 'bg-emerald-400'
+                                        : 'bg-cyan-400'
+                                    }`}
+                                    style={{ width: `${prog.percent}%` }}
+                                  />
+                                </div>
+                              </button>
+
+                              {/* Inline Full-Width Drawer immediately below the clicked card's row */}
+                              {activeDuty && idx === drawerInsertAfterIndex && (
+                                <div className="col-span-full rounded-2xl border border-cyan-500/40 bg-[#070B14]/95 overflow-hidden shadow-[0_10px_32px_rgba(6,182,212,0.08)]">
+                                  {/* Full-Width Clickable Collapse Header Banner & Completion Bar */}
+                                  <button
+                                    type="button"
+                                    onClick={() => setSelectedDutyId('')}
+                                    aria-expanded="true"
+                                    aria-label={`Collapse ${activeDuty.name} details`}
+                                    title={`Click to collapse ${activeDuty.name}`}
+                                    className="w-full text-left px-5 pt-5 pb-2.5 border-b border-slate-800/80 space-y-3 cursor-pointer hover:bg-slate-900/55 transition-colors group focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400/60"
+                                  >
+                                    <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+                                      <div className="space-y-1.5 min-w-0">
+                                        <div className="flex items-center gap-2 flex-wrap">
+                                          <span
+                                            className={`px-2 py-0.5 rounded-md border text-[10.5px] font-bold uppercase ${EXPANSION_BADGE_CLASS[activeDuty.expansion]}`}
+                                          >
+                                            {activeDuty.expansion}
+                                          </span>
+                                          <span className="text-xs text-slate-400 font-mono">
+                                            {DUTY_TYPE_LABELS[activeDuty.dutyType]} · Lv{' '}
+                                            {activeDuty.level} · Patch {activeDuty.patch}
+                                            {activeDuty.itemLevel
+                                              ? ` · ilvl ${activeDuty.itemLevel}`
+                                              : ''}
+                                          </span>
+                                        </div>
+                                        <h2 className="text-lg font-bold text-slate-100 group-hover:text-cyan-200 transition-colors">
+                                          {activeDuty.name}
+                                        </h2>
+                                        {activeDuty.unlockNote && (
+                                          <p className="text-xs text-slate-400 flex items-center gap-1.5">
+                                            <MapPin className="w-3.5 h-3.5 text-cyan-400/80 shrink-0" />
+                                            <span>{activeDuty.unlockNote}</span>
+                                          </p>
+                                        )}
+                                      </div>
+
+                                      {activeDutyProgress && (
+                                        <div className="shrink-0 sm:text-right">
+                                          <div className="text-[11px] uppercase tracking-wider text-slate-500 font-semibold">
+                                            Duty Completion
+                                          </div>
+                                          <div className="text-base font-mono tabular-nums font-bold text-slate-100">
+                                            {activeDutyProgress.collected} /{' '}
+                                            {activeDutyProgress.total}{' '}
+                                            <span className="text-xs font-normal text-slate-400">
+                                              ({activeDutyProgress.percent}%)
+                                            </span>
+                                          </div>
+                                        </div>
+                                      )}
+                                    </div>
+
+                                    {activeDutyProgress && (
+                                      <div className="w-full h-2 rounded-full bg-slate-900 border border-slate-800/80 overflow-hidden">
+                                        <div
+                                          className={`h-full rounded-full transition-all duration-300 ${
+                                            activeDutyProgress.isCompleted
+                                              ? 'bg-emerald-400'
+                                              : 'bg-gradient-to-r from-cyan-500 to-sky-400'
+                                          }`}
+                                          style={{ width: `${activeDutyProgress.percent}%` }}
+                                        />
+                                      </div>
+                                    )}
+
+                                    <div className="flex justify-center pt-0.5">
+                                      <ChevronUp className="w-4 h-4 text-slate-400 group-hover:text-cyan-300 transition-colors" />
+                                    </div>
+                                  </button>
+
+                                  <div className="p-5">
+                                    {isLoadingDutyLoot && !activeDutyLoot ? (
+                                      <div className="py-12 flex items-center justify-center gap-2.5 text-xs text-slate-400">
+                                        <Loader2 className="w-4 h-4 animate-spin text-cyan-400" />
+                                        <span>Loading duty loot table...</span>
+                                      </div>
+                                    ) : !activeDutyLoot ? (
+                                      <div className="py-10 text-center text-xs text-slate-500">
+                                        No drop table loaded yet.
+                                      </div>
+                                    ) : (
+                                    <div className="space-y-6">
+                                      {/* SECTION 1: DUTY COLLECTIBLES & RARE DROPS (hidden completely whenever duty has 0 visible collectibles) */}
+                                      {visibleRareDrops.length > 0 && (
+                                        <div className="space-y-3">
+                                          <div className="flex items-center justify-between">
+                                            <div className="flex items-center gap-2">
+                                              <Sparkles className="w-4 h-4 text-amber-300" />
+                                              <h3 className="text-sm font-bold text-slate-100 uppercase tracking-wider">
+                                                Collectibles &amp; Rare Drops
+                                              </h3>
+                                            </div>
+                                            <span className="text-xs font-mono tabular-nums text-slate-400">
+                                              {visibleRareDrops.length}{' '}
+                                              {visibleRareDrops.length === 1 ? 'collectible' : 'collectibles'}
+                                            </span>
+                                          </div>
+
+                                          <div
+                                            className={
+                                              viewDensity === 'grid'
+                                                ? 'grid grid-cols-5 sm:grid-cols-7 md:grid-cols-9 lg:grid-cols-[repeat(auto-fill,minmax(58px,1fr))] gap-1.5'
+                                                : viewDensity === 'compact'
+                                                ? 'grid grid-cols-1 gap-1.5'
+                                                : 'grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-2.5'
+                                            }
+                                          >
+                                            {visibleRareDrops.map((drop) => {
+                                              const ownedLoc = findOwnedLocation(
+                                                ownedItemLookup,
+                                                drop.itemId,
+                                                drop.name
+                                              );
+                                              const lowerName = drop.name.trim().toLowerCase();
+                                              const resolvedMeta = resolvedIcons[lowerName];
+                                              const isAutoUnlocked = isCollectibleUnlockedInSet(
+                                                unlockedSet,
+                                                drop.name,
+                                                drop.itemId || resolvedMeta?.id
+                                              );
+                                              return (
+                                                <CompendiumDropRow
+                                                  key={drop.id}
+                                                  name={drop.name}
+                                                  itemId={drop.itemId}
+                                                  directIcon={drop.icon}
+                                                  subtitle={`${drop.dropSource}${drop.dropRateNote ? ` · ${drop.dropRateNote}` : ''}`}
+                                                  badgeText={drop.category}
+                                                  badgeClassName="bg-amber-500/15 text-amber-200 border-amber-500/35"
+                                                  collectibleCategory={drop.category}
+                                                  expansion={activeDuty.expansion}
+                                                  isConsumable={true}
+                                                  ownedLocation={ownedLoc}
+                                                  isUnlocked={isAutoUnlocked}
+                                                  resolvedMeta={resolvedMeta}
+                                                  viewDensity={viewDensity}
+                                                  onInspect={handleInspectDrop}
+                                                  onHoverDrop={handleHoverDrop}
+                                                  onLeaveDrop={handleLeaveDrop}
+                                                />
+                                              );
+                                            })}
+                                          </div>
+                                        </div>
+                                      )}
+
+                                      {/* SECTION 2: GEAR DROPS CARD GRID */}
+                                      {activeDutyLoot.gearDrops.length > 0 && (
+                                        <div
+                                          className={`space-y-3 ${
+                                            visibleRareDrops.length > 0
+                                              ? 'pt-4 border-t border-slate-800/80'
+                                              : ''
+                                          }`}
+                                        >
+                                          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+                                            <div className="flex items-center gap-2">
+                                              <Shield className="w-4 h-4 text-cyan-300" />
+                                              <h3 className="text-sm font-bold text-slate-100 uppercase tracking-wider">
+                                                Gear Drops
+                                              </h3>
+                                              <span className="text-xs font-mono tabular-nums text-slate-400">
+                                                ({visibleGearDrops.length})
+                                              </span>
+                                            </div>
+
+                                            <div className="flex flex-wrap items-center gap-1">
+                                              <button
+                                                type="button"
+                                                onClick={() => setSelectedRoleFilter('All')}
+                                                className={`px-2 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
+                                                  selectedRoleFilter === 'All'
+                                                    ? 'bg-cyan-500/20 text-cyan-200 border-cyan-400/50'
+                                                    : 'bg-[#0B101B] text-slate-400 border-slate-800 hover:text-slate-200'
+                                                }`}
+                                              >
+                                                All Roles
+                                              </button>
+                                              {COMPENDIUM_ROLES.map((role) => (
+                                                <button
+                                                  key={role}
+                                                  type="button"
+                                                  onClick={() => setSelectedRoleFilter(role)}
+                                                  className={`px-2 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
+                                                    selectedRoleFilter === role
+                                                      ? ROLE_ACCENT_CLASS[role]
+                                                      : 'bg-[#0B101B] text-slate-400 border-slate-800 hover:text-slate-200'
+                                                  }`}
+                                                >
+                                                  {role}
+                                                </button>
+                                              ))}
+                                            </div>
+                                          </div>
+
+                                          {visibleGearDrops.length === 0 ? (
+                                            <div className="px-4 py-5 rounded-xl border border-slate-800/70 bg-[#0B101B]/60 text-xs text-slate-500">
+                                              All matching role gear drops are already owned or
+                                              filtered out.
+                                            </div>
+                                          ) : (
+                                            <div
+                                              className={
+                                                viewDensity === 'grid'
+                                                  ? 'grid grid-cols-5 sm:grid-cols-7 md:grid-cols-9 lg:grid-cols-[repeat(auto-fill,minmax(58px,1fr))] gap-1.5'
+                                                  : viewDensity === 'compact'
+                                                  ? 'grid grid-cols-1 gap-1.5'
+                                                  : 'grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-2.5'
+                                              }
+                                            >
+                                              {visibleGearDrops.map((gear) => {
+                                                const ownedLoc = findOwnedLocation(
+                                                  ownedItemLookup,
+                                                  gear.itemId,
+                                                  gear.name,
+                                                  gear.cofferMatch
+                                                );
+                                                const lowerName = gear.name.trim().toLowerCase();
+                                                const resolvedMeta = resolvedIcons[lowerName];
+                                                return (
+                                                  <CompendiumDropRow
+                                                    key={gear.id}
+                                                    name={gear.name}
+                                                    itemId={gear.itemId}
+                                                    directIcon={gear.icon}
+                                                    subtitle={`${gear.slot} · ${deriveCleanGearSetLabel(
+                                                      gear.name,
+                                                      gear.role,
+                                                      gear.dropSource,
+                                                      activeDuty.name
+                                                    )}`}
+                                                    badgeText={gear.role}
+                                                    badgeClassName={ROLE_ACCENT_CLASS[gear.role]}
+                                                    itemLevel={gear.itemLevel}
+                                                    gearSlot={gear.slot}
+                                                    expansion={activeDuty.expansion}
+                                                    isConsumable={false}
+                                                    ownedLocation={ownedLoc}
+                                                    isUnlocked={false}
+                                                    resolvedMeta={resolvedMeta}
+                                                    viewDensity={viewDensity}
+                                                    onInspect={handleInspectDrop}
+                                                    onHoverDrop={handleHoverDrop}
+                                                    onLeaveDrop={handleLeaveDrop}
+                                                  />
+                                                );
+                                              })}
+                                            </div>
+                                          )}
+                                        </div>
+                                      )}
+
+                                      {visibleRareDrops.length === 0 &&
+                                        activeDutyLoot.gearDrops.length === 0 && (
+                                          <div className="px-4 py-8 rounded-xl border border-slate-800/70 bg-[#0B101B]/60 text-center text-xs text-slate-500">
+                                            {activeDutyLoot.rareDrops.length > 0
+                                              ? 'All drops for this duty are already collected or filtered out.'
+                                              : 'No equippable gear or collectible drops for this duty.'}
+                                          </div>
+                                        )}
+                                      </div>
+                                    )}
+                                  </div>
+                                </div>
+                              )}
+                            </React.Fragment>
+                          );
+                        })}
+                      </div>
+                    </div>
+                      );
+                    })}
+                    </div>
+                  )}
+                </section>
+              );
+            })
+          )}
+        </div>
+      )}
+
+      {/* SUB-TAB 2: COLLECTIBLES */}
+      {subTab === 'by_category' && (
+        <div className="space-y-5">
+          {/* EXTREME TRIAL MOUNT PITY RADAR (Moved from Relic Planner, shown for All or Mounts) */}
+          {(selectedCategory === 'All' || selectedCategory === 'Mounts') &&
+            (displayedExTotems.length > 0 || (selectedExpansion === 'All' && !searchQuery.trim())) && (
+              <section className="rounded-2xl border border-slate-800/80 bg-[#0B101B]/90 backdrop-blur-xl p-5 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-slate-800/80">
+                  <div className="flex items-center gap-2.5">
+                    <div className="p-2 rounded-xl bg-cyan-500/12 border border-cyan-500/30 text-cyan-300 shrink-0">
+                      <Footprints className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h2 className="text-sm font-bold text-slate-100 uppercase tracking-wider">
+                          Extreme Trial Mount Pity Radar
+                        </h2>
+                        <span className="text-xs font-mono tabular-nums text-cyan-300 font-semibold">
+                          {exRadarSummary.unlockedCount} / {exRadarSummary.totalTrials} Unlocked
+                        </span>
+                        {exRadarSummary.leftoverCount > 0 && (
+                          <span className="text-[11px] font-mono tabular-nums text-emerald-300">
+                            · {exRadarSummary.leftoverCount} leftover stack{exRadarSummary.leftoverCount === 1 ? '' : 's'}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-slate-400">
+                        Auto-detected mounts from Dalamud sync &amp; whistles in storage alongside X / 99 totem progress.
+                      </p>
+                    </div>
+                  </div>
+
+                  {selectedExpansion === 'All' && !searchQuery.trim() && (
+                    <button
+                      type="button"
+                      onClick={() => setShowAllExTrials((v) => !v)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                        showAllExTrials
+                          ? 'bg-cyan-500/20 border-cyan-400/55 text-cyan-200'
+                          : 'bg-[#070A12] border-slate-800 text-slate-300 hover:border-cyan-500/50'
+                      }`}
+                    >
+                      {showAllExTrials
+                        ? 'Showing All EX Trials'
+                        : `Show All ${scannedExTotems.length} EX Trials`}
+                    </button>
+                  )}
+                </div>
+
+                {displayedExTotems.length === 0 ? (
+                  <div className="py-8 text-center text-xs text-slate-500">
+                    No Extreme Trials match your active expansion or search filter.
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+                    {displayedExTotems.map((totem) => {
+                      const pct = Math.min(
+                        100,
+                        Math.round((totem.ownedCount / totem.totemsNeededForMount) * 100)
+                      );
+                      const isReadyForMount =
+                        !totem.isMountObtained && totem.ownedCount >= totem.totemsNeededForMount;
+
+                      return (
+                        <div
+                          key={totem.id}
+                          className={`p-3.5 rounded-xl border flex flex-col justify-between gap-2.5 transition-colors ${
+                            totem.isMountObtained
+                              ? 'bg-emerald-950/20 border-emerald-500/45'
+                              : isReadyForMount
+                              ? 'bg-[#0C1518] border-cyan-400/60'
+                              : totem.ownedCount > 0
+                              ? 'bg-[#0C111E] border-cyan-500/40'
+                              : 'bg-[#070A12]/90 border-slate-800/80'
+                          }`}
+                        >
+                          <div className="flex flex-wrap items-start justify-between gap-2.5">
+                            <button
+                              type="button"
+                              onClick={() => handleInspectExTotem(totem)}
+                              className="flex items-start gap-2.5 min-w-[160px] flex-1 text-left cursor-pointer group"
+                              title={`Click to inspect ${totem.totemName}`}
+                            >
+                              <FFXIVItemIcon
+                                icon={totem.icon}
+                                name={totem.totemName}
+                                itemId={totem.itemId}
+                                category="Raid Totem & Token"
+                                sizeClassName="w-9 h-9"
+                              />
+                              <div className="min-w-0 flex-1">
+                                <div className="text-[10.5px] flex flex-wrap items-center gap-1.5 text-slate-400">
+                                  <span
+                                    className={
+                                      totem.isMountObtained
+                                        ? 'text-emerald-400 font-semibold'
+                                        : 'text-cyan-300 font-semibold'
+                                    }
+                                  >
+                                    {totem.expansion}
+                                  </span>
+                                  <span aria-hidden="true">·</span>
+                                  <span>{totem.patch}</span>
+                                </div>
+                                <div className="text-xs font-bold break-words text-slate-100 group-hover:underline">
+                                  {totem.mountName}
+                                </div>
+                                <div className="text-[11px] break-words text-slate-400">
+                                  {totem.trialName}
+                                </div>
+                              </div>
+                            </button>
+
+                            <div className="text-right font-mono tabular-nums min-w-0 max-w-full">
+                              <div
+                                className={`text-sm font-bold ${
+                                  totem.isMountObtained
+                                    ? 'text-emerald-400'
+                                    : totem.ownedCount >= totem.totemsNeededForMount
+                                    ? 'text-cyan-300'
+                                    : totem.ownedCount > 0
+                                    ? 'text-amber-300'
+                                    : 'text-slate-400'
+                                }`}
+                              >
+                                {totem.ownedCount} / {totem.totemsNeededForMount}
+                              </div>
+                              <div className="text-[10px] text-slate-500 break-words">
+                                {totem.totemName}
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="space-y-1.5">
+                            <div className="w-full h-1.5 rounded-full overflow-hidden bg-slate-900">
+                              <div
+                                className={`h-full transition-all duration-200 ${
+                                  totem.isMountObtained
+                                    ? 'bg-emerald-500'
+                                    : totem.ownedCount >= totem.totemsNeededForMount
+                                    ? 'bg-cyan-400'
+                                    : 'bg-cyan-500'
+                                }`}
+                                style={{ width: `${totem.isMountObtained ? 100 : pct}%` }}
+                              />
+                            </div>
+
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-[10px]">
+                              <div className="flex flex-wrap items-center gap-1 min-w-0">
+                                {totem.locations.length === 0 ? (
+                                  <span className="text-slate-500">
+                                    0 in storage · {totem.vendorNpc}
+                                  </span>
+                                ) : (
+                                  totem.locations.map((loc, idx) => (
+                                    <span
+                                      key={idx}
+                                      className={`px-1.5 py-0.5 rounded font-medium border ${getLocationBadgeStyle(
+                                        loc.location,
+                                        !!loc.isRetainer,
+                                        true
+                                      )}`}
+                                    >
+                                      {loc.label}:{' '}
+                                      <strong className="font-mono tabular-nums">
+                                        {loc.quantity}x
+                                      </strong>
+                                    </span>
+                                  ))
+                                )}
+                              </div>
+
+                              {totem.isMountObtained && (
+                                <span
+                                  title={
+                                    totem.mountUnlockSource === 'whistle_in_bag'
+                                      ? 'Mount whistle detected in your storage'
+                                      : 'Mount unlocked on character (auto-synced via Dalamud)'
+                                  }
+                                  className="px-2 py-0.5 rounded-md text-[10.5px] font-semibold border flex items-center gap-1 whitespace-nowrap shrink-0 bg-emerald-600/25 border-emerald-400/60 text-emerald-200"
+                                >
+                                  <CheckCircle2 className="w-3 h-3" />
+                                  <span>Mount Unlocked</span>
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            )}
+
+          <section className="rounded-2xl border border-slate-800/80 bg-[#0B101B]/90 backdrop-blur-xl p-5 space-y-5">
+            {/* Collectibles Summary Header + Progress (category filtering handled by main filter bar dropdown) */}
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-slate-800/80">
+              <div className="flex items-center gap-2.5">
+                {(() => {
+                  const ActiveCatIcon =
+                    selectedCategory === 'All' ? Sparkles : getCategoryIcon(selectedCategory);
+                  return (
+                    <div className="p-2 rounded-xl bg-amber-500/12 border border-amber-500/30 text-amber-300 shrink-0">
+                      <ActiveCatIcon className="w-4 h-4" />
+                    </div>
+                  );
+                })()}
+                <div>
+                  <h2 className="text-sm font-bold text-slate-100 uppercase tracking-wider">
+                    {selectedCategory === 'All' ? 'All Account Collectibles' : selectedCategory}
+                  </h2>
+                  <p className="text-xs text-slate-400">
+                    Account-wide Mounts, Minions, Orchestrion Rolls, Triple Triad Cards &amp; Fashion Accessories.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-3 shrink-0">
+                <div className="text-right">
+                  <div className="text-[10px] uppercase tracking-wider text-slate-500 font-semibold">
+                    Collectibles Progress
+                  </div>
+                  <div className="text-sm font-mono tabular-nums font-bold text-slate-100">
+                    {categoryStats.collected} / {categoryStats.total}{' '}
+                    <span className="text-xs text-slate-400 font-normal">
+                      ({categoryStats.percent}%)
+                    </span>
+                  </div>
+                </div>
+                <div className="w-28 h-2 rounded-full bg-slate-900 border border-slate-800 overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-cyan-400 transition-all"
+                    style={{ width: `${categoryStats.percent}%` }}
+                  />
+                </div>
+              </div>
+            </div>
+
+            {isLoadingCategories && !categoryCollectibles ? (
+              <div className="py-16 flex items-center justify-center gap-2.5 text-xs text-slate-400">
+                <Loader2 className="w-4 h-4 animate-spin text-cyan-400" />
+                <span>Loading collectibles catalog...</span>
+              </div>
+            ) : filteredCategoryItems.length === 0 ? (
+              <div className="py-14 text-center space-y-1.5">
+                <p className="text-sm font-semibold text-slate-300">No matching collectibles</p>
+                <p className="text-xs text-slate-500">
+                  Try adjusting your expansion, category, or search filter.
+                </p>
+              </div>
+            ) : (
+              <div
+                className={
+                  viewDensity === 'grid'
+                    ? 'grid grid-cols-5 sm:grid-cols-7 md:grid-cols-9 lg:grid-cols-[repeat(auto-fill,minmax(58px,1fr))] gap-1.5'
+                    : viewDensity === 'compact'
+                    ? 'grid grid-cols-1 gap-1.5'
+                    : 'grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-2.5'
+                }
+              >
+                {filteredCategoryItems.map((drop) => {
+                  const ownedLoc = findOwnedLocation(ownedItemLookup, drop.itemId, drop.name);
+                  const lowerName = drop.name.trim().toLowerCase();
+                  const resolvedMeta = resolvedIcons[lowerName];
+                  const isAutoUnlocked = isCollectibleUnlockedInSet(
+                    unlockedSet,
+                    drop.name,
+                    drop.itemId || resolvedMeta?.id
+                  );
+                  return (
+                    <CompendiumDropRow
+                      key={`cat-${drop.id}`}
+                      name={drop.name}
+                      itemId={drop.itemId}
+                      directIcon={drop.icon}
+                      subtitle={`${drop.expansion} · ${drop.dutyName} · ${drop.dropSource}`}
+                      badgeText={drop.category}
+                      badgeClassName="bg-amber-500/15 text-amber-200 border-amber-500/35"
+                      collectibleCategory={drop.category}
+                      expansion={drop.expansion}
+                      isConsumable={true}
+                      ownedLocation={ownedLoc}
+                      isUnlocked={isAutoUnlocked}
+                      resolvedMeta={resolvedMeta}
+                      viewDensity={viewDensity}
+                      onInspect={handleInspectDrop}
+                      onHoverDrop={handleHoverDrop}
+                      onLeaveDrop={handleLeaveDrop}
+                    />
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        </div>
+      )}
+
+      {hoveredSlotState && (
+        <ItemHoverTooltip
+          slot={hoveredSlotState.slot}
+          anchorRect={hoveredSlotState.rect}
+          isDarkMode={isDarkMode}
+        />
+      )}
+    </div>
+  );
+};

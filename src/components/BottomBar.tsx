@@ -3,15 +3,19 @@ import { AppReleaseInfo, CURRENT_APP_VERSION } from '../services/updateService';
 
 interface BottomBarProps {
   releaseInfo?: AppReleaseInfo | null;
+  appVersion?: string;
   onOpenUpdateModal: () => void;
   isDarkMode?: boolean;
 }
 
 export const BottomBar: React.FC<BottomBarProps> = ({
   releaseInfo,
+  appVersion = CURRENT_APP_VERSION,
   onOpenUpdateModal,
   isDarkMode = true,
 }) => {
+  const displayVersion = (appVersion || CURRENT_APP_VERSION).replace(/^v/i, '').trim();
+
   return (
     <footer
       id="app-bottom-bar"
@@ -23,12 +27,12 @@ export const BottomBar: React.FC<BottomBarProps> = ({
     >
       {/* Aligned to the bottom left */}
       <div className="flex items-center gap-2.5">
-        {/* Dawntrail 7.1 Pill Box */}
+        {/* Dawntrail 7.5 Pill Box */}
         <span
           id="bottom-dawntrail-badge"
           className="text-[9.5px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full border bg-cyan-950/70 text-cyan-300 border-cyan-500/40 shadow-[0_0_8px_rgba(34,211,238,0.2)] flex-shrink-0"
         >
-          Dawntrail 7.1
+          Dawntrail 7.5
         </span>
 
         {/* Version Number / Updater Button */}
@@ -45,7 +49,7 @@ export const BottomBar: React.FC<BottomBarProps> = ({
           title={
             releaseInfo?.hasUpdate
               ? `Update v${releaseInfo.version} is available! Click to view patch notes & download.`
-              : `Installed version v${CURRENT_APP_VERSION}. Click to check for updates.`
+              : `Installed version v${displayVersion}. Click to check for updates.`
           }
         >
           {releaseInfo?.hasUpdate ? (
@@ -56,7 +60,7 @@ export const BottomBar: React.FC<BottomBarProps> = ({
           ) : (
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
           )}
-          <span className="font-semibold">v{CURRENT_APP_VERSION}</span>
+          <span className="font-semibold">v{displayVersion}</span>
           {releaseInfo?.hasUpdate && (
             <span className="px-1 py-0.2 rounded font-extrabold text-[8.5px] bg-amber-500/30 border border-amber-400 text-amber-300 uppercase tracking-wider animate-pulse shadow-[0_0_8px_rgba(251,191,36,0.6)]">
               NEW

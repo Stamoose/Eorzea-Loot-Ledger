@@ -14,12 +14,12 @@ export interface FFXIVClassification {
   // Origin & Source ("Where did it come from?")
   sourceOrigin: string; // Full descriptive origin: e.g. "Tomestone Gear (Poetics / Aesthetics)", "Raid Token (Omega: Alphascape)", "Housing (Painting / Wall-mounted)", "Grand Company Squadron Mission"
   sourceBadge: string; // Short chip label: e.g. "Tomestone Gear", "Alphascape Raid", "Housing: Painting", "GC Squadron", "Leather Craft", "Moogle Event", "Anima Relic", "Dungeon Drop"
-  sourceCategory: 'tomestone' | 'raid' | 'dungeon' | 'relic' | 'housing' | 'squadron' | 'crafting' | 'gathering' | 'event' | 'dye' | 'materia' | 'food' | 'miscellany';
+  sourceCategory: 'tomestone' | 'raid' | 'dungeon' | 'relic' | 'housing' | 'music' | 'squadron' | 'crafting' | 'gathering' | 'event' | 'dye' | 'materia' | 'food' | 'miscellany' | 'special' | 'glamour';
 
   // Action & Usage ("What should I do with it?")
   actionLabel: string; // Action pill button text: e.g. "Trade at Rhalgr's Reach", "Place in House / Apartment", "Use: +15% MGP Buff", "Crafting Recipe / Market", "Equip / Expert Delivery"
   actionDetail: string; // Detailed sentence explaining what to do
-  actionType: 'equip' | 'exchange' | 'craft' | 'use' | 'furnish' | 'relic' | 'market' | 'vendor' | 'meld';
+  actionType: 'equip' | 'exchange' | 'craft' | 'use' | 'furnish' | 'relic' | 'market' | 'vendor' | 'meld' | 'glamour';
 
   // Authentic FFXIV item properties
   isUnique: boolean; // FFXIV "RARE" = Unique (can hold only 1 of this item)
@@ -103,48 +103,225 @@ const ITEM_CURATED_DESCRIPTIONS: Record<string, string> = {
   'make it rain campaign mmxxv advertisement':
     'Housing item. Commemorative Make It Rain Campaign advertisement poster. Place inside an apartment, personal house, or Free Company estate.',
   'historia gilet of striking':
-    'Dawntrail Allagan Tomestones of Heliometry body armor (iLv 750) purchased in Solution Nine. Untradable; cannot be sold on the Market Board. Equip or turn in for Grand Company seals.',
+    'Dawntrail Allagan Tomestones of Mathematics body armor (ilvl 750) purchased in Solution Nine. Untradable; cannot be sold on the Market Board. Equip or turn in for Grand Company seals.',
   'historia helm of fending':
-    'Dawntrail Allagan Tomestones of Heliometry head armor (iLv 750) purchased in Solution Nine. Untradable; cannot be sold on the Market Board.',
+    'Dawntrail Allagan Tomestones of Mathematics head armor (ilvl 750) purchased in Solution Nine. Untradable; cannot be sold on the Market Board.',
   'historia cuirass of fending':
-    'Dawntrail Allagan Tomestones of Heliometry chest armor (iLv 750) purchased in Solution Nine. Untradable; cannot be sold on the Market Board.',
+    'Dawntrail Allagan Tomestones of Mathematics chest armor (ilvl 750) purchased in Solution Nine. Untradable; cannot be sold on the Market Board.',
   'courtly lover\'s sword':
-    'Dawntrail mastercraft paladin sword (iLv 770). Can be equipped, melded with advanced materia, or traded on the Market Board.',
+    'Dawntrail Patch 7.4 mastercraft paladin sword (ilvl 770). Can be equipped, pentamelded with materia, or traded on the Market Board.',
   'courtly lover\'s shield':
-    'Dawntrail mastercraft paladin shield (iLv 770). Can be equipped, melded with advanced materia, or traded on the Market Board.',
+    'Dawntrail Patch 7.4 mastercraft paladin shield (ilvl 770). Can be equipped, pentamelded with materia, or traded on the Market Board.',
+  'courtly lover\'s twinfangs':
+    'Dawntrail Patch 7.4 mastercraft viper twinfangs (ilvl 770). Can be equipped, pentamelded with materia, or traded on the Market Board.',
+  'bygone brass cap of scouting':
+    'Dawntrail Patch 7.4 Allagan Tomestones of Mnemonics head armor (ilvl 780) purchased in Solution Nine. Upgradable to ilvl 790 Augmented Bygone Brass.',
+  'bygone brass jacket of scouting':
+    'Dawntrail Patch 7.4 Allagan Tomestones of Mnemonics body armor (ilvl 780) purchased in Solution Nine. Upgradable to ilvl 790 Augmented Bygone Brass.',
   'neo kingdom tabard of fending':
-    'Dawntrail level 100 endgame body armor (iLv 700) purchased with Allagan Tomestones of Aesthetics in Solution Nine.',
+    'Dawntrail level 100 endgame body armor (ilvl 700) purchased with Allagan Tomestones of Aesthetics in Solution Nine.',
   'neo kingdom tulwar':
-    'Dawntrail level 100 paladin one-handed sword (iLv 700) purchased with Allagan Tomestones of Aesthetics in Solution Nine.',
+    'Dawntrail level 100 paladin one-handed sword (ilvl 700) purchased with Allagan Tomestones of Aesthetics in Solution Nine.',
   'espiritus':
-    'Shadowbringers level 80 Summoner Resistance Relic Weapon (iLv 485) forged through Bozjan relic progression.',
+    'Shadowbringers level 80 Summoner Resistance Relic Weapon (ilvl 485) forged through Bozjan relic progression.',
   'jikki kai':
-    'Stormblood level 70 Augmented Mendacity samurai katana (iLv 370) purchased with Allagan Tomestones of Poetics in Rhalgr\'s Reach or Kugane.',
+    'Stormblood level 70 Augmented Mendacity samurai katana (ilvl 370) purchased with Allagan Tomestones of Poetics in Rhalgr\'s Reach or Kugane.',
+  'bomb ash':
+    'Mineral-rich ash harvested from explosive bomb cores. Essential Blacksmith and Armorer material used with Iron Ore to smelt Steel Ingots and alchemical compounds.',
+  'phoenix down':
+    'A sacred tuft of sun-warmed plumage shed by the immortal Phoenix. Restores a KO\'d party member to life in dungeons, deep dungeons, and field operations.',
+  'prune ponzecake':
+    'A moist Dawntrail sponge cake infused with tangy ponze juice and sweet dried prunes. Grants a 30-minute combat/crafting attribute boost and +3% EXP bonus.',
+  'prune-packed fruitcake':
+    'A dense, richly spiced Dawntrail artisan fruitcake brimming with candied prunes. Grants a 30-minute attribute enhancement and +3% EXP bonus.',
+  'goldentail pie':
+    'A flaky golden-crusted Dawntrail hand pie baked with savory Turali fillings. Grants a 30-minute attribute enhancement and +3% EXP bonus.',
+  'banana ponzecake':
+    'A fragrant sponge cake glazed with citrus ponze and ripe bananas. Grants a 30-minute attribute enhancement and +3% EXP bonus.',
+  'boiled egg':
+    'A simple hard-boiled chicken egg seasoned with a pinch of table salt. Grants a 30-minute +3% EXP bonus when consumed.',
+  'faded copy of equilibrium':
+    'A worn, damaged sheet of musical notation dropped from Containment Bay P1T6 (Sophia). Used by Alchemists to craft the Equilibrium Orchestrion Roll.',
+  'faded copy of the worm\'s tail':
+    'A worn sheet of musical notation dropped from The Royal Menagerie (Shinryu). Used by Alchemists to craft The Worm\'s Tail Orchestrion Roll.',
+  'durability draught':
+    'An alchemical draught that temporarily reinforces equipment bindings, reducing gear durability wear during combat and synthesis.',
+  'commercial survival manual':
+    'A comprehensive field treatise issued by the Grand Companies that increases EXP earned from gathering activities for 18 hours.',
+  'rroneek au gratin':
+    'A rich Dawntrail culinary dish of popotoes gently simmered in rroneek milk with garlic and onion. Grants Well Fed (+3% EXP) and Determination/Vitality buffs for 30 minutes (stacks up to 60m).',
+  'blade of revelry':
+    'A shimmering blade fragment claimed from The Pool of Tribute (Susano Extreme). Used by Armorer/Goldsmith/Carpenter recipes to craft the Revelry Barding and Lord of the Revel housing furnishings.',
+  'titan mythrilshield':
+    'A stamped piece of flattened mythril used as Beast Tribe currency by the Kobolds of 789th Order at Outer La Noscea.',
+  'titan electrumshield':
+    'A high-denomination piece of stamped electrum used as Beast Tribe currency by the Kobolds of 789th Order.',
+  'coral armband':
+    'A carved coral token awarded by the Novv Clutch Sahagin Beast Tribe in Western La Noscea for vendor exchanges.',
+  'nightworld silver piece':
+    'An ancient First-world silver coin of no combat use whose sole purpose is exchange with merchants for Gil.',
+  'allagan silver piece':
+    'An ancient Allagan silver coin prized by collectors. Sell directly to any NPC vendor for 500 Gil.',
+  'clear prism':
+    'An uncolored crystal prism reagent used in Alchemy/Crafting recipes to synthesize Glamour Prisms.',
+  'anemos crystal':
+    'An elemental crystal harvested in The Forbidden Land, Eureka Anemos. Exchanged with Gerolt or converted into Protean Crystals for Eureka relic progression.',
+  'protean crystal':
+    'An unstable elemental crystal from Eureka Anemos used directly by Gerolt to forge and upgrade Level 70 Eureka Relic weapons and armor.',
+  'maritime mirrored sunglasses':
+    'Cosmetic Dawntrail eyewear / facewear glamour accessory with reflective lenses. Equip or register in your Facewear / Glamour Dresser.',
 };
 
 /**
- * Determines the authentic FFXIV Item Category for an item, correctly distinguishing
- * Housing items (paintings, furnishings), Relic catalysts, Raid tokens, Tomestone gear,
- * Crafting materials, etc., without generic misclassifications.
+ * Helper to check if an item is genuinely a Materia or Catalyst (and NEVER a 'Crafting Material' or 'Relic Weapon Material').
  */
-export function getAuthenticCategory(
-  name: string,
-  categoryInput?: string,
-  itemLevel: number = 1,
-  equipLevel: number = 0
-): ItemCategory {
+export function isGenuineMateriaOrCatalyst(name: string, rawCategory?: string | number): boolean {
   const n = (name || '').trim().toLowerCase();
-  const cat = (categoryInput || '').toLowerCase();
+  if (!n) return false;
 
-  // 1. Relic Weapons
-  if (identifyRelicWeapon(name)) return 'Gear & Glamour';
+  // Allagan Catalyst is a Crystal Tower relic/quest item, not a materia catalyst
+  if (n.includes('allagan catalyst')) return false;
 
-  // 2. Relic Materials
   if (
+    /\b(materia|demimateria)\b/i.test(n) ||
+    n.includes('dark matter') ||
+    n.includes('carbonized matter') ||
+    n.includes('glamour prism') ||
+    n.includes('glamour dispeller') ||
+    (n.includes('cracked ') && (n.includes('cluster') || n.includes('crystal'))) ||
+    n.includes('mhachi matter') ||
+    n.includes('mhachi demimatter')
+  ) {
+    return true;
+  }
+
+  const numCat =
+    typeof rawCategory === 'number'
+      ? rawCategory
+      : typeof rawCategory === 'string' && /^\d+$/.test(rawCategory.trim())
+      ? parseInt(rawCategory.trim(), 10)
+      : NaN;
+
+  if (numCat === 58 || numCat === 59 || numCat === 60) {
+    return true;
+  }
+
+  return false;
+}
+
+/**
+ * Helper to check if an item is a Raid Token, Savage Book, Boss Totem, or Raid Exchange Part.
+ */
+export function isRaidTokenOrTotemByName(name: string): boolean {
+  const n = (name || '').trim().toLowerCase();
+  if (!n) return false;
+  // Exclude actual gear pieces like Gordian Musketoon, Gordian Shield, Gordian Blade, Alexandrian Metal Cannon/Buckler, or wearable Raid Gear (e.g. Asphodelos Necklace of Casting, Edengate Bracelet of Casting)
+  if (
+    n.includes('gordian musketoon') ||
+    n.includes('gordian shield') ||
+    n.includes('gordian blade') ||
+    n.includes('alexandrian metal ')
+  ) {
+    return false;
+  }
+  if (
+    !n.startsWith('unsung ') &&
+    (n.includes(' of fending') ||
+      n.includes(' of maiming') ||
+      n.includes(' of striking') ||
+      n.includes(' of aiming') ||
+      n.includes(' of scouting') ||
+      n.includes(' of healing') ||
+      n.includes(' of casting') ||
+      n.includes(' of slaying'))
+  ) {
+    return false;
+  }
+  return (
+    n.startsWith('unsung ') ||
+    n.includes('datalog') ||
+    n.includes('manifesto') ||
+    n.includes('mythos') ||
+    n.includes('holosleeve') ||
+    n.includes('universal tomestone') ||
+    /\b(light-heavy|cruiser|heavy)\s+holo(blade|saber|helm|armor|surcoat|gauntlets|trousers|chausses|greaves|sabatons|earring|brooch|ring|choker|bracelet)\b/i.test(n) ||
+    /\bholo(blade|saber|helm|armor|surcoat|gauntlets|trousers|chausses|greaves|sabatons|earring|brooch|ring|choker|bracelet)\b/i.test(n) ||
+    /\bbook of (resurrection|descent|inundation|sepulture|fulmination|furor|iconoclasm|refulgence|umbra|litany|anamorphosis|eternity)\b/i.test(n) ||
+    /\b(helm|armor|gauntlets|chausses|greaves|belt|bangle|blade) of (early|golden|lost) antiquity\b/i.test(n) ||
+    n.includes('recording') ||
+    n.includes('alphascape') ||
+    n.includes('sigmascape') ||
+    n.includes('deltascape') ||
+    n.includes('asphodelos') ||
+    n.includes('abyssos') ||
+    n.includes('anabaseios') ||
+    n.includes('edengate') ||
+    n.includes('edengrace') ||
+    n.includes('edenmorn') ||
+    n.includes('edenpromise') ||
+    n.includes('tarnished gordian') ||
+    n.includes('precision gordian') ||
+    n.includes('tarnished midan') ||
+    n.includes('precision midan') ||
+    n.includes('tarnished alexandrian') ||
+    n.includes('precision alexandrian') ||
+    n === 'midan gear' ||
+    n === 'alexandrian gear' ||
+    n.includes('compact axle') ||
+    n.includes('compact spring') ||
+    n.startsWith('a day in the life:') ||
+    n.includes('proto ultima heat shielding') ||
+    n.includes('totem') ||
+    n.includes('rathalos scale') ||
+    n.includes('ttokrrone scale') ||
+    n.includes("daivadipa's bead") ||
+    n.includes('ixion horn') ||
+    n.includes('coeurlregina horn') ||
+    n.includes('behemoth horn') ||
+    n.includes('diamond dust') ||
+    n.includes('mhachi farthing') ||
+    n.includes('mhachi penny') ||
+    n.includes('mhachi shilling') ||
+    n.includes('rabanastran coin') ||
+    n.includes('gougan coin') ||
+    n.includes('mullondeis coin') ||
+    n.includes('manufactured coin') ||
+    n.includes("puppet's coin") ||
+    n.includes('copied coin') ||
+    n.includes('breach coin') ||
+    n.includes('aglaia coin') ||
+    n.includes('euphrosyne coin') ||
+    n.includes('thaleia coin') ||
+    n.includes('ordelle coin') ||
+    n.includes('montiont coin') ||
+    n.includes('ranperre coin')
+  );
+}
+
+/**
+ * Helper to check if an item is a Relic Weapon Material.
+ */
+/**
+ * Helper to check if an item is a Relic Weapon Material.
+ */
+export function isRelicMaterialByName(name: string): boolean {
+  const n = (name || '').trim().toLowerCase();
+  if (!n) return false;
+  return (
     n.includes('scalepowder') ||
     (n.includes('luminous') && (n.includes('crystal') || n.includes('fire') || n.includes('wind') || n.includes('earth') || n.includes('water') || n.includes('lightning') || n.includes('ice'))) ||
     n.includes('singing cluster') ||
     n.includes('crystal sand') ||
+    n.includes('umbrite') ||
+    n.includes('aether oil') ||
+    n.includes('thavnairian mist') ||
+    n.includes('superior enchanted ink') ||
+    n.includes('allagan catalyst') ||
+    n.includes('encrypted tomestone') ||
+    n.includes('unidentifiable bone') ||
+    n.includes('unidentifiable shell') ||
+    n.includes('unidentifiable ore') ||
+    n.includes('unidentifiable seeds') ||
     n.includes('raw emotion') ||
     n.includes('memory of the dying') ||
     n.includes('timeworn artifact') ||
@@ -154,19 +331,212 @@ export function getAuthenticCategory(
     n.includes('manderville meteorite') ||
     n.includes('pneumite') ||
     n.includes('newborn soulstone') ||
-    n.includes('aether oil')
+    n.includes('demiatma') ||
+    n.includes('cosmic crystal') ||
+    n.includes('anemos crystal') ||
+    n.includes('pagos crystal') ||
+    n.includes('pyros crystal') ||
+    n.includes('hydatos crystal') ||
+    n.includes('protean crystal') ||
+    n.includes('pazuzu feather') ||
+    n.includes('louhi ice') ||
+    n.includes('arcanite') ||
+    n.includes('alexandrite') ||
+    n.includes('mahatma')
+  );
+}
+
+/**
+ * Helper to check if an FFXIV ItemUICategory string represents wearable gear, weapons, tools, or soul crystals.
+ */
+function isWearableUICategory(rawCat: string): boolean {
+  const c = (rawCat || '').trim().toLowerCase();
+  if (!c) return false;
+  return (
+    c === 'body' ||
+    c === 'head' ||
+    c === 'hands' ||
+    c === 'legs' ||
+    c === 'feet' ||
+    c === 'waist' ||
+    c === 'necklace' ||
+    c === 'earrings' ||
+    c === 'bracelets' ||
+    c === 'ring' ||
+    c === 'shield' ||
+    c === 'soul crystal' ||
+    c === 'outfits' ||
+    c === 'outfit' ||
+    c === 'facewear' ||
+    c.endsWith("'s arm") ||
+    c.endsWith(' arm') ||
+    c.includes('primary tool') ||
+    c.includes('secondary tool')
+  );
+}
+
+/**
+ * Helper to check if an ItemUICategory explicitly identifies a non-wearable item type.
+ */
+function isExplicitNonGearUICategory(rawCat: string): boolean {
+  const c = (rawCat || '').trim().toLowerCase();
+  if (!c) return false;
+  return (
+    c === 'meal' ||
+    c === 'medicine' ||
+    c === 'ingredient' ||
+    c === 'seafood' ||
+    c === 'stone' ||
+    c === 'metal' ||
+    c === 'lumber' ||
+    c === 'cloth' ||
+    c === 'leather' ||
+    c === 'bone' ||
+    c === 'reagent' ||
+    c === 'dye' ||
+    c === 'crystal' ||
+    c === 'catalyst' ||
+    c === 'miscellany' ||
+    c === 'other' ||
+    c === 'minion' ||
+    c === 'mount' ||
+    c === 'seasonal miscellany' ||
+    c === 'triple triad card' ||
+    c === 'registrable miscellany' ||
+    c === 'fashion accessories' ||
+    c === 'part' ||
+    c.startsWith('airship ') ||
+    c.startsWith('submersible ')
+  );
+}
+
+/**
+ * Helper to check if an item is a Food, Meal, Beverage, Potion, Medicine, or Combat Tincture
+ * using strict word-boundary checks (never matching substrings like 'pie' inside 'piece' or 'tea' inside 'protean').
+ */
+export function isFoodOrMedicineItem(
+  name: string,
+  categoryInput?: string,
+  description?: string
+): boolean {
+  const n = (name || '').trim().toLowerCase();
+  const cat = (categoryInput || '').trim().toLowerCase();
+  const desc = (description || '').trim().toLowerCase();
+
+  if (!n) return false;
+  if (n.includes('alkahest')) return false;
+  if (n.includes('manual') || n.startsWith('faded copy of ')) return false;
+
+  if (
+    cat === 'food & tincture' ||
+    cat === 'meal' ||
+    cat === 'medicine' ||
+    cat.includes('food') ||
+    cat.includes('meal') ||
+    cat.includes('potion') ||
+    cat.includes('tincture') ||
+    cat.includes('medicine') ||
+    cat.includes('drink')
   ) {
-    return 'Relic Weapon Material';
+    return true;
   }
 
-  // 3. Housing & Furnishing (Paintings, Furniture, Advertisements, Posters, Tabletop, Orchestrion rolls)
+  // Authentic XIVAPI description signals for Meals & Tinctures/Potions
+  if (
+    !n.includes('helm of light') &&
+    !n.includes('earring') &&
+    !n.includes('ring') &&
+    !n.includes('circlet') &&
+    (desc.includes('consuming multiple servings') ||
+      desc.includes('duration can be extended to 60m') ||
+      (desc.includes('exp bonus:') && desc.includes('duration:')) ||
+      desc.includes('restores hp') ||
+      desc.includes('restores mp') ||
+      desc.includes('restores up to') ||
+      desc.includes('cures a single detrimental effect') ||
+      (desc.includes('recast:') && (desc.includes('duration: 30s') || desc.includes('duration: 15s') || desc.includes('temporarily increases'))))
+  ) {
+    return true;
+  }
+
+  return (
+    n === 'phoenix down' ||
+    n.includes('company-issue tonic') ||
+    /\b(tincture|gemdraught|draught|potion|potions|elixir|elixirs|cordial)\b/i.test(n) ||
+    /\b(hi-ether|mega-ether|x-ether|super-ether|hyper-ether|ether|ethers)\b/i.test(n) ||
+    /\b(ponzecake|fruitcake|cupcake|cheesecake|pancake|pancakes|shortcake|cake|cakes)\b/i.test(n) ||
+    /\b(pie|pies|tart|tarts|tartlet|tartlets|pastry|pastries|cookie|cookies|brownie|macaron|macarons|croissant|brioche|baguette|focaccia|pretzel|waffle|waffles|muffin|muffins|scone|scones|strudel|baklava|donuts?|doughnuts?|churros?)\b/i.test(n) ||
+    /\b(gratin|risotto|pasta|spaghetti|fettuccine|ravioli|lasagna|gnocchi|noodle|noodles|ramen|udon|soba|pho|taco|tacos|ceviche|moqueca|churrasco|tamale|tamales|empanada|empanadas|arepa|arepas|feijoada|biryani|pilaf|paella|curry|bavarois|crepe|crepes|galette|panini|sandwich|burger|omelette|quiche|frittata|casserole|bisque|chowder|broth|consomme|compote|pudding|gelato|sorbet|sherbet|mousse|tiramisu|parfait|sundae|flan|custard|fondue|ragout|goulash|potage|porridge|oatmeal|sushi|sashimi|nigiri|tempura|teriyaki|yakitori|takoyaki|okonomiyaki|onigiri|mochi|dango|taiyaki|gyoza|dumpling|dumplings|wonton|kimchi|bibimbap|bulgogi|falafel|hummus|enchilada|quesadilla|burrito|canape|canapes|caviar|platter|kebab|skewer|cutlet|jerky|sausage)\b/i.test(n) ||
+    /\b(boiled egg|deviled eggs|egg foo young|chocolate|soup|stew|salad|steak|steaks|roast|bread|flatbread|cornbread|gingerbread|toast|mashed popotoes|baked popoto|popotoes|horchata|chicha morada)\b/i.test(n) ||
+    /\b(tea|iced tea|matcha|chai|tisane|tsai|coffee|latte|espresso|juice|cider|mead|lemonade|smoothie)\b/i.test(n)
+  );
+}
+
+/**
+ * Helper to check if an item is an Orchestrion Roll (playable music sheet),
+ * strictly excluding "Faded Copy of ..." which is an Alchemy crafting material.
+ */
+export function isOrchestrionRollItem(
+  name: string,
+  categoryInput?: string,
+  description?: string
+): boolean {
+  const n = (name || '').trim().toLowerCase();
+  if (!n || n.startsWith('faded copy of ')) return false;
+  const cat = (categoryInput || '').trim().toLowerCase();
+  const desc = (description || '').trim().toLowerCase();
+  return (
+    cat === 'music & orchestrion' ||
+    cat === 'orchestrion roll' ||
+    cat.includes('orchestrion') ||
+    n.includes('orchestrion roll') ||
+    desc.includes('add to your orchestrion list') ||
+    desc.includes('music roll for ')
+  );
+}
+
+/**
+ * Helper to check if an item is Housing & Furnishing based on ItemUICategory, name, or description.
+ */
+export function isHousingFurnishingItem(
+  name: string,
+  categoryInput?: string,
+  description?: string
+): boolean {
+  const n = (name || '').trim().toLowerCase();
+  const cat = (categoryInput || '').trim().toLowerCase();
+  const desc = (description || '').trim().toLowerCase();
+
+  // Explicit housing UI categories from Lumina / XIVAPI
   if (
     cat.includes('furnishing') ||
     cat.includes('housing') ||
     cat.includes('painting') ||
     cat.includes('tabletop') ||
     cat.includes('wall-mounted') ||
-    cat.includes('rug') ||
+    cat === 'rug' ||
+    cat === 'ceiling light' ||
+    cat === 'interior wall' ||
+    cat === 'flooring' ||
+    cat === 'gardening' ||
+    cat === 'construction permit' ||
+    cat === 'roof' ||
+    cat === 'exterior wall' ||
+    cat === 'window' ||
+    cat === 'door' ||
+    cat === 'roof decoration' ||
+    cat === 'exterior wall decoration' ||
+    cat === 'placard' ||
+    cat === 'signboard' ||
+    cat === 'yard object'
+  ) {
+    return true;
+  }
+
+  // Name keywords (exclude faded copy / orchestrion rolls which have their own music category)
+  if (!n || n.startsWith('faded copy of ') || n.includes('orchestrion roll')) return false;
+
+  if (
     n.includes('enquire within') ||
     n.includes('make it rain') ||
     n.includes('advertisement') ||
@@ -179,58 +549,404 @@ export function getAuthenticCategory(
     n.includes('mannequin') ||
     n.includes('chandelier') ||
     n.includes('candelabra') ||
-    n.includes('table') ||
-    n.includes('chair') ||
-    n.includes('couch') ||
-    n.includes('bed') ||
-    n.includes('wallpaper') ||
-    n.includes('flooring') ||
-    n.includes('orchestrion roll') ||
-    n.includes('cushion') ||
-    n.includes('sofa') ||
-    n.includes('desk') ||
-    n.includes('counter') ||
-    n.includes('partition') ||
-    n.includes('lamp') ||
-    n.includes('planter') ||
-    n.includes('flowerpot') ||
-    n.includes('aquarium')
+    n.includes('table orchestrion') ||
+    n.includes('occult table') ||
+    n.includes('lawn bomb raft') ||
+    n.includes('lawn chocobo raft') ||
+    n.includes('lawn mograft') ||
+    /\b(table|chair|couch|bed|wallpaper|flooring|cushion|sofa|desk|counter|partition|lamp|planter|flowerpot|aquarium|rug|furnishing)\b/i.test(n)
   ) {
-    return 'Housing & Furnishing';
+    return true;
   }
 
-  // 4. Raid Tokens & Datalogs
+  // Authentic FFXIV housing description cues (covers named paintings like "Legends of Ivalice")
   if (
-    n.includes('datalog') ||
-    n.includes('holosleeve') ||
-    n.includes('mythos') ||
-    n.includes('recording') ||
-    n.includes('alphascape') ||
-    n.includes('sigmascape') ||
-    n.includes('deltascape') ||
-    n.includes('asphodelos') ||
-    n.includes('abyssos') ||
-    n.includes('anabaseios') ||
-    n.includes('edengate') ||
-    n.includes('edengrace') ||
-    n.includes('edenmorn') ||
-    n.includes('edenpromise') ||
-    n.includes('gordian') ||
-    n.includes('midan') ||
-    n.includes('alexandrian') ||
-    n.includes("puppet's coin") ||
-    n.includes('copied coin') ||
-    n.includes('breach coin') ||
-    n.includes('aglaia coin') ||
-    n.includes('euphrosyne coin') ||
-    n.includes('thaleia coin') ||
-    cat.includes('raid') ||
-    cat.includes('totem')
+    desc.includes('oil depiction') ||
+    desc.includes('painting depicting') ||
+    desc.includes('mounted on walls') ||
+    desc.includes('placed in a yard') ||
+    desc.includes('private chambers') ||
+    desc.includes('free company estate') ||
+    desc.includes('estate furnishing') ||
+    desc.includes('place inside an apartment')
   ) {
+    return true;
+  }
+
+  return false;
+}
+
+/**
+ * Helper to check if an item is Wearable Gear, Weapon, Tool, Coffer, or Glamour.
+ * Note: XIVAPI v2 sets equipLevel=1 on nearly all non-equippable items, so equipLevel === 1 is NOT treated as gear.
+ */
+export function isGearOrWeaponByName(
+  name: string,
+  itemLevel: number = 1,
+  equipLevel: number = 0,
+  categoryInput: string = '',
+  description: string = ''
+): boolean {
+  const n = (name || '').trim().toLowerCase();
+  const desc = (description || '').trim().toLowerCase();
+  if (!n) return false;
+  if (
+    isRaidTokenOrTotemByName(n) ||
+    isRelicMaterialByName(n) ||
+    isGenuineMateriaOrCatalyst(n, categoryInput) ||
+    isOrchestrionRollItem(n, categoryInput, description) ||
+    isHousingFurnishingItem(n, categoryInput, description)
+  ) {
+    return false;
+  }
+  if (isWearableUICategory(categoryInput)) return true;
+
+  // Gear Coffers & Soul Crystals always belong to Gear & Glamour even if ItemUICategory is Miscellany
+  const isGearCofferOrSoulCrystal =
+    n.startsWith('soul of the ') ||
+    n.includes('weapon coffer') ||
+    n.includes('gear coffer') ||
+    n.includes('attire coffer') ||
+    n.includes('coffer (il ');
+  if (isGearCofferOrSoulCrystal) return true;
+
+  // Explicit non-gear Lumina ItemUICategory or description guarantees this is NOT wearable equipment
+  if (
+    isExplicitNonGearUICategory(categoryInput) ||
+    isFoodOrMedicineItem(n, categoryInput, description) ||
+    desc.includes('denomination currency') ||
+    desc.includes('currency minted') ||
+    desc.includes('adds the ') && desc.includes(' to your') ||
+    desc.includes('summon and dismiss') ||
+    desc.includes('processed bait')
+  ) {
+    return false;
+  }
+
+  // Exclude known non-gear items that share words with gear
+  if (
+    n.includes('helm fragment') ||
+    n.includes('heat shielding') ||
+    n.includes('brass rings') ||
+    n.includes('mythril rings') ||
+    n.includes('iron rings') ||
+    n.includes('steel rings') ||
+    n.includes('silver rings') ||
+    n.includes('electrum rings') ||
+    n.includes('cobalt rings') ||
+    n.includes('darksteel rings') ||
+    n.includes('titanium rings') ||
+    n.includes('rainbow thread') ||
+    n.includes('rainbow cloth') ||
+    n.includes('rainbow cotton') ||
+    n.includes("shinryu's scale") ||
+    n.includes('titan mythrilshield') ||
+    n.includes('titan electrumshield') ||
+    n.includes('coral armband') ||
+    n.includes('blade of revelry') ||
+    n.includes('clear prism') ||
+    n.includes('aetherpool grip') ||
+    n.startsWith('contemporary warfare:') ||
+    /\b(allagan|nightworld)\s+(tin|bronze|silver|gold|platinum)\s+piece\b/i.test(n) ||
+    n.includes('flooring') ||
+    n.includes('wakeshroom') ||
+    n.includes('wakesoul') ||
+    n.includes('icarus wing') ||
+    n === 'stem borer' ||
+    n === 'honey worm' ||
+    n === 'spoon worm' ||
+    n === 'bass ball' ||
+    n === 'rat tail' ||
+    n === 'little worm' ||
+    /\b(worm|leech|maggot|lugworm|krill|minnow|jig|lure|bait)\b/i.test(n) ||
+    n.includes('brushwood') ||
+    n.includes('sagebrush')
+  ) {
+    return false;
+  }
+
+  return (
+    n.startsWith('augmented ') ||
+    n.includes(' of fending') ||
+    n.includes(' of maiming') ||
+    n.includes(' of striking') ||
+    n.includes(' of aiming') ||
+    n.includes(' of scouting') ||
+    n.includes(' of healing') ||
+    n.includes(' of casting') ||
+    n.includes(' of slaying') ||
+    n.includes(' of crafting') ||
+    n.includes(' of gathering') ||
+    n.startsWith('ivalician ') ||
+    n.startsWith('sophic ') ||
+    n.startsWith('zurvanite ') ||
+    n.startsWith("byakko's ") ||
+    (n.startsWith("shinryu's ") && !n.includes('scale')) ||
+    n.startsWith('palaka ') ||
+    n.startsWith('ceremonial ') ||
+    n.startsWith('valerian ') ||
+    n.startsWith('halonic ') ||
+    n.startsWith('omega ') ||
+    n.startsWith('alexandrian metal ') ||
+    /\bkai$/i.test(n) ||
+    n.includes('milpreves') ||
+    n.includes('sledgehammer') ||
+    n.includes('dolabra') ||
+    n.includes('head knife') ||
+    n.includes('alembic') ||
+    n.includes('skillet') ||
+    n.includes('culinary knife') ||
+    n.includes('spinning wheel') ||
+    n.includes('grinding wheel') ||
+    n.includes('chaser hammer') ||
+    n.includes('doming hammer') ||
+    n.includes('claw hammer') ||
+    n.includes('lapidary hammer') ||
+    n.includes('bump hammer') ||
+    /\bfile\b/i.test(n) ||
+    n.includes('pliers') ||
+    /\bawl\b/i.test(n) ||
+    /\bmortar\b/i.test(n) ||
+    n.includes('pickaxe') ||
+    n.includes('hatchet') ||
+    n.includes('fishing rod') ||
+    n.includes('tabard') ||
+    n.includes('tulwar') ||
+    n.includes('shamshir') ||
+    n.includes('saberfangs') ||
+    n.includes('twinfangs') ||
+    n.includes('manatrigger') ||
+    n.includes('repeater') ||
+    n.includes('musketoon') ||
+    n.includes('handgonne') ||
+    n.includes('culverin') ||
+    n.includes('planisphere') ||
+    n.includes('orrery') ||
+    n.includes('astrometer') ||
+    n.includes('astroglobe') ||
+    n.includes('jamadhars') ||
+    n.includes('patas') ||
+    n.includes('sainti') ||
+    n.includes('baghnakhs') ||
+    /\bfists\b/i.test(n) ||
+    n.includes('hive claws') ||
+    n.includes('claws of the ') ||
+    n.includes('maws of the ') ||
+    n.includes('degen') ||
+    n.includes('tathlums') ||
+    n.includes('war quoits') ||
+    n.includes('labrys') ||
+    /\bindex\b/i.test(n) ||
+    n.includes('pelta') ||
+    n.includes('kote') ||
+    n.includes('hachimaki') ||
+    n.includes('dogi') ||
+    n.includes('kyahan') ||
+    n.includes('tekko') ||
+    n.includes('acton') ||
+    n.includes('gilet') ||
+    n.includes('longkilt') ||
+    n.includes('breastguard') ||
+    n.includes('gown') ||
+    n.includes('corsage') ||
+    n.includes('cutoffs') ||
+    n.includes('tights') ||
+    n.includes('pumps') ||
+    n.includes('highboots') ||
+    n.includes('surcoat') ||
+    n.includes('skirt') ||
+    n.includes('scarf') ||
+    n.includes('armband') ||
+    /\b(mail|chainmail|scalemail|ringmail|platemail|hauberk|haubergeon|lorica)\b/i.test(n) ||
+    /\bcoat\b/i.test(n) ||
+    n.includes('jacket') ||
+    n.includes('cuirass') ||
+    n.includes('corselet') ||
+    n.includes('gambison') ||
+    n.includes('tunic') ||
+    /\brobe\b/i.test(n) ||
+    n.includes('halfrobe') ||
+    /\bvest\b/i.test(n) ||
+    n.includes('coatee') ||
+    n.includes('breeches') ||
+    n.includes('trousers') ||
+    /\bhose\b/i.test(n) ||
+    n.includes('brais') ||
+    n.includes('brayettes') ||
+    n.includes('cuisses') ||
+    n.includes('sarouel') ||
+    n.includes('gaskins') ||
+    n.includes('chausses') ||
+    n.includes('slops') ||
+    n.includes('culottes') ||
+    n.includes('bottoms') ||
+    n.includes('waistwrap') ||
+    n.includes('wristwraps') ||
+    n.includes('boots') ||
+    n.includes('thighboots') ||
+    n.includes('longboots') ||
+    n.includes('sollerets') ||
+    n.includes('sabatons') ||
+    n.includes('greaves') ||
+    n.includes('shoes') ||
+    n.includes('leggings') ||
+    n.includes('crakows') ||
+    n.includes('sandals') ||
+    n.includes('gloves') ||
+    n.includes('gauntlets') ||
+    n.includes('vambraces') ||
+    n.includes('armguards') ||
+    n.includes('halfgloves') ||
+    n.includes('clawtips') ||
+    /\bhelm\b/i.test(n) ||
+    n.includes('helmet') ||
+    n.includes('mesail') ||
+    n.includes('elmo') ||
+    n.includes('blinder') ||
+    n.includes('visor') ||
+    n.includes('circlet') ||
+    (/\bcap\b/i.test(n) && !n.includes('mushroom') && !n.includes('fungus')) ||
+    /\bhat\b/i.test(n) ||
+    /\bhood\b/i.test(n) ||
+    /\bmask\b/i.test(n) ||
+    n.includes('headgear') ||
+    n.includes('headband') ||
+    n.includes('bandana') ||
+    n.includes('tricorne') ||
+    n.includes('goggles') ||
+    n.includes('spectacles') ||
+    n.includes('sunglasses') ||
+    /\bglasses\b/i.test(n) ||
+    n.includes('monocle') ||
+    n.includes('pince-nez') ||
+    n.includes('eyepatch') ||
+    n.includes('earring') ||
+    n.includes('ear cuff') ||
+    n.includes('choker') ||
+    n.includes('necklace') ||
+    n.includes('gorget') ||
+    n.includes('bracelet') ||
+    n.includes('bangle') ||
+    n.includes('wristband') ||
+    n.includes('wristlet') ||
+    /\bring\b/i.test(n) ||
+    n.includes('sword') ||
+    n.includes('smallsword') ||
+    n.includes('greatsword') ||
+    n.includes('claymore') ||
+    /\b(blade|knives|pistol|hanger|kunai|slicer|burtgang|glanzfaust|conqueror|liberator|rosenbogen|yagrush|laevateinn|vajra|vajras|chastiefol|gastraphetes|serenity|aeneas|tenacity|honorbound|fail-not|mammon|gavel|omnitome|mogtome|mogblade|mogbow|mogknives|torquetum|heavensmeter|talekeeper)\b/i.test(n) ||
+    n.includes('star globe') ||
+    n.includes('ona ramuhda') ||
+    n.includes('true ice brand') ||
+    n.includes('thunderstrike') ||
+    n.includes('thunderstone') ||
+    n.includes('thundercrack') ||
+    n.includes('dual haken') ||
+    n.includes('book of spades') ||
+    n.includes('book of diamonds') ||
+    n.includes('fire of the goddess') ||
+    n === 'herklaedi' ||
+    n === 'sirius' ||
+    n.includes('hell light') ||
+    n.includes('the fanged wolf') ||
+    n.includes('the white night') ||
+    n === 'darkness' ||
+    n === "garuda's tail" ||
+    n.includes('proto ultima mesh') ||
+    n.includes('points of the ') ||
+    n.includes('song of the ') ||
+    n.includes('blood of the ') ||
+    n.includes('plumes of the ') ||
+    n.startsWith("blade's ") ||
+    n === 'crosscut saw' ||
+    n === 'wrapped crowsbeak hammer' ||
+    n === "initiate's needle" ||
+    n.includes('heavy darklight armor') ||
+    n.includes('onion armor') ||
+    n.includes('armor of light') ||
+    /^replica\b.*\barmor\b/i.test(n) ||
+    n.includes('angelic wings') ||
+    n.includes('angelic chaplets') ||
+    /\b(crown|tiara|coronet|burgeonet|shirt|sleeves|kecks|chasuble|koromo|loincloth|cyclas|flanchard|subligar|hakama|gantai|jackcoat|chaps|beret|neckerchief|poulaines|bliaud|jerkin|doublet)\b/i.test(n) ||
+    /\b(bow|shortbow|longbow|greatbow)\b/i.test(n) ||
+    n.includes('katana') ||
+    /\b(axe|battleaxe|bardiche|halberd|partisan|trident|spear|lance|harpoon|longpole|pole)\b/i.test(n) ||
+    /\b(staff|crook|rod|cane|wand)\b/i.test(n) ||
+    n.includes('daggers') ||
+    n.includes('dagger') ||
+    n.includes('cleavers') ||
+    n.includes('knuckles') ||
+    n.includes('cesti') ||
+    n.includes('tonfa') ||
+    n.includes('grimoire') ||
+    n.includes('codex') ||
+    n.includes('gunblade') ||
+    n.includes('blunderbuss') ||
+    n.includes('chakrams') ||
+    n.includes('scythe') ||
+    n.includes('guillotine') ||
+    n.includes('nouliths') ||
+    n.includes('pendulums') ||
+    n.includes('sawback') ||
+    n.includes('lakeland wings') ||
+    /\bbrush\b/i.test(n) ||
+    n.includes('rapier') ||
+    /\b(shield|buckler|hoplon|scutum|targe|aegis|aspis|parma)\b/i.test(n) ||
+    n.includes('wall of crags') ||
+    n.includes('law of levin') ||
+    n.includes('thunderhead') ||
+    n.includes('thundersparks') ||
+    n.includes('thunderdart') ||
+    n.includes('machetes') ||
+    /\bkris\b/i.test(n) ||
+    n.includes('neo kingdom') ||
+    n.includes('jikki') ||
+    n.includes('espiritus') ||
+    n === 'himeros' ||
+    n === 'mistilteinn' ||
+    n === 'thunderhead' ||
+    n === 'naigama of the crimson lotus' ||
+    n === 'edge of the demon' ||
+    n === 'globe of thaliak' ||
+    n === 'horn of the last unicorn' ||
+    n === 'shirt of the divine hero' ||
+    n === 'arch demon horns' ||
+    n === 'catoblepas horns' ||
+    /\b(crop|halter|tank|swim|tube|bikini|summer|hooded|beach)\s+top\b/i.test(n) ||
+    (/\btop\b/i.test(n) && equipLevel > 1)
+  );
+}
+
+/**
+ * Determines the authentic FFXIV Item Category for an item, correctly distinguishing
+ * Music/Orchestrion rolls, Housing items (paintings, furnishings), Relic catalysts, Raid tokens,
+ * Tomestone gear, Crafting materials, etc., without generic misclassifications.
+ */
+export function getAuthenticCategory(
+  name: string,
+  categoryInput?: string,
+  itemLevel: number = 1,
+  equipLevel: number = 0,
+  description?: string
+): ItemCategory {
+  const n = (name || '').trim().toLowerCase();
+  const cat = (categoryInput || '').toLowerCase();
+  const desc = (description || '').trim().toLowerCase();
+
+  // 1. Relic Materials (check before Relic Weapons so crystals/components like "Anemos Crystal" aren't matched as weapons)
+  if (isRelicMaterialByName(n)) {
+    return 'Relic Weapon Material';
+  }
+
+  // 2. Relic Weapons
+  if (identifyRelicWeapon(name)) return 'Gear & Glamour';
+
+  // 3. Raid Tokens & Datalogs & Boss Totems (check before Gear/Housing)
+  if (isRaidTokenOrTotemByName(n) || cat.includes('raid') || cat.includes('totem')) {
     return 'Raid Totem & Token';
   }
 
-  // 5. Currency & Scrip / Moogle Event Tokens
+  // 4. Currency & Scrip / Beast Tribe Tokens / Moogle Event Tokens / Potsherds / Vouchers / Certificates
   if (
     n.includes('irregular tomestone') ||
     n.includes('moogle treasure') ||
@@ -239,90 +955,105 @@ export function getAuthenticCategory(
     n.includes('scrip') ||
     n.includes('poetics') ||
     n.includes('voucher') ||
+    n.includes('certificate of commendation') ||
+    n.includes('certificate of collaboration') ||
+    n.includes('rising token') ||
+    n.includes('potsherd') ||
+    n.includes('bicolor gemstone') ||
     n.includes('nuts of eld') ||
-    n.includes('sacks of nuts')
+    n.includes('sacks of nuts') ||
+    n.includes('titan mythrilshield') ||
+    n.includes('titan electrumshield') ||
+    n.includes('coral armband') ||
+    n.includes('steel gil') ||
+    n.includes('sylphic goldleaf') ||
+    n.includes("amalj'ok") ||
+    n.includes('vanu whitebone') ||
+    n.includes('carved kupo nut') ||
+    desc.includes('denomination currency') ||
+    desc.includes('beast tribe currency')
   ) {
     return 'Currency & Scrip';
   }
 
-  // 6. Food & Tinctures
-  if (
-    cat.includes('food') ||
-    cat.includes('meal') ||
-    cat.includes('potion') ||
-    cat.includes('tincture') ||
-    cat.includes('draught') ||
-    cat.includes('medicine') ||
-    cat.includes('drink') ||
-    n.includes('tincture') ||
-    n.includes('draught') ||
-    n.includes('potion') ||
-    n.includes('soup') ||
-    n.includes('tea') ||
-    n.includes('pie') ||
-    n.includes('stew')
-  ) {
-    return 'Food & Tincture';
-  }
-
-  // 7. Materia & Catalysts
-  if (cat.includes('materia') || n.includes('materia') || cat.includes('catalyst')) {
+  // 5. Genuine Materia & Catalysts (strictly materia, demimateria, dark matter, glamour prisms/dispellers, cracked clusters)
+  if (isGenuineMateriaOrCatalyst(n, categoryInput)) {
     return 'Materia & Catalyst';
   }
 
-  // 8. Gear & Glamour (Tomestone, Dungeon, Crafted, Wearables)
+  // 6. Music & Orchestrion Rolls (check BEFORE Gear & Housing; excludes 'Faded Copy of ...' crafting mats)
+  if (isOrchestrionRollItem(n, categoryInput, description)) {
+    return 'Music & Orchestrion';
+  }
+
+  // 7. Housing & Furnishing checked BEFORE generic gear when explicit housing UI category or housing keywords/description match
   if (
-    equipLevel > 0 ||
-    cat.includes('gear') ||
-    cat.includes('glamour') ||
-    cat.includes('armor') ||
-    cat.includes('weapon') ||
-    cat.includes('shield') ||
-    cat.includes('head') ||
-    cat.includes('body') ||
-    cat.includes('hands') ||
-    cat.includes('legs') ||
-    cat.includes('feet') ||
-    cat.includes('accessory') ||
-    cat.includes('ring') ||
-    n.includes('tabard') ||
-    n.includes('tulwar') ||
-    n.includes('mail') ||
-    n.includes('coat') ||
-    n.includes('jacket') ||
-    n.includes('breeches') ||
-    n.includes('boots') ||
-    n.includes('gloves') ||
-    n.includes('helm') ||
-    n.includes('circlet') ||
-    n.includes('sword') ||
-    n.includes('bow') ||
-    n.includes('katana') ||
-    n.includes('axe') ||
-    n.includes('staff') ||
-    n.includes('rod') ||
-    n.includes('cane') ||
-    n.includes('daggers') ||
-    n.includes('knuckles') ||
-    n.includes('spear') ||
-    n.includes('lance') ||
-    n.includes('grimoire') ||
-    n.includes('astroglobe') ||
-    n.includes('gunblade') ||
-    n.includes('chakrams') ||
-    n.includes('scythe') ||
-    n.includes('nouliths') ||
-    n.includes('brush') ||
-    n.includes('rapier') ||
-    n.includes('neo kingdom') ||
-    n.includes('jikki') ||
-    n.includes('espiritus') ||
-    n.includes('fae longbow')
+    (cat.includes('furnishing') ||
+      cat.includes('housing') ||
+      cat.includes('painting') ||
+      cat.includes('tabletop') ||
+      cat.includes('wall-mounted') ||
+      cat === 'rug' ||
+      cat === 'ceiling light' ||
+      cat === 'interior wall' ||
+      cat === 'flooring' ||
+      cat === 'gardening') ||
+    (!isGearOrWeaponByName(n, itemLevel, equipLevel, categoryInput, description) &&
+      isHousingFurnishingItem(n, categoryInput, description))
   ) {
+    return 'Housing & Furnishing';
+  }
+
+  // 8. Explicit Wearable Gear via Lumina ItemUICategory or Known Gear / Weapon / Tool / Coffer Name
+  if (isWearableUICategory(cat) || isGearOrWeaponByName(n, itemLevel, equipLevel, categoryInput, description)) {
     return 'Gear & Glamour';
   }
 
-  // 9. Crafting Materials & Seafood (Leather, Lumber, Ingots, Fish, Kelp, Dyes)
+  // 9. GC Squadron, Manuals, Gil Pieces, Teleport Tickets, Bozja Notes/Fragments, Deep Dungeon Sacks/Grips, Fishing Bait, Minions & Fireworks
+  if (
+    !n.startsWith('faded copy of ') &&
+    (cat === 'minion' ||
+      cat === 'mount' ||
+      cat === 'triple triad card' ||
+      cat === 'seasonal miscellany' ||
+      cat === 'fashion accessories' ||
+      n.includes('squadron') ||
+      n.startsWith('contemporary warfare:') ||
+      /\b(allagan|nightworld)\s+(tin|bronze|silver|gold|platinum)\s+piece\b/i.test(n) ||
+      n.includes('aetherpool grip') ||
+      n.includes('survival manual') ||
+      n.includes('engineering manual') ||
+      n.includes('vip card') ||
+      n.includes('aetheryte ticket') ||
+      n.startsWith('field notes on ') ||
+      n.startsWith('forgotten fragment of ') ||
+      n.includes('-trimmed sack') ||
+      n.includes('-haloed sack') ||
+      n.includes('gysahl greens') ||
+      n.includes('wakesoul buggy') ||
+      n.includes('wakeshroom') ||
+      n.includes('magicked prism') ||
+      n.includes('meteor shower') ||
+      n.includes('firework') ||
+      n === 'stem borer' ||
+      n === 'honey worm' ||
+      n === 'spoon worm' ||
+      n === 'bass ball' ||
+      n === 'rat tail' ||
+      n === 'little worm' ||
+      /\b(worm|leech|maggot|lugworm|krill|minnow|jig|lure|bait)\b/i.test(n) ||
+      desc.includes('summon and dismiss') ||
+      desc.includes('processed bait'))
+  ) {
+    return 'Miscellany & Salvage';
+  }
+
+  // 10. Food, Meals, Potions, Tinctures & Consumable Medicines (checked BEFORE generic equipLevel fallback!)
+  if (isFoodOrMedicineItem(n, categoryInput, description)) {
+    return 'Food & Tincture';
+  }
+
+  // 11. Crafting Materials, Reagents, Seafood, Dyes, Raw Hides/Fleece/Flesh & Faded Copies
   if (
     cat.includes('material') ||
     cat.includes('craft') ||
@@ -330,42 +1061,123 @@ export function getAuthenticCategory(
     cat.includes('part') ||
     cat.includes('ingredient') ||
     cat.includes('reagent') ||
+    cat === 'stone' ||
+    cat === 'metal' ||
+    cat === 'lumber' ||
+    cat === 'cloth' ||
+    cat === 'leather' ||
+    cat === 'bone' ||
+    cat === 'crystal' ||
+    cat === 'dye' ||
+    n.startsWith('faded copy of ') ||
+    n.includes('alkahest') ||
+    n === 'clear prism' ||
+    n.includes('blade of revelry') ||
+    n.includes('bomb ash') ||
+    n.includes('silex') ||
+    n.includes('cinnabar') ||
+    n.includes('obsidian') ||
+    n.includes('whetstone') ||
+    n.includes('iron nails') ||
+    n.includes('flax') ||
+    n.includes('morbol vine') ||
+    n.includes('acidic secretions') ||
+    n.includes('sandworm fang') ||
+    n.includes('black pepper') ||
+    n.includes('sagolii sage') ||
+    n.includes('nutmeg') ||
+    n.includes('moko grass') ||
+    n.includes('bird of elpis breast') ||
+    n.includes('sunrise tellin') ||
+    n.includes('black eel') ||
+    n.includes('clear glass lens') ||
+    n.includes('eye of wind') ||
+    n.includes('marbled eye') ||
+    n.includes('chocobo feather') ||
+    n.includes('animal sinew') ||
+    n.includes('wolfram square') ||
+    n.includes('brass rings') ||
+    n.includes('eikon mythrite') ||
+    n.includes("shinryu's scale") ||
+    n.includes('barb of the whorl') ||
+    n.includes('helm fragment') ||
+    n.includes('enchanted ') ||
+    n.includes('glue') ||
     n.includes('leather') ||
+    /\b(skin|hide|fleece|flesh|scale|carapace|sinew|bone|fang|tallow|beeswax|resin|sap|latex)\b/i.test(n) ||
     n.includes('lumber') ||
-    n.includes('log') ||
+    /\blog\b/i.test(n) ||
     n.includes('ingot') ||
-    n.includes('ore') ||
+    n.includes('nugget') ||
+    /\bore\b/i.test(n) ||
+    /\bsand\b/i.test(n) ||
+    n.includes('aethersand') ||
     n.includes('cloth') ||
     n.includes('thread') ||
     n.includes('yarn') ||
     n.includes('silk') ||
-    n.includes('dye') ||
+    (n.includes('dye') && !n.includes('undyed')) ||
     n.includes('goby') ||
     n.includes('kelp') ||
     n.includes('salmon') ||
-    n.includes('gem') ||
-    n.includes('stone')
+    n.includes('quartz') ||
+    n.includes('ametrine') ||
+    n.includes('aquamarine') ||
+    n.includes('heliodor') ||
+    n.includes('garnet') ||
+    n.includes('jade') ||
+    n.includes('zircon') ||
+    n.includes('goshenite') ||
+    n.includes('amethyst') ||
+    n.includes('peridot') ||
+    n.includes('rubellite') ||
+    n.includes('amber') ||
+    n.includes('danburite') ||
+    n.includes('sunstone') ||
+    n.includes('malachite') ||
+    n.includes('sphene') ||
+    n.includes('fluorite') ||
+    n.includes('lapis lazuli') ||
+    n.includes('granite') ||
+    /\b(rock|stone|shard|crystal|cluster)\b/i.test(n)
   ) {
     return 'Crafting Material';
   }
 
-  // 10. GC Squadron & Toys / Fireworks
-  if (
-    n.includes('squadron') ||
-    n.includes('vip card') ||
-    n.includes('magicked prism') ||
-    n.includes('meteor shower') ||
-    n.includes('firework')
-  ) {
+  // 12. EquipLevel > 1 fallback for true wearable gear not matched by any non-gear rule above
+  if (equipLevel > 1 && itemLevel > 1 && !isExplicitNonGearUICategory(cat)) {
+    return 'Gear & Glamour';
+  }
+
+  // Never allow a poisoned 'Materia & Catalyst' fallback when isGenuineMateriaOrCatalyst is false
+  if (cat.includes('materia') || cat.includes('catalyst')) {
     return 'Miscellany & Salvage';
   }
 
-  return (categoryInput as ItemCategory) || 'Miscellany & Salvage';
+  // Only preserve pre-tagged Gear & Glamour if equipLevel > 1; otherwise do not perpetuate poisoned Gear caches
+  if (categoryInput === 'Gear & Glamour') {
+    return equipLevel > 1 ? 'Gear & Glamour' : 'Miscellany & Salvage';
+  }
+
+  if (
+    categoryInput === 'Food & Tincture' ||
+    categoryInput === 'Crafting Material' ||
+    categoryInput === 'Housing & Furnishing' ||
+    categoryInput === 'Music & Orchestrion' ||
+    categoryInput === 'Relic Weapon Material' ||
+    categoryInput === 'Raid Totem & Token' ||
+    categoryInput === 'Currency & Scrip' ||
+    categoryInput === 'Miscellany & Salvage'
+  ) {
+    return categoryInput;
+  }
+
+  return 'Miscellany & Salvage';
 }
 
 function internalClassifyFFXIVItem(
   name: string,
-  categoryInput?: string,
+  authenticCategory: ItemCategory,
   itemLevel: number = 1,
   equipLevel: number = 0,
   rawTradable?: boolean,
@@ -373,8 +1185,8 @@ function internalClassifyFFXIVItem(
   isDarkMode: boolean = true
 ): Omit<FFXIVClassification, 'authenticCategory'> {
   const n = (name || '').trim().toLowerCase();
-  const cat = (categoryInput || '').toLowerCase();
-  const relicInfo = identifyRelicWeapon(name);
+  const cat = (authenticCategory || '').toLowerCase();
+  const relicInfo = !isRelicMaterialByName(n) ? identifyRelicWeapon(name) : null;
 
   // 1. RELIC WEAPON
   if (relicInfo) {
@@ -401,23 +1213,8 @@ function internalClassifyFFXIVItem(
     };
   }
 
-  // 2. RELIC WEAPON MATERIAL (Anima, Resistance, Manderville, Zodiac)
-  if (
-    n.includes('scalepowder') ||
-    n.includes('luminous') && (n.includes('crystal') || n.includes('fire') || n.includes('wind') || n.includes('earth') || n.includes('water') || n.includes('lightning') || n.includes('ice')) ||
-    n.includes('singing cluster') ||
-    n.includes('crystal sand') ||
-    n.includes('raw emotion') ||
-    n.includes('memory of the dying') ||
-    n.includes('timeworn artifact') ||
-    n.includes('compact axilite') ||
-    n.includes('amplifying achondrite') ||
-    n.includes('complementary chondrite') ||
-    n.includes('manderville meteorite') ||
-    n.includes('pneumite') ||
-    n.includes('newborn soulstone') ||
-    n.includes('aether oil')
-  ) {
+  // 2. RELIC WEAPON MATERIAL (Anima, Resistance, Manderville, Zodiac, Phantom)
+  if (authenticCategory === 'Relic Weapon Material' || isRelicMaterialByName(n)) {
     let specificSource = 'Relic Quest Material';
     let specificAction = 'Turn in for Relic Step';
     let detail = 'Essential quest item for FFXIV Relic Weapon forging.';
@@ -430,10 +1227,18 @@ function internalClassifyFFXIVItem(
       specificSource = 'Anima Relic (HW FATEs)';
       specificAction = 'Trade to Syndony in Mor Dhona';
       detail = 'Obtained from Heavensward FATEs; trade to Syndony at Revenant\'s Toll for Astral/Umbral Nodules.';
-    } else if (n.includes('singing cluster') || n.includes('crystal sand')) {
+    } else if (n.includes('singing cluster') || n.includes('crystal sand') || n.includes('umbrite') || n.includes('aether oil') || n.includes('unidentifiable ') || n.includes('pneumite')) {
       specificSource = 'Anima Relic Material';
-      specificAction = 'Anima Relic Stat Allocation';
-      detail = 'Used in Idyllshire to allocate secondary attributes into Anima Relic weapons.';
+      specificAction = 'Anima Weapon Quest (Idyllshire)';
+      detail = 'Used in Idyllshire / Azys Lla to forge and upgrade Heavensward Anima Relic weapons.';
+    } else if (n.includes('thavnairian mist') || n.includes('superior enchanted ink') || n.includes('alexandrite') || n.includes('mahatma')) {
+      specificSource = 'Zodiac Relic Material';
+      specificAction = 'Zodiac Weapon Upgrade (North Shroud)';
+      detail = 'Used by Jalzahn and Gerolt in Hyrstmill (North Shroud) to upgrade A Realm Reborn Zodiac weapons.';
+    } else if (n.includes('allagan catalyst') || n.includes('encrypted tomestone')) {
+      specificSource = 'Crystal Tower / Poetics Catalyst';
+      specificAction = 'Exchange in Mor Dhona';
+      detail = 'Obtained from Crystal Tower raids or Poetics; exchanged in Revenant\'s Toll for quest and gear upgrades.';
     } else if (n.includes('meteorite') || n.includes('chondrite') || n.includes('achondrite') || n.includes('axilite')) {
       specificSource = 'Manderville Relic (Poetics)';
       specificAction = 'Give to Gerolt in Radz-at-Han';
@@ -442,6 +1247,10 @@ function internalClassifyFFXIVItem(
       specificSource = 'Resistance Relic (Bozja / Raids)';
       specificAction = 'Give to Zlatan in Gangos';
       detail = 'Gathered from Bozjan Southern Front, Zadnor, or Alliance Raids for Resistance relic steps.';
+    } else if (n.includes('anemos crystal') || n.includes('pagos crystal') || n.includes('pyros crystal') || n.includes('hydatos crystal') || n.includes('protean crystal') || n.includes('louhi ice') || n.includes('pazuzu feather')) {
+      specificSource = 'Eureka Relic (Level 70)';
+      specificAction = 'Exchange with Gerolt (Kugane / Eureka)';
+      detail = 'Harvested in The Forbidden Land, Eureka to forge and upgrade Level 70 Eureka Relic weapons and armor.';
     }
 
     return {
@@ -452,7 +1261,7 @@ function internalClassifyFFXIVItem(
       actionDetail: detail,
       actionType: 'relic',
       isUnique: false,
-      isUntradable: true,
+      isUntradable: !n.includes('allagan catalyst'),
       isGlamourEligible: false,
       isArmoireEligible: false,
       enhancedDescription: ITEM_CURATED_DESCRIPTIONS[n] || detail,
@@ -464,61 +1273,44 @@ function internalClassifyFFXIVItem(
     };
   }
 
-  // 3. HOUSING & FURNISHINGS (Paintings, Tabletop, Wall-mounted, Outdoor, Indoor, Posters, Advertisements)
-  const isHousing =
-    cat.includes('furnishing') ||
-    cat.includes('housing') ||
-    cat.includes('painting') ||
-    cat.includes('tabletop') ||
-    cat.includes('wall-mounted') ||
-    cat.includes('rug') ||
-    n.includes('enquire within') ||
-    n.includes('make it rain') ||
-    n.includes('advertisement') ||
-    n.includes('poster') ||
-    n.includes('standee') ||
-    n.includes('flyer') ||
-    n.includes('painting') ||
-    n.includes('portrait') ||
-    n.includes('tabletop') ||
-    n.includes('mannequin') ||
-    n.includes('chandelier') ||
-    n.includes('candelabra') ||
-    n.includes('table') ||
-    n.includes('chair') ||
-    n.includes('couch') ||
-    n.includes('bed') ||
-    n.includes('wallpaper') ||
-    n.includes('flooring') ||
-    n.includes('orchestrion roll') ||
-    n.includes('cushion') ||
-    n.includes('sofa') ||
-    n.includes('desk') ||
-    n.includes('counter') ||
-    n.includes('partition') ||
-    n.includes('lamp') ||
-    n.includes('plant') ||
-    n.includes('planter') ||
-    n.includes('flowerpot') ||
-    n.includes('aquarium');
+  // 3. MUSIC & ORCHESTRION ROLLS
+  if (authenticCategory === 'Music & Orchestrion') {
+    return {
+      sourceOrigin: 'Orchestrion Music Collection',
+      sourceBadge: 'Music Roll',
+      sourceCategory: 'music',
+      actionLabel: 'Use to Add to Orchestrion List',
+      actionDetail: 'Collectible music sheet. Use from inventory to permanently register this track in your Orchestrion List (Inn / Estate Orchestrion).',
+      actionType: 'use',
+      isUnique: false,
+      isUntradable: rawTradable === false,
+      isGlamourEligible: false,
+      isArmoireEligible: false,
+      enhancedDescription:
+        ITEM_CURATED_DESCRIPTIONS[n] ||
+        `Music roll (${name}). Use from inventory to unlock this track on your Orchestrion List.`,
+      badgeClass: isDarkMode
+        ? 'bg-violet-950/75 text-violet-300 border border-violet-500/45'
+        : 'bg-violet-50 text-violet-800 border border-violet-200',
+      cardBorderClass: isDarkMode ? 'border-violet-500/40 hover:border-violet-400' : 'border-violet-200 hover:border-violet-300',
+      glowClass: isDarkMode ? 'shadow-[0_0_12px_rgba(139,92,246,0.14)]' : 'shadow-xs',
+    };
+  }
 
-  if (isHousing) {
-    let houseBadge = 'Housing';
-    let action = 'Housing';
-    if (n.includes('orchestrion roll')) {
-      houseBadge = 'Orchestrion Roll';
-      action = 'Add to Music Register';
-    }
+  // 4. HOUSING & FURNISHINGS (Paintings, Tabletop, Wall-mounted, Outdoor, Indoor, Posters, Advertisements)
+  if (authenticCategory === 'Housing & Furnishing') {
+    const houseBadge = 'Housing Item';
+    const action = 'Place in House / Apartment';
 
     return {
-      sourceOrigin: 'Housing',
+      sourceOrigin: 'Housing & Estate Decor',
       sourceBadge: houseBadge,
       sourceCategory: 'housing',
       actionLabel: action,
-      actionDetail: 'Housing item. Place inside an apartment, personal house, or Free Company estate.',
+      actionDetail: 'Housing item. Place inside an apartment, personal house, or Free Company estate, or store in your Housing Storeroom.',
       actionType: 'furnish',
       isUnique: false,
-      isUntradable: n.includes('untradable') || n.includes('marker'),
+      isUntradable: rawTradable === false || n.includes('untradable') || n.includes('marker') || n.includes('advertisement'),
       isGlamourEligible: false,
       isArmoireEligible: false,
       enhancedDescription: ITEM_CURATED_DESCRIPTIONS[n] || `Housing item (${name}). Place inside an apartment, personal house, or Free Company estate.`,
@@ -530,33 +1322,56 @@ function internalClassifyFFXIVItem(
     };
   }
 
-  // 4. GRAND COMPANY & SQUADRON CONSUMABLES
+  // 4. GRAND COMPANY, SQUADRON, EXP MANUALS & TELEPORT TICKETS
   if (
     n.includes('squadron') ||
+    n.startsWith('contemporary warfare:') ||
     n.includes('gold saucer vip card') ||
     n.includes('company-issue') ||
+    n.includes('survival manual') ||
+    n.includes('engineering manual') ||
+    n.includes('aetheryte ticket') ||
     n.includes('priority mission')
   ) {
+    let badge = 'GC Squadron';
+    let origin = 'GC Squadron Priority Mission';
     let action = 'Use for 2-Hour Buff';
-    if (n.includes('vip card')) action = 'Use: +15% MGP Boost';
+    if (n.startsWith('contemporary warfare:')) {
+      badge = 'Squadron Manual';
+      origin = 'Grand Company Barracks';
+      action = 'Use to Change Squadron Class';
+    } else if (n.includes('vip card')) action = 'Use: +15% MGP Boost';
     else if (n.includes('spiritbonding')) action = 'Use: +3 Spiritbond Rate';
     else if (n.includes('gear maintenance')) action = 'Use: -30% Gear Wear';
     else if (n.includes('rationing')) action = 'Use: +15m Meal Buff';
-    else if (n.includes('survival')) action = 'Use: +20% Gathering EXP';
+    else if (n.includes('commercial survival manual')) {
+      badge = 'Gathering Manual';
+      origin = 'Grand Company / Scrip Exchange';
+      action = 'Use: +150% Gathering EXP';
+    } else if (n.includes('commercial engineering manual')) {
+      badge = 'Crafting Manual';
+      origin = 'Grand Company / Scrip Exchange';
+      action = 'Use: +150% Crafting EXP';
+    } else if (n.includes('survival')) action = 'Use: +20% Gathering EXP';
     else if (n.includes('engineering')) action = 'Use: +20% Crafting EXP';
+    else if (n.includes('aetheryte ticket')) {
+      badge = 'Teleport Ticket';
+      origin = 'Grand Company / Hunt Seals';
+      action = 'Use for Free Teleport';
+    }
 
     return {
-      sourceOrigin: 'GC Squadron Priority Mission',
-      sourceBadge: 'GC Squadron',
+      sourceOrigin: origin,
+      sourceBadge: badge,
       sourceCategory: 'squadron',
       actionLabel: action,
-      actionDetail: 'Consumable awarded from Grand Company Squadron priority missions. Grants a 2-hour enhancement.',
+      actionDetail: 'Utility consumable or manual from Grand Company exchanges or Squadron priority missions.',
       actionType: 'use',
       isUnique: false,
       isUntradable: true,
       isGlamourEligible: false,
       isArmoireEligible: false,
-      enhancedDescription: ITEM_CURATED_DESCRIPTIONS[n] || `Grand Company Squadron reward item (${name}). Use from inventory to activate a 2-hour buff.`,
+      enhancedDescription: ITEM_CURATED_DESCRIPTIONS[n] || `Grand Company utility item (${name}). Use from inventory to activate its bonus.`,
       badgeClass: isDarkMode
         ? 'bg-amber-950/70 text-amber-300 border border-amber-500/40'
         : 'bg-amber-50 text-amber-800 border border-amber-200',
@@ -616,8 +1431,8 @@ function internalClassifyFFXIVItem(
     };
   }
 
-  // 7. DYES
-  if (n.includes('dye') || n.includes('prism')) {
+  // 7. DYES (excluding 'undyed' cloths and 'glamour prism')
+  if (n.includes('dye') && !n.includes('undyed')) {
     return {
       sourceOrigin: 'Dye & Glamour Pigment',
       sourceBadge: 'Dye',
@@ -638,32 +1453,8 @@ function internalClassifyFFXIVItem(
     };
   }
 
-  // 8. RAID LOOT & RAID TOKENS (Arcadion, Pandæmonium, Eden, Omega, Alexander, Coins)
-  if (
-    n.includes('datalog') ||
-    n.includes('holosleeve') ||
-    n.includes('mythos') ||
-    n.includes('recording') ||
-    n.includes('alphascape') ||
-    n.includes('sigmascape') ||
-    n.includes('deltascape') ||
-    n.includes('asphodelos') ||
-    n.includes('abyssos') ||
-    n.includes('anabaseios') ||
-    n.includes('edengate') ||
-    n.includes('edengrace') ||
-    n.includes('edenmorn') ||
-    n.includes('edenpromise') ||
-    n.includes('gordian') ||
-    n.includes('midan') ||
-    n.includes('alexandrian') ||
-    n.includes('puppet\'s coin') ||
-    n.includes('copied coin') ||
-    n.includes('breach coin') ||
-    n.includes('aglaia coin') ||
-    n.includes('euphrosyne coin') ||
-    n.includes('thaleia coin')
-  ) {
+  // 8. RAID LOOT & RAID TOKENS (Arcadion, Pandæmonium, Eden, Omega, Alexander, Trial Totems, Coins)
+  if (authenticCategory === 'Raid Totem & Token' || isRaidTokenOrTotemByName(n)) {
     let raidName = 'Raid Token';
     let exchangeLocation = 'Endgame Raid Vendor';
     if (n.includes('alphascape') || n.includes('sigmascape') || n.includes('deltascape')) {
@@ -672,12 +1463,24 @@ function internalClassifyFFXIVItem(
     } else if (n.includes('asphodelos') || n.includes('abyssos') || n.includes('anabaseios')) {
       raidName = 'Pandæmonium Token';
       exchangeLocation = 'Trade in Radz-at-Han';
-    } else if (n.includes('holosleeve')) {
-      raidName = 'Arcadion Token';
+    } else if (
+      n.includes('holosleeve') ||
+      /\bholo(blade|saber|helm|armor|surcoat|gauntlets|trousers|greaves|sabatons|earring|brooch|ring|choker|bracelet)\b/i.test(n) ||
+      n.includes('heavyweight manifesto') ||
+      n.includes('cruiserweight manifesto') ||
+      n.includes('light-heavyweight')
+    ) {
+      raidName = 'Arcadion Raid Token';
       exchangeLocation = 'Trade in Solution Nine';
-    } else if (n.includes('eden')) {
-      raidName = 'Eden Raid Token';
-      exchangeLocation = 'Trade in Eulmore';
+    } else if (n.includes('eden') || n.includes('compact axle') || n.includes('compact spring') || n.startsWith('a day in the life:')) {
+      raidName = 'Eden / NieR Raid Token';
+      exchangeLocation = 'Trade in Eulmore / Crystarium';
+    } else if (n.includes('gordian') || n.includes('midan') || n.includes('alexandrian') || n.includes('proto ultima')) {
+      raidName = 'Alexander Raid Token';
+      exchangeLocation = 'Trade in Idyllshire';
+    } else if (n.includes('totem') || n.includes('rathalos') || n.includes('ttokrrone') || n.includes('daivadipa') || n.includes('ixion') || n.includes('coeurlregina') || n.includes('behemoth') || n.includes('diamond dust')) {
+      raidName = 'Trial / FATE Totem';
+      exchangeLocation = 'Exchange at Totem Vendor';
     } else if (n.includes('coin')) {
       raidName = 'Alliance Raid Coin';
       exchangeLocation = 'Gear Upgrade Exchange';
@@ -688,13 +1491,13 @@ function internalClassifyFFXIVItem(
       sourceBadge: raidName,
       sourceCategory: 'raid',
       actionLabel: exchangeLocation,
-      actionDetail: `High-end raid token. Can be bartered with the raid exchange vendor for weapons, armor, or upgrade materials.`,
+      actionDetail: `High-end raid or trial token. Can be bartered with the exchange vendor for weapons, mounts, armor, or upgrade materials.`,
       actionType: 'exchange',
       isUnique: false,
       isUntradable: true,
       isGlamourEligible: false,
       isArmoireEligible: false,
-      enhancedDescription: ITEM_CURATED_DESCRIPTIONS[n] || `Encrypted combat datalog dropped from raid encounters. Can be exchanged for endgame gear.`,
+      enhancedDescription: ITEM_CURATED_DESCRIPTIONS[n] || `Token dropped from raid or trial encounters (${name}). Exchangeable at the regional vendor.`,
       badgeClass: isDarkMode
         ? 'bg-cyan-950/70 text-cyan-300 border border-cyan-500/40'
         : 'bg-cyan-50 text-cyan-800 border border-cyan-200',
@@ -703,41 +1506,86 @@ function internalClassifyFFXIVItem(
     };
   }
 
-  // 9. TOMESTONE GEAR (Poetics, Aesthetics, Heliometry, Credendum, Lunar Envoy, Cryptlurker, Scaevan, Shire, Ironworks)
+  // 8b. WEAPON & GEAR COFFERS
+  if (n.includes('weapon coffer') || n.includes('gear coffer') || n.includes('attire coffer') || n.includes('coffer (il ')) {
+    return {
+      sourceOrigin: 'Equipment Coffer',
+      sourceBadge: 'Gear Coffer',
+      sourceCategory: 'dungeon',
+      actionLabel: 'Open Coffer on Desired Job',
+      actionDetail: 'Contains a weapon or equipment set matched to your current job when opened.',
+      actionType: 'use',
+      isUnique: false,
+      isUntradable: rawTradable === false,
+      isGlamourEligible: false,
+      isArmoireEligible: false,
+      enhancedDescription: ITEM_CURATED_DESCRIPTIONS[n] || `Equipment coffer (${name}). Use while on the job you wish to receive the weapon or armor for.`,
+      badgeClass: isDarkMode
+        ? 'bg-indigo-950/70 text-indigo-300 border border-indigo-500/40'
+        : 'bg-indigo-50 text-indigo-800 border border-indigo-200',
+      cardBorderClass: isDarkMode ? 'border-indigo-500/40 hover:border-indigo-400' : 'border-indigo-200 hover:border-indigo-300',
+      glowClass: '',
+    };
+  }
+
+  // 9. TOMESTONE GEAR (Mnemonics, Mathematics, Heliometry, Aesthetics, Poetics, Credendum, Lunar Envoy, Radiant's, Cryptlurker, Crystarium, Scaevan, Dai-ryumyaku, Shire, Primal, Ironworks)
+  const isBozjanGear =
+    n.includes('bozjan ') ||
+    n.startsWith("law's order ") ||
+    n.startsWith("augmented law's order ") ||
+    n.startsWith("blade's ");
+
   const isTomestoneGear =
-    n.includes('historia') ||
-    n.includes('archeo kingdom') ||
-    n.includes('neo kingdom') ||
-    n.includes('quenching') ||
-    n.includes('credendum') ||
-    n.includes('lunar envoy') ||
-    n.includes('moonward') ||
-    n.includes('cryptlurker') ||
-    n.includes('crystarium') ||
-    n.includes('scaevan') ||
-    n.includes('jikki') ||
-    n.includes('ryumyaku') ||
-    n.includes('lost allagan') ||
-    n.includes('shire') ||
-    n.includes('ironworks') ||
-    n.includes('gerolt\'s masterwork') ||
-    (itemLevel >= 700 && (n.includes('tabard') || n.includes('tulwar') || n.includes('mail') || n.includes('ring') || n.includes('coat')));
+    !isBozjanGear &&
+    authenticCategory === 'Gear & Glamour' &&
+    (n.includes('bygone brass') ||
+     n.includes('historia') ||
+     n.includes('quetzalli') ||
+     n.includes('neo kingdom') ||
+     n.includes('quenching') ||
+     n.includes('credendum') ||
+     n.includes('lunar envoy') ||
+     n.includes("radiant'") ||
+     n.includes('radiant ') ||
+     n.includes('moonward') ||
+     n.includes('cryptlurker') ||
+     n.includes('crystarium') ||
+     n.includes('scaevan') ||
+     /\bkai$/i.test(n) ||
+     n.includes('ryumyaku') ||
+     n.includes('lost allagan') ||
+     n.includes('shire') ||
+     n.includes('primal ') ||
+     n.includes('hailstorm') ||
+     n.includes('yasha') ||
+     n.includes('asuran') ||
+     n.includes('ironworks') ||
+     /\b(noct|evenstar|daystar|auroral|gloam|astral|burtgang|glanzfaust|conqueror|liberator|rosenbogen|yagrush|laevateinn|vajra)\b/i.test(n) ||
+     n.includes('book of spades') ||
+     n.includes('book of diamonds') ||
+     n.includes("gerolt's masterwork") ||
+     n.includes('weathered ') ||
+     (n.startsWith('augmented ') && !n.includes('classical') && !n.includes('rinascita') && !n.includes('diadochos') && !n.includes('exarchic') && !n.includes('neo-ishgardian') && !n.includes('archeo kingdom') && !n.includes('ceremonial') && !n.includes('courtly lover') && !n.includes('hellhound') && !n.includes('tropaios')));
 
   if (isTomestoneGear) {
     let tomeSub = 'Tomestone Gear';
-    if (n.includes('historia')) {
-      tomeSub = 'Heliometry Gear (DT)';
-    } else if (n.includes('neo kingdom') || n.includes('archeo kingdom') || n.includes('quenching') || itemLevel >= 700) {
-      tomeSub = 'Aesthetics Gear (DT)';
-    } else if (n.includes('credendum') || n.includes('lunar envoy') || n.includes('moonward')) {
+    if (n.includes('bygone brass')) {
+      tomeSub = 'Mnemonics Gear (DT 7.4)';
+    } else if (n.includes('historia')) {
+      tomeSub = 'Mathematics Gear (DT 7.2)';
+    } else if (n.includes('quetzalli')) {
+      tomeSub = 'Heliometry Gear (DT 7.05)';
+    } else if (n.includes('neo kingdom') || n.includes('quenching') || itemLevel >= 700) {
+      tomeSub = 'Aesthetics Gear (DT 7.0)';
+    } else if (n.includes('credendum') || n.includes('lunar envoy') || n.includes("radiant'") || n.includes('radiant ') || n.includes('moonward') || (n.startsWith('augmented ') && itemLevel >= 570 && itemLevel <= 665)) {
       tomeSub = 'Tomestone Gear (EW)';
-    } else if (n.includes('cryptlurker') || n.includes('crystarium')) {
+    } else if (n.includes('cryptlurker') || n.includes('crystarium') || (n.startsWith('augmented ') && itemLevel >= 460 && itemLevel <= 535)) {
       tomeSub = 'Poetics Gear (ShB)';
-    } else if (n.includes('scaevan') || n.includes('jikki') || n.includes('ryumyaku')) {
+    } else if (n.includes('scaevan') || /\bkai$/i.test(n) || n.includes('ryumyaku') || n.includes('lost allagan') || (n.startsWith('augmented ') && itemLevel >= 330 && itemLevel <= 405)) {
       tomeSub = 'Poetics Gear (SB)';
-    } else if (n.includes('shire')) {
+    } else if (n.includes('shire') || n.includes('primal ') || n.includes('hailstorm') || (n.startsWith('augmented ') && itemLevel >= 200 && itemLevel <= 275)) {
       tomeSub = 'Poetics Gear (HW)';
-    } else if (n.includes('ironworks')) {
+    } else if (n.includes('ironworks') || /\b(noct|evenstar|daystar|auroral|gloam|astral|burtgang|glanzfaust|conqueror|liberator|rosenbogen|yagrush|laevateinn|vajra)\b/i.test(n) || n.includes('book of spades') || n.includes('book of diamonds') || (n.startsWith('augmented ') && itemLevel <= 135)) {
       tomeSub = 'Poetics Gear (ARR)';
     }
 
@@ -752,7 +1600,7 @@ function internalClassifyFFXIVItem(
       isUntradable: true,
       isGlamourEligible: true,
       isArmoireEligible: false,
-      enhancedDescription: ITEM_CURATED_DESCRIPTIONS[n] || `Level ${equipLevel || 100} Tomestone equipment (iLv ${itemLevel}). Turn in for Grand Company Seals or deposit into Glamour Dresser.`,
+      enhancedDescription: ITEM_CURATED_DESCRIPTIONS[n] || `Level ${equipLevel || 100} Tomestone equipment (ilvl ${itemLevel}). Turn in for Grand Company Seals or deposit into Glamour Dresser.`,
       badgeClass: isDarkMode
         ? 'bg-blue-950/70 text-blue-300 border border-blue-500/40'
         : 'bg-blue-50 text-blue-800 border border-blue-200',
@@ -761,9 +1609,124 @@ function internalClassifyFFXIVItem(
     };
   }
 
-  // 10. DUNGEON LOOT GEAR
-  const isDungeonGear =
-    (cat.includes('gear') || cat.includes('arm') || cat.includes('armor') || equipLevel > 0) &&
+  // 9b. BOZJAN / ZADNOR FIELD OPERATION ARMOR
+  if (isBozjanGear) {
+    return {
+      sourceOrigin: 'Bozjan Southern Front / Zadnor',
+      sourceBadge: 'Bozjan Armor',
+      sourceCategory: 'dungeon',
+      actionLabel: 'Equip / Glamour Dresser',
+      actionDetail: 'Save the Queen resistance armor earned in the Bozjan Southern Front or Delubrum Reginae.',
+      actionType: 'equip',
+      isUnique: true,
+      isUntradable: true,
+      isGlamourEligible: true,
+      isArmoireEligible: false,
+      enhancedDescription: ITEM_CURATED_DESCRIPTIONS[n] || `Resistance field armor (ilvl ${itemLevel}) from Save the Queen content.`,
+      badgeClass: isDarkMode
+        ? 'bg-emerald-950/70 text-emerald-300 border border-emerald-500/40'
+        : 'bg-emerald-50 text-emerald-800 border border-emerald-200',
+      cardBorderClass: isDarkMode ? 'border-emerald-500/40 hover:border-emerald-400' : 'border-emerald-200 hover:border-emerald-300',
+      glowClass: isDarkMode ? 'shadow-[0_0_12px_rgba(16,185,129,0.12)]' : 'shadow-xs',
+    };
+  }
+
+  // 9c. JOB SOUL CRYSTALS ("Soul of the ...")
+  if (n.startsWith('soul of the ')) {
+    return {
+      sourceOrigin: 'Job Quest / Specialization',
+      sourceBadge: 'Soul Crystal',
+      sourceCategory: 'special',
+      actionLabel: 'Equip for Job Specialization',
+      actionDetail: 'Job Soul Crystal inscribed with the deeds of past masters. Equip in your Soul Crystal slot.',
+      actionType: 'equip',
+      isUnique: true,
+      isUntradable: true,
+      isGlamourEligible: false,
+      isArmoireEligible: false,
+      enhancedDescription: ITEM_CURATED_DESCRIPTIONS[n] || `Soul Crystal (${name}) required to unlock advanced Job actions and traits.`,
+      badgeClass: isDarkMode
+        ? 'bg-indigo-950/70 text-indigo-300 border border-indigo-500/40'
+        : 'bg-indigo-50 text-indigo-800 border border-indigo-200',
+      cardBorderClass: isDarkMode ? 'border-indigo-500/40 hover:border-indigo-400' : 'border-indigo-200 hover:border-indigo-300',
+      glowClass: isDarkMode ? 'shadow-[0_0_12px_rgba(99,102,241,0.12)]' : 'shadow-xs',
+    };
+  }
+
+  // 9d. CRAFTER & GATHERER TOOLS (Milpreves, Sledgehammer, Dolabra, Head Knife, Alembic, Skillet, etc.)
+  const isDoHDoLTool =
+    n.includes('milpreves') ||
+    n.includes('sledgehammer') ||
+    n.includes('dolabra') ||
+    n.includes('head knife') ||
+    n.includes('alembic') ||
+    n.includes('skillet') ||
+    n.includes('culinary knife') ||
+    n.includes('spinning wheel') ||
+    n.includes('grinding wheel') ||
+    n.includes('chaser hammer') ||
+    n.includes('doming hammer') ||
+    n.includes('claw hammer') ||
+    n.includes('lapidary hammer') ||
+    n.includes('bump hammer') ||
+    n.includes('mortars') ||
+    n.includes('mortar') ||
+    n.includes('pliers') ||
+    /\bawl\b/i.test(n) ||
+    /\bfile\b/i.test(n) ||
+    n.includes('pickaxe') ||
+    n.includes('hatchet') ||
+    n.includes('fishing rod');
+
+  if (isDoHDoLTool) {
+    return {
+      sourceOrigin: 'Disciple of the Hand / Land Tool',
+      sourceBadge: 'DoH / DoL Tool',
+      sourceCategory: 'crafting',
+      actionLabel: 'Equip / Desynth / Market',
+      actionDetail: 'Primary or secondary tool for Crafting or Gathering classes. Equip in Main Hand or Off Hand.',
+      actionType: 'equip',
+      isUnique: false,
+      isUntradable: rawTradable === false,
+      isGlamourEligible: true,
+      isArmoireEligible: false,
+      enhancedDescription: ITEM_CURATED_DESCRIPTIONS[n] || `Specialized crafting or gathering tool (ilvl ${itemLevel}).`,
+      badgeClass: isDarkMode
+        ? 'bg-amber-950/60 text-amber-300 border border-amber-500/40'
+        : 'bg-amber-50 text-amber-800 border border-amber-200',
+      cardBorderClass: isDarkMode ? 'border-amber-500/30' : 'border-amber-200',
+      glowClass: '',
+    };
+  }
+
+  // 9e. SHADOWBRINGERS LV. 80 ARTIFACT WEAPONS (Grenoldt)
+  if (
+    authenticCategory === 'Gear & Glamour' &&
+    /^(aeneas|demon slicer|fail-not|sequence|heishi shorinken|shadowbringer|fomalhaut|tishtrya|khatvanga|meteorologica|physica|procyon|dojikiri yasutsuna|lion heart|srivatsa)$/i.test(n)
+  ) {
+    return {
+      sourceOrigin: 'Artifact Gear (ShB)',
+      sourceBadge: 'Artifact Gear (ShB)',
+      sourceCategory: 'special',
+      actionLabel: 'Glamour Dresser / Armoire',
+      actionDetail: 'Level 80 Shadowbringers artifact weapon acquired from Grenoldt in The Tempest.',
+      actionType: 'equip',
+      isUnique: true,
+      isUntradable: true,
+      isGlamourEligible: true,
+      isArmoireEligible: false,
+      enhancedDescription: ITEM_CURATED_DESCRIPTIONS[n] || `Level 80 Shadowbringers artifact weapon (ilvl ${itemLevel || 430}) from Grenoldt in The Tempest.`,
+      badgeClass: isDarkMode
+        ? 'bg-violet-950/70 text-violet-300 border border-violet-500/40'
+        : 'bg-violet-50 text-violet-800 border border-violet-200',
+      cardBorderClass: isDarkMode ? 'border-violet-500/40 hover:border-violet-400' : 'border-violet-200 hover:border-violet-300',
+      glowClass: isDarkMode ? 'shadow-[0_0_12px_rgba(139,92,246,0.14)]' : 'shadow-xs',
+    };
+  }
+
+  // 10. DUNGEON / ALLIANCE RAID / TRIAL LOOT GEAR
+  const isDungeonOrTrialGear =
+    authenticCategory === 'Gear & Glamour' &&
     (n.includes('fae') ||
      n.includes('ktisis') ||
      n.includes('troian') ||
@@ -771,7 +1734,7 @@ function internalClassifyFFXIVItem(
      n.includes('manalis') ||
      n.includes('alzadaal') ||
      n.includes('darbar') ||
-     n.includes('paglth\'an') ||
+     n.includes("paglth'an") ||
      n.includes('warg') ||
      n.includes('ravel') ||
      n.includes('ghost barque') ||
@@ -782,21 +1745,81 @@ function internalClassifyFFXIVItem(
      n.includes('dusk') ||
      n.includes('orthodox') ||
      n.includes('plague') ||
-     n.includes('bogatyr'));
+     n.includes('bogatyr') ||
+     n.includes('dravanian') ||
+     n.includes('alliance ') ||
+     n.includes('imperial ') ||
+     n.includes('bonewicca') ||
+     n.includes('skallic') ||
+     n.includes('amaurotine') ||
+     n.includes('shadowless') ||
+     n.includes('heirloom') ||
+     n.startsWith('ivalician ') ||
+     n.startsWith('valerian ') ||
+     n.startsWith('halonic ') ||
+     n.startsWith('palaka ') ||
+     n.startsWith('lakeland ') ||
+     n.startsWith("ifrit's ") ||
+     n.startsWith("garuda's ") ||
+     n.startsWith("titan's ") ||
+     n.includes('wall of crags') ||
+     n.includes('of crags') ||
+     n.includes('law of levin') ||
+     n.startsWith('true ice ') ||
+     n.startsWith('dead hive ') ||
+     n.startsWith('endless expanse ') ||
+     n.startsWith('inferno ') ||
+     n.startsWith('tremor ') ||
+     n.includes(' of the round') ||
+     n.includes(' of the fiend') ||
+     n.includes(' of the goddess') ||
+     n.includes(' of the demon') ||
+     n.includes(' of the vortex') ||
+     n.includes(' of the heavens') ||
+     n.includes(' of sephirot') ||
+     n.includes(' of the sephirot') ||
+     n.startsWith('seeing horde ') ||
+     n.startsWith('ballad ') ||
+     n.startsWith('royal ') ||
+     n.startsWith('fuma ') ||
+     n.startsWith('onion ') ||
+     /\b(armor|helm|crown|gauntlets|cuisses|sabatons) of light\b/i.test(n) ||
+     n.startsWith('sophic ') ||
+     n.startsWith('zurvanite ') ||
+     n.startsWith("susano's ") ||
+     n.startsWith("byakko's ") ||
+     n.startsWith("suzaku's ") ||
+     n.startsWith("seiryu's ") ||
+     n.startsWith("tsukuyomi's ") ||
+     n.startsWith("shinryu's ") ||
+     n.startsWith('omega ') ||
+     n.startsWith('gordian ') ||
+     n.startsWith('alexandrian metal ') ||
+     n.includes('high allagan ') ||
+     n.includes('longstop ') ||
+     n.includes('obsolete android') ||
+     n.includes('yorha ') ||
+     n.includes('void ark') ||
+     n.includes('yafaemi ') ||
+     n.includes('diabolic ') ||
+     n.includes('panthean ') ||
+     n.includes('hypostatic ') ||
+     n.includes('theogonic ') ||
+     n.includes('ark angel'));
 
-  if (isDungeonGear) {
+  if (isDungeonOrTrialGear) {
     return {
-      sourceOrigin: 'Dungeon Drop Gear',
-      sourceBadge: 'Dungeon Drop',
+      sourceOrigin: 'Dungeon / Raid / Trial Drop',
+      sourceBadge: 'Duty Loot Gear',
       sourceCategory: 'dungeon',
       actionLabel: 'GC Turn-in / Glamour Dresser',
-      actionDetail: 'Dungeon equipment drop. Can be turned in for Grand Company Seals, desynthesized, or placed in the Glamour Dresser.',
+      actionDetail: 'Duty equipment drop. Can be turned in for Grand Company Seals, desynthesized, or placed in the Glamour Dresser.',
       actionType: 'equip',
       isUnique: true,
       isUntradable: true,
       isGlamourEligible: true,
       isArmoireEligible: false,
-      enhancedDescription: ITEM_CURATED_DESCRIPTIONS[n] || `Equipment obtained from dungeon boss chests (iLv ${itemLevel}). Expert Delivery eligible.`,
+      enhancedDescription: ITEM_CURATED_DESCRIPTIONS[n] || `Equipment obtained from dungeon, trial, or raid duties (ilvl ${itemLevel}). Expert Delivery & Desynthesis eligible.`,
       badgeClass: isDarkMode
         ? 'bg-emerald-950/70 text-emerald-300 border border-emerald-500/40'
         : 'bg-emerald-50 text-emerald-800 border border-emerald-200',
@@ -805,32 +1828,72 @@ function internalClassifyFFXIVItem(
     };
   }
 
-  // 11. CRAFTED GEAR (Mastercraft / High-end crafted armor & weapons)
-  const isCraftedGear =
-    (cat.includes('gear') || equipLevel > 0) &&
-    (n.includes('classical') ||
-     n.includes('rinascita') ||
-     n.includes('diadochos') ||
-     n.includes('exarchic') ||
-     n.includes('neo-ishgardian') ||
-     n.includes('facet') ||
-     n.includes('rakshasa') ||
-     n.includes('nightsteel') ||
-     rawTradable === true);
+  // 10b. COSMETIC / GLAMOUR GEAR (ilvl 1 glamour attire, Mog Station, Event & Achievement outfits)
+  const isCosmeticGlamour =
+    authenticCategory === 'Gear & Glamour' &&
+    (itemLevel === 1 ||
+     n.includes('angelic ') ||
+     n.includes('demonic ') ||
+     n.includes('avalanche ') ||
+     n.includes("bookwyrm's") ||
+     n.includes('sharlayan ') ||
+     n.includes("craftsman's") ||
+     n.includes('lucian prince') ||
+     n.includes("scion's ") ||
+     n.includes('scion ') ||
+     n.includes('salon ') ||
+     n.includes('street ') ||
+     n.includes('calfskin') ||
+     n.includes('rebel ') ||
+     n.includes('urban ') ||
+     n.includes('peacelover') ||
+     n.includes('varsity') ||
+     n.includes('collegiate') ||
+     n.includes('moonfire') ||
+     n.includes('endless summer') ||
+     n.includes('valentione') ||
+     n.includes('starlight') ||
+     n.includes("emperor's new") ||
+     n.includes('replica '));
 
-  if (isCraftedGear && equipLevel > 0) {
+  if (isCosmeticGlamour) {
     return {
-      sourceOrigin: 'Crafted Equipment',
-      sourceBadge: 'Crafted Gear',
-      sourceCategory: 'crafting',
-      actionLabel: 'Equip / Market Board / Desynth',
-      actionDetail: 'High-durability crafted gear. Market tradable, wearable, or eligible for Glamour Dresser.',
-      actionType: 'craft',
-      isUnique: false,
-      isUntradable: false,
+      sourceOrigin: 'Cosmetic Glamour Attire',
+      sourceBadge: 'Glamour Gear',
+      sourceCategory: 'glamour',
+      actionLabel: 'Glamour Dresser / Armoire',
+      actionDetail: 'Level 1 cosmetic glamour equipment. Store in the Glamour Dresser or Armoire for Glamour Plates.',
+      actionType: 'glamour',
+      isUnique: rawTradable === false,
+      isUntradable: rawTradable === false,
+      isGlamourEligible: true,
+      isArmoireEligible: rawTradable === false,
+      enhancedDescription: ITEM_CURATED_DESCRIPTIONS[n] || `Cosmetic glamour attire (ilvl 1). Designed for Glamour Plates, Glamour Dresser, or Armoire storage.`,
+      badgeClass: isDarkMode
+        ? 'bg-pink-950/60 text-pink-300 border border-pink-500/40'
+        : 'bg-pink-50 text-pink-800 border border-pink-200',
+      cardBorderClass: isDarkMode ? 'border-pink-500/30 hover:border-pink-400' : 'border-pink-200 hover:border-pink-300',
+      glowClass: '',
+    };
+  }
+
+  // 11. CRAFTED / WEARABLE GEAR
+  if (authenticCategory === 'Gear & Glamour') {
+    const isUntradableCombat = rawTradable === false;
+    return {
+      sourceOrigin: isUntradableCombat ? 'Duty / Combat Equipment' : 'Crafted / Wearable Equipment',
+      sourceBadge: isUntradableCombat ? 'Combat Gear' : 'Crafted Gear',
+      sourceCategory: isUntradableCombat ? 'dungeon' : 'crafting',
+      actionLabel: isUntradableCombat ? 'Equip / Expert Delivery / Glamour' : 'Equip / Market Board / Desynth',
+      actionDetail: isUntradableCombat
+        ? 'Untradable duty, raid, or quest equipment. Can be equipped, desynthesized, turned in for GC Seals, or stored in the Glamour Dresser.'
+        : 'Wearable crafted equipment. Can be equipped, desynthesized, or stored in the Glamour Dresser.',
+      actionType: 'equip',
+      isUnique: isUntradableCombat,
+      isUntradable: isUntradableCombat,
       isGlamourEligible: true,
       isArmoireEligible: false,
-      enhancedDescription: ITEM_CURATED_DESCRIPTIONS[n] || `Crafted equipment (iLv ${itemLevel}). Can be equipped, melded with materia, or traded on the Market Board.`,
+      enhancedDescription: ITEM_CURATED_DESCRIPTIONS[n] || `Wearable equipment (ilvl ${itemLevel}). Can be equipped, melded with materia, or stored in the Glamour Dresser.`,
       badgeClass: isDarkMode
         ? 'bg-amber-950/60 text-amber-300 border border-amber-500/40'
         : 'bg-amber-50 text-amber-800 border border-amber-200',
@@ -839,9 +1902,200 @@ function internalClassifyFFXIVItem(
     };
   }
 
-  // 12. FISHING & SEAFOOD GATHERING
+  // 12. MATERIA & CATALYSTS (strictly genuine materia, demimateria, cracked clusters, dark matter, carbonized matter, glamour prisms)
+  if (authenticCategory === 'Materia & Catalyst') {
+    // 12a. Actual Meldable Materia (exclude Demimateria)
+    if (/\bmateria\b/i.test(n) && !n.includes('demimateria')) {
+      return {
+        sourceOrigin: 'Spiritbonding / Materia Extraction',
+        sourceBadge: 'Materia',
+        sourceCategory: 'materia',
+        actionLabel: 'Meld to Gear / Advanced Melding',
+        actionDetail: 'Stat enhancement crystal. Meld into equipment sockets to boost combat, crafting, or gathering attributes.',
+        actionType: 'meld',
+        isUnique: false,
+        isUntradable: false,
+        isGlamourEligible: false,
+        isArmoireEligible: false,
+        enhancedDescription: ITEM_CURATED_DESCRIPTIONS[n] || 'Crystallized spirit energy used to enhance the secondary stats of compatible equipment.',
+        badgeClass: isDarkMode
+          ? 'bg-cyan-950/60 text-cyan-300 border border-cyan-500/30'
+          : 'bg-cyan-50 text-cyan-800 border border-cyan-200',
+        cardBorderClass: isDarkMode ? 'border-cyan-500/30' : 'border-cyan-200',
+        glowClass: '',
+      };
+    }
+
+    // 12b. Demimateria (Clear, Fieldcraft, Battlecraft, Mastercraft)
+    if (n.includes('demimateria')) {
+      const isClear = n.includes('clear demimateria');
+      return {
+        sourceOrigin: 'Item Desynthesis Catalyst',
+        sourceBadge: 'Demimateria',
+        sourceCategory: 'crafting',
+        actionLabel: isClear ? 'Sell to Vendor for Gil' : 'Master Crafting / Vendor / Market',
+        actionDetail: isClear
+          ? 'Crystallized residue from desynthesis that serves no crafting purpose and can be sold directly to vendors for Gil.'
+          : 'Recovered via equipment desynthesis. Used in master crafting recipes or sold on the Market Board.',
+        actionType: isClear ? 'vendor' : 'craft',
+        isUnique: false,
+        isUntradable: false,
+        isGlamourEligible: false,
+        isArmoireEligible: false,
+        enhancedDescription: ITEM_CURATED_DESCRIPTIONS[n] || `Crystallized matter recovered through item desynthesis (${name}).`,
+        badgeClass: isDarkMode
+          ? 'bg-amber-950/60 text-amber-300 border border-amber-500/30'
+          : 'bg-amber-50 text-amber-800 border border-amber-200',
+        cardBorderClass: isDarkMode ? 'border-amber-500/30' : 'border-amber-200',
+        glowClass: '',
+      };
+    }
+
+    // 12c. Cracked Clusters / Materia Exchange Tokens
+    if ((n.includes('cracked ') && (n.includes('cluster') || n.includes('crystal'))) || n.includes('mhachi matter') || n.includes('mhachi demimatter')) {
+      return {
+        sourceOrigin: 'Hunt Train / Duty Roulette Reward',
+        sourceBadge: 'Materia Token',
+        sourceCategory: 'materia',
+        actionLabel: 'Exchange at Materia Vendor',
+        actionDetail: 'Crystallized cluster that can be traded with a Materia vendor in major cities for high-grade combat, crafting, or gathering Materia.',
+        actionType: 'exchange',
+        isUnique: false,
+        isUntradable: true,
+        isGlamourEligible: false,
+        isArmoireEligible: false,
+        enhancedDescription: ITEM_CURATED_DESCRIPTIONS[n] || `Exchangeable cluster (${name}) traded at Materia vendors for your choice of Materia.`,
+        badgeClass: isDarkMode
+          ? 'bg-cyan-950/60 text-cyan-300 border border-cyan-500/30'
+          : 'bg-cyan-50 text-cyan-800 border border-cyan-200',
+        cardBorderClass: isDarkMode ? 'border-cyan-500/30' : 'border-cyan-200',
+        glowClass: '',
+      };
+    }
+
+    // 12d. Glamour Prism & Glamour Dispeller
+    if (n.includes('glamour prism') || n.includes('glamour dispeller')) {
+      return {
+        sourceOrigin: 'Glamour Dresser Catalyst',
+        sourceBadge: 'Glamour Catalyst',
+        sourceCategory: 'glamour',
+        actionLabel: 'Use at Glamour Dresser / Cast Glamour',
+        actionDetail: 'Used to project or remove equipment illusions and store items in the Glamour Dresser.',
+        actionType: 'glamour',
+        isUnique: false,
+        isUntradable: false,
+        isGlamourEligible: false,
+        isArmoireEligible: false,
+        enhancedDescription: ITEM_CURATED_DESCRIPTIONS[n] || `Catalyst (${name}) used to project or dispel equipment glamour appearances.`,
+        badgeClass: isDarkMode
+          ? 'bg-pink-950/60 text-pink-300 border border-pink-500/30'
+          : 'bg-pink-50 text-pink-800 border border-pink-200',
+        cardBorderClass: isDarkMode ? 'border-pink-500/30' : 'border-pink-200',
+        glowClass: '',
+      };
+    }
+
+    // 12e. Dark Matter & Carbonized Matter
+    return {
+      sourceOrigin: n.includes('dark matter') ? 'Equipment Repair Catalyst' : 'Legacy Melding Catalyst',
+      sourceBadge: n.includes('dark matter') ? 'Repair Catalyst' : 'Legacy Catalyst',
+      sourceCategory: 'crafting',
+      actionLabel: n.includes('dark matter') ? 'Repair Equipment (Self-Repair)' : 'Vendor / Legacy Catalyst',
+      actionDetail: n.includes('dark matter')
+        ? 'Catalyst consumed by Disciples of the Hand to repair damaged equipment up to 199% condition.'
+        : 'Obsolete catalyst formerly required to meld materia; can be sold to a vendor.',
+      actionType: n.includes('dark matter') ? 'use' : 'vendor',
+      isUnique: false,
+      isUntradable: false,
+      isGlamourEligible: false,
+      isArmoireEligible: false,
+      enhancedDescription: ITEM_CURATED_DESCRIPTIONS[n] || `Catalyst item (${name}).`,
+      badgeClass: isDarkMode
+        ? 'bg-slate-900 text-slate-300 border border-slate-700'
+        : 'bg-slate-100 text-slate-700 border border-slate-300',
+      cardBorderClass: isDarkMode ? 'border-slate-700' : 'border-slate-200',
+      glowClass: '',
+    };
+  }
+
+  // 13. FOOD, MEALS, POTIONS, TINCTURES & CONSUMABLE MEDICINES
+  if (authenticCategory === 'Food & Tincture') {
+    if (n === 'phoenix down') {
+      return {
+        sourceOrigin: 'Field & Dungeon Medicine',
+        sourceBadge: 'Revival Item',
+        sourceCategory: 'food',
+        actionLabel: 'Revive KO\'d Party Member',
+        actionDetail: 'Restores a KO\'d party member to life in dungeons, deep dungeons, and field operations. Stackable to 999 (Patch 7.3+).',
+        actionType: 'use',
+        isUnique: false,
+        isUntradable: false,
+        isGlamourEligible: false,
+        isArmoireEligible: false,
+        enhancedDescription: ITEM_CURATED_DESCRIPTIONS[n] || 'A sacred tuft of Phoenix plumage used to revive fallen allies.',
+        badgeClass: isDarkMode
+          ? 'bg-emerald-950/60 text-emerald-300 border border-emerald-500/30'
+          : 'bg-emerald-50 text-emerald-800 border border-emerald-200',
+        cardBorderClass: isDarkMode ? 'border-emerald-500/30' : 'border-emerald-200',
+        glowClass: '',
+      };
+    }
+
+    if (n.includes('durability draught')) {
+      return {
+        sourceOrigin: 'Alchemical Consumable',
+        sourceBadge: 'Utility Draught',
+        sourceCategory: 'food',
+        actionLabel: 'Use to Reduce Gear Wear',
+        actionDetail: 'Temporarily increases equipment wear resistance so gear loses durability more slowly.',
+        actionType: 'use',
+        isUnique: false,
+        isUntradable: false,
+        isGlamourEligible: false,
+        isArmoireEligible: false,
+        enhancedDescription: ITEM_CURATED_DESCRIPTIONS[n] || 'An alchemical draught that reduces equipment durability wear.',
+        badgeClass: isDarkMode
+          ? 'bg-emerald-950/60 text-emerald-300 border border-emerald-500/30'
+          : 'bg-emerald-50 text-emerald-800 border border-emerald-200',
+        cardBorderClass: isDarkMode ? 'border-emerald-500/30' : 'border-emerald-200',
+        glowClass: '',
+      };
+    }
+
+    const isTinctureOrPotion =
+      n.includes('tincture') ||
+      n.includes('gemdraught') ||
+      n.includes('potion') ||
+      n.includes('ether') ||
+      n.includes('elixir') ||
+      n.includes('cordial');
+
+    return {
+      sourceOrigin: isTinctureOrPotion ? 'Alchemist Concoction' : 'Culinarian Meal',
+      sourceBadge: isTinctureOrPotion ? 'Potion / Tincture' : 'Meal & Food',
+      sourceCategory: 'food',
+      actionLabel: isTinctureOrPotion ? 'Use in Combat / Gathering' : 'Eat for 30m Stat & EXP Buff',
+      actionDetail: isTinctureOrPotion
+        ? 'Alchemical potion or tincture that restores vitals or boosts primary attributes in combat.'
+        : 'Nourishing dish that grants Well Fed (+3% EXP) and attribute bonuses for 30 minutes.',
+      actionType: 'use',
+      isUnique: false,
+      isUntradable: false,
+      isGlamourEligible: false,
+      isArmoireEligible: false,
+      enhancedDescription: ITEM_CURATED_DESCRIPTIONS[n] || 'A nourishing consumable that grants Well Fed buffs or temporary attribute enhancements.',
+      badgeClass: isDarkMode
+        ? 'bg-emerald-950/60 text-emerald-300 border border-emerald-500/30'
+        : 'bg-emerald-50 text-emerald-800 border border-emerald-200',
+      cardBorderClass: isDarkMode ? 'border-emerald-500/30' : 'border-emerald-200',
+      glowClass: '',
+    };
+  }
+
+  // 14. FISHING & SEAFOOD GATHERING
   if (
-    cat.includes('seafood') ||
+    n.includes('sunrise tellin') ||
+    n.includes('black eel') ||
     n.includes('goby') ||
     n.includes('kelp') ||
     n.includes('salmon') ||
@@ -850,7 +2104,7 @@ function internalClassifyFFXIVItem(
     n.includes('squid') ||
     n.includes('shrimp') ||
     n.includes('clam') ||
-    n.includes('bass') ||
+    (n.includes('bass') && n !== 'bass ball') ||
     n.includes('bream') ||
     n.includes('cod') ||
     n.includes('herring') ||
@@ -876,61 +2130,94 @@ function internalClassifyFFXIVItem(
     };
   }
 
-  // 13. CRAFTING MATERIALS & REAGENTS (Leathers, Lumbers, Ingots, Cloths, Ores, Drops)
-  const isCraftingMat =
-    cat.includes('material') ||
-    cat.includes('craft') ||
-    n.includes('leather') ||
-    n.includes('lumber') ||
-    n.includes('log') ||
-    n.includes('ingot') ||
-    n.includes('ore') ||
-    n.includes('nugget') ||
-    n.includes('cloth') ||
-    n.includes('thread') ||
-    n.includes('yarn') ||
-    n.includes('silk') ||
-    n.includes('velvet') ||
-    n.includes('fleece') ||
-    n.includes('skin') ||
-    n.includes('hide') ||
-    n.includes('bone') ||
-    n.includes('horn') ||
-    n.includes('scale') ||
-    n.includes('sinew') ||
-    n.includes('blood') ||
-    n.includes('reagent') ||
-    n.includes('oil') ||
-    n.includes('glue') ||
-    n.includes('resin') ||
-    n.includes('sand') ||
-    n.includes('stone') ||
-    n.includes('gem') ||
-    n.includes('gemstone') ||
-    n.includes('crystal');
-
-  if (isCraftingMat) {
+  // 15. CRAFTING MATERIALS & REAGENTS (Leathers, Lumbers, Ingots, Cloths, Ores, Alkahests, Faded Copies, Bomb Ash, Clear Prism, Blade of Revelry)
+  if (authenticCategory === 'Crafting Material') {
     let jobBadge = 'Crafting Material';
     let jobAction = 'Crafting Recipe / Market';
 
-    if (n.includes('leather') || n.includes('skin') || n.includes('hide')) {
+    if (n.startsWith('faded copy of ')) {
+      jobBadge = 'Orchestrion Material';
+      jobAction = 'Alchemist Orchestrion Roll / Market';
+    } else if (n === 'clear prism') {
+      jobBadge = 'Glamour Base Material';
+      jobAction = 'Craft Glamour Prisms / Market';
+    } else if (n.includes('blade of revelry')) {
+      jobBadge = 'Trial Boss Material';
+      jobAction = 'Craft Susano Barding / Furnishings / Market';
+    } else if (n.includes('alkahest')) {
+      jobBadge = 'Alchemy Reagent';
+      jobAction = 'Alchemist Tincture Recipe / Market';
+    } else if (n === 'bomb ash') {
+      jobBadge = 'Smithing & Alchemy';
+      jobAction = 'Smelt Steel Ingot / Alchemist / Market';
+    } else if (n.includes('leather') || n.includes('skin') || n.includes('hide') || n.includes('sinew') || n.includes('flesh')) {
       jobBadge = 'Leather Craft';
       jobAction = 'Leatherworker Recipe / Market';
-    } else if (n.includes('lumber') || n.includes('log')) {
+    } else if (n.includes('lumber') || n.includes('log') || n.includes('branch') || n.includes('plank')) {
       jobBadge = 'Woodcraft';
       jobAction = 'Carpenter Recipe / Market';
-    } else if (n.includes('ingot') || n.includes('ore') || n.includes('nugget') || n.includes('rivet')) {
+    } else if (n.includes('ingot') || n.includes('ore') || n.includes('nugget') || n.includes('rivet') || n.includes('nails') || n.includes('square') || n.includes('brass rings') || n.includes('eikon mythrite')) {
       jobBadge = 'Smithing Craft';
       jobAction = 'Blacksmith / Armorer / Market';
-    } else if (n.includes('cloth') || n.includes('silk') || n.includes('yarn') || n.includes('thread') || n.includes('velvet')) {
+    } else if (n.includes('cloth') || n.includes('silk') || n.includes('yarn') || n.includes('thread') || n.includes('velvet') || n.includes('flax') || n.includes('fleece') || n.includes('moko grass') || n.includes('chocobo feather')) {
       jobBadge = 'Weaver Craft';
       jobAction = 'Weaver Recipe / Market';
-    } else if (n.includes('gem') || n.includes('stone') || n.includes('sand')) {
+    } else if (
+      n.includes('quartz') ||
+      n.includes('ametrine') ||
+      n.includes('aquamarine') ||
+      n.includes('heliodor') ||
+      n.includes('garnet') ||
+      n.includes('jade') ||
+      n.includes('zircon') ||
+      n.includes('goshenite') ||
+      n.includes('amethyst') ||
+      n.includes('peridot') ||
+      n.includes('rubellite') ||
+      n.includes('amber') ||
+      n.includes('obsidian') ||
+      n.includes('danburite') ||
+      n.includes('sunstone') ||
+      n.includes('malachite') ||
+      n.includes('sphene') ||
+      n.includes('fluorite') ||
+      n.includes('lapis lazuli') ||
+      n.includes('granite') ||
+      n.includes('whetstone') ||
+      n.includes('clear glass lens') ||
+      n.includes('eye of wind') ||
+      n.includes('marbled eye') ||
+      n.includes('sandworm fang') ||
+      n.includes('gem') ||
+      n.includes('stone') ||
+      n.includes('rock') ||
+      n.includes('sand')
+    ) {
       jobBadge = 'Goldsmith Craft';
       jobAction = 'Goldsmith Recipe / Market';
-    } else if (n.includes('reagent') || n.includes('oil') || n.includes('glue') || n.includes('water') || n.includes('solvent')) {
+    } else if (
+      n.includes('reagent') ||
+      n.includes('silex') ||
+      n.includes('cinnabar') ||
+      n.includes('enchanted ') ||
+      n.includes(' ink') ||
+      n.includes('glue') ||
+      n.includes('acidic secretions') ||
+      n.includes('morbol vine') ||
+      /\boil\b/i.test(n) ||
+      n.includes('water') ||
+      n.includes('solvent')
+    ) {
       jobBadge = 'Alchemy Reagent';
       jobAction = 'Alchemist Recipe / Market';
+    } else if (
+      n.includes('nutmeg') ||
+      n.includes('black pepper') ||
+      n.includes('sagolii sage') ||
+      n.includes('bird of elpis breast')
+    ) {
+      jobBadge = 'Cooking Ingredient';
+      jobAction = 'Culinarian Recipe / Market';
     }
 
     return {
@@ -938,13 +2225,13 @@ function internalClassifyFFXIVItem(
       sourceBadge: jobBadge,
       sourceCategory: 'crafting',
       actionLabel: jobAction,
-      actionDetail: 'Crafting component used in synthesis recipes or sold on the Market Board.',
+      actionDetail: 'Crafting component used in Disciple of the Hand synthesis recipes or sold on the Market Board.',
       actionType: 'craft',
       isUnique: false,
       isUntradable: false,
       isGlamourEligible: false,
       isArmoireEligible: false,
-      enhancedDescription: ITEM_CURATED_DESCRIPTIONS[n] || `Refined crafting material (${name}). Key component in Disciple of the Hand crafting recipes.`,
+      enhancedDescription: ITEM_CURATED_DESCRIPTIONS[n] || `Crafting material (${name}). Used in Disciple of the Hand crafting recipes.`,
       badgeClass: isDarkMode
         ? 'bg-[#181822] text-amber-300 border border-amber-900/50'
         : 'bg-amber-50 text-amber-800 border border-amber-200',
@@ -953,64 +2240,36 @@ function internalClassifyFFXIVItem(
     };
   }
 
-  // 14. MATERIA & CATALYSTS
-  if (cat.includes('materia') || n.includes('materia')) {
-    return {
-      sourceOrigin: 'Spiritbonding / Extraction',
-      sourceBadge: 'Materia',
-      sourceCategory: 'materia',
-      actionLabel: 'Meld to Gear / Advanced Melding',
-      actionDetail: 'Stat enhancement crystal. Meld into gear sockets to boost combat or crafting attributes.',
-      actionType: 'meld',
-      isUnique: false,
-      isUntradable: false,
-      isGlamourEligible: false,
-      isArmoireEligible: false,
-      enhancedDescription: ITEM_CURATED_DESCRIPTIONS[n] || 'Crystallized spirit energy used to enhance the secondary stats of compatible equipment.',
-      badgeClass: isDarkMode
-        ? 'bg-cyan-950/60 text-cyan-300 border border-cyan-500/30'
-        : 'bg-cyan-50 text-cyan-800 border border-cyan-200',
-      cardBorderClass: isDarkMode ? 'border-cyan-500/30' : 'border-cyan-200',
-      glowClass: '',
-    };
-  }
+  // 16. CURRENCY & SCRIP (Tomestones, Scrips, Certificates, Potsherds, Vouchers, Beast Tribe Tokens)
+  if (authenticCategory === 'Currency & Scrip') {
+    let badge = 'Currency & Scrip';
+    let action = 'Spend at Regional Vendors';
+    if (n.includes('certificate of commendation')) {
+      badge = 'Wondrous Tails';
+      action = 'Exchange with Khloe Aliapoh (Idyllshire)';
+    } else if (n.includes('potsherd')) {
+      badge = 'Dungeon Potsherd';
+      action = 'Exchange for Mounts / Rewards';
+    } else if (n.includes('titan mythrilshield') || n.includes('titan electrumshield') || n.includes('coral armband') || n.includes('sylphic goldleaf') || n.includes("amalj'ok") || n.includes('vanu whitebone') || n.includes('steel gil') || n.includes('carved kupo nut')) {
+      badge = 'Allied Society Token';
+      action = 'Exchange at Allied Society Vendor';
+    } else if (n.includes('voucher') || n.includes('rising token') || n.includes('certificate of collaboration')) {
+      badge = 'Event Voucher';
+      action = 'Exchange with Recompense Officer / Vendor';
+    }
 
-  // 15. FOOD & TINCTURES
-  if (cat.includes('food') || cat.includes('meal') || cat.includes('potion') || cat.includes('tincture')) {
-    return {
-      sourceOrigin: 'Culinarian / Alchemist Craft',
-      sourceBadge: 'Consumable Buff',
-      sourceCategory: 'food',
-      actionLabel: 'Consume for Stat Buff',
-      actionDetail: 'Consumable dish or tincture. Provides substantial primary/secondary stat enhancements for combat encounters.',
-      actionType: 'use',
-      isUnique: false,
-      isUntradable: false,
-      isGlamourEligible: false,
-      isArmoireEligible: false,
-      enhancedDescription: ITEM_CURATED_DESCRIPTIONS[n] || 'A nourishing consumable that grants Well Fed buffs or temporary attribute enhancements.',
-      badgeClass: isDarkMode
-        ? 'bg-emerald-950/60 text-emerald-300 border border-emerald-500/30'
-        : 'bg-emerald-50 text-emerald-800 border border-emerald-200',
-      cardBorderClass: isDarkMode ? 'border-emerald-500/30' : 'border-emerald-200',
-      glowClass: '',
-    };
-  }
-
-  // 16. CURRENCY & SCRIP
-  if (cat.includes('currency') || cat.includes('scrip') || n.includes('scrip') || n.includes('poetics') || n.includes('voucher') || n.includes('nuts')) {
     return {
       sourceOrigin: 'In-Game Exchange Currency',
-      sourceBadge: 'Currency & Scrip',
+      sourceBadge: badge,
       sourceCategory: 'tomestone',
-      actionLabel: 'Spend at Regional Vendors',
-      actionDetail: 'Trade currency used to purchase endgame items, mastercraft books, or gear augmentation materials.',
+      actionLabel: action,
+      actionDetail: 'Trade currency or certificate used to purchase special rewards, mounts, or gear.',
       actionType: 'exchange',
       isUnique: false,
-      isUntradable: true,
+      isUntradable: !n.includes('cascadier'),
       isGlamourEligible: false,
       isArmoireEligible: false,
-      enhancedDescription: ITEM_CURATED_DESCRIPTIONS[n] || 'Standard trade currency for specialized merchant exchanges across Eorzea.',
+      enhancedDescription: ITEM_CURATED_DESCRIPTIONS[n] || 'Standard trade currency or voucher for specialized merchant exchanges.',
       badgeClass: isDarkMode
         ? 'bg-amber-950/60 text-amber-300 border border-amber-500/30'
         : 'bg-amber-50 text-amber-800 border border-amber-200',
@@ -1019,24 +2278,168 @@ function internalClassifyFFXIVItem(
     };
   }
 
-  // 17. GENERAL WEAPON OR GEAR FALLBACK
-  if (cat.includes('gear') || equipLevel > 0) {
+  // 16b. GIL COINS & DEEP DUNGEON AETHERPOOL GRIPS
+  if (/\b(allagan|nightworld)\s+(tin|bronze|silver|gold|platinum)\s+piece\b/i.test(n)) {
     return {
-      sourceOrigin: 'Equipment & Glamour',
-      sourceBadge: 'Equipment',
-      sourceCategory: 'dungeon',
-      actionLabel: 'Equip / Glamour / Expert Delivery',
-      actionDetail: 'Equippable armor or weapon. Can be equipped, placed in Glamour Dresser, or traded to GC.',
-      actionType: 'equip',
+      sourceOrigin: 'Vendor Currency / Treasure Coin',
+      sourceBadge: 'Gil Coin',
+      sourceCategory: 'miscellany',
+      actionLabel: 'Sell to Vendor for Gil',
+      actionDetail: 'Treasure coin with no crafting or combat utility. Sell to any NPC merchant or Retainer to convert into Gil.',
+      actionType: 'vendor',
       isUnique: false,
       isUntradable: false,
-      isGlamourEligible: true,
+      isGlamourEligible: false,
       isArmoireEligible: false,
-      enhancedDescription: ITEM_CURATED_DESCRIPTIONS[n] || `Wearable equipment (iLv ${itemLevel}). Suitable for combat, glamour, or Grand Company turn-in.`,
+      enhancedDescription: ITEM_CURATED_DESCRIPTIONS[n] || `Valuable antique coin (${name}) exchanged directly with NPC merchants for Gil.`,
       badgeClass: isDarkMode
-        ? 'bg-[#0B101B] text-slate-300 border border-slate-700'
-        : 'bg-slate-100 text-slate-700 border border-slate-300',
-      cardBorderClass: isDarkMode ? 'border-slate-800' : 'border-slate-200',
+        ? 'bg-amber-950/60 text-amber-300 border border-amber-500/35'
+        : 'bg-amber-50 text-amber-800 border border-amber-200',
+      cardBorderClass: isDarkMode ? 'border-amber-500/30' : 'border-amber-200',
+      glowClass: '',
+    };
+  }
+
+  if (n.includes('aetherpool grip')) {
+    return {
+      sourceOrigin: 'Deep Dungeon Exchange',
+      sourceBadge: 'Aetherpool Grip',
+      sourceCategory: 'special',
+      actionLabel: 'Trade with Confederate / E-Una-Kotor',
+      actionDetail: 'Consolidated Aetherpool token from Palace of the Dead or Heaven-on-High. Exchange for Padjali/Kinna/Empyrean weapons or furniture.',
+      actionType: 'exchange',
+      isUnique: false,
+      isUntradable: true,
+      isGlamourEligible: false,
+      isArmoireEligible: false,
+      enhancedDescription: ITEM_CURATED_DESCRIPTIONS[n] || `Deep Dungeon weapon token (${name}) exchanged at the entrance NPC.`,
+      badgeClass: isDarkMode
+        ? 'bg-cyan-950/60 text-cyan-300 border border-cyan-500/35'
+        : 'bg-cyan-50 text-cyan-800 border border-cyan-200',
+      cardBorderClass: isDarkMode ? 'border-cyan-500/30' : 'border-cyan-200',
+      glowClass: '',
+    };
+  }
+
+  // 17. SPECIFIC MISCELLANY (Bozja Field Notes, Forgotten Fragments, Deep Dungeon Sacks, Fishing Bait, Gysahl Greens, Minions)
+  if (n.startsWith('field notes on ')) {
+    return {
+      sourceOrigin: 'Bozjan Southern Front / Zadnor',
+      sourceBadge: 'Bozja Field Record',
+      sourceCategory: 'miscellany',
+      actionLabel: 'Use to Register Field Record',
+      actionDetail: 'Bozjan resistance dossier. Use to unlock its lore entry in your Field Record.',
+      actionType: 'use',
+      isUnique: false,
+      isUntradable: true,
+      isGlamourEligible: false,
+      isArmoireEligible: false,
+      enhancedDescription: `Bozjan Field Record entry (${name}). Use to register in your Save the Queen collection.`,
+      badgeClass: isDarkMode ? 'bg-indigo-950/60 text-indigo-300 border border-indigo-500/30' : 'bg-indigo-50 text-indigo-800 border border-indigo-200',
+      cardBorderClass: isDarkMode ? 'border-indigo-500/30' : 'border-indigo-200',
+      glowClass: '',
+    };
+  }
+
+  if (n.startsWith('forgotten fragment of ')) {
+    return {
+      sourceOrigin: 'Bozjan Southern Front / Zadnor',
+      sourceBadge: 'Bozja Lost Action',
+      sourceCategory: 'miscellany',
+      actionLabel: 'Appraise at Resistance Historian',
+      actionDetail: 'Unappraised crystal fragment from Bozja/Zadnor. Appraise with the Resistance Historian for Lost Actions.',
+      actionType: 'exchange',
+      isUnique: false,
+      isUntradable: false,
+      isGlamourEligible: false,
+      isArmoireEligible: false,
+      enhancedDescription: `Forgotten Fragment (${name}) containing Lost Actions for Bozjan field operations.`,
+      badgeClass: isDarkMode ? 'bg-indigo-950/60 text-indigo-300 border border-indigo-500/30' : 'bg-indigo-50 text-indigo-800 border border-indigo-200',
+      cardBorderClass: isDarkMode ? 'border-indigo-500/30' : 'border-indigo-200',
+      glowClass: '',
+    };
+  }
+
+  if (n.includes('-trimmed sack') || n.includes('-haloed sack')) {
+    return {
+      sourceOrigin: 'Deep Dungeon Accursed Hoard',
+      sourceBadge: 'Accursed Hoard',
+      sourceCategory: 'miscellany',
+      actionLabel: 'Appraise at Expedition Bishop',
+      actionDetail: 'Sealed treasure sack recovered from the Accursed Hoard. Take to the Expedition Bishop to appraise.',
+      actionType: 'exchange',
+      isUnique: false,
+      isUntradable: true,
+      isGlamourEligible: false,
+      isArmoireEligible: false,
+      enhancedDescription: `Sealed Accursed Hoard treasure sack (${name}) from Palace of the Dead / Heaven-on-High.`,
+      badgeClass: isDarkMode ? 'bg-amber-950/60 text-amber-300 border border-amber-500/30' : 'bg-amber-50 text-amber-800 border border-amber-200',
+      cardBorderClass: isDarkMode ? 'border-amber-500/30' : 'border-amber-200',
+      glowClass: '',
+    };
+  }
+
+  if (
+    n === 'stem borer' ||
+    n === 'honey worm' ||
+    n === 'spoon worm' ||
+    n === 'bass ball' ||
+    n === 'rat tail' ||
+    n === 'little worm' ||
+    /\b(worm|leech|maggot|lugworm|krill|minnow|jig|lure|bait)\b/i.test(n)
+  ) {
+    return {
+      sourceOrigin: 'Fisher Tackle & Bait',
+      sourceBadge: 'Fishing Bait',
+      sourceCategory: 'gathering',
+      actionLabel: 'Move to Bait Bag / Vendor',
+      actionDetail: 'Freshwater or saltwater fishing bait used by Fishers to catch region-specific fish.',
+      actionType: 'use',
+      isUnique: false,
+      isUntradable: false,
+      isGlamourEligible: false,
+      isArmoireEligible: false,
+      enhancedDescription: `Fishing bait (${name}) used by Disciples of the Land to attract fish.`,
+      badgeClass: isDarkMode ? 'bg-teal-950/60 text-teal-300 border border-teal-500/30' : 'bg-teal-50 text-teal-800 border border-teal-200',
+      cardBorderClass: isDarkMode ? 'border-teal-500/30' : 'border-teal-200',
+      glowClass: '',
+    };
+  }
+
+  if (n.includes('gysahl greens')) {
+    return {
+      sourceOrigin: 'Chocobo Companion Supply',
+      sourceBadge: 'Companion Greens',
+      sourceCategory: 'miscellany',
+      actionLabel: 'Use to Summon Chocobo (30m)',
+      actionDetail: 'Summons your Chocobo companion to fight alongside you in the open world for 30 minutes.',
+      actionType: 'use',
+      isUnique: false,
+      isUntradable: false,
+      isGlamourEligible: false,
+      isArmoireEligible: false,
+      enhancedDescription: 'Crisp, aromatic greens grown in the Black Shroud. Calls your Chocobo companion to your side.',
+      badgeClass: isDarkMode ? 'bg-emerald-950/60 text-emerald-300 border border-emerald-500/30' : 'bg-emerald-50 text-emerald-800 border border-emerald-200',
+      cardBorderClass: isDarkMode ? 'border-emerald-500/30' : 'border-emerald-200',
+      glowClass: '',
+    };
+  }
+
+  if (n.includes('wakesoul buggy') || n.includes('wakeshroom')) {
+    return {
+      sourceOrigin: 'Collectible Minion / Mount',
+      sourceBadge: 'Minion / Mount',
+      sourceCategory: 'special',
+      actionLabel: 'Use to Unlock / Market Board',
+      actionDetail: 'Summonable minion or mount key. Use to add to your collection or sell on the Market Board.',
+      actionType: 'use',
+      isUnique: false,
+      isUntradable: false,
+      isGlamourEligible: false,
+      isArmoireEligible: false,
+      enhancedDescription: `Collectible companion or mount item (${name}).`,
+      badgeClass: isDarkMode ? 'bg-purple-950/60 text-purple-300 border border-purple-500/30' : 'bg-purple-50 text-purple-800 border border-purple-200',
+      cardBorderClass: isDarkMode ? 'border-purple-500/30' : 'border-purple-200',
       glowClass: '',
     };
   }
@@ -1053,7 +2456,7 @@ function internalClassifyFFXIVItem(
     isUntradable: !rawTradable,
     isGlamourEligible: false,
     isArmoireEligible: false,
-    enhancedDescription: ITEM_CURATED_DESCRIPTIONS[n] || `Final Fantasy XIV item (${name}).`,
+    enhancedDescription: ITEM_CURATED_DESCRIPTIONS[n] || '',
     badgeClass: isDarkMode
       ? 'bg-[#07090E] text-slate-400 border border-cyan-950/80'
       : 'bg-slate-100 text-slate-600 border border-slate-200',
@@ -1075,10 +2478,11 @@ export function classifyFFXIVItem(
   rawTradable?: boolean,
   isHQ: boolean = false,
   isDarkMode: boolean = true,
-  explicitPatch?: string | number
+  explicitPatch?: string | number,
+  description?: string
 ): FFXIVClassification {
-  const authenticCategory = getAuthenticCategory(name, categoryInput, itemLevel, equipLevel);
-  const base = internalClassifyFFXIVItem(name, categoryInput, itemLevel, equipLevel, rawTradable, isHQ, isDarkMode);
+  const authenticCategory = getAuthenticCategory(name, categoryInput, itemLevel, equipLevel, description);
+  const base = internalClassifyFFXIVItem(name, authenticCategory, itemLevel, equipLevel, rawTradable, isHQ, isDarkMode);
   const relicInfo = identifyRelicWeapon(name);
   const expAndPatch = relicInfo
     ? { expansion: relicInfo.expansion, patchVersion: relicInfo.patchVersion }
@@ -1100,13 +2504,14 @@ export function classifyFFXIVItem(
 export function enrichItemWithClassification(item: FFXIVItem, isDarkMode: boolean = true): FFXIVItem {
   const classification = classifyFFXIVItem(
     item.name,
-    item.category,
+    item.uiCategory || item.category,
     item.itemLevel,
     item.equipLevel,
     item.utility?.marketBoard?.isTradable,
     item.canBeHQ,
     isDarkMode,
-    item.utility?.patchVersion
+    item.utility?.patchVersion,
+    item.description
   );
 
   return {
@@ -1121,7 +2526,7 @@ export function enrichItemWithClassification(item: FFXIVItem, isDarkMode: boolea
       sourceBadge: classification.sourceBadge,
       actionLabel: classification.actionLabel,
       actionDetail: classification.actionDetail,
-      isUnique: classification.isUnique,
+      isUnique: isExplicitlyNonUniqueItem(item.name, item.id) ? false : classification.isUnique,
       isUntradable: classification.isUntradable,
       isGlamourEligible: classification.isGlamourEligible,
       isArmoireEligible: classification.isArmoireEligible,
@@ -1130,8 +2535,276 @@ export function enrichItemWithClassification(item: FFXIVItem, isDarkMode: boolea
       marketBoard: {
         ...item.utility?.marketBoard,
         isTradable: !classification.isUntradable,
-        marketEstimateGil: classification.isUntradable ? 0 : (item.utility?.marketBoard?.marketEstimateGil || 0),
+        marketEstimateGil:
+          classification.isUntradable || !item.utility?.marketBoard?.isLiveUniversalis
+            ? 0
+            : item.utility?.marketBoard?.marketEstimateGil || 0,
+        isLiveUniversalis:
+          classification.isUntradable ? false : Boolean(item.utility?.marketBoard?.isLiveUniversalis),
       },
     },
   };
+}
+
+/**
+ * Determines whether an item is actual equippable FFXIV gear (weapons, armor, accessories, tools, shields)
+ * that legitimately carries an Item Level and can accumulate spiritbond.
+ * Excludes soul crystals, gear coffers, consumables, medicines, manuals, currencies, materials, and miscellany.
+ */
+export function isActualEquippableGear(
+  name?: string,
+  category?: string,
+  equipLevel?: number,
+  description?: string
+): boolean {
+  const n = (name || '').trim().toLowerCase();
+  const cat = (category || '').trim().toLowerCase();
+  const desc = (description || '').trim().toLowerCase();
+
+  if (
+    n.startsWith('soul of the ') ||
+    /\bcoffer\b/i.test(n) ||
+    n.includes('barding') ||
+    n.includes('manual') ||
+    n.includes('tonic') ||
+    n.includes('draught') ||
+    n.includes('potion') ||
+    n.includes('tincture') ||
+    n.includes('gemdraught') ||
+    n.includes('elixir') ||
+    n.includes('cordial') ||
+    n === 'phoenix down' ||
+    n.includes('orchestrion') ||
+    n.startsWith('faded copy of ') ||
+    n.includes('aetheryte ticket') ||
+    n.includes('vip card') ||
+    n.startsWith('field notes on ') ||
+    n.startsWith('forgotten fragment of ') ||
+    n.includes('-trimmed sack') ||
+    n.includes('-haloed sack') ||
+    n.includes('aetherpool grip') ||
+    n.includes('gysahl greens') ||
+    /\b(allagan|nightworld)\s+(tin|bronze|silver|gold|platinum)\s+piece\b/i.test(n)
+  ) {
+    return false;
+  }
+
+  if (
+    cat === 'food & tincture' ||
+    cat === 'crafting material' ||
+    cat === 'materia & catalyst' ||
+    cat === 'housing & furnishing' ||
+    cat === 'music & orchestrion' ||
+    cat === 'raid totem & token' ||
+    cat === 'relic weapon material' ||
+    cat === 'currency & scrip' ||
+    cat === 'miscellany & salvage' ||
+    isExplicitNonGearUICategory(cat)
+  ) {
+    return false;
+  }
+
+  if (
+    n &&
+    (isFoodOrMedicineItem(n, category, description) ||
+      isRelicMaterialByName(n) ||
+      isRaidTokenOrTotemByName(n) ||
+      isGenuineMateriaOrCatalyst(n, category) ||
+      isOrchestrionRollItem(n, category, description) ||
+      isHousingFurnishingItem(n, category, description) ||
+      desc.includes('denomination currency') ||
+      desc.includes('currency minted') ||
+      desc.includes('summon and dismiss') ||
+      desc.includes('processed bait'))
+  ) {
+    return false;
+  }
+
+  if (category === 'Gear & Glamour' || isWearableUICategory(cat)) {
+    return true;
+  }
+
+  if (n && (identifyRelicWeapon(name || '') || isGearOrWeaponByName(n, 1, equipLevel || 0, category || '', description || ''))) {
+    return true;
+  }
+
+  return false;
+}
+
+/**
+ * Determines whether an item should display an "ilvl" badge beneath/beside its name.
+ * Only actual equippable gear (weapons, armor, accessories, tools, shields) returns true.
+ */
+export function shouldShowItemLevel(
+  itemLevel?: number,
+  category?: string,
+  name?: string,
+  equipLevel?: number,
+  description?: string
+): boolean {
+  const ilvl = Number(itemLevel) || 0;
+  if (ilvl <= 0) return false;
+  return isActualEquippableGear(name, category, equipLevel, description);
+}
+
+/**
+ * Items whose Unique restriction was removed in recent FFXIV patches (e.g., Phoenix Down in Patch 7.3,
+ * now stackable to 999), overriding stale cached or legacy third-party catalog flags.
+ */
+export function isExplicitlyNonUniqueItem(name?: string, itemId?: number): boolean {
+  const n = (name || '').trim().toLowerCase();
+  return itemId === 4570 || n === 'phoenix down';
+}
+
+/**
+ * Determines whether an item cannot be sold to NPC vendors in FFXIV
+ * (Allagan Tomestone gear, Raid/Alliance Raid gear, Relic weapons & materials, Bozjan armor,
+ * Soul Crystals, Raid tokens/currencies/scrips, GC Squadron manuals/tonics, Tickets/VIP cards,
+ * and items flagged Unsellable).
+ */
+export function isVendorUnsellableItem(
+  name?: string,
+  category?: string,
+  sourceCategory?: string,
+  sourceBadge?: string,
+  isUntradable?: boolean,
+  description?: string
+): boolean {
+  const n = (name || '').trim().toLowerCase();
+  const desc = (description || '').trim().toLowerCase();
+
+  if (
+    n === 'allagan bronze piece' ||
+    n === 'allagan silver piece' ||
+    n === 'allagan gold piece' ||
+    n === 'allagan platinum piece' ||
+    n.includes('clear demimateria')
+  ) {
+    return false;
+  }
+
+  if (
+    desc.includes('unsellable') ||
+    desc.includes('cannot be sold') ||
+    desc.includes('cannot be traded or sold')
+  ) {
+    return true;
+  }
+
+  if (
+    sourceCategory === 'relic' ||
+    sourceCategory === 'tomestone' ||
+    sourceCategory === 'raid_token' ||
+    sourceCategory === 'currency' ||
+    sourceCategory === 'special'
+  ) {
+    return true;
+  }
+
+  if (
+    sourceBadge === 'Tomestone Gear' ||
+    sourceBadge === 'Bozjan Armor' ||
+    sourceBadge === 'Soul Crystal' ||
+    sourceBadge === 'Relic Material'
+  ) {
+    return true;
+  }
+
+  if (
+    category === 'Raid Totem & Token' ||
+    category === 'Relic Weapon Material' ||
+    category === 'Currency & Scrip' ||
+    category === 'Custom Delivery & Quest'
+  ) {
+    return true;
+  }
+
+  if (name && identifyRelicWeapon(name)) {
+    return true;
+  }
+
+  // Tomestone gear, Savage/Normal/Alliance Raid gear, Bozjan gear, Soul Crystals, and GC/Event untradables
+  if (
+    n.startsWith('soul of the ') ||
+    n.includes('historia') ||
+    n.includes('neo kingdom') ||
+    n.includes('quetzalli') ||
+    n.includes('credendum') ||
+    n.includes('lunar envoy') ||
+    n.includes("radiant's") ||
+    n.includes('radiant ') ||
+    n.includes('moonward') ||
+    n.includes('cryptlurker') ||
+    n.includes('crystarium') ||
+    n.includes('deepshadow') ||
+    n.includes('phantasmagoria') ||
+    n.includes('ronkan') ||
+    n.includes('scaevan') ||
+    n.includes('ryumyaku') ||
+    n.includes('lost allagan') ||
+    n.includes('shire ') ||
+    n.includes("shire'") ||
+    n.includes('hailstorm') ||
+    n.includes('ironworks') ||
+    /\b(noct|evenstar|daystar|auroral|gloam|astral|burtgang|glanzfaust|conqueror|liberator|rosenbogen|yagrush|laevateinn|vajra)\b/i.test(n) ||
+    n.includes('book of spades') ||
+    n.includes('book of diamonds') ||
+    n.includes('wall of crags') ||
+    n.includes('bygone') ||
+    n.includes('mnemonic') ||
+    n.startsWith('omega ') ||
+    n.startsWith('gordian ') ||
+    n.startsWith('midan ') ||
+    n.startsWith('alexandrian ') ||
+    n.startsWith('genji ') ||
+    n.startsWith('diamond ') ||
+    n.startsWith('omicron') ||
+    n.startsWith('eden') ||
+    n.startsWith('asphodelos') ||
+    n.startsWith('abyssos') ||
+    n.startsWith('anabaseios') ||
+    n.includes('light-heavy') ||
+    n.includes('cruiserweight') ||
+    n.includes('dark horse') ||
+    n.startsWith('yafaemi ') ||
+    n.startsWith('ivalician ') ||
+    n.startsWith('alliance ') ||
+    n.startsWith('yorha') ||
+    n.startsWith('theogonic') ||
+    n.includes('aglaia') ||
+    n.includes('euphrosyne') ||
+    n.includes('thaleia') ||
+    n.includes('ark angel') ||
+    n.includes('high allagan') ||
+    n.includes('dreadwyrm') ||
+    n.includes('bozjan ') ||
+    n.includes("law's order") ||
+    n.includes("blade's ") ||
+    n.includes('squadron ') ||
+    n.includes('company-issue') ||
+    n.includes('aetheryte ticket') ||
+    n.includes('vip card') ||
+    n.includes('aetherpool') ||
+    n.includes('potsherd') ||
+    n.includes('field notes') ||
+    n.includes('forgotten fragment') ||
+    n.includes('timeworn artifact') ||
+    n.includes('raw emotion') ||
+    n.includes('singing cluster') ||
+    n.includes('crystal sand')
+  ) {
+    return true;
+  }
+
+  // Augmented untradable endgame gear (Poetics / Tomestone / Savage upgrades)
+  if (isUntradable && category === 'Gear & Glamour' && (n.startsWith('augmented ') || n.includes('glamour'))) {
+    return true;
+  }
+
+  // Cosmetic/Event/Armoire glamour items that are untradable
+  if (isUntradable && n.includes('replica ')) {
+    return true;
+  }
+
+  return false;
 }

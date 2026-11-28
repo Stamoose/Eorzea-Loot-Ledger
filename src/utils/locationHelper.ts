@@ -5,7 +5,9 @@ export interface LocationQuantity {
   label: string;
   quantity: number;
   isRetainer?: boolean;
+  retainerId?: string;
   retainerName?: string;
+  containerLabel?: string;
   slotIndex?: number;
 }
 
@@ -25,6 +27,7 @@ export const STORAGE_LOCATION_NAMES: Record<StorageLocation, string> = {
   retainer_8: 'Retainer 8',
   retainer_9: 'Retainer 9',
   retainer_10: 'Retainer 10',
+  retainer_equipped: 'Retainer (Equipped)',
   armory_chest: 'Armory Chest',
   equipped: 'Equipped Gear',
   glamour_dresser: 'Glamour Dresser',
@@ -32,20 +35,62 @@ export const STORAGE_LOCATION_NAMES: Record<StorageLocation, string> = {
   fc_chest: 'Free Company Chest',
 };
 
+export function cleanRetainerDisplayName(rawName?: string): string | undefined {
+  const trimmed = rawName?.trim();
+  if (
+    trimmed &&
+    !trimmed.includes('Span<') &&
+    !trimmed.includes('System.') &&
+    trimmed.toLowerCase() !== 'null'
+  ) {
+    return trimmed;
+  }
+  return undefined;
+}
+
+export function formatSlotLocationLabel(slot: Pick<InventorySlot, 'location' | 'retainerId' | 'retainerName' | 'containerLabel'>): string {
+  const cleanRName = cleanRetainerDisplayName(slot.retainerName);
+  if (slot.location === 'retainer_equipped') {
+    if (slot.containerLabel && slot.containerLabel.trim()) {
+      return slot.containerLabel.trim();
+    }
+    if (cleanRName) return `${cleanRName} (Equipped)`;
+    if (slot.retainerId && /^retainer_([1-9]|10)$/.test(slot.retainerId)) {
+      return `Retainer ${slot.retainerId.replace('retainer_', '')} (Equipped)`;
+    }
+    return STORAGE_LOCATION_NAMES.retainer_equipped;
+  }
+  if (cleanRName) {
+    return `Retainer: ${cleanRName}`;
+  }
+  return STORAGE_LOCATION_NAMES[slot.location] || slot.location;
+}
+
 /**
  * Returns a detailed location breakdown of where an item is stored across all inventory slots
  */
-export function getItemLocations(inventory: InventorySlot[], itemId: number): LocationQuantity[] {
-  const matchingSlots = inventory.filter((s) => s.itemId === itemId);
+export function getItemLocations(
+  inventory: InventorySlot[],
+  itemId: number,
+  itemName?: string
+): LocationQuantity[] {
+  const normalizedName = itemName?.trim().toLowerCase();
+  const matchingSlots = inventory.filter(
+    (s) =>
+      s.itemId === itemId ||
+      (normalizedName && s.item?.name?.trim().toLowerCase() === normalizedName)
+  );
   const locationMap = new Map<string, LocationQuantity>();
 
   for (const slot of matchingSlots) {
-    const rawRName = slot.retainerName?.trim();
-    const cleanRName = (rawRName && !rawRName.includes('Span<') && !rawRName.includes('System.') && rawRName.toLowerCase() !== 'null') ? rawRName : undefined;
-    const locKey = cleanRName ? `retainer_${cleanRName}` : slot.location;
-    const baseLabel = cleanRName
-      ? `Retainer: ${cleanRName}`
-      : STORAGE_LOCATION_NAMES[slot.location] || slot.location;
+    const cleanRName = cleanRetainerDisplayName(slot.retainerName);
+    const isRetainerEquipped = slot.location === 'retainer_equipped';
+    const locKey = isRetainerEquipped
+      ? `retainer_equipped_${cleanRName || slot.retainerId || 'unknown'}`
+      : cleanRName
+        ? `retainer_${cleanRName}`
+        : slot.location;
+    const baseLabel = formatSlotLocationLabel(slot);
 
     if (locationMap.has(locKey)) {
       const existing = locationMap.get(locKey)!;
@@ -56,7 +101,9 @@ export function getItemLocations(inventory: InventorySlot[], itemId: number): Lo
         label: baseLabel,
         quantity: slot.quantity,
         isRetainer: !!cleanRName || slot.location.startsWith('retainer_'),
+        retainerId: slot.retainerId,
         retainerName: cleanRName,
+        containerLabel: slot.containerLabel,
         slotIndex: slot.slotIndex,
       });
     }
@@ -69,6 +116,11 @@ export function getItemLocations(inventory: InventorySlot[], itemId: number): Lo
  * Helper to get a color styling for a storage location chip
  */
 export function getLocationBadgeStyle(location: StorageLocation, isRetainer: boolean, isDarkMode: boolean): string {
+  if (location === 'retainer_equipped') {
+    return isDarkMode
+      ? 'bg-violet-950/80 text-violet-300 border-violet-500/40 shadow-[0_0_8px_rgba(139,92,246,0.2)]'
+      : 'bg-violet-50 text-violet-800 border-violet-200';
+  }
   if (isRetainer) {
     return isDarkMode
       ? 'bg-indigo-950/80 text-indigo-300 border-indigo-500/40 shadow-[0_0_8px_rgba(99,102,241,0.2)]'

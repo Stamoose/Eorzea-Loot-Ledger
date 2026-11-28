@@ -2,17 +2,19 @@
 // Supports Zodiac (ARR), Anima (HW), Eureka (SB), Resistance (ShB), Manderville (EW)
 
 export interface RelicWeaponInfo {
-  series: 'Zodiac (ARR)' | 'Anima (HW)' | 'Eureka (SB)' | 'Resistance (ShB)' | 'Manderville (EW)';
+  series: 'Zodiac (ARR)' | 'Anima (HW)' | 'Eureka (SB)' | 'Resistance (ShB)' | 'Manderville (EW)' | 'Phantom (DT)';
   step: number;
   totalSteps: number;
   stepName: string;
   isComplete: boolean;
+  isReplica?: boolean;
   baseJob: string;
   badgeLabel: string;
   expansion: 'A Realm Reborn' | 'Heavensward' | 'Stormblood' | 'Shadowbringers' | 'Endwalker' | 'Dawntrail';
   patchVersion: string;
   nextStepName?: string;
   nextMaterials?: string;
+  nextProjectId?: string;
 }
 
 // Resistance Weapons (Shadowbringers Lv. 80 - Bozja / Zadnor)
@@ -91,7 +93,6 @@ const RESISTANCE_FINAL_WEAPONS: Record<string, { job: string }> = {
   "blade's fealty": { job: 'Dragoon' },
   "blade's subtlety": { job: 'Ninja' },
   "blade's breath": { job: 'Samurai' },
-  "blade's finesse": { job: 'Reaper' },
   "blade's muse": { job: 'Bard' },
   "blade's voice": { job: 'Machinist' },
   "blade's epiphany": { job: 'Dancer' },
@@ -100,22 +101,346 @@ const RESISTANCE_FINAL_WEAPONS: Record<string, { job: string }> = {
   "blade's acuity": { job: 'Red Mage' },
 };
 
+export const JOB_NAME_TO_CODE: Record<string, string> = {
+  Paladin: 'PLD',
+  Warrior: 'WAR',
+  'Dark Knight': 'DRK',
+  Gunbreaker: 'GNB',
+  'White Mage': 'WHM',
+  Scholar: 'SCH',
+  Astrologian: 'AST',
+  Sage: 'SGE',
+  Monk: 'MNK',
+  Dragoon: 'DRG',
+  Ninja: 'NIN',
+  Samurai: 'SAM',
+  Reaper: 'RPR',
+  Viper: 'VPR',
+  Bard: 'BRD',
+  Machinist: 'MCH',
+  Dancer: 'DNC',
+  'Black Mage': 'BLM',
+  Summoner: 'SMN',
+  'Red Mage': 'RDM',
+  Pictomancer: 'PCT',
+};
+
+const WEAPON_TYPE_TO_JOB: [string, string][] = [
+  ['kite shield', 'Paladin'],
+  ['shield', 'Paladin'],
+  ['bastard sword', 'Paladin'],
+  ['broadsword', 'Paladin'],
+  ['sword', 'Paladin'],
+  ['curtana', 'Paladin'],
+  ['almace', 'Paladin'],
+  ['aettir', 'Paladin'],
+  ['galatyn', 'Paladin'],
+  ['battleaxe', 'Warrior'],
+  ['labrys', 'Warrior'],
+  ['bardiche', 'Warrior'],
+  ['axe', 'Warrior'],
+  ['bravura', 'Warrior'],
+  ['ukonvasara', 'Warrior'],
+  ['minos', 'Warrior'],
+  ['farsha', 'Warrior'],
+  ['greatsword', 'Dark Knight'],
+  ['zweihander', 'Dark Knight'],
+  ['guillotine', 'Dark Knight'],
+  ['nothung', 'Dark Knight'],
+  ['cronus', 'Dark Knight'],
+  ['caladbolg', 'Dark Knight'],
+  ['gunblade', 'Gunbreaker'],
+  ['manatrigger', 'Gunbreaker'],
+  ['bayonet', 'Gunbreaker'],
+  ['white mage', 'White Mage'],
+  ['twyrus', 'White Mage'],
+  ['thyrus', 'White Mage'],
+  ['majestas', 'White Mage'],
+  ['sindri', 'White Mage'],
+  ['seraph cane', 'White Mage'],
+  ['cane', 'White Mage'],
+  ['crozier', 'White Mage'],
+  ['codex', 'Scholar'],
+  ['omnilex', 'Scholar'],
+  ['tetrabiblos', 'Scholar'],
+  ['anabasis', 'Scholar'],
+  ['organum', 'Scholar'],
+  ['last resort', 'Scholar'],
+  ['grimoire', 'Summoner'],
+  ['index', 'Summoner'],
+  ['veil of wiyu', 'Summoner'],
+  ['draconomicon', 'Summoner'],
+  ['mimesis', 'Summoner'],
+  ['apocalypse', 'Summoner'],
+  ['planisphere', 'Astrologian'],
+  ['star globe', 'Astrologian'],
+  ['astrometer', 'Astrologian'],
+  ['orrery', 'Astrologian'],
+  ['torquetum', 'Astrologian'],
+  ['deneb', 'Astrologian'],
+  ['canopus', 'Astrologian'],
+  ['pleiades', 'Astrologian'],
+  ['milpreves', 'Sage'],
+  ['wings', 'Sage'],
+  ['pendulums', 'Sage'],
+  ['knuckles', 'Monk'],
+  ['fists', 'Monk'],
+  ['baghnakhs', 'Monk'],
+  ['claws', 'Monk'],
+  ['sphairai', 'Monk'],
+  ['verethragna', 'Monk'],
+  ['nyepels', 'Monk'],
+  ['sudarshana', 'Monk'],
+  ['kaiser', 'Monk'],
+  ['trident', 'Dragoon'],
+  ['lance', 'Dragoon'],
+  ['spear', 'Dragoon'],
+  ['halberd', 'Dragoon'],
+  ['gae bolg', 'Dragoon'],
+  ['rhongomiant', 'Dragoon'],
+  ['areadbhar', 'Dragoon'],
+  ['ryunohige', 'Dragoon'],
+  ['longinus', 'Dragoon'],
+  ['daggers', 'Ninja'],
+  ['knives', 'Ninja'],
+  ['cleavers', 'Ninja'],
+  ['yoshimitsu', 'Ninja'],
+  ['kannagi', 'Ninja'],
+  ['sandungs', 'Ninja'],
+  ['nagi', 'Ninja'],
+  ['sasuke', 'Ninja'],
+  ['samurai blade', 'Samurai'],
+  ['katana', 'Samurai'],
+  ['kiku-ichimonji', 'Samurai'],
+  ['scythe', 'Reaper'],
+  ['war scythe', 'Reaper'],
+  ['zaghnal', 'Reaper'],
+  ['twinfangs', 'Viper'],
+  ['harp bow', 'Bard'],
+  ['composite bow', 'Bard'],
+  ['greatbow', 'Bard'],
+  ['bow', 'Bard'],
+  ['artemis', 'Bard'],
+  ['gandiva', 'Bard'],
+  ['terpander', 'Bard'],
+  ['failnaught', 'Bard'],
+  ['yoichi', 'Bard'],
+  ['revolver', 'Machinist'],
+  ['musketoon', 'Machinist'],
+  ['arquebus', 'Machinist'],
+  ['pistol', 'Machinist'],
+  ['handgonne', 'Machinist'],
+  ['armageddon', 'Machinist'],
+  ['deathlocke', 'Machinist'],
+  ['outsider', 'Machinist'],
+  ['chakrams', 'Dancer'],
+  ['tathlums', 'Dancer'],
+  ['glaives', 'Dancer'],
+  ['war quoits', 'Dancer'],
+  ['black mage', 'Black Mage'],
+  ['stardust', 'Black Mage'],
+  ['hvergelmir', 'Black Mage'],
+  ['kaladanda', 'Black Mage'],
+  ['vanargand', 'Black Mage'],
+  ['lilith', 'Black Mage'],
+  ['rod', 'Black Mage'],
+  ['staff', 'Black Mage'],
+  ['rapier', 'Red Mage'],
+  ['hanger', 'Red Mage'],
+  ['murgleis', 'Red Mage'],
+  ['brush', 'Pictomancer'],
+  ['round brush', 'Pictomancer'],
+];
+
+function inferJobFromWeaponName(cleanName: string): string {
+  for (const [token, job] of WEAPON_TYPE_TO_JOB) {
+    if (cleanName.includes(token)) return job;
+  }
+  return 'Combat Job';
+}
+
 export function identifyRelicWeapon(itemName: string): RelicWeaponInfo | null {
   if (!itemName) return null;
   const lower = itemName.toLowerCase().trim();
   const compact = lower.replace(/[^a-z0-9]/g, '');
+  const isReplica = lower.startsWith('replica ') || lower.endsWith(' replica');
+  const cleanReplica = lower.replace(/^replica\s+/, '').replace(/\s+replica$/, '').trim();
+
+  // Immediately exclude armor, accessories, tools, fragments, field notes, totems, coffers, attire sets, and role-suffixed gear
+  if (
+    lower.includes(' of fending') ||
+    lower.includes(' of maiming') ||
+    lower.includes(' of striking') ||
+    lower.includes(' of aiming') ||
+    lower.includes(' of scouting') ||
+    lower.includes(' of healing') ||
+    lower.includes(' of casting') ||
+    lower.includes(' of slaying') ||
+    lower.includes(' of crafting') ||
+    lower.includes(' of gathering') ||
+    lower.includes('forgotten fragment') ||
+    lower.includes('field notes') ||
+    lower.includes('coffer') ||
+    lower.includes('totem') ||
+    lower.includes('barding') ||
+    lower.includes('earring') ||
+    lower.includes('ear cuffs') ||
+    lower.includes('choker') ||
+    lower.includes('necklace') ||
+    lower.includes('gorget') ||
+    lower.includes('bracelet') ||
+    lower.includes('bangle') ||
+    lower.includes('wristband') ||
+    lower.includes('wristlet') ||
+    lower.includes('ring') ||
+    lower.includes('helm') ||
+    lower.includes('cuirass') ||
+    lower.includes('mesail') ||
+    lower.includes('elmo') ||
+    lower.includes('blinder') ||
+    lower.includes('visor') ||
+    lower.includes('circlet') ||
+    lower.includes('cap') ||
+    lower.includes('hat') ||
+    lower.includes('hood') ||
+    lower.includes('mask') ||
+    lower.includes('headgear') ||
+    lower.includes('headband') ||
+    lower.includes('bandana') ||
+    lower.includes('tricorne') ||
+    lower.includes('goggles') ||
+    lower.includes('spectacles') ||
+    lower.includes('kabuto') ||
+    lower.includes('coat') ||
+    lower.includes('jacket') ||
+    lower.includes('tabard') ||
+    lower.includes('armor') ||
+    lower.includes('armour') ||
+    lower.includes('corselet') ||
+    lower.includes('gambison') ||
+    lower.includes('tunic') ||
+    lower.includes('robe') ||
+    lower.includes('vest') ||
+    lower.includes('mail') ||
+    lower.includes('coatee') ||
+    lower.includes('gloves') ||
+    lower.includes('gauntlets') ||
+    lower.includes('vambraces') ||
+    lower.includes('armguards') ||
+    lower.includes('halfgloves') ||
+    lower.includes('clawtips') ||
+    lower.includes('trousers') ||
+    lower.includes('hose') ||
+    lower.includes('breeches') ||
+    lower.includes('chausses') ||
+    lower.includes('gaskins') ||
+    lower.includes('sarouel') ||
+    lower.includes('brais') ||
+    lower.includes('brayettes') ||
+    lower.includes('cuisses') ||
+    lower.includes('slops') ||
+    lower.includes('bottoms') ||
+    lower.includes('culottes') ||
+    lower.includes('waistwrap') ||
+    lower.includes('skirt') ||
+    lower.includes('boots') ||
+    lower.includes('thighboots') ||
+    lower.includes('longboots') ||
+    lower.includes('sollerets') ||
+    lower.includes('sabatons') ||
+    lower.includes('greaves') ||
+    lower.includes('shoes') ||
+    lower.includes('leggings') ||
+    lower.includes('crakows') ||
+    lower.includes('workboots') ||
+    lower.includes('sandals') ||
+    lower.includes('attire') ||
+    lower.includes('outfit') ||
+    lower.includes('orchestrion') ||
+    lower.includes('scroll') ||
+    lower.includes('furnishing')
+  ) {
+    return null;
+  }
+
+  // 0. Phantom Weapons (Dawntrail Lv. 100 - Occult Crescent)
+  if (cleanReplica.startsWith('phantom ') && cleanReplica.endsWith(' eclipticum')) {
+    return {
+      series: 'Phantom (DT)',
+      step: 4,
+      totalSteps: 4,
+      stepName: 'Phantom Eclipticum (Final Form i790)',
+      isComplete: true,
+      isReplica,
+      baseJob: inferJobFromWeaponName(cleanReplica),
+      badgeLabel: 'Phantom 4/4 (Complete)',
+      expansion: 'Dawntrail',
+      patchVersion: '7.45',
+    };
+  }
+  if (cleanReplica.startsWith('phantom ') && cleanReplica.endsWith(' obscurum')) {
+    return {
+      series: 'Phantom (DT)',
+      step: 3,
+      totalSteps: 4,
+      stepName: 'Phantom Obscurum (i775)',
+      isComplete: false,
+      isReplica,
+      baseJob: inferJobFromWeaponName(cleanReplica),
+      badgeLabel: 'Phantom 3/4',
+      expansion: 'Dawntrail',
+      patchVersion: '7.4',
+      nextStepName: 'Phantom Eclipticum (i790)',
+      nextMaterials: '3x Ecliptic Arcanite (1,500 Tomestones of Mathematics)',
+      nextProjectId: 'dt-phantom-step4-eclipticum',
+    };
+  }
+  if (cleanReplica.startsWith('phantom ') && cleanReplica.endsWith(' umbrae')) {
+    return {
+      series: 'Phantom (DT)',
+      step: 2,
+      totalSteps: 4,
+      stepName: 'Phantom Umbrae (i760)',
+      isComplete: false,
+      isReplica,
+      baseJob: inferJobFromWeaponName(cleanReplica),
+      badgeLabel: 'Phantom 2/4',
+      expansion: 'Dawntrail',
+      patchVersion: '7.35',
+      nextStepName: 'Phantom Obscurum (i775)',
+      nextMaterials: '3x Waning Arcanite (1,500 Tomestones of Mathematics)',
+      nextProjectId: 'dt-phantom-step3-obscurum',
+    };
+  }
+  if (cleanReplica.startsWith('phantom ') && cleanReplica.endsWith(' penumbrae')) {
+    return {
+      series: 'Phantom (DT)',
+      step: 1,
+      totalSteps: 4,
+      stepName: 'Phantom Penumbrae (Base i745)',
+      isComplete: false,
+      isReplica,
+      baseJob: inferJobFromWeaponName(cleanReplica),
+      badgeLabel: 'Phantom 1/4',
+      expansion: 'Dawntrail',
+      patchVersion: '7.25',
+      nextStepName: 'Phantom Umbrae (i760)',
+      nextMaterials: '3x Waxing Arcanite (1,500 Tomestones of Mathematics)',
+      nextProjectId: 'dt-phantom-step2-umbrae',
+    };
+  }
 
   // 1. Resistance Weapons (Lv. 80 Shadowbringers - Bozja)
-  // Step 6: Final Blade's weapon
-  if (RESISTANCE_FINAL_WEAPONS[lower] || lower.startsWith("blade's ") || lower.includes("blade's ")) {
-    const matchedJobKey = Object.keys(RESISTANCE_FINAL_WEAPONS).find((k) => lower.includes(k) || compact.includes(k.replace(/[^a-z0-9]/g, '')));
-    const job = matchedJobKey ? RESISTANCE_FINAL_WEAPONS[matchedJobKey].job : (RESISTANCE_FINAL_WEAPONS[lower]?.job || 'Combat Job');
+  // Step 6: Final Blade's weapon (exact match against known 17 jobs' Blade's weapons or Replica)
+  if (RESISTANCE_FINAL_WEAPONS[cleanReplica]) {
+    const job = RESISTANCE_FINAL_WEAPONS[cleanReplica].job;
     return {
       series: 'Resistance (ShB)',
       step: 6,
       totalSteps: 6,
       stepName: "Blade's Weapon (Final Form i535)",
       isComplete: true,
+      isReplica,
       baseJob: job,
       badgeLabel: 'Resistance 6/6 (Complete)',
       expansion: 'Shadowbringers',
@@ -123,393 +448,510 @@ export function identifyRelicWeapon(itemName: string): RelicWeaponInfo | null {
     };
   }
 
-  // Step 5: Augmented Law's Order
-  if (lower.startsWith("augmented law's order") || lower.includes("augmented law's order") || lower.startsWith("augmented laws' order") || lower.includes("augmented laws' order") || compact.includes("augmentedlawsorder")) {
+  // Step 5: Augmented Law's Order (must match a Law's Order weapon type)
+  if (lower.startsWith("augmented law's order") || lower.startsWith("replica augmented law's order") || lower.startsWith("augmented laws' order")) {
     const matchedJobKey = Object.keys(LAWS_ORDER_JOB_WEAPONS).find((k) => lower.includes(k) || compact.includes(k.replace(/[^a-z0-9]/g, '')));
-    const job = matchedJobKey ? LAWS_ORDER_JOB_WEAPONS[matchedJobKey] : 'Combat Job';
-    return {
-      series: 'Resistance (ShB)',
-      step: 5,
-      totalSteps: 6,
-      stepName: "Augmented Law's Order (i515)",
-      isComplete: false,
-      baseJob: job,
-      badgeLabel: 'Resistance 5/6',
-      expansion: 'Shadowbringers',
-      patchVersion: '5.45',
-      nextStepName: "Blade's Final Form (i535)",
-      nextMaterials: '15x Compact Axe / Bleak Springs / etc. & 30x Haunting/Vexing Memories',
-    };
+    if (matchedJobKey) {
+      const job = LAWS_ORDER_JOB_WEAPONS[matchedJobKey];
+      return {
+        series: 'Resistance (ShB)',
+        step: 5,
+        totalSteps: 6,
+        stepName: "Augmented Law's Order (i515)",
+        isComplete: false,
+        isReplica,
+        baseJob: job,
+        badgeLabel: 'Resistance 5/6',
+        expansion: 'Shadowbringers',
+        patchVersion: '5.45',
+        nextStepName: "Blade's Final Form (i535)",
+        nextMaterials: '15x Raw Emotion (Dalriada / Delubrum Reginae / Lv70 Dungeons)',
+        nextProjectId: 'resistance-final-blades-step',
+      };
+    }
   }
 
-  // Step 4: Law's Order
-  if (lower.startsWith("law's order") || lower.includes("law's order") || lower.startsWith("laws' order") || lower.includes("laws' order") || compact.includes("lawsorder")) {
+  // Step 4: Law's Order (must match a Law's Order weapon type)
+  if (cleanReplica.startsWith("law's order") || cleanReplica.startsWith("laws' order")) {
     const matchedJobKey = Object.keys(LAWS_ORDER_JOB_WEAPONS).find((k) => lower.includes(k) || compact.includes(k.replace(/[^a-z0-9]/g, '')));
-    const job = matchedJobKey ? LAWS_ORDER_JOB_WEAPONS[matchedJobKey] : 'Combat Job';
-    return {
-      series: 'Resistance (ShB)',
-      step: 4,
-      totalSteps: 6,
-      stepName: "Law's Order (i510)",
-      isComplete: false,
-      baseJob: job,
-      badgeLabel: 'Resistance 4/6',
-      expansion: 'Shadowbringers',
-      patchVersion: '5.45',
-      nextStepName: "Augmented Law's Order",
-      nextMaterials: '15x Timeworn Artifacts (Delubrum Reginae / Palace of the Dead)',
-    };
+    if (matchedJobKey) {
+      const job = LAWS_ORDER_JOB_WEAPONS[matchedJobKey];
+      return {
+        series: 'Resistance (ShB)',
+        step: 4,
+        totalSteps: 6,
+        stepName: "Law's Order (i510)",
+        isComplete: false,
+        isReplica,
+        baseJob: job,
+        badgeLabel: 'Resistance 4/6',
+        expansion: 'Shadowbringers',
+        patchVersion: '5.45',
+        nextStepName: "Augmented Law's Order",
+        nextMaterials: '15x Timeworn Artifacts (Delubrum Reginae / Palace of the Dead)',
+        nextProjectId: 'resistance-timeworn-step',
+      };
+    }
   }
 
-  // Step 3: Recollection (i500 Glowing)
-  if (lower.includes('recollection')) {
-    const matchedBase = Object.keys(RESISTANCE_BASE_WEAPONS).find((b) => lower.includes(b) || compact.includes(b.replace(/[^a-z0-9]/g, '')));
-    const job = matchedBase ? RESISTANCE_BASE_WEAPONS[matchedBase].job : 'Combat Job';
-    return {
-      series: 'Resistance (ShB)',
-      step: 3,
-      totalSteps: 6,
-      stepName: 'Recollection (i500 Glowing)',
-      isComplete: false,
-      baseJob: job,
-      badgeLabel: 'Resistance 3/6',
-      expansion: 'Shadowbringers',
-      patchVersion: '5.35',
-      nextStepName: "Law's Order",
-      nextMaterials: '15x Loathsome Memories of the Dying (Castrum Lacus Litore / Crystal Tower)',
-    };
+  // Step 3: Recollection (i500 Glowing) - "<Base Weapon> Recollection"
+  if (cleanReplica.endsWith(' recollection')) {
+    const baseCandidate = cleanReplica.replace(/\s+recollection$/, '').trim();
+    const matchedBase = Object.keys(RESISTANCE_BASE_WEAPONS).find(
+      (b) => baseCandidate === b || baseCandidate.replace(/[^a-z0-9]/g, '') === b.replace(/[^a-z0-9]/g, '')
+    );
+    if (matchedBase) {
+      const job = RESISTANCE_BASE_WEAPONS[matchedBase].job;
+      return {
+        series: 'Resistance (ShB)',
+        step: 3,
+        totalSteps: 6,
+        stepName: 'Recollection (i500 Glowing)',
+        isComplete: false,
+        isReplica,
+        baseJob: job,
+        badgeLabel: 'Resistance 3/6',
+        expansion: 'Shadowbringers',
+        patchVersion: '5.35',
+        nextStepName: "Law's Order",
+        nextMaterials: '15x Loathsome Memories of the Dying (Castrum Lacus Litore / Crystal Tower)',
+        nextProjectId: 'shb-resistance-step4-laws-order',
+      };
+    }
   }
 
-  // Step 2: Augmented Resistance (i500)
-  if (lower.startsWith('augmented ') || lower.includes('recoiled') || lower.endsWith(' kai')) {
-    const clean = lower.replace(/^augmented\s+/, '').replace(/\s+kai$/, '').replace(/\s+recoiled$/, '').trim();
+  // Step 2: Augmented Resistance (i500) - MUST be "Augmented <Resistance Base Weapon>"
+  if (cleanReplica.startsWith('augmented ')) {
+    const clean = cleanReplica.replace(/^augmented\s+/, '').trim();
     const cleanCompact = clean.replace(/[^a-z0-9]/g, '');
-    const matchedBase = Object.keys(RESISTANCE_BASE_WEAPONS).find((b) => clean === b || clean.includes(b) || cleanCompact === b.replace(/[^a-z0-9]/g, ''));
-    const job = matchedBase ? RESISTANCE_BASE_WEAPONS[matchedBase].job : 'Combat Job';
-    return {
-      series: 'Resistance (ShB)',
-      step: 2,
-      totalSteps: 6,
-      stepName: 'Augmented Resistance (i500)',
-      isComplete: false,
-      baseJob: job,
-      badgeLabel: 'Resistance 2/6',
-      expansion: 'Shadowbringers',
-      patchVersion: '5.35',
-      nextStepName: 'Recollection Form (i500 Glowing)',
-      nextMaterials: '6x Bitter Memories of the Dying (Leveling Roulette / Bozjan Front)',
-    };
+    const matchedBase = Object.keys(RESISTANCE_BASE_WEAPONS).find(
+      (b) => clean === b || cleanCompact === b.replace(/[^a-z0-9]/g, '')
+    );
+    if (matchedBase) {
+      const job = RESISTANCE_BASE_WEAPONS[matchedBase].job;
+      return {
+        series: 'Resistance (ShB)',
+        step: 2,
+        totalSteps: 6,
+        stepName: 'Augmented Resistance (i500)',
+        isComplete: false,
+        isReplica,
+        baseJob: job,
+        badgeLabel: 'Resistance 2/6',
+        expansion: 'Shadowbringers',
+        patchVersion: '5.35',
+        nextStepName: 'Recollection Form (i500 Glowing)',
+        nextMaterials: '6x Bitter Memories of the Dying (Leveling Roulette / Bozjan Front)',
+        nextProjectId: 'shb-resistance-step3-recollection',
+      };
+    }
   }
 
-  // Step 1: Base Resistance Weapons (i485) - Akademos, Skullrender, Woeborn, Crownsguard, Crownsblade, etc.
+  // Step 1: Base Resistance Weapons (i485) - exact match on RESISTANCE_BASE_WEAPONS (or Replica)
   const matchedBaseKey = Object.keys(RESISTANCE_BASE_WEAPONS).find((b) => {
     const bCompact = b.replace(/[^a-z0-9]/g, '');
-    return lower === b ||
-      lower.startsWith(b + ' ') ||
-      lower.endsWith(' ' + b) ||
-      lower === `replica ${b}` ||
-      compact === bCompact ||
-      compact === `replica${bCompact}` ||
-      compact.includes(bCompact);
+    const cleanReplicaCompact = cleanReplica.replace(/[^a-z0-9]/g, '');
+    return cleanReplica === b || cleanReplicaCompact === bCompact;
   });
-  if (matchedBaseKey || RESISTANCE_BASE_WEAPONS[lower]) {
-    const key = matchedBaseKey || lower;
-    const job = RESISTANCE_BASE_WEAPONS[key]?.job || 'Combat Job';
+  if (matchedBaseKey) {
+    const job = RESISTANCE_BASE_WEAPONS[matchedBaseKey].job;
     return {
       series: 'Resistance (ShB)',
       step: 1,
       totalSteps: 6,
       stepName: 'Resistance Weapon (Base i485)',
       isComplete: false,
+      isReplica,
       baseJob: job,
       badgeLabel: 'Resistance 1/6 (Base)',
       expansion: 'Shadowbringers',
       patchVersion: '5.25',
       nextStepName: 'Augmented Resistance Weapon',
       nextMaterials: '20x Tortured, 20x Sorrowful, & 20x Harrowing Memories of the Dying',
+      nextProjectId: 'shb-resistance-step2-augmented',
     };
   }
 
   // 2. Manderville Weapons (Endwalker Lv. 90)
-  if (lower.startsWith('mandervillous')) {
+  if (cleanReplica.startsWith('mandervillous ')) {
     return {
       series: 'Manderville (EW)',
       step: 4,
       totalSteps: 4,
       stepName: 'Mandervillous (Final Form i665)',
       isComplete: true,
-      baseJob: 'Combat Job',
+      isReplica,
+      baseJob: inferJobFromWeaponName(cleanReplica),
       badgeLabel: 'Manderville 4/4 (Complete)',
       expansion: 'Endwalker',
       patchVersion: '6.55',
     };
   }
 
-  if (lower.startsWith('majestic manderville')) {
+  if (cleanReplica.startsWith('majestic manderville ')) {
     return {
       series: 'Manderville (EW)',
       step: 3,
       totalSteps: 4,
       stepName: 'Majestic Manderville (i645)',
       isComplete: false,
-      baseJob: 'Combat Job',
+      isReplica,
+      baseJob: inferJobFromWeaponName(cleanReplica),
       badgeLabel: 'Manderville 3/4',
       expansion: 'Endwalker',
       patchVersion: '6.45',
       nextStepName: 'Mandervillous Final Step',
-      nextMaterials: '3x Compact Axilite (1,500 Allagan Tomestones of Causality/Poetics)',
+      nextMaterials: '3x Cosmic Crystallite (1,500 Allagan Tomestones of Poetics)',
+      nextProjectId: 'manderville-final-step',
     };
   }
 
-  if (lower.startsWith('amazing manderville')) {
+  if (cleanReplica.startsWith('amazing manderville ')) {
     return {
       series: 'Manderville (EW)',
       step: 2,
       totalSteps: 4,
       stepName: 'Amazing Manderville (i630)',
       isComplete: false,
-      baseJob: 'Combat Job',
+      isReplica,
+      baseJob: inferJobFromWeaponName(cleanReplica),
       badgeLabel: 'Manderville 2/4',
       expansion: 'Endwalker',
       patchVersion: '6.35',
       nextStepName: 'Majestic Manderville',
-      nextMaterials: '3x Amplifying Achondrite (1,500 Tomestones)',
+      nextMaterials: '3x Amplifying Achondrite (1,500 Poetics)',
+      nextProjectId: 'ew-manderville-step3-majestic',
     };
   }
 
-  if (lower.startsWith('manderville ') && !lower.includes('chocobo') && !lower.includes('barding')) {
+  if (cleanReplica.startsWith('manderville ') && !cleanReplica.includes('chocobo') && !cleanReplica.includes('barding') && !cleanReplica.includes('coatee') && !cleanReplica.includes('bottoms')) {
     return {
       series: 'Manderville (EW)',
       step: 1,
       totalSteps: 4,
       stepName: 'Base Manderville (i615)',
       isComplete: false,
-      baseJob: 'Combat Job',
+      isReplica,
+      baseJob: inferJobFromWeaponName(cleanReplica),
       badgeLabel: 'Manderville 1/4',
       expansion: 'Endwalker',
       patchVersion: '6.25',
       nextStepName: 'Amazing Manderville',
-      nextMaterials: '3x Complementary Chondrite (1,500 Tomestones)',
+      nextMaterials: '3x Complementary Chondrite (1,500 Poetics)',
+      nextProjectId: 'ew-manderville-step2-amazing',
     };
   }
 
   // 3. Anima Weapons (Heavensward Lv. 60)
-  if (lower.endsWith(' lux')) {
+  if (cleanReplica.endsWith(' lux')) {
     return {
       series: 'Anima (HW)',
       step: 8,
       totalSteps: 8,
       stepName: 'Anima Lux (Final Form i275)',
       isComplete: true,
-      baseJob: 'Combat Job',
+      isReplica,
+      baseJob: inferJobFromWeaponName(cleanReplica),
       badgeLabel: 'Anima 8/8 (Complete)',
       expansion: 'Heavensward',
       patchVersion: '3.55',
     };
   }
 
-  if (lower.startsWith('complete ') && (lower.includes('anima') || lower.includes('cane') || lower.includes('rod') || lower.includes('sword') || lower.includes('axe') || lower.includes('bow'))) {
+  const ANIMA_COMPLETE_WEAPONS: Record<string, string> = {
+    aettir: 'Paladin',
+    priwen: 'Paladin',
+    nyepels: 'Monk',
+    minos: 'Warrior',
+    areadbhar: 'Dragoon',
+    sandungs: 'Ninja',
+    cronus: 'Dark Knight',
+    terpander: 'Bard',
+    deathlocke: 'Machinist',
+    sindri: 'White Mage',
+    kaladanda: 'Black Mage',
+    mimesis: 'Summoner',
+    anabasis: 'Scholar',
+    canopus: 'Astrologian',
+  };
+  if (ANIMA_COMPLETE_WEAPONS[cleanReplica]) {
     return {
       series: 'Anima (HW)',
       step: 7,
       totalSteps: 8,
       stepName: 'Complete Anima (i270)',
       isComplete: false,
-      baseJob: 'Combat Job',
+      isReplica,
+      baseJob: ANIMA_COMPLETE_WEAPONS[cleanReplica],
       badgeLabel: 'Anima 7/8',
       expansion: 'Heavensward',
       patchVersion: '3.5',
-      nextStepName: 'Anima Lux (Final Form)',
-      nextMaterials: '1x Archaic Enchanted Ink & Victory Light',
+      nextStepName: 'Anima Lux (Final Form i275)',
+      nextMaterials: '1x Archaic Enchanted Ink & Primal Victory Light',
+      nextProjectId: 'hw-anima-lux-final-step',
     };
   }
 
-  if (lower.includes('sharpened ')) {
+  if (cleanReplica.includes('sharpened ')) {
     return {
       series: 'Anima (HW)',
       step: 6,
       totalSteps: 8,
       stepName: 'Sharpened Anima (i260)',
       isComplete: false,
-      baseJob: 'Combat Job',
+      isReplica,
+      baseJob: inferJobFromWeaponName(cleanReplica),
       badgeLabel: 'Anima 6/8',
       expansion: 'Heavensward',
       patchVersion: '3.45',
-      nextStepName: 'Complete Anima Weapon',
-      nextMaterials: '50x Singing Clusters',
+      nextStepName: 'Complete Anima Weapon (i270)',
+      nextMaterials: '15x Pneumite & Aetheric Density Light',
+      nextProjectId: 'hw-anima-lux-final-step',
     };
   }
 
-  if (lower.includes('reconditioned ')) {
+  if (cleanReplica.includes('reconditioned ')) {
     return {
       series: 'Anima (HW)',
       step: 5,
       totalSteps: 8,
       stepName: 'Reconditioned Anima (i240)',
       isComplete: false,
-      baseJob: 'Combat Job',
+      isReplica,
+      baseJob: inferJobFromWeaponName(cleanReplica),
       badgeLabel: 'Anima 5/8',
       expansion: 'Heavensward',
       patchVersion: '3.3',
-      nextStepName: 'Sharpened Anima',
-      nextMaterials: 'Crystal Sand & Umbrite (Treated Crystal Sand)',
+      nextStepName: 'Sharpened Anima (i260)',
+      nextMaterials: '50x Singing Clusters',
+      nextProjectId: 'hw-anima-lux-final-step',
     };
   }
 
-  if (lower.includes('hyperconductive ')) {
+  if (cleanReplica.includes('hyperconductive ')) {
     return {
       series: 'Anima (HW)',
       step: 4,
       totalSteps: 8,
       stepName: 'Hyperconductive Anima (i230)',
       isComplete: false,
-      baseJob: 'Combat Job',
+      isReplica,
+      baseJob: inferJobFromWeaponName(cleanReplica),
       badgeLabel: 'Anima 4/8',
       expansion: 'Heavensward',
       patchVersion: '3.25',
-      nextStepName: 'Reconditioned Anima',
-      nextMaterials: '5x Aether Oil (Gift of the Archmagus quest)',
+      nextStepName: 'Reconditioned Anima (i240)',
+      nextMaterials: '60–80x Crystal Sand & 60–80x Umbrite',
+      nextProjectId: 'hw-anima-step5-reconditioned',
     };
   }
 
-  if (lower.includes('awoken')) {
+  const ANIMA_I210_WEAPONS: Record<string, string> = {
+    almace: 'Paladin',
+    ancile: 'Paladin',
+    verethragna: 'Monk',
+    ukonvasara: 'Warrior',
+    rhongomiant: 'Dragoon',
+    kannagi: 'Ninja',
+    nothung: 'Dark Knight',
+    gandiva: 'Bard',
+    armageddon: 'Machinist',
+    majestas: 'White Mage',
+    hvergelmir: 'Black Mage',
+    draconomicon: 'Summoner',
+    tetrabiblos: 'Scholar',
+    deneb: 'Astrologian',
+  };
+  if (ANIMA_I210_WEAPONS[cleanReplica]) {
+    return {
+      series: 'Anima (HW)',
+      step: 3,
+      totalSteps: 8,
+      stepName: 'Anima Weapon (i210)',
+      isComplete: false,
+      isReplica,
+      baseJob: ANIMA_I210_WEAPONS[cleanReplica],
+      badgeLabel: 'Anima 3/8',
+      expansion: 'Heavensward',
+      patchVersion: '3.15',
+      nextStepName: 'Hyperconductive Anima (i230)',
+      nextMaterials: '5x Aether Oil',
+      nextProjectId: 'hw-anima-step4-hyperconductive',
+    };
+  }
+
+  if (cleanReplica.endsWith(' awoken')) {
     return {
       series: 'Anima (HW)',
       step: 2,
       totalSteps: 8,
       stepName: 'Awoken Anima (i200)',
       isComplete: false,
-      baseJob: 'Combat Job',
+      isReplica,
+      baseJob: inferJobFromWeaponName(cleanReplica),
       badgeLabel: 'Anima 2/8',
       expansion: 'Heavensward',
       patchVersion: '3.15',
       nextStepName: 'Anima Weapon (i210)',
-      nextMaterials: '10x Unidentifiable Bone/Shell/Ore/Seeds & 4 Crafted items',
+      nextMaterials: '10x Unidentifiable Bone, Shell, Ore, & Seeds',
+      nextProjectId: 'hw-anima-step3-anima',
     };
   }
 
-  if (lower.startsWith('animated ')) {
+  if (cleanReplica.startsWith('animated ')) {
     return {
       series: 'Anima (HW)',
       step: 1,
       totalSteps: 8,
       stepName: 'Animated Anima (Base i170)',
       isComplete: false,
-      baseJob: 'Combat Job',
+      isReplica,
+      baseJob: inferJobFromWeaponName(cleanReplica),
       badgeLabel: 'Anima 1/8',
       expansion: 'Heavensward',
       patchVersion: '3.15',
-      nextStepName: 'Awoken Anima',
-      nextMaterials: 'Dungeon Clearing: Snowcloak, Sastasha (Hard), Qarn (Hard), etc.',
+      nextStepName: 'Awoken Anima (i200)',
+      nextMaterials: 'Clear Heavensward/ARR Dungeons (Snowcloak → Vault)',
+      nextProjectId: 'hw-anima-step1-animated',
     };
   }
 
   // 4. Eureka Weapons (Stormblood Lv. 70)
-  if (lower.includes('physeos')) {
+  if (cleanReplica.includes('physeos')) {
     return {
       series: 'Eureka (SB)',
       step: 6,
       totalSteps: 6,
       stepName: 'Eureka Physeos (Final Form i405 + Eureka Effect)',
       isComplete: true,
-      baseJob: 'Combat Job',
+      isReplica,
+      baseJob: inferJobFromWeaponName(cleanReplica),
       badgeLabel: 'Eureka 6/6 (Complete)',
       expansion: 'Stormblood',
       patchVersion: '4.55',
     };
   }
 
-  if (lower.includes('hydatos')) {
+  if (cleanReplica.includes('hydatos') || (cleanReplica.startsWith('eureka ') && !cleanReplica.includes('potions') && !cleanReplica.includes('fragment'))) {
     return {
       series: 'Eureka (SB)',
       step: 5,
       totalSteps: 6,
-      stepName: 'Eureka Hydatos (i400)',
+      stepName: 'Eureka Hydatos (i400–i405)',
       isComplete: false,
-      baseJob: 'Combat Job',
+      isReplica,
+      baseJob: inferJobFromWeaponName(cleanReplica),
       badgeLabel: 'Eureka 5/6',
       expansion: 'Stormblood',
       patchVersion: '4.55',
       nextStepName: 'Physeos Final Form',
-      nextMaterials: '100x Eureka Fragments (Baldesion Arsenal)',
+      nextMaterials: '350x Hydatos Crystals, 5x Crystalline Scales & 100x Eureka Fragments',
+      nextProjectId: 'sb-eureka-hydatos-physeos',
     };
   }
 
-  if (lower.includes('pyros')) {
+  if (cleanReplica.includes('pyros')) {
     return {
       series: 'Eureka (SB)',
       step: 4,
       totalSteps: 6,
       stepName: 'Eureka Pyros (i385)',
       isComplete: false,
-      baseJob: 'Combat Job',
+      isReplica,
+      baseJob: inferJobFromWeaponName(cleanReplica),
       badgeLabel: 'Eureka 4/6',
       expansion: 'Stormblood',
       patchVersion: '4.45',
-      nextStepName: 'Eureka Hydatos',
-      nextMaterials: 'Hydatos Crystals & Crystalline Scales',
+      nextStepName: 'Eureka Hydatos (i405)',
+      nextMaterials: '350x Hydatos Crystals & 5x Crystalline Scales',
+      nextProjectId: 'sb-eureka-hydatos-physeos',
     };
   }
 
-  if (lower.includes('elemental ') && !lower.includes('armor')) {
+  if ((cleanReplica.includes('elemental ') || cleanReplica.includes('pagos ')) && !cleanReplica.includes('armor')) {
     return {
       series: 'Eureka (SB)',
       step: 3,
       totalSteps: 6,
-      stepName: 'Elemental Weapon (i370)',
+      stepName: 'Elemental / Pagos Weapon (i370)',
       isComplete: false,
-      baseJob: 'Combat Job',
+      isReplica,
+      baseJob: inferJobFromWeaponName(cleanReplica),
       badgeLabel: 'Eureka 3/6',
       expansion: 'Stormblood',
       patchVersion: '4.36',
-      nextStepName: 'Eureka Pyros',
-      nextMaterials: 'Pyros Crystals & Penthesilea\'s Flames',
+      nextStepName: 'Eureka Pyros (i385)',
+      nextMaterials: "650x Pyros Crystals & 5x Penthesilea's Flames",
+      nextProjectId: 'sb-eureka-pyros-relic',
     };
   }
 
-  if (lower.includes('anemos')) {
+  if (cleanReplica.includes('anemos')) {
     return {
       series: 'Eureka (SB)',
       step: 2,
       totalSteps: 6,
       stepName: 'Eureka Anemos (i355)',
       isComplete: false,
-      baseJob: 'Combat Job',
+      isReplica,
+      baseJob: inferJobFromWeaponName(cleanReplica),
       badgeLabel: 'Eureka 2/6',
       expansion: 'Stormblood',
       patchVersion: '4.25',
-      nextStepName: 'Elemental Weapon',
-      nextMaterials: 'Pagos Crystals & Louhi\'s Ice',
+      nextStepName: 'Elemental Weapon (Pagos)',
+      nextMaterials: "31x Frosted Protean Crystals, 500x Pagos Crystals & 5x Louhi's Ice",
+      nextProjectId: 'sb-eureka-pagos',
     };
   }
 
-  // Eureka Antiquated starter weapons (i290) - All 15 combat jobs
-  if (lower.startsWith('antiquated ')) {
+  // Eureka Antiquated starter weapons (i290) - All 15 combat jobs (exclude Antiquated AF3 armor)
+  const EUREKA_STARTER_WEAPONS: Record<string, string> = {
+    'antiquated galatyn': 'Paladin',
+    'antiquated evalach': 'Paladin',
+    'antiquated sudarshana chakra': 'Monk',
+    'antiquated farsha': 'Warrior',
+    'antiquated ryunohige': 'Dragoon',
+    'antiquated failnaught': 'Bard',
+    'antiquated nagi': 'Ninja',
+    'antiquated caladbolg': 'Dark Knight',
+    'antiquated outsider': 'Machinist',
+    'antiquated seraph cane': 'White Mage',
+    'antiquated vanargand': 'Black Mage',
+    'antiquated organum': 'Scholar',
+    'antiquated lemegeton': 'Summoner',
+    'antiquated pleiades': 'Astrologian',
+    'antiquated kiku-ichimonji': 'Samurai',
+    'antiquated murgleis': 'Red Mage',
+  };
+  if (EUREKA_STARTER_WEAPONS[cleanReplica]) {
     return {
       series: 'Eureka (SB)',
       step: 1,
       totalSteps: 6,
       stepName: 'Antiquated Weapon (Base i290)',
       isComplete: false,
-      baseJob: 'Combat Job',
+      isReplica,
+      baseJob: EUREKA_STARTER_WEAPONS[cleanReplica],
       badgeLabel: 'Eureka 1/6 (Base)',
       expansion: 'Stormblood',
       patchVersion: '4.25',
-      nextStepName: 'Eureka Anemos',
-      nextMaterials: "Anemos Crystals & Pazuzu's Feathers",
+      nextStepName: 'Eureka Anemos (i355)',
+      nextMaterials: "Protean/Anemos Crystals & 3x Pazuzu's Feathers",
+      nextProjectId: 'sb-eureka-anemos',
     };
   }
 
   // 5. Zodiac Weapons (ARR Lv. 50 - "A Relic Reborn")
   // Step 8: Final Zeta Form (i135)
-  if (lower.endsWith(' zeta')) {
+  if (cleanReplica.endsWith(' zeta')) {
     return {
       series: 'Zodiac (ARR)',
       step: 8,
       totalSteps: 8,
       stepName: 'Zodiac Zeta (Final Form i135)',
       isComplete: true,
-      baseJob: 'Combat Job',
+      isReplica,
+      baseJob: inferJobFromWeaponName(cleanReplica),
       badgeLabel: 'Zodiac 8/8 (Complete)',
       expansion: 'A Realm Reborn',
       patchVersion: '2.51',
@@ -528,105 +970,118 @@ export function identifyRelicWeapon(itemName: string): RelicWeaponInfo | null {
     'lilith rod': 'Black Mage',
     'apocalypse': 'Summoner',
     'last resort': 'Scholar',
+    'nirvana': 'White Mage',
   };
-  if (ZODIAC_BRAVES_WEAPONS[lower]) {
+  if (ZODIAC_BRAVES_WEAPONS[cleanReplica]) {
     return {
       series: 'Zodiac (ARR)',
       step: 7,
       totalSteps: 8,
       stepName: 'Zodiac Braves Weapon (i125)',
       isComplete: false,
-      baseJob: ZODIAC_BRAVES_WEAPONS[lower],
+      isReplica,
+      baseJob: ZODIAC_BRAVES_WEAPONS[cleanReplica],
       badgeLabel: 'Zodiac 7/8',
       expansion: 'A Realm Reborn',
       patchVersion: '2.45',
-      nextStepName: 'Zodiac Zeta',
-      nextMaterials: '12x Mahatma stones (Mahatma resonance light)',
+      nextStepName: 'Zodiac Zeta (i135)',
+      nextMaterials: '12x Mahatma soul resonances (50 Poetics each at Remon)',
+      nextProjectId: 'arr-zodiac-zeta-step',
     };
   }
 
   // Step 6: Relic Nexus (i115)
-  if (lower.endsWith(' nexus')) {
+  if (cleanReplica.endsWith(' nexus')) {
     return {
       series: 'Zodiac (ARR)',
       step: 6,
       totalSteps: 8,
       stepName: 'Relic Nexus (i115)',
       isComplete: false,
-      baseJob: 'Combat Job',
+      isReplica,
+      baseJob: inferJobFromWeaponName(cleanReplica),
       badgeLabel: 'Zodiac 6/8',
       expansion: 'A Realm Reborn',
       patchVersion: '2.38',
       nextStepName: 'Zodiac Braves Form (i125)',
-      nextMaterials: 'Dungeon Drop items & Bomb Core / Sacred Spring Water',
+      nextMaterials: '4x Bombard Core, 4x Sacred Spring Water & Zodiac Dungeon drops',
+      nextProjectId: 'arr-zodiac-zeta-step',
     };
   }
 
   // Step 5: Relic Novus (i110)
-  if (lower.endsWith(' novus')) {
+  if (cleanReplica.endsWith(' novus')) {
     return {
       series: 'Zodiac (ARR)',
       step: 5,
       totalSteps: 8,
       stepName: 'Relic Novus (i110)',
       isComplete: false,
-      baseJob: 'Combat Job',
+      isReplica,
+      baseJob: inferJobFromWeaponName(cleanReplica),
       badgeLabel: 'Zodiac 5/8',
       expansion: 'A Realm Reborn',
       patchVersion: '2.28',
-      nextStepName: 'Relic Nexus',
-      nextMaterials: '2,000 Light Points via Light Farming',
+      nextStepName: 'Relic Nexus (i115)',
+      nextMaterials: '2,000 Soulglazed Light Points',
+      nextProjectId: 'arr-zodiac-zeta-step',
     };
   }
 
   // Step 4: Relic Animus (i100)
-  if (lower.endsWith(' animus')) {
+  if (cleanReplica.endsWith(' animus')) {
     return {
       series: 'Zodiac (ARR)',
       step: 4,
       totalSteps: 8,
       stepName: 'Relic Animus (i100)',
       isComplete: false,
-      baseJob: 'Combat Job',
+      isReplica,
+      baseJob: inferJobFromWeaponName(cleanReplica),
       badgeLabel: 'Zodiac 4/8',
       expansion: 'A Realm Reborn',
       patchVersion: '2.25',
-      nextStepName: 'Relic Novus',
-      nextMaterials: '75x Alexandrite & 75x Materia via Sphere Scroll',
+      nextStepName: 'Relic Novus (i110)',
+      nextMaterials: '75x Alexandrite & 3x Superior Enchanted Ink',
+      nextProjectId: 'arr-zodiac-step5-novus',
     };
   }
 
   // Step 3: Relic Atma (i90)
-  if (lower.endsWith(' atma')) {
+  if (cleanReplica.endsWith(' atma')) {
     return {
       series: 'Zodiac (ARR)',
       step: 3,
       totalSteps: 8,
       stepName: 'Relic Atma (i90)',
       isComplete: false,
-      baseJob: 'Combat Job',
+      isReplica,
+      baseJob: inferJobFromWeaponName(cleanReplica),
       badgeLabel: 'Zodiac 3/8',
       expansion: 'A Realm Reborn',
       patchVersion: '2.2',
-      nextStepName: 'Relic Animus',
-      nextMaterials: '9x Trials of the Braves Books (100 Poetics each)',
+      nextStepName: 'Relic Animus (i100)',
+      nextMaterials: '9x Trials of the Braves Books (100 Poetics each at G\'jusana)',
+      nextProjectId: 'arr-zodiac-step5-novus',
     };
   }
 
   // Step 2: Relic Zenith (i90 glowing)
-  if (lower.endsWith(' zenith')) {
+  if (cleanReplica.endsWith(' zenith')) {
     return {
       series: 'Zodiac (ARR)',
       step: 2,
       totalSteps: 8,
       stepName: 'Relic Zenith (i90)',
       isComplete: false,
-      baseJob: 'Combat Job',
+      isReplica,
+      baseJob: inferJobFromWeaponName(cleanReplica),
       badgeLabel: 'Zodiac 2/8',
       expansion: 'A Realm Reborn',
       patchVersion: '2.1',
-      nextStepName: 'Relic Atma',
+      nextStepName: 'Relic Atma (i90)',
       nextMaterials: '12x Atma crystals from ARR FATEs',
+      nextProjectId: 'arr-zodiac-step3-atma',
     };
   }
 
@@ -642,6 +1097,7 @@ export function identifyRelicWeapon(itemName: string): RelicWeaponInfo | null {
     'stardust rod': 'Black Mage',
     'the veil of wiyu': 'Summoner',
     'omnilex': 'Scholar',
+    'thyrus': 'White Mage',
   };
 
   if (lower.startsWith('unfinished ')) {
@@ -653,28 +1109,32 @@ export function identifyRelicWeapon(itemName: string): RelicWeaponInfo | null {
       totalSteps: 8,
       stepName: 'Unfinished Relic (Starter Quest)',
       isComplete: false,
+      isReplica,
       baseJob: job,
       badgeLabel: 'Zodiac 1/8 (Starter)',
       expansion: 'A Realm Reborn',
       patchVersion: '2.0',
-      nextStepName: 'Completed Base Relic (i80)',
-      nextMaterials: 'Defeat Chimera & Hydra, complete Amdapor Keep, defeat Ifrit/Garuda/Titan (Hard)',
+      nextStepName: 'Completed Base Relic (i80) → Zenith (i90)',
+      nextMaterials: 'Defeat Chimera & Hydra, then 3x Thavnairian Mist',
+      nextProjectId: 'arr-zodiac-step2-zenith',
     };
   }
 
-  if (ZODIAC_BASE_WEAPONS[lower]) {
+  if (ZODIAC_BASE_WEAPONS[cleanReplica]) {
     return {
       series: 'Zodiac (ARR)',
       step: 1,
       totalSteps: 8,
       stepName: 'Base Relic Weapon (i80)',
       isComplete: false,
-      baseJob: ZODIAC_BASE_WEAPONS[lower],
+      isReplica,
+      baseJob: ZODIAC_BASE_WEAPONS[cleanReplica],
       badgeLabel: 'Zodiac 1/8 (Base)',
       expansion: 'A Realm Reborn',
       patchVersion: '2.0',
       nextStepName: 'Relic Zenith (i90)',
       nextMaterials: '3x Thavnairian Mist (Rowena / Gerolt furnace)',
+      nextProjectId: 'arr-zodiac-step2-zenith',
     };
   }
 

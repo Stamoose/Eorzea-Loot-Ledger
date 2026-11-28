@@ -36,8 +36,9 @@ function createSampleGlamourItem(
         verdictReason: 'Aesthetic cosmetic equipment',
         marketBoard: {
           isTradable: marketGil > 0,
-          vendorSellPrice: 100,
-          marketEstimateGil: marketGil,
+          vendorSellPrice: 0,
+          marketEstimateGil: 0,
+          isLiveUniversalis: false,
         },
         expansion,
         isGlamourEligible: true,

@@ -1,9 +1,11 @@
 import express from 'express';
 import path from 'path';
 import fs from 'fs';
-import { GoogleGenAI } from '@google/genai';
 import { createServer as createViteServer } from 'vite';
 import dotenv from 'dotenv';
+import { applyVisualBagSortToRawItems, registerFfxivSortMeta } from './src/utils/ffxivBagSorter';
+import { getAuthenticCategory, isActualEquippableGear, isExplicitlyNonUniqueItem, isGenuineMateriaOrCatalyst, isVendorUnsellableItem } from './src/utils/itemClassificationHelper';
+import { stripFFXIVDescriptionMarkup } from './src/utils/catalogCrossReference';
 
 dotenv.config();
 
@@ -15,7 +17,104 @@ try {
 } catch {}
 
 const SNAPSHOT_CACHE_FILE = path.join(CACHE_DIR, 'snapshot_cache.json');
+const CURRENCY_CACHE_FILE = path.join(CACHE_DIR, 'currency_cache.json');
 const ITEM_METADATA_CACHE_FILE = path.join(CACHE_DIR, 'item_metadata_cache.json');
+const ITEM_RECIPES_CACHE_FILE = path.join(CACHE_DIR, 'item_recipes_cache.json');
+
+interface ServerCurrencyCacheState {
+  currencies: Record<string, number>;
+  currenciesById: Record<string, number>;
+  character?: string;
+  world?: string;
+  updatedAt: number;
+}
+
+let cachedCurrencyState: ServerCurrencyCacheState | null = null;
+try {
+  if (fs.existsSync(CURRENCY_CACHE_FILE)) {
+    const rawCur = fs.readFileSync(CURRENCY_CACHE_FILE, 'utf-8');
+    const parsedCur = JSON.parse(rawCur);
+    if (parsedCur && typeof parsedCur === 'object') {
+      cachedCurrencyState = {
+        currencies: parsedCur.currencies && typeof parsedCur.currencies === 'object' ? parsedCur.currencies : {},
+        currenciesById: parsedCur.currenciesById && typeof parsedCur.currenciesById === 'object' ? parsedCur.currenciesById : {},
+        character: typeof parsedCur.character === 'string' ? parsedCur.character : undefined,
+        world: typeof parsedCur.world === 'string' ? parsedCur.world : undefined,
+        updatedAt: Number(parsedCur.updatedAt) || Date.now(),
+      };
+    }
+  }
+} catch {}
+
+function extractServerCurrencyMaps(payload: any): {
+  currencies: Record<string, number>;
+  currenciesById: Record<string, number>;
+} {
+  const currencies: Record<string, number> = {};
+  const currenciesById: Record<string, number> = {};
+  if (!payload || typeof payload !== 'object') return { currencies, currenciesById };
+
+  const ingest = (obj: unknown, target: Record<string, number>) => {
+    if (!obj || typeof obj !== 'object') return;
+    for (const [k, v] of Object.entries(obj as Record<string, unknown>)) {
+      const n = Number(v);
+      if (!isNaN(n) && n >= 0) {
+        target[String(k)] = Math.floor(n);
+      }
+    }
+  };
+
+  const scan = (node: any) => {
+    if (!node || typeof node !== 'object') return;
+    ingest(node.currencies, currencies);
+    ingest(node.Currencies, currencies);
+    ingest(node.currency, currencies);
+    ingest(node.Currency, currencies);
+    ingest(node.currenciesById, currenciesById);
+    ingest(node.CurrenciesById, currenciesById);
+  };
+
+  scan(payload);
+  if (payload.data) scan(payload.data);
+  if (payload.payload) scan(payload.payload);
+
+  return { currencies, currenciesById };
+}
+
+function mergeAndPersistServerCurrencies(
+  payload: any,
+  charName?: string,
+  worldName?: string
+): ServerCurrencyCacheState | null {
+  const { currencies, currenciesById } = extractServerCurrencyMaps(payload);
+  const hasIncoming = Object.keys(currencies).length > 0 || Object.keys(currenciesById).length > 0;
+  if (!hasIncoming) return cachedCurrencyState;
+
+  const sameChar =
+    !cachedCurrencyState ||
+    !charName ||
+    !cachedCurrencyState.character ||
+    (cachedCurrencyState.character === charName &&
+      (!worldName || !cachedCurrencyState.world || cachedCurrencyState.world === worldName));
+
+  const nextState: ServerCurrencyCacheState = {
+    currencies: sameChar
+      ? { ...(cachedCurrencyState?.currencies || {}), ...currencies }
+      : { ...currencies },
+    currenciesById: sameChar
+      ? { ...(cachedCurrencyState?.currenciesById || {}), ...currenciesById }
+      : { ...currenciesById },
+    character: charName || cachedCurrencyState?.character,
+    world: worldName || cachedCurrencyState?.world,
+    updatedAt: Date.now(),
+  };
+
+  cachedCurrencyState = nextState;
+  try {
+    fs.writeFileSync(CURRENCY_CACHE_FILE, JSON.stringify(nextState), 'utf-8');
+  } catch {}
+  return cachedCurrencyState;
+}
 
 // In-memory & persisted item metadata cache
 let itemMetadataCache: Record<number, any> = {};
@@ -24,6 +123,11 @@ try {
   if (fs.existsSync(ITEM_METADATA_CACHE_FILE)) {
     const raw = fs.readFileSync(ITEM_METADATA_CACHE_FILE, 'utf-8');
     itemMetadataCache = JSON.parse(raw);
+    Object.values(itemMetadataCache).forEach((entry: any) => {
+      if (entry && entry.id && Array.isArray(entry.sortTuple)) {
+        registerFfxivSortMeta(Number(entry.id), entry.sortTuple);
+      }
+    });
     console.log(`[Item Resolver] Loaded ${Object.keys(itemMetadataCache).length} cached items from disk.`);
   } else if (fs.existsSync(legacyItemCache)) {
     const raw = fs.readFileSync(legacyItemCache, 'utf-8');
@@ -35,114 +139,348 @@ try {
   console.warn('[Item Resolver] Failed to load item metadata cache:', e);
 }
 
+let saveCacheTimeout: ReturnType<typeof setTimeout> | null = null;
 function saveItemMetadataCache() {
-  try {
-    fs.writeFileSync(ITEM_METADATA_CACHE_FILE, JSON.stringify(itemMetadataCache), 'utf-8');
-  } catch {}
+  if (saveCacheTimeout) clearTimeout(saveCacheTimeout);
+  saveCacheTimeout = setTimeout(() => {
+    try {
+      fs.writeFileSync(ITEM_METADATA_CACHE_FILE, JSON.stringify(itemMetadataCache), 'utf-8');
+    } catch {}
+  }, 500);
+}
+
+// In-memory & persisted XIVAPI v2 Recipe cache keyed by itemId
+let itemRecipesCache: Record<number, { recipes: any[]; updatedAt: number }> = {};
+try {
+  if (fs.existsSync(ITEM_RECIPES_CACHE_FILE)) {
+    const raw = fs.readFileSync(ITEM_RECIPES_CACHE_FILE, 'utf-8');
+    itemRecipesCache = JSON.parse(raw) || {};
+  }
+} catch {}
+
+let saveRecipesCacheTimeout: ReturnType<typeof setTimeout> | null = null;
+function saveItemRecipesCache() {
+  if (saveRecipesCacheTimeout) clearTimeout(saveRecipesCacheTimeout);
+  saveRecipesCacheTimeout = setTimeout(() => {
+    try {
+      fs.writeFileSync(ITEM_RECIPES_CACHE_FILE, JSON.stringify(itemRecipesCache), 'utf-8');
+    } catch {}
+  }, 500);
+}
+
+function mapCraftTypeToJobAbbr(craftTypeName: string): string {
+  const c = (craftTypeName || '').toLowerCase().trim();
+  if (c.includes('woodworking')) return 'CRP';
+  if (c.includes('smithing')) return 'BSM';
+  if (c.includes('armorcraft')) return 'ARM';
+  if (c.includes('goldsmithing')) return 'GSM';
+  if (c.includes('leatherworking')) return 'LTW';
+  if (c.includes('clothcraft')) return 'WVR';
+  if (c.includes('alchemy')) return 'ALC';
+  if (c.includes('cooking')) return 'CUL';
+  return craftTypeName || 'DoH';
+}
+
+function normalizeXivapiRecipeRow(row: any, targetItemId: number, role: 'result' | 'ingredient') {
+  const fields = row?.fields;
+  if (!fields) return null;
+  const resultItemId = Number(fields.ItemResult?.row_id || fields.ItemResult?.value || 0);
+  const resultItemName = String(fields.ItemResult?.fields?.Name || '').trim();
+  if (!resultItemId || !resultItemName) return null;
+
+  const rawIngredients = Array.isArray(fields.Ingredient) ? fields.Ingredient : [];
+  const rawAmounts = Array.isArray(fields.AmountIngredient) ? fields.AmountIngredient : [];
+  const ingredients: { itemId: number; name: string; quantity: number }[] = [];
+
+  for (let i = 0; i < rawIngredients.length; i++) {
+    const ing = rawIngredients[i];
+    const ingId = Number(ing?.row_id || ing?.value || 0);
+    const ingName = String(ing?.fields?.Name || '').trim();
+    const qty = Number(rawAmounts[i] || 0);
+    if (ingId > 0 && ingName && qty > 0) {
+      ingredients.push({ itemId: ingId, name: ingName, quantity: qty });
+    }
+  }
+
+  const amountResult = Math.max(1, Number(fields.AmountResult || 1));
+  const targetIngTotal = ingredients
+    .filter((ing) => ing.itemId === targetItemId)
+    .reduce((sum, ing) => sum + ing.quantity, 0);
+
+  const craftTypeName = String(fields.CraftType?.fields?.Name || '').trim();
+  const job = mapCraftTypeToJobAbbr(craftTypeName);
+  const level = Number(fields.RecipeLevelTable?.fields?.ClassJobLevel || 1);
+  const stars = Number(fields.RecipeLevelTable?.fields?.Stars || 0);
+  const secretBookId = Number(fields.SecretRecipeBook?.row_id || fields.SecretRecipeBook?.value || 0);
+  const secretBookName = String(fields.SecretRecipeBook?.fields?.Name || '').trim();
+  const isMasterRecipe = secretBookId > 0 && Boolean(secretBookName);
+
+  return {
+    recipeId: Number(row.row_id || 0),
+    recipeName: resultItemName,
+    job,
+    level,
+    stars,
+    countNeeded: role === 'ingredient' ? Math.max(1, targetIngTotal) : amountResult,
+    resultItemId,
+    resultItemName,
+    amountResult,
+    isMasterRecipe,
+    masterRecipeBook: isMasterRecipe ? secretBookName : undefined,
+    role,
+    ingredients,
+  };
+}
+
+async function fetchRecipesForItemFromXivapi(itemId: number): Promise<{ recipes: any[]; verified: boolean }> {
+  if (!itemId || itemId <= 0) return { recipes: [], verified: true };
+
+  const cached = itemRecipesCache[itemId];
+  const RECIPE_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+  if (cached && Array.isArray(cached.recipes) && Date.now() - (cached.updatedAt || 0) < RECIPE_CACHE_TTL_MS) {
+    return { recipes: cached.recipes, verified: true };
+  }
+
+  const fieldsParam =
+    'CraftType.Name,RecipeLevelTable.ClassJobLevel,RecipeLevelTable.Stars,ItemResult.Name,AmountResult,Ingredient[].Name,AmountIngredient,SecretRecipeBook.Name';
+  const browserHeaders = {
+    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+    Accept: 'application/json, text/plain, */*',
+  };
+
+  const querySheet = async (queryExpr: string, limit: number) => {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 6000);
+    try {
+      const url = `https://v2.xivapi.com/api/search?sheets=Recipe&query=${encodeURIComponent(queryExpr)}&fields=${encodeURIComponent(fieldsParam)}&limit=${limit}`;
+      const r = await fetch(url, { headers: browserHeaders, signal: controller.signal });
+      if (!r.ok) return { ok: false, results: [] as any[] };
+      const json = await r.json();
+      return { ok: true, results: Array.isArray(json?.results) ? json.results : [] };
+    } catch {
+      return { ok: false, results: [] as any[] };
+    } finally {
+      clearTimeout(timeout);
+    }
+  };
+
+  const [asResult, asIngredient] = await Promise.all([
+    querySheet(`ItemResult=${itemId}`, 10),
+    querySheet(`Ingredient[]=${itemId}`, 24),
+  ]);
+
+  const byRecipeId = new Map<number, any>();
+  for (const row of asResult.results) {
+    const normalized = normalizeXivapiRecipeRow(row, itemId, 'result');
+    if (normalized && normalized.recipeId > 0) {
+      byRecipeId.set(normalized.recipeId, normalized);
+    }
+  }
+  for (const row of asIngredient.results) {
+    const normalized = normalizeXivapiRecipeRow(row, itemId, 'ingredient');
+    if (normalized && normalized.recipeId > 0 && !byRecipeId.has(normalized.recipeId)) {
+      byRecipeId.set(normalized.recipeId, normalized);
+    }
+  }
+
+  const recipes = Array.from(byRecipeId.values()).sort((a, b) => {
+    if (a.role !== b.role) return a.role === 'result' ? -1 : 1;
+    if (a.level !== b.level) return a.level - b.level;
+    return a.resultItemName.localeCompare(b.resultItemName);
+  });
+
+  const verified = asResult.ok && asIngredient.ok;
+  if (verified) {
+    itemRecipesCache[itemId] = { recipes, updatedAt: Date.now() };
+    saveItemRecipesCache();
+  }
+
+  return { recipes, verified };
 }
 
 // Helper to normalize item category
-function normalizeServerCategory(rawCategory: string | undefined, itemName: string = ''): string {
-  const c = (rawCategory || '').toLowerCase().trim();
-  const n = (itemName || '').toLowerCase().trim();
-
+function mapServerNumericUiCategory(numCat: number): string | undefined {
+  if (isNaN(numCat)) return undefined;
+  if (numCat === 94) return 'Orchestrion Roll';
+  if (numCat === 57 || (numCat >= 64 && numCat <= 80) || numCat === 82 || numCat === 95) {
+    return 'Furnishing';
+  }
+  if (numCat === 44) return 'Medicine';
+  if (numCat === 46) return 'Meal';
+  if (numCat === 58 || numCat === 60 || numCat === 83) return 'Materia';
   if (
-    c.includes('weapon') ||
-    c.includes('arm') ||
-    c.includes('shield') ||
-    c.includes('head') ||
-    c.includes('body') ||
-    c.includes('hands') ||
-    c.includes('legs') ||
-    c.includes('feet') ||
-    c.includes('earrings') ||
-    c.includes('necklace') ||
-    c.includes('bracelets') ||
-    c.includes('ring') ||
-    c.includes('soul crystal') ||
-    c.includes('gear') ||
-    n.includes('helmet') ||
-    n.includes('helm') ||
-    n.includes('circlet') ||
-    n.includes('visor') ||
-    n.includes('visage') ||
-    n.includes('veil') ||
-    n.includes('hat') ||
-    n.includes('cap') ||
-    n.includes('beret') ||
-    n.includes('hood') ||
-    n.includes('mask') ||
-    n.includes('shield') ||
-    n.includes('buckler') ||
-    n.includes('mail') ||
-    n.includes('armor') ||
-    n.includes('armour') ||
-    n.includes('coat') ||
-    n.includes('robe') ||
-    n.includes('tunic') ||
-    n.includes('vest') ||
-    n.includes('gloves') ||
-    n.includes('gauntlets') ||
-    n.includes('boots') ||
-    n.includes('shoes') ||
-    n.includes('breeches') ||
-    n.includes('trousers') ||
-    n.includes('culottes') ||
-    n.includes('sword') ||
-    n.includes('axe') ||
-    n.includes('bow') ||
-    n.includes('spear') ||
-    n.includes('lance') ||
-    n.includes('daggers') ||
-    n.includes('dagger') ||
-    n.includes('blade') ||
-    n.includes('rapier') ||
-    n.includes('katana') ||
-    n.includes('staff') ||
-    n.includes('rod') ||
-    n.includes('cane') ||
-    n.includes('wand') ||
-    n.includes('grimoire') ||
-    n.includes('codex') ||
-    n.includes('knuckles') ||
-    n.includes('scythe') ||
-    n.includes('gun') ||
-    n.includes('gunblade')
+    numCat === 45 ||
+    (numCat >= 47 && numCat <= 56) ||
+    numCat === 59 ||
+    (numCat >= 90 && numCat <= 93) ||
+    (numCat >= 101 && numCat <= 104)
   ) {
-    return 'Gear & Glamour';
+    return 'Ingredient';
+  }
+  if (numCat === 100) return 'Currency';
+  if (numCat === 61 || numCat === 63 || numCat === 81 || numCat === 85 || numCat === 86) {
+    return 'Miscellany';
   }
   if (
-    c.includes('furnishing') ||
-    c.includes('housing') ||
-    c.includes('tabletop') ||
-    c.includes('wall-mounted') ||
-    c.includes('rug') ||
-    c.includes('painting') ||
-    n.includes('advertisement') ||
-    n.includes('make it rain') ||
-    n.includes('poster') ||
-    n.includes('standee') ||
-    n.includes('flyer') ||
-    n.includes('painting') ||
-    n.includes('portrait') ||
-    n.includes('tabletop') ||
-    n.includes('furnishing')
+    (numCat >= 1 && numCat <= 38) ||
+    (numCat >= 40 && numCat <= 43) ||
+    numCat === 62 ||
+    numCat === 84 ||
+    (numCat >= 87 && numCat <= 89) ||
+    (numCat >= 96 && numCat <= 99) ||
+    (numCat >= 105 && numCat <= 115)
   ) {
+    return 'Body';
+  }
+  return undefined;
+}
+
+function normalizeServerCategory(
+  rawCategory: string | number | undefined,
+  itemName: string = '',
+  itemLevel: number = 1,
+  equipLevel: number = 0,
+  description: string = ''
+): string {
+  const numCat =
+    typeof rawCategory === 'number'
+      ? rawCategory
+      : typeof rawCategory === 'string' && /^\d+$/.test(rawCategory.trim())
+      ? parseInt(rawCategory.trim(), 10)
+      : NaN;
+  const mappedNumCat = mapServerNumericUiCategory(numCat);
+  const effectiveRawCat =
+    mappedNumCat || (typeof rawCategory === 'string' && !/^\d+$/.test(rawCategory.trim()) ? rawCategory : undefined);
+  const c = (effectiveRawCat || '').toLowerCase().trim();
+  const n = (itemName || '').toLowerCase().trim();
+
+  if (n) {
+    return getAuthenticCategory(
+      itemName,
+      effectiveRawCat,
+      itemLevel,
+      equipLevel,
+      description
+    );
+  }
+
+  if (c.includes('orchestrion') || c === 'music & orchestrion') {
+    return 'Music & Orchestrion';
+  }
+  if (c.includes('furnishing') || c.includes('housing') || c.includes('painting') || c.includes('tabletop') || c.includes('wall-mounted')) {
     return 'Housing & Furnishing';
   }
   if (c.includes('token') || c.includes('totem') || c.includes('catalog')) return 'Raid Totem & Token';
   if (c.includes('currency') || c.includes('scrip') || c.includes('coin') || c.includes('tomestone') || c.includes('voucher')) return 'Currency & Scrip';
-  if (c.includes('materia') || c.includes('catalyst') || c.includes('crystal')) return 'Materia & Catalyst';
+  if (isGenuineMateriaOrCatalyst(n, effectiveRawCat)) return 'Materia & Catalyst';
   if (c.includes('meal') || c.includes('medicine') || c.includes('potion') || c.includes('drink')) return 'Food & Tincture';
-  if (c.includes('material') || c.includes('part') || c.includes('metal') || c.includes('cloth') || c.includes('leather')) return 'Crafting Material';
-  return 'Crafting Material';
+  if (c.includes('material') || c.includes('ingredient') || c.includes('part') || c.includes('metal') || c.includes('cloth') || c.includes('leather')) return 'Crafting Material';
+  return 'Miscellany & Salvage';
 }
 
-// Helper to fetch item details from XIVAPI / GarlandTools
+function inferServerGearItemLevel(itemName: string, rawIlvl?: number): number {
+  const nameLower = (itemName || '').toLowerCase();
+  if (nameLower.startsWith('soul of the ')) return 1;
+  if (nameLower.includes('aac heavyweight') || nameLower.includes('heavyweight')) {
+    const isWeapon =
+      nameLower.includes('twinfangs') ||
+      nameLower.includes('blade') ||
+      nameLower.includes('sword') ||
+      nameLower.includes('axe') ||
+      nameLower.includes('bow') ||
+      nameLower.includes('lance') ||
+      nameLower.includes('spear') ||
+      nameLower.includes('rod') ||
+      nameLower.includes('cane') ||
+      nameLower.includes('codex') ||
+      nameLower.includes('grimoire') ||
+      nameLower.includes('astrometer') ||
+      nameLower.includes('wings') ||
+      nameLower.includes('chakrams') ||
+      nameLower.includes('war quoits') ||
+      nameLower.includes('scythe') ||
+      nameLower.includes('zaghnal') ||
+      nameLower.includes('fangs') ||
+      nameLower.includes('pistol') ||
+      nameLower.includes('musketoon') ||
+      nameLower.includes('rapier') ||
+      nameLower.includes('tuck') ||
+      nameLower.includes('katana') ||
+      nameLower.includes('samurai') ||
+      nameLower.includes('gunblade') ||
+      nameLower.includes('bayonet') ||
+      nameLower.includes('fists') ||
+      nameLower.includes('knuckles') ||
+      nameLower.includes('tonfa') ||
+      nameLower.includes('brush') ||
+      nameLower.includes('round brush');
+    return isWeapon ? 795 : 790;
+  }
+  if (nameLower.includes('augmented bygone brass')) return 790;
+  if (nameLower.includes('bygone brass')) return 780;
+  if (nameLower.includes("courtly lover's") || nameLower.includes('courtly lover')) return 770;
+  if (nameLower.includes('augmented historia')) return 760;
+  if (nameLower.includes('aac cruiserweight') || nameLower.includes('cruiserweight')) return 760;
+  if (nameLower.includes('historia')) return 750;
+  if (nameLower.includes('ceremonial')) return 740;
+  if (nameLower.includes('aac light-heavyweight') || nameLower.includes('light-heavyweight')) return 730;
+  if (nameLower.includes('augmented quetzalli')) return 730;
+  if (nameLower.includes('quetzalli')) return 720;
+  if (nameLower.includes('archeo kingdom')) return 710;
+  return rawIlvl && rawIlvl > 0 ? rawIlvl : 1;
+}
+
+// Helper to fetch item details from XIVAPI v2 / GarlandTools / XIVAPI v1
 async function resolveItemDataFromRemote(itemId: number): Promise<any | null> {
   if (!itemId || itemId <= 0) return null;
-  if (itemMetadataCache[itemId] && itemMetadataCache[itemId].name && !itemMetadataCache[itemId].name.startsWith('Item #')) {
-    return itemMetadataCache[itemId];
+  const cachedSingle = itemMetadataCache[itemId];
+  const needsUiCatRefresh =
+    cachedSingle &&
+    !cachedSingle.uiCategory &&
+    (cachedSingle.itemLevel <= 1 ||
+      cachedSingle.category === 'Miscellany & Salvage' ||
+      (cachedSingle.category === 'Gear & Glamour' &&
+        ((cachedSingle.equipLevel || 0) <= 1 ||
+          (Array.isArray(cachedSingle.sortTuple) && cachedSingle.sortTuple[1] >= 5))));
+  const isSuspectCachedIlvl =
+    cachedSingle &&
+    (cachedSingle.equipLevel || 0) > 1 &&
+    (!cachedSingle.itemLevel || cachedSingle.itemLevel <= 1);
+  const needsLevelItemRefresh =
+    cachedSingle &&
+    cachedSingle.uiCategory !== 'Outfits' &&
+    (isSuspectCachedIlvl ||
+      ((cachedSingle.category === 'Gear & Glamour' || Boolean(cachedSingle.uiCategory)) &&
+        (!cachedSingle.itemLevel || (cachedSingle.itemLevel <= 1 && !cachedSingle.verifiedLevelItem))));
+  if (
+    cachedSingle &&
+    cachedSingle.name &&
+    !cachedSingle.name.startsWith('Item #') &&
+    cachedSingle.itemLevel !== 710 &&
+    !needsUiCatRefresh &&
+    !needsLevelItemRefresh
+  ) {
+    const cachedGear = isActualEquippableGear(
+      cachedSingle.name,
+      cachedSingle.uiCategory || cachedSingle.category,
+      cachedSingle.equipLevel,
+      cachedSingle.description
+    );
+    const cachedNonUnique = isExplicitlyNonUniqueItem(cachedSingle.name, cachedSingle.id);
+    const cachedUnsellable = isVendorUnsellableItem(
+      cachedSingle.name,
+      cachedSingle.category,
+      undefined,
+      undefined,
+      cachedSingle.isUntradable,
+      cachedSingle.description
+    );
+    return {
+      ...cachedSingle,
+      itemLevel: cachedGear ? cachedSingle.itemLevel : 0,
+      vendorSellPrice: cachedUnsellable ? 0 : (cachedSingle.vendorSellPrice || 0),
+      ...(cachedNonUnique ? { isUnique: false } : {}),
+    };
   }
 
   const browserHeaders = {
@@ -150,7 +488,86 @@ async function resolveItemDataFromRemote(itemId: number): Promise<any | null> {
     Accept: 'application/json, text/plain, */*',
   };
 
-  // 1. Try GarlandTools direct item document first (extremely reliable, instant, has correct English names & icons)
+  // 1. Try XIVAPI v2 first (complete through Dawntrail Patch 7.4 with crisp high-res icons)
+  try {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 4000);
+    const res = await fetch(
+      `https://v2.xivapi.com/api/sheet/Item/${itemId}?fields=Name,Icon,LevelItem.value,LevelEquip,EquipSlotCategory,Rarity,ItemUICategory.Name,ItemUICategory.OrderMajor,ItemUICategory.OrderMinor,ItemSortCategory.Param,PriceLow,CanBeHq,Description,IsUntradable,IsUnique,DyeCount,ClassJobCategory.Name`,
+      {
+        headers: browserHeaders,
+        signal: controller.signal,
+      }
+    );
+    clearTimeout(timeout);
+
+    if (res.ok) {
+      const data = await res.json();
+      const fields = data?.fields;
+      if (fields && fields.Name && !fields.Name.startsWith('Item #')) {
+        const iconPath = fields.Icon?.path_hr1 || fields.Icon?.path || '';
+        const iconUrl = iconPath
+          ? `https://v2.xivapi.com/api/asset?path=${encodeURIComponent(iconPath)}&format=png`
+          : '';
+        const rawIlvl = typeof fields.LevelItem?.value === 'number'
+          ? fields.LevelItem.value
+          : typeof fields.LevelItem === 'number'
+          ? fields.LevelItem
+          : 1;
+        const resolvedIlvl = inferServerGearItemLevel(fields.Name, rawIlvl);
+        const uiCatName = fields.ItemUICategory?.fields?.Name || '';
+        const equipSlotId =
+          typeof fields.EquipSlotCategory?.row_id === 'number'
+            ? fields.EquipSlotCategory.row_id
+            : typeof fields.EquipSlotCategory?.value === 'number'
+            ? fields.EquipSlotCategory.value
+            : 0;
+        const rawEquipLvl = typeof fields.LevelEquip === 'number' ? fields.LevelEquip : 0;
+        const equipLvl = equipSlotId > 0 ? rawEquipLvl : 0;
+        const sortParam = typeof fields.ItemSortCategory?.fields?.Param === 'number' ? fields.ItemSortCategory.fields.Param : undefined;
+        const orderMajor = typeof fields.ItemUICategory?.fields?.OrderMajor === 'number' ? fields.ItemUICategory.fields.OrderMajor : 0;
+        const orderMinor = typeof fields.ItemUICategory?.fields?.OrderMinor === 'number' ? fields.ItemUICategory.fields.OrderMinor : 0;
+        const sortTuple: [number, number, number, number] | undefined =
+          sortParam !== undefined && sortParam > 0 ? [sortParam, orderMajor, orderMinor, rawIlvl || 1] : undefined;
+        if (sortTuple) {
+          registerFfxivSortMeta(itemId, sortTuple);
+        }
+        const cleanedDesc = stripFFXIVDescriptionMarkup(fields.Description);
+        const normalizedCat = normalizeServerCategory(uiCatName, fields.Name, resolvedIlvl, equipLvl, cleanedDesc);
+        const isGearForIlvl = isActualEquippableGear(fields.Name, normalizedCat, equipLvl, cleanedDesc);
+
+        const itemObj = {
+          id: itemId,
+          name: fields.Name,
+          icon: iconUrl,
+          itemLevel: isGearForIlvl || equipSlotId > 0 ? resolvedIlvl : 0,
+          equipLevel: equipLvl,
+          uiCategory: uiCatName || undefined,
+          classJobCategory: fields.ClassJobCategory?.fields?.Name || undefined,
+          dyeCount: typeof fields.DyeCount === 'number' ? fields.DyeCount : undefined,
+          rarity: fields.Rarity === 7 ? 'relic' : fields.Rarity >= 3 ? 'rare' : 'common',
+          category: normalizedCat,
+          description: cleanedDesc || '',
+          canBeHQ: Boolean(fields.CanBeHq),
+          vendorSellPrice: isVendorUnsellableItem(fields.Name, normalizedCat, undefined, undefined, Boolean(fields.IsUntradable), cleanedDesc)
+            ? 0
+            : (fields.PriceLow || 0),
+          isUntradable: Boolean(fields.IsUntradable),
+          isUnique: isExplicitlyNonUniqueItem(fields.Name, itemId) ? false : Boolean(fields.IsUnique),
+          sortTuple,
+          verifiedLevelItem: true,
+        };
+
+        itemMetadataCache[itemId] = itemObj;
+        saveItemMetadataCache();
+        return itemObj;
+      }
+    }
+  } catch (e) {
+    // XIVAPI v2 fallback
+  }
+
+  // 2. Try GarlandTools direct item document fallback
   try {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 4000);
@@ -165,26 +582,40 @@ async function resolveItemDataFromRemote(itemId: number): Promise<any | null> {
       if (data && data.item && data.item.name) {
         const it = data.item;
         const iconNum = it.icon;
-        const iconUrl = iconNum ? `https://www.garlandtools.org/files/icons/item/${iconNum}.png` : '';
+        const iconUrl = iconNum
+          ? `https://v2.xivapi.com/api/asset?path=${encodeURIComponent(`ui/icon/${String(Math.floor(Number(iconNum) / 1000) * 1000).padStart(6, '0')}/${String(iconNum).padStart(6, '0')}_hr1.tex`)}&format=png`
+          : '';
 
         const isUntradable = it.unlistable === 1 || it.tradeable === 0 || it.name.toLowerCase().includes('historia');
+        const resolvedIlvl = inferServerGearItemLevel(it.name, it.ilvl);
 
+        const isEquippableSlot = Number(it.slot) > 0;
+        const equipLvl = isEquippableSlot ? (it.elvl || 1) : 0;
+        const cleanedGtDesc = stripFFXIVDescriptionMarkup(it.description);
+        const normalizedCat = isEquippableSlot ? 'Gear & Glamour' : normalizeServerCategory(it.category, it.name, resolvedIlvl, equipLvl, cleanedGtDesc);
+        const isGearForIlvl = isActualEquippableGear(it.name, normalizedCat, equipLvl, cleanedGtDesc);
         const itemObj = {
           id: itemId,
           name: it.name,
           icon: iconUrl,
-          itemLevel: it.ilvl || 1,
-          equipLevel: it.elvl || 0,
+          itemLevel: isGearForIlvl ? resolvedIlvl : 0,
+          equipLevel: equipLvl,
+          uiCategory: it.category !== undefined ? String(it.category) : undefined,
           rarity: it.rarity >= 3 ? 'rare' : 'common',
-          category: normalizeServerCategory(typeof it.category === 'string' ? it.category : undefined, it.name),
-          description: `Final Fantasy XIV item (${it.name}, ID: ${itemId})`,
+          category: normalizedCat,
+          description: cleanedGtDesc || '',
           canBeHQ: Boolean(it.hq),
-          vendorSellPrice: it.sell_price || it.price || 0,
+          vendorSellPrice: isVendorUnsellableItem(it.name, normalizedCat, undefined, undefined, isUntradable, cleanedGtDesc)
+            ? 0
+            : (it.sell_price || 0),
           isUntradable: isUntradable,
+          isUnique: isExplicitlyNonUniqueItem(it.name, itemId) ? false : it.unique === 1,
           marketBoard: {
             isTradable: !isUntradable,
-            marketEstimateGil: isUntradable ? 0 : (it.ilvl > 1 ? 35000 : 1200),
+            marketEstimateGil: 0,
+            isLiveUniversalis: false,
           },
+          verifiedLevelItem: true,
         };
 
         itemMetadataCache[itemId] = itemObj;
@@ -196,11 +627,11 @@ async function resolveItemDataFromRemote(itemId: number): Promise<any | null> {
     // Garland fallback
   }
 
-  // 2. Try XIVAPI v1
+  // 3. Try XIVAPI v1
   try {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 4000);
-    const res = await fetch(`https://xivapi.com/Item/${itemId}?columns=ID,Name,Icon,IconHD,LevelItem,LevelEquip,Rarity,ItemUICategory,PriceLow,PriceMid,CanBeHq,Description`, {
+    const res = await fetch(`https://xivapi.com/Item/${itemId}?columns=ID,Name,Icon,IconHD,LevelItem,LevelEquip,EquipSlotCategoryTargetID,Rarity,ItemUICategory,PriceLow,PriceMid,CanBeHq,Description`, {
       headers: browserHeaders,
       signal: controller.signal,
     });
@@ -215,18 +646,29 @@ async function resolveItemDataFromRemote(itemId: number): Promise<any | null> {
             ? iconPath
             : `https://xivapi.com${iconPath.startsWith('/') ? '' : '/'}${iconPath}`
           : '';
+        const rawIlvl = typeof data.LevelItem === 'number' ? data.LevelItem : 1;
+        const equipSlotId = typeof data.EquipSlotCategoryTargetID === 'number' ? data.EquipSlotCategoryTargetID : 0;
+        const equipLvl = equipSlotId > 0 && typeof data.LevelEquip === 'number' ? data.LevelEquip : 0;
+        const resolvedIlvl = inferServerGearItemLevel(data.Name, rawIlvl);
+        const cleanedXivDesc = stripFFXIVDescriptionMarkup(data.Description);
+        const normalizedCat = normalizeServerCategory(data.ItemUICategory?.Name, data.Name, rawIlvl, equipLvl, cleanedXivDesc);
+        const isGearForIlvl = isActualEquippableGear(data.Name, normalizedCat, equipLvl, cleanedXivDesc);
 
         const itemObj = {
           id: itemId,
           name: data.Name,
           icon: iconUrl,
-          itemLevel: typeof data.LevelItem === 'number' ? data.LevelItem : 1,
-          equipLevel: typeof data.LevelEquip === 'number' ? data.LevelEquip : 0,
+          itemLevel: isGearForIlvl || equipSlotId > 0 ? resolvedIlvl : 0,
+          equipLevel: equipLvl,
+          uiCategory: data.ItemUICategory?.Name || undefined,
           rarity: data.Rarity === 7 ? 'relic' : data.Rarity >= 3 ? 'rare' : 'common',
-          category: normalizeServerCategory(data.ItemUICategory?.Name, data.Name),
-          description: data.Description || `Final Fantasy XIV item (${data.Name}, ID: ${itemId})`,
+          category: normalizedCat,
+          description: cleanedXivDesc || '',
           canBeHQ: Boolean(data.CanBeHq),
-          vendorSellPrice: data.PriceLow || 0,
+          vendorSellPrice: isVendorUnsellableItem(data.Name, normalizedCat, undefined, undefined, undefined, cleanedXivDesc)
+            ? 0
+            : (data.PriceLow || 0),
+          verifiedLevelItem: true,
         };
 
         itemMetadataCache[itemId] = itemObj;
@@ -239,6 +681,197 @@ async function resolveItemDataFromRemote(itemId: number): Promise<any | null> {
   }
 
   return null;
+}
+
+/**
+ * Fast multi-row batch resolver using XIVAPI v2 (`?rows=id1,id2,...`) with fallback to resolveItemDataFromRemote.
+ * Resolves 50-100 item IDs per HTTP request (~150ms per 50 items) so 740 Glamour Dresser items resolve in ~1.5s.
+ */
+async function resolveItemBatchFromRemote(ids: number[]): Promise<Record<number, any>> {
+  const results: Record<number, any> = {};
+  const missingIds: number[] = [];
+
+  for (const rawId of ids) {
+    const itemId = rawId > 1000000 ? rawId % 1000000 : rawId;
+    if (!itemId || isNaN(itemId) || itemId <= 0) continue;
+    const cached = itemMetadataCache[itemId];
+    const hasStale710 = cached && cached.itemLevel === 710 && !String(cached.name || '').toLowerCase().includes('archeo kingdom');
+    const hasSortTuple = cached && Array.isArray(cached.sortTuple) && cached.sortTuple.length === 4;
+    const missingUiCat =
+      cached &&
+      !cached.uiCategory &&
+      (cached.itemLevel <= 1 ||
+        cached.category === 'Miscellany & Salvage' ||
+        (cached.category === 'Gear & Glamour' &&
+          ((cached.equipLevel || 0) <= 1 ||
+            (Array.isArray(cached.sortTuple) && cached.sortTuple[1] >= 5))));
+    const isSuspectCachedIlvl =
+      cached &&
+      (cached.equipLevel || 0) > 1 &&
+      (!cached.itemLevel || cached.itemLevel <= 1);
+    const needsLevelItemRefresh =
+      cached &&
+      cached.uiCategory !== 'Outfits' &&
+      (isSuspectCachedIlvl ||
+        ((cached.category === 'Gear & Glamour' || Boolean(cached.uiCategory)) &&
+          (!cached.itemLevel || (cached.itemLevel <= 1 && !cached.verifiedLevelItem))));
+    if (
+      cached &&
+      cached.name &&
+      !cached.name.startsWith('Item #') &&
+      cached.icon &&
+      !hasStale710 &&
+      hasSortTuple &&
+      !missingUiCat &&
+      !needsLevelItemRefresh
+    ) {
+      registerFfxivSortMeta(itemId, cached.sortTuple);
+      const cachedGear = isActualEquippableGear(
+        cached.name,
+        cached.uiCategory || cached.category,
+        cached.equipLevel,
+        cached.description
+      );
+      const cachedNonUnique = isExplicitlyNonUniqueItem(cached.name, itemId);
+      const cachedUnsellable = isVendorUnsellableItem(
+        cached.name,
+        cached.category,
+        undefined,
+        undefined,
+        cached.isUntradable,
+        cached.description
+      );
+      results[itemId] = {
+        ...cached,
+        itemLevel: cachedGear ? cached.itemLevel : 0,
+        vendorSellPrice: cachedUnsellable ? 0 : (cached.vendorSellPrice || 0),
+        ...(cachedNonUnique ? { isUnique: false } : {}),
+      };
+    } else {
+      missingIds.push(itemId);
+    }
+  }
+
+  if (missingIds.length === 0) {
+    return results;
+  }
+
+  const uniqueMissing = Array.from(new Set(missingIds));
+  const browserHeaders = {
+    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+    Accept: 'application/json, text/plain, */*',
+  };
+
+  let updatedCache = false;
+  const BATCH_SIZE = 50;
+
+  for (let i = 0; i < uniqueMissing.length; i += BATCH_SIZE) {
+    const chunk = uniqueMissing.slice(i, i + BATCH_SIZE);
+    const unresolvedInChunk = new Set<number>(chunk);
+
+    try {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 6000);
+      const url = `https://v2.xivapi.com/api/sheet/Item?rows=${chunk.join(',')}&fields=Name,Icon,LevelItem.value,LevelEquip,EquipSlotCategory,Rarity,ItemUICategory.Name,ItemUICategory.OrderMajor,ItemUICategory.OrderMinor,ItemSortCategory.Param,PriceLow,CanBeHq,Description,IsUntradable,IsUnique,DyeCount,ClassJobCategory.Name`;
+      const res = await fetch(url, {
+        headers: browserHeaders,
+        signal: controller.signal,
+      });
+      clearTimeout(timeout);
+
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data?.rows)) {
+          for (const row of data.rows) {
+            const rowId = Number(row?.row_id);
+            const fields = row?.fields;
+            if (rowId > 0 && fields && fields.Name && !String(fields.Name).startsWith('Item #')) {
+              const iconPath = fields.Icon?.path_hr1 || fields.Icon?.path || '';
+              const iconUrl = iconPath
+                ? `https://v2.xivapi.com/api/asset?path=${encodeURIComponent(iconPath)}&format=png`
+                : '';
+              const rawIlvl =
+                typeof fields.LevelItem?.value === 'number'
+                  ? fields.LevelItem.value
+                  : typeof fields.LevelItem === 'number'
+                  ? fields.LevelItem
+                  : 1;
+              const resolvedIlvl = inferServerGearItemLevel(fields.Name, rawIlvl);
+              const equipSlotId =
+                typeof fields.EquipSlotCategory?.row_id === 'number'
+                  ? fields.EquipSlotCategory.row_id
+                  : typeof fields.EquipSlotCategory?.value === 'number'
+                  ? fields.EquipSlotCategory.value
+                  : 0;
+              const rawEquipLvl = typeof fields.LevelEquip === 'number' ? fields.LevelEquip : 0;
+              const equipLvl = equipSlotId > 0 ? rawEquipLvl : 0;
+              const uiCatName = fields.ItemUICategory?.fields?.Name || '';
+              const sortParam = typeof fields.ItemSortCategory?.fields?.Param === 'number' ? fields.ItemSortCategory.fields.Param : undefined;
+              const orderMajor = typeof fields.ItemUICategory?.fields?.OrderMajor === 'number' ? fields.ItemUICategory.fields.OrderMajor : 0;
+              const orderMinor = typeof fields.ItemUICategory?.fields?.OrderMinor === 'number' ? fields.ItemUICategory.fields.OrderMinor : 0;
+              const sortTuple: [number, number, number, number] | undefined =
+                sortParam !== undefined && sortParam > 0 ? [sortParam, orderMajor, orderMinor, rawIlvl || 1] : undefined;
+              if (sortTuple) {
+                registerFfxivSortMeta(rowId, sortTuple);
+              }
+              const cleanedBatchDesc = stripFFXIVDescriptionMarkup(fields.Description);
+              const normalizedCat = normalizeServerCategory(uiCatName, fields.Name, resolvedIlvl, equipLvl, cleanedBatchDesc);
+              const isGearForIlvl = isActualEquippableGear(fields.Name, normalizedCat, equipLvl, cleanedBatchDesc);
+
+              const itemObj = {
+                id: rowId,
+                name: fields.Name,
+                icon: iconUrl,
+                itemLevel: isGearForIlvl || equipSlotId > 0 ? resolvedIlvl : 0,
+                equipLevel: equipLvl,
+                uiCategory: uiCatName || undefined,
+                classJobCategory: fields.ClassJobCategory?.fields?.Name || undefined,
+                dyeCount: typeof fields.DyeCount === 'number' ? fields.DyeCount : undefined,
+                rarity: fields.Rarity === 7 ? 'relic' : fields.Rarity >= 3 ? 'rare' : 'common',
+                category: normalizedCat,
+                description: cleanedBatchDesc || '',
+                canBeHQ: Boolean(fields.CanBeHq),
+                vendorSellPrice: isVendorUnsellableItem(fields.Name, normalizedCat, undefined, undefined, Boolean(fields.IsUntradable), cleanedBatchDesc)
+                  ? 0
+                  : (fields.PriceLow || 0),
+                isUntradable: Boolean(fields.IsUntradable),
+                isUnique: isExplicitlyNonUniqueItem(fields.Name, rowId) ? false : Boolean(fields.IsUnique),
+                sortTuple,
+                verifiedLevelItem: true,
+              };
+              itemMetadataCache[rowId] = itemObj;
+              results[rowId] = itemObj;
+              unresolvedInChunk.delete(rowId);
+              updatedCache = true;
+            }
+          }
+        }
+      }
+    } catch {
+      // Fallback to individual resolution below for any remaining IDs
+    }
+
+    if (unresolvedInChunk.size > 0) {
+      const remaining = Array.from(unresolvedInChunk);
+      for (let j = 0; j < remaining.length; j += 15) {
+        const subChunk = remaining.slice(j, j + 15);
+        await Promise.all(
+          subChunk.map(async (id) => {
+            const item = await resolveItemDataFromRemote(id);
+            if (item) {
+              results[id] = item;
+            }
+          })
+        );
+      }
+    }
+  }
+
+  if (updatedCache) {
+    saveItemMetadataCache();
+  }
+
+  return results;
 }
 
 async function startServer() {
@@ -278,42 +911,294 @@ async function startServer() {
   
   function tryLoadDiskInventory() {
     try {
-      if (fs.existsSync(WORKSPACE_INVENTORY_FILE)) {
-        const raw = fs.readFileSync(WORKSPACE_INVENTORY_FILE, 'utf-8');
-        const parsed = JSON.parse(raw);
-        const rawItems = Array.isArray(parsed) ? parsed : Array.isArray(parsed.items) ? parsed.items : Array.isArray(parsed.data?.items) ? parsed.data.items : [];
-        if (rawItems.length > 0) {
-          latestGlobalSnapshot = {
-            id: `file-init-${Date.now()}`,
-            type: 'FULL_SYNC',
-            character: parsed.character || 'Warrior of Light',
-            world: parsed.world || 'Eorzea',
-            items: rawItems,
-            receivedAt: Date.now(),
-            source: 'inventory.json',
-            summary: `⚡ Loaded ${rawItems.length} items from local inventory.json`,
-          };
-          console.log(`[Relay Engine] Auto-loaded ${rawItems.length} items from ./inventory.json`);
-          return;
+      // Refresh categories in itemMetadataCache using updated normalizeServerCategory (never perpetuate poisoned Gear/Miscellany!)
+      const ambiguousCategories = new Set(['Gear & Glamour', 'Miscellany & Salvage', 'Materia & Catalyst']);
+      const nonRareCategories = new Set(['Food & Tincture', 'Crafting Material', 'Housing & Furnishing', 'Music & Orchestrion']);
+      let updatedMetaCache = false;
+      for (const key of Object.keys(itemMetadataCache)) {
+        const entry = itemMetadataCache[Number(key)];
+        if (entry && entry.name) {
+          const safeEquip = entry.uiCategory ? (entry.equipLevel || 0) : ((entry.equipLevel || 0) > 1 ? entry.equipLevel : 0);
+          const rawCatHint =
+            entry.uiCategory ||
+            (entry.category && !ambiguousCategories.has(entry.category) ? entry.category : undefined);
+          const nextCat = normalizeServerCategory(
+            rawCatHint,
+            entry.name,
+            entry.itemLevel,
+            safeEquip,
+            entry.description || ''
+          );
+          if (nextCat && nextCat !== entry.category) {
+            entry.category = nextCat;
+            updatedMetaCache = true;
+          }
+          if (nextCat !== 'Gear & Glamour' && entry.equipLevel) {
+            entry.equipLevel = 0;
+            updatedMetaCache = true;
+          }
+          if (nonRareCategories.has(nextCat) && entry.rarity === 'rare') {
+            entry.rarity = 'common';
+            updatedMetaCache = true;
+          }
         }
       }
+      if (updatedMetaCache) {
+        saveItemMetadataCache();
+      }
+
       const legacySnapshotFile = path.join(process.cwd(), 'snapshot_cache.json');
       if (fs.existsSync(SNAPSHOT_CACHE_FILE)) {
         const raw = fs.readFileSync(SNAPSHOT_CACHE_FILE, 'utf-8');
         latestGlobalSnapshot = JSON.parse(raw);
+        let updatedSnapshot = false;
+        let categoriesChanged = false;
+        if (Array.isArray(latestGlobalSnapshot?.items)) {
+          latestGlobalSnapshot.items.forEach((it: any) => {
+            const loc = String(it.location || '').toLowerCase();
+            const isEquipLoc = loc === 'armory_chest' || loc === 'armoire' || loc === 'glamour_dresser' || loc === 'equipped' || Boolean(it.armoryCategory);
+            const rawId = Number(it.itemId ?? it.ItemId ?? it.item_id ?? it.id ?? it.Id);
+            const cached = rawId && itemMetadataCache[rawId] ? itemMetadataCache[rawId] : null;
+            const itemName = it.itemName || it.name || cached?.name || '';
+            const rawUiCat = it.uiCategory || cached?.uiCategory;
+            const desc = it.description || cached?.description || '';
+            const rawSnapHint =
+              rawUiCat ||
+              (it.category && !ambiguousCategories.has(it.category) ? it.category : undefined);
+            const nextCat = isEquipLoc
+              ? 'Gear & Glamour'
+              : cached?.category ||
+                normalizeServerCategory(
+                  rawSnapHint,
+                  itemName,
+                  it.itemLevel || cached?.itemLevel,
+                  cached?.equipLevel ?? ((it.equipLevel || 0) > 1 ? it.equipLevel : 0),
+                  desc
+                );
+            if (nextCat && nextCat !== it.category) {
+              it.category = nextCat;
+              updatedSnapshot = true;
+              categoriesChanged = true;
+            }
+            if (nextCat !== 'Gear & Glamour' && it.equipLevel) {
+              it.equipLevel = 0;
+              updatedSnapshot = true;
+            }
+            if (nonRareCategories.has(nextCat) && it.rarity === 'rare') {
+              it.rarity = 'common';
+              updatedSnapshot = true;
+            }
+            if (rawUiCat && it.uiCategory !== rawUiCat) {
+              it.uiCategory = rawUiCat;
+              updatedSnapshot = true;
+            }
+            if (desc && !it.description) {
+              it.description = desc;
+              updatedSnapshot = true;
+            }
+            if (cached) {
+              if (cached.itemLevel && cached.itemLevel > 1 && (!it.itemLevel || it.itemLevel <= 1)) {
+                it.itemLevel = cached.itemLevel;
+                updatedSnapshot = true;
+              }
+              if (cached.equipLevel && !it.equipLevel) {
+                it.equipLevel = cached.equipLevel;
+                updatedSnapshot = true;
+              }
+              if (cached.icon && !it.icon) {
+                it.icon = cached.icon;
+                updatedSnapshot = true;
+              }
+              if (cached.name && (!it.itemName || it.itemName.startsWith('Item #'))) {
+                it.itemName = cached.name;
+                it.name = cached.name;
+                updatedSnapshot = true;
+              }
+            }
+          });
+          const sortedItems = applyVisualBagSortToRawItems(
+            latestGlobalSnapshot.items,
+            latestGlobalSnapshot.bagSortMode === 'visual_odr' && !categoriesChanged,
+            latestGlobalSnapshot.saddleBagSortMode === 'visual_odr',
+            latestGlobalSnapshot.retainerSortMode === 'visual_odr',
+            latestGlobalSnapshot.armorySortMode === 'visual_odr'
+          );
+          if (sortedItems !== latestGlobalSnapshot.items) {
+            latestGlobalSnapshot.items = sortedItems;
+            updatedSnapshot = true;
+          }
+        }
+        if (Array.isArray(latestGlobalSnapshot?.equipped)) {
+          latestGlobalSnapshot.equipped.forEach((g: any) => {
+            const gId = Number(g.itemId ?? g.ItemId ?? g.id ?? g.Id);
+            const cached = gId && itemMetadataCache[gId] ? itemMetadataCache[gId] : null;
+            if (cached) {
+              if (!g.itemName || g.itemName.startsWith('Item #')) { g.itemName = cached.name; updatedSnapshot = true; }
+              if (!g.name || g.name.startsWith('Item #')) { g.name = cached.name; updatedSnapshot = true; }
+              if (!g.icon && cached.icon) { g.icon = cached.icon; updatedSnapshot = true; }
+            }
+            const resolvedName = g.itemName || g.name || cached?.name || '';
+            const inferredIlvl = inferServerGearItemLevel(
+              resolvedName,
+              (g.itemLevel && g.itemLevel !== 710) ? g.itemLevel : cached?.itemLevel
+            );
+            if (inferredIlvl && inferredIlvl !== g.itemLevel) {
+              g.itemLevel = inferredIlvl;
+              updatedSnapshot = true;
+            }
+          });
+        }
+        if (
+          latestGlobalSnapshot &&
+          (latestGlobalSnapshot.freeCompany === 'SOLAR' ||
+            latestGlobalSnapshot.companyTag === 'SOLAR')
+        ) {
+          latestGlobalSnapshot = null;
+          try { fs.unlinkSync(SNAPSHOT_CACHE_FILE); } catch {}
+          return;
+        }
+        if (latestGlobalSnapshot) {
+          const snapCur = extractServerCurrencyMaps(latestGlobalSnapshot);
+          if (Object.keys(snapCur.currencies).length > 0 || Object.keys(snapCur.currenciesById).length > 0) {
+            mergeAndPersistServerCurrencies(
+              latestGlobalSnapshot,
+              latestGlobalSnapshot.character,
+              latestGlobalSnapshot.world
+            );
+          } else if (cachedCurrencyState) {
+            if (Object.keys(cachedCurrencyState.currencies).length > 0) {
+              latestGlobalSnapshot.currencies = cachedCurrencyState.currencies;
+              updatedSnapshot = true;
+            }
+            if (Object.keys(cachedCurrencyState.currenciesById).length > 0) {
+              latestGlobalSnapshot.currenciesById = cachedCurrencyState.currenciesById;
+              updatedSnapshot = true;
+            }
+          }
+        }
+        if (updatedSnapshot && latestGlobalSnapshot) {
+          latestGlobalSnapshot.receivedAt = Date.now();
+          try { fs.writeFileSync(SNAPSHOT_CACHE_FILE, JSON.stringify(latestGlobalSnapshot), 'utf-8'); } catch {}
+        }
         console.log(`[Relay Engine] Restored cached snapshot from disk with ${latestGlobalSnapshot?.items?.length || 0} items.`);
+        return;
       } else if (fs.existsSync(legacySnapshotFile)) {
         const raw = fs.readFileSync(legacySnapshotFile, 'utf-8');
         latestGlobalSnapshot = JSON.parse(raw);
-        fs.writeFileSync(SNAPSHOT_CACHE_FILE, raw, 'utf-8');
         try { fs.unlinkSync(legacySnapshotFile); } catch {}
+        if (
+          latestGlobalSnapshot &&
+          (latestGlobalSnapshot.freeCompany === 'SOLAR' ||
+            latestGlobalSnapshot.companyTag === 'SOLAR')
+        ) {
+          latestGlobalSnapshot = null;
+          return;
+        }
+        if (latestGlobalSnapshot) {
+          mergeAndPersistServerCurrencies(
+            latestGlobalSnapshot,
+            latestGlobalSnapshot.character,
+            latestGlobalSnapshot.world
+          );
+        }
+        fs.writeFileSync(SNAPSHOT_CACHE_FILE, raw, 'utf-8');
         console.log(`[Relay Engine] Restored and migrated cached snapshot with ${latestGlobalSnapshot?.items?.length || 0} items.`);
+        return;
       }
     } catch (err) {
       console.warn('[Relay Engine] Could not restore disk snapshot:', err);
     }
   }
   tryLoadDiskInventory();
+
+  // Background startup repair for cached items missing authentic Lumina uiCategory or canonical LevelItem
+  setImmediate(async () => {
+    try {
+      const suspectIdSet = new Set<number>(
+        Object.values(itemMetadataCache)
+          .filter(
+            (e: any) =>
+              e &&
+              e.id > 0 &&
+              ((!e.uiCategory &&
+                (e.itemLevel <= 1 ||
+                  e.category === 'Miscellany & Salvage' ||
+                  (e.category === 'Gear & Glamour' &&
+                    ((e.equipLevel || 0) <= 1 ||
+                      (Array.isArray(e.sortTuple) && e.sortTuple[1] >= 5))))) ||
+                ((e.category === 'Gear & Glamour' || (e.equipLevel || 0) > 1) &&
+                  e.uiCategory !== 'Outfits' &&
+                  (!e.itemLevel || (e.itemLevel <= 1 && (!e.verifiedLevelItem || (e.equipLevel || 0) > 1)))))
+          )
+          .map((e: any) => Number(e.id))
+      );
+      if (Array.isArray(latestGlobalSnapshot?.items)) {
+        for (const it of latestGlobalSnapshot.items) {
+          const loc = String(it.location || '').toLowerCase();
+          if (loc === 'armoire' || loc === 'glamour_dresser' || loc === 'armory_chest') {
+            const rawId = Number(it.itemId ?? it.ItemId ?? it.item_id ?? it.id ?? it.Id);
+            if (rawId > 0 && rawId < 500000) {
+              const cached = itemMetadataCache[rawId];
+              const curIlvl = Number(it.itemLevel ?? cached?.itemLevel ?? 0) || 0;
+              if (curIlvl <= 1 && cached?.uiCategory !== 'Outfits' && !cached?.verifiedLevelItem) {
+                suspectIdSet.add(rawId);
+              }
+            }
+          }
+        }
+      }
+      const suspectIds = Array.from(suspectIdSet);
+      if (suspectIds.length > 0) {
+        await resolveItemBatchFromRemote(suspectIds);
+        if (Array.isArray(latestGlobalSnapshot?.items)) {
+          let snapUpdated = false;
+          latestGlobalSnapshot.items.forEach((it: any) => {
+            const loc = String(it.location || '').toLowerCase();
+            const isEquipLoc = loc === 'armory_chest' || loc === 'armoire' || loc === 'glamour_dresser' || loc === 'equipped' || Boolean(it.armoryCategory);
+            const rawId = Number(it.itemId ?? it.ItemId ?? it.item_id ?? it.id ?? it.Id);
+            const cached = rawId && itemMetadataCache[rawId] ? itemMetadataCache[rawId] : null;
+            if (cached) {
+              if (!isEquipLoc && cached.category && it.category !== cached.category) {
+                it.category = cached.category;
+                snapUpdated = true;
+              }
+              if (!isEquipLoc && cached.category && cached.category !== 'Gear & Glamour' && it.equipLevel) {
+                it.equipLevel = 0;
+                snapUpdated = true;
+              }
+              if (cached.uiCategory && it.uiCategory !== cached.uiCategory) {
+                it.uiCategory = cached.uiCategory;
+                snapUpdated = true;
+              }
+              if (cached.description && !it.description) {
+                it.description = cached.description;
+                snapUpdated = true;
+              }
+              if (cached.itemLevel && cached.itemLevel > 1 && (!it.itemLevel || it.itemLevel <= 1)) {
+                it.itemLevel = cached.itemLevel;
+                snapUpdated = true;
+              }
+              if (cached.equipLevel && !it.equipLevel) {
+                it.equipLevel = cached.equipLevel;
+                snapUpdated = true;
+              }
+              if (cached.icon && !it.icon) {
+                it.icon = cached.icon;
+                snapUpdated = true;
+              }
+            }
+          });
+          if (snapUpdated) {
+            latestGlobalSnapshot.receivedAt = Date.now();
+            try { fs.writeFileSync(SNAPSHOT_CACHE_FILE, JSON.stringify(latestGlobalSnapshot), 'utf-8'); } catch {}
+          }
+        }
+        console.log(`[Item Resolver] Repaired uiCategory/LevelItem for ${suspectIds.length} cached items.`);
+      }
+    } catch (err) {
+      console.warn('[Item Resolver] Background uiCategory repair warning:', err);
+    }
+  });
 
   // Real-Time Server-Sent Events (SSE) stream endpoint for the web browser
   app.get('/api/relay/stream', (req, res) => {
@@ -389,7 +1274,7 @@ function extractAllInventoryItems(payload: any): any[] {
     { keys: ['saddleBag', 'saddlebag', 'SaddleBag', 'Saddlebag', 'chocoboSaddleBag', 'chocoboSaddlebag', 'ChocoboSaddleBag', 'ChocoboSaddlebag', 'chocobo', 'Chocobo', 'csb', 'CSB', 'saddleBags', 'SaddleBags'], defaultLoc: 'saddlebag' },
     { keys: ['armouryChest', 'armoryChest', 'ArmouryChest', 'ArmoryChest', 'armoury', 'armory', 'Armoury', 'Armory', 'equipment', 'Equipment', 'gear', 'Gear'], defaultLoc: 'armory_chest' },
     { keys: ['freeCompany', 'FreeCompany', 'fcChest', 'FcChest', 'fcInventory', 'companyChest'], defaultLoc: 'fc_chest' },
-    { keys: ['glamourDresser', 'GlamourDresser', 'dresser', 'miragePrismBox', 'mirageBox'], defaultLoc: 'glamour_dresser' },
+    { keys: ['glamourDresser', 'GlamourDresser', 'glamour_dresser', 'glamour', 'Glamour', 'dresser', 'Dresser', 'miragePrismBox', 'mirageBox', 'prismBox', 'PrismBox'], defaultLoc: 'glamour_dresser' },
     { keys: ['armoire', 'Armoire', 'cabinet', 'Cabinet'], defaultLoc: 'armoire' },
     { keys: ['inventory', 'Inventory', 'mainInventory', 'MainInventory', 'bags', 'Bags', 'playerInventory', 'bagItems'], defaultLoc: 'inventory_1' },
     { keys: ['bag0', 'Bag0', 'inv0', 'Inv0', 'tab0', 'Tab0', 'page0', 'Page0'], defaultLoc: 'inventory_1' },
@@ -401,7 +1286,13 @@ function extractAllInventoryItems(payload: any): any[] {
     { keys: ['saddleBag1', 'SaddleBag1', 'saddlebag1', 'saddle1', 'Saddle1'], defaultLoc: 'saddlebag' },
   ];
 
-  const processedKeys = new Set(['character', 'Character', 'player', 'Player', 'playerName', 'PlayerName', 'world', 'World', 'server', 'Server', 'worldName', 'WorldName', 'timestamp', 'Timestamp', 'receivedAt', 'type', 'Type', 'channel', 'Channel']);
+  const processedKeys = new Set([
+    'character', 'Character', 'player', 'Player', 'playerName', 'PlayerName',
+    'world', 'World', 'server', 'Server', 'worldName', 'WorldName',
+    'timestamp', 'Timestamp', 'receivedAt', 'type', 'Type', 'channel', 'Channel',
+    'equipped', 'Equipped', 'equippedGear', 'EquippedGear',
+    'retainerNames', 'RetainerNames', 'data', 'payload'
+  ]);
 
   // 1. Process container sections
   for (const section of containerSections) {
@@ -433,42 +1324,188 @@ function extractAllInventoryItems(payload: any): any[] {
     }
   }
 
-  // 2. Process retainers
+  // 2. Process retainers (all 7 pages: 10000..10006 / RetainerPage1..7 -> slots 0..174)
   const retainerKeys = ['retainers', 'Retainers', 'retainerItems', 'RetainerItems', 'retainerInventory', 'RetainerInventory'];
+  const isRetainerPageOnlyLabel = (val: unknown): boolean => {
+    if (val === undefined || val === null || val === '') return false;
+    const s = String(val).trim().toLowerCase();
+    return /^retainer[\s_-]*page[\s_-]*[1-7]$/i.test(s) || (/^\d+$/.test(s) && Number(s) >= 10000 && Number(s) <= 10069);
+  };
+  const collectRetainerContainerItems = (retObj: any, defaultLoc: string, defaultName: string, defaultRetainerId?: string | number) => {
+    const parentRetId = retObj?.retainerId ?? retObj?.RetainerId ?? retObj?.retainer_id ?? retObj?.id ?? retObj?.Id ?? defaultRetainerId;
+    const directItems = Array.isArray(retObj)
+      ? retObj
+      : Array.isArray(retObj?.items)
+        ? retObj.items
+        : Array.isArray(retObj?.Items)
+          ? retObj.Items
+          : Array.isArray(retObj?.inventory)
+            ? retObj.inventory
+            : [];
+
+    for (const item of directItems) {
+      if (item && typeof item === 'object') {
+        const rawItemLoc = item.location || item.Location;
+        const resolvedItemLoc = !rawItemLoc || isRetainerPageOnlyLabel(rawItemLoc) ? defaultLoc : rawItemLoc;
+        collected.push({
+          ...item,
+          retainerId: item.retainerId ?? item.RetainerId ?? item.retainer_id ?? parentRetId,
+          retainerName: item.retainerName || item.RetainerName || defaultName,
+          location: resolvedItemLoc,
+          armorySlot: item.armorySlot || item.ArmorySlot || item.compartment || item.Compartment,
+        });
+      }
+    }
+
+    const retEquippedItems =
+      retObj?.equipped ||
+      retObj?.Equipped ||
+      retObj?.equippedGear ||
+      retObj?.EquippedGear ||
+      retObj?.retainerEquipped ||
+      retObj?.RetainerEquipped;
+    if (Array.isArray(retEquippedItems)) {
+      for (const eqItem of retEquippedItems) {
+        if (eqItem && typeof eqItem === 'object') {
+          const rName = eqItem.retainerName || eqItem.RetainerName || defaultName;
+          collected.push({
+            ...eqItem,
+            retainerId: eqItem.retainerId ?? eqItem.RetainerId ?? eqItem.retainer_id ?? parentRetId ?? defaultLoc,
+            retainerName: rName,
+            containerLabel: eqItem.containerLabel || eqItem.ContainerLabel || (rName ? `${rName} (Equipped)` : undefined),
+            location: 'retainer_equipped',
+            containerId: eqItem.containerId ?? eqItem.ContainerId ?? 10007,
+            armorySlot: eqItem.armorySlot || eqItem.ArmorySlot || eqItem.compartment || eqItem.Compartment,
+          });
+        }
+      }
+    }
+
+    const pages = retObj?.pages || retObj?.Pages;
+    if (Array.isArray(pages)) {
+      pages.forEach((pageData: any, pageIdx: number) => {
+        const pageItems = Array.isArray(pageData)
+          ? pageData
+          : Array.isArray(pageData?.items)
+            ? pageData.items
+            : Array.isArray(pageData?.Items)
+              ? pageData.Items
+              : [];
+        const pageCid = pageData?.containerId ?? pageData?.ContainerId ?? (pageIdx < 7 ? 10000 + pageIdx : undefined);
+        for (const item of pageItems) {
+          if (item && typeof item === 'object') {
+            const rawSlot = item.slot ?? item.Slot ?? item.slotIndex ?? item.SlotIndex;
+            const parsedSlot = typeof rawSlot === 'number' ? rawSlot : (rawSlot !== undefined && !isNaN(parseInt(String(rawSlot), 10))) ? parseInt(String(rawSlot), 10) : NaN;
+            const normalizedPageSlot = !isNaN(parsedSlot) && parsedSlot >= 0 && parsedSlot < 25 ? pageIdx * 25 + parsedSlot : rawSlot;
+            const rawItemLoc = item.location || item.Location;
+            const resolvedItemLoc = !rawItemLoc || isRetainerPageOnlyLabel(rawItemLoc) ? defaultLoc : rawItemLoc;
+            collected.push({
+              ...item,
+              slot: normalizedPageSlot ?? item.slot,
+              page: item.page ?? item.Page ?? pageIdx,
+              containerId: item.containerId ?? item.ContainerId ?? item.container_id ?? item.inventoryType ?? item.InventoryType ?? pageCid,
+              retainerId: item.retainerId ?? item.RetainerId ?? item.retainer_id ?? parentRetId,
+              retainerName: item.retainerName || item.RetainerName || defaultName,
+              location: resolvedItemLoc,
+              armorySlot: item.armorySlot || item.ArmorySlot || item.compartment || item.Compartment,
+            });
+          }
+        }
+      });
+    } else if (retObj && typeof retObj === 'object' && !Array.isArray(retObj)) {
+      for (let pageIdx = 0; pageIdx < 7; pageIdx++) {
+        const pNum = pageIdx + 1;
+        const cidKey = String(10000 + pageIdx);
+        const pageVal =
+          retObj[`page${pNum}`] ||
+          retObj[`Page${pNum}`] ||
+          retObj[`retainerPage${pNum}`] ||
+          retObj[`RetainerPage${pNum}`] ||
+          retObj[`retainer_page_${pNum}`] ||
+          retObj[`Retainer_Page_${pNum}`] ||
+          retObj[cidKey] ||
+          pages?.[`page${pNum}`] ||
+          pages?.[`Page${pNum}`] ||
+          pages?.[`retainerPage${pNum}`] ||
+          pages?.[`RetainerPage${pNum}`] ||
+          pages?.[`retainer_page_${pNum}`] ||
+          pages?.[cidKey] ||
+          pages?.[String(pNum)] ||
+          pages?.[String(pageIdx)];
+        const pageItems = Array.isArray(pageVal)
+          ? pageVal
+          : Array.isArray(pageVal?.items)
+            ? pageVal.items
+            : Array.isArray(pageVal?.Items)
+              ? pageVal.Items
+              : [];
+        for (const item of pageItems) {
+          if (item && typeof item === 'object') {
+            const rawSlot = item.slot ?? item.Slot ?? item.slotIndex ?? item.SlotIndex;
+            const parsedSlot = typeof rawSlot === 'number' ? rawSlot : (rawSlot !== undefined && !isNaN(parseInt(String(rawSlot), 10))) ? parseInt(String(rawSlot), 10) : NaN;
+            const normalizedPageSlot = !isNaN(parsedSlot) && parsedSlot >= 0 && parsedSlot < 25 ? pageIdx * 25 + parsedSlot : rawSlot;
+            const rawItemLoc = item.location || item.Location;
+            const resolvedItemLoc = !rawItemLoc || isRetainerPageOnlyLabel(rawItemLoc) ? defaultLoc : rawItemLoc;
+            collected.push({
+              ...item,
+              slot: normalizedPageSlot ?? item.slot,
+              page: item.page ?? item.Page ?? pageIdx,
+              containerId: item.containerId ?? item.ContainerId ?? item.container_id ?? item.inventoryType ?? item.InventoryType ?? (10000 + pageIdx),
+              retainerId: item.retainerId ?? item.RetainerId ?? item.retainer_id ?? parentRetId,
+              retainerName: item.retainerName || item.RetainerName || defaultName,
+              location: resolvedItemLoc,
+              armorySlot: item.armorySlot || item.ArmorySlot || item.compartment || item.Compartment,
+            });
+          }
+        }
+      }
+    }
+  };
+
+  for (let p = 1; p <= 7; p++) {
+    const cidKey = String(10000 + (p - 1));
+    for (const k of [`retainerPage${p}`, `RetainerPage${p}`, `retainer_page_${p}`, `Retainer_Page_${p}`, cidKey]) {
+      if (Array.isArray(payload[k])) {
+        processedKeys.add(k);
+        for (const item of payload[k]) {
+          if (item && typeof item === 'object') {
+            const rawSlot = item.slot ?? item.Slot ?? item.slotIndex ?? item.SlotIndex;
+            const parsedSlot = typeof rawSlot === 'number' ? rawSlot : (rawSlot !== undefined && !isNaN(parseInt(String(rawSlot), 10))) ? parseInt(String(rawSlot), 10) : NaN;
+            const normalizedPageSlot = !isNaN(parsedSlot) && parsedSlot >= 0 && parsedSlot < 25 ? (p - 1) * 25 + parsedSlot : rawSlot;
+            collected.push({
+              ...item,
+              slot: normalizedPageSlot ?? item.slot,
+              page: item.page ?? item.Page ?? (p - 1),
+              containerId: item.containerId ?? item.ContainerId ?? item.container_id ?? item.inventoryType ?? item.InventoryType ?? (10000 + (p - 1)),
+              location: item.location || item.Location || 'retainer_1',
+              armorySlot: item.armorySlot || item.ArmorySlot || item.compartment || item.Compartment,
+            });
+          }
+        }
+      }
+    }
+  }
+
   for (const rKey of retainerKeys) {
     if (payload[rKey]) {
       processedKeys.add(rKey);
       if (Array.isArray(payload[rKey])) {
         payload[rKey].forEach((ret: any, rIdx: number) => {
           const retLoc = `retainer_${rIdx + 1}`;
-          const rName = ret.name || ret.Name || ret.retainerName || ret.RetainerName || `Retainer ${rIdx + 1}`;
-          const retItems = Array.isArray(ret.items) ? ret.items : Array.isArray(ret.Items) ? ret.Items : Array.isArray(ret.inventory) ? ret.inventory : Array.isArray(ret) ? ret : [];
-          for (const item of retItems) {
-            if (item && typeof item === 'object') {
-              collected.push({
-                ...item,
-                retainerName: item.retainerName || item.RetainerName || rName,
-                location: item.location || item.Location || retLoc,
-                armorySlot: item.armorySlot || item.ArmorySlot || item.compartment || item.Compartment,
-              });
-            }
-          }
+          const rName = ret?.name || ret?.Name || ret?.retainerName || ret?.RetainerName || `Retainer ${rIdx + 1}`;
+          const rId = ret?.retainerId ?? ret?.RetainerId ?? ret?.retainer_id ?? ret?.id ?? ret?.Id;
+          collectRetainerContainerItems(ret, retLoc, rName, rId);
         });
       } else if (typeof payload[rKey] === 'object') {
         Object.entries(payload[rKey]).forEach(([retName, retData]: [string, any], rIdx: number) => {
-          const retLoc = `retainer_${rIdx + 1}`;
-          const rName = (retData && typeof retData === 'object' && (retData.name || retData.Name || retData.retainerName || retData.RetainerName)) || retName || `Retainer ${rIdx + 1}`;
-          const retItems = Array.isArray(retData) ? retData : (retData && typeof retData === 'object' && Array.isArray(retData.items)) ? retData.items : [];
-          for (const item of retItems) {
-            if (item && typeof item === 'object') {
-              collected.push({
-                ...item,
-                retainerName: item.retainerName || item.RetainerName || rName,
-                location: item.location || item.Location || retLoc,
-                armorySlot: item.armorySlot || item.ArmorySlot || item.compartment || item.Compartment,
-              });
-            }
-          }
+          const explicitKeyMatch = retName.trim().toLowerCase().match(/^retainer[\s_-]*([1-9]|10)$/);
+          const retLoc = explicitKeyMatch ? `retainer_${explicitKeyMatch[1]}` : `retainer_${rIdx + 1}`;
+          const rName =
+            (retData && typeof retData === 'object' && (retData.name || retData.Name || retData.retainerName || retData.RetainerName)) ||
+            (explicitKeyMatch ? `Retainer ${explicitKeyMatch[1]}` : retName) ||
+            `Retainer ${rIdx + 1}`;
+          const rId = retData?.retainerId ?? retData?.RetainerId ?? retData?.retainer_id ?? retData?.id ?? retData?.Id;
+          collectRetainerContainerItems(retData, retLoc, rName, rId);
         });
       }
     }
@@ -476,9 +1513,11 @@ function extractAllInventoryItems(payload: any): any[] {
 
   // 3. Generic items / data.items / payload.items
   const genericListKeys = ['items', 'Items', 'slots', 'Slots'];
+  let foundDirectItemsList = false;
   for (const gKey of genericListKeys) {
     if (Array.isArray(payload[gKey])) {
       processedKeys.add(gKey);
+      foundDirectItemsList = true;
       for (const item of payload[gKey]) {
         if (item && typeof item === 'object') {
           const locStr = String(item.location ?? item.Location ?? '').toLowerCase();
@@ -495,13 +1534,14 @@ function extractAllInventoryItems(payload: any): any[] {
     }
   }
 
-  if (payload.data && typeof payload.data === 'object') {
-    const dataItems = extractAllInventoryItems(payload.data);
-    collected.push(...dataItems);
-  }
-  if (payload.payload && typeof payload.payload === 'object') {
-    const payloadItems = extractAllInventoryItems(payload.payload);
-    collected.push(...payloadItems);
+  if (!foundDirectItemsList) {
+    if (payload.data && typeof payload.data === 'object') {
+      const dataItems = extractAllInventoryItems(payload.data);
+      collected.push(...dataItems);
+    } else if (payload.payload && typeof payload.payload === 'object') {
+      const payloadItems = extractAllInventoryItems(payload.payload);
+      collected.push(...payloadItems);
+    }
   }
 
   // 4. Any remaining unhandled array properties that look like item arrays
@@ -542,24 +1582,403 @@ function extractAllInventoryItems(payload: any): any[] {
     
     // Extract all items from any structure (Bags, Saddlebag, Retainers, Armory, etc.)
     const rawItems = extractAllInventoryItems(body);
-    
+    const demoScionNames = new Set(["y'shtola", 'urianger', 'tataru']);
+
+    const rawRetainerNames = body.retainerNames || body.RetainerNames || latestGlobalSnapshot?.retainerNames || {};
+    const cleanRetainerNames: Record<string, string> = {};
+    const nameToRetainerLoc = new Map<string, string>();
+    Object.entries(rawRetainerNames).forEach(([k, v]) => {
+      if (typeof v === 'string') {
+        const trimmed = v.trim();
+        if (trimmed && !demoScionNames.has(trimmed.toLowerCase()) && !trimmed.includes('Span<') && !trimmed.startsWith('System.')) {
+          cleanRetainerNames[k] = trimmed;
+          nameToRetainerLoc.set(trimmed.toLowerCase(), k);
+        }
+      }
+    });
+
+    // Explicit mapping across all 7 Retainer Pages (10000..10006 -> slots 0..174)
+    const SERVER_RETAINER_PAGE_MAP: Record<number, { pageIndex: number; slotOffset: number }> = {
+      10000: { pageIndex: 0, slotOffset: 0 },
+      10001: { pageIndex: 1, slotOffset: 25 },
+      10002: { pageIndex: 2, slotOffset: 50 },
+      10003: { pageIndex: 3, slotOffset: 75 },
+      10004: { pageIndex: 4, slotOffset: 100 },
+      10005: { pageIndex: 5, slotOffset: 125 },
+      10006: { pageIndex: 6, slotOffset: 150 },
+    };
+    const getServerRetainerPageInfo = (cid: number, rawLocStr: string): { pageIndex: number; slotOffset: number } | null => {
+      if (!isNaN(cid)) {
+        if (SERVER_RETAINER_PAGE_MAP[cid]) return SERVER_RETAINER_PAGE_MAP[cid];
+        if (cid >= 10000 && cid <= 10069) {
+          const pageIndex = (cid - 10000) % 7;
+          return { pageIndex, slotOffset: pageIndex * 25 };
+        }
+      }
+      const pageMatch = rawLocStr.match(/^retainer[\s_-]*page[\s_-]*([1-7])$/i);
+      if (pageMatch) {
+        const pageIndex = parseInt(pageMatch[1], 10) - 1;
+        return { pageIndex, slotOffset: pageIndex * 25 };
+      }
+      if (/^\d+$/.test(rawLocStr)) {
+        const locCid = parseInt(rawLocStr, 10);
+        if (SERVER_RETAINER_PAGE_MAP[locCid]) return SERVER_RETAINER_PAGE_MAP[locCid];
+        if (locCid >= 10000 && locCid <= 10069) {
+          const pageIndex = (locCid - 10000) % 7;
+          return { pageIndex, slotOffset: pageIndex * 25 };
+        }
+      }
+      return null;
+    };
+
+    const retainerIdToLoc = new Map<string, string>();
+    const claimedServerRetainers = new Set<number>();
+    Object.keys(cleanRetainerNames).forEach((k) => {
+      const m = k.match(/^retainer_(\d+)$/);
+      if (m) claimedServerRetainers.add(Number(m[1]));
+    });
+    const rawRetainersObj = body.retainers || body.Retainers;
+    if (Array.isArray(rawRetainersObj)) {
+      rawRetainersObj.forEach((ret: any, idx: number) => {
+        if (!ret || typeof ret !== 'object' || idx >= 10) return;
+        const locKey = `retainer_${idx + 1}`;
+        claimedServerRetainers.add(idx + 1);
+        const rId = ret.retainerId ?? ret.RetainerId ?? ret.retainer_id ?? ret.id ?? ret.Id;
+        if (rId !== undefined && rId !== null && String(rId).trim() && String(rId).trim() !== '0') {
+          retainerIdToLoc.set(String(rId).trim().toLowerCase(), locKey);
+        }
+        const rName = typeof (ret.name ?? ret.Name ?? ret.retainerName ?? ret.RetainerName) === 'string'
+          ? String(ret.name ?? ret.Name ?? ret.retainerName ?? ret.RetainerName).trim()
+          : '';
+        if (rName && !demoScionNames.has(rName.toLowerCase()) && !nameToRetainerLoc.has(rName.toLowerCase())) {
+          nameToRetainerLoc.set(rName.toLowerCase(), locKey);
+        }
+      });
+    } else if (rawRetainersObj && typeof rawRetainersObj === 'object') {
+      Object.entries(rawRetainersObj).forEach(([key, ret]: [string, any], idx: number) => {
+        if (idx >= 10) return;
+        const explicitKeyMatch = key.trim().toLowerCase().match(/^retainer[\s_-]*([1-9]|10)$/);
+        const retNum = explicitKeyMatch ? Number(explicitKeyMatch[1]) : idx + 1;
+        const locKey = `retainer_${retNum}`;
+        claimedServerRetainers.add(retNum);
+        const rId = ret && typeof ret === 'object' ? (ret.retainerId ?? ret.RetainerId ?? ret.retainer_id ?? ret.id ?? ret.Id) : undefined;
+        if (rId !== undefined && rId !== null && String(rId).trim() && String(rId).trim() !== '0') {
+          retainerIdToLoc.set(String(rId).trim().toLowerCase(), locKey);
+        }
+        const rawCandidateName =
+          ret && typeof ret === 'object' && typeof (ret.name ?? ret.Name ?? ret.retainerName ?? ret.RetainerName) === 'string'
+            ? String(ret.name ?? ret.Name ?? ret.retainerName ?? ret.RetainerName).trim()
+            : (!explicitKeyMatch ? key.trim() : '');
+        if (rawCandidateName && !demoScionNames.has(rawCandidateName.toLowerCase()) && !nameToRetainerLoc.has(rawCandidateName.toLowerCase())) {
+          nameToRetainerLoc.set(rawCandidateName.toLowerCase(), locKey);
+        }
+      });
+    }
+    const allocateServerRetainerLoc = (): string => {
+      for (let i = 1; i <= 10; i++) {
+        if (!claimedServerRetainers.has(i)) {
+          claimedServerRetainers.add(i);
+          return `retainer_${i}`;
+        }
+      }
+      return 'retainer_1';
+    };
+
+    const resolveServerItemRetainerLoc = (it: any): string => {
+      let locStr = String(it.location ?? it.Location ?? '').trim().toLowerCase();
+      const cidVal = it.containerId ?? it.ContainerId ?? it.container_id ?? it.inventoryType ?? it.InventoryType;
+      const cid = cidVal !== undefined && cidVal !== null && cidVal !== '' ? Number(cidVal) : NaN;
+      const rName = String(it.retainerName ?? it.RetainerName ?? '').trim();
+      const rawRetId = it.retainerId ?? it.RetainerId ?? it.retainer_id ?? it.retainerIndex ?? it.RetainerIndex;
+
+      if (
+        locStr === 'retainer_equipped' ||
+        locStr === 'retainer equipped' ||
+        locStr === 'retainer_equipped_items' ||
+        locStr === 'retainerequippeditems' ||
+        cid === 10007
+      ) {
+        let resolvedRetId = '';
+        if (rName && nameToRetainerLoc.has(rName.toLowerCase())) {
+          resolvedRetId = nameToRetainerLoc.get(rName.toLowerCase())!;
+        } else if (rawRetId !== undefined && rawRetId !== null && String(rawRetId).trim() && String(rawRetId).trim() !== '0') {
+          const keyLower = String(rawRetId).trim().toLowerCase();
+          if (retainerIdToLoc.has(keyLower)) {
+            resolvedRetId = retainerIdToLoc.get(keyLower)!;
+          } else {
+            const directMatch = keyLower.match(/^retainer[\s_-]*([1-9]|10)$/);
+            if (directMatch) resolvedRetId = `retainer_${directMatch[1]}`;
+            else if (/^(?:[1-9]|10)$/.test(keyLower)) resolvedRetId = `retainer_${keyLower}`;
+          }
+        }
+        if (resolvedRetId) {
+          it.retainerId = resolvedRetId;
+          if (!rName && cleanRetainerNames[resolvedRetId]) {
+            it.retainerName = cleanRetainerNames[resolvedRetId];
+          }
+        }
+        const effectiveRetName = String(it.retainerName ?? it.RetainerName ?? '').trim();
+        if (!it.containerLabel && !it.ContainerLabel && effectiveRetName) {
+          it.containerLabel = `${effectiveRetName} (Equipped)`;
+        }
+        return 'retainer_equipped';
+      }
+
+      if (rName && nameToRetainerLoc.has(rName.toLowerCase())) {
+        return nameToRetainerLoc.get(rName.toLowerCase())!;
+      }
+      if (rawRetId !== undefined && rawRetId !== null && String(rawRetId).trim() && String(rawRetId).trim() !== '0') {
+        const keyLower = String(rawRetId).trim().toLowerCase();
+        if (retainerIdToLoc.has(keyLower)) {
+          return retainerIdToLoc.get(keyLower)!;
+        }
+        const directMatch = keyLower.match(/^retainer[\s_-]*([1-9]|10)$/);
+        if (directMatch) {
+          const k = `retainer_${directMatch[1]}`;
+          retainerIdToLoc.set(keyLower, k);
+          claimedServerRetainers.add(Number(directMatch[1]));
+          return k;
+        }
+        if (/^(?:[1-9]|10)$/.test(keyLower)) {
+          const k = `retainer_${keyLower}`;
+          retainerIdToLoc.set(keyLower, k);
+          claimedServerRetainers.add(Number(keyLower));
+          return k;
+        }
+      }
+
+      const explicitLocMatch = locStr.match(/^retainer[\s_-]*([1-9]|10)$/);
+      if (explicitLocMatch) {
+        const k = `retainer_${explicitLocMatch[1]}`;
+        if (rawRetId !== undefined && rawRetId !== null && String(rawRetId).trim() && String(rawRetId).trim() !== '0') {
+          retainerIdToLoc.set(String(rawRetId).trim().toLowerCase(), k);
+          claimedServerRetainers.add(Number(explicitLocMatch[1]));
+        }
+        return k;
+      }
+
+      const pageInfo = getServerRetainerPageInfo(cid, locStr);
+      if (pageInfo) {
+        if (rawRetId !== undefined && rawRetId !== null && String(rawRetId).trim() && String(rawRetId).trim() !== '0') {
+          const keyLower = String(rawRetId).trim().toLowerCase();
+          const k = allocateServerRetainerLoc();
+          retainerIdToLoc.set(keyLower, k);
+          return k;
+        }
+        if (!isNaN(cid) && cid >= 10000 && cid <= 10069) {
+          const retainerIdx = Math.min(10, Math.max(1, Math.floor((cid - 10000) / 7) + 1));
+          return `retainer_${retainerIdx}`;
+        }
+        return 'retainer_1';
+      }
+
+      return locStr;
+    };
+
+    const isServerRetainerVisualSorted = body.retainerSortMode === 'visual_odr';
+
+    // Pre-pass: detect corrupted >245 dumps, 1-based retainer slots (1..175), and per-page local slots (0..24 across 10000..10006 / RetainerPage1..7)
+    const rawRetainerCounts: Record<string, number> = {};
+    const retainerSlotStats: Record<string, {
+      minSlot: number;
+      maxSlot: number;
+      hasZeroSlot: boolean;
+      pages: Set<number>;
+      rawSlots: Set<number>;
+      hasDuplicateRawSlot: boolean;
+      minExplicitPage: number;
+      maxExplicitPage: number;
+      hasExplicitPageZero: boolean;
+    }> = {};
+    const resolvedRetainerLocMap = new WeakMap<object, string>();
+    for (const it of rawItems) {
+      if (!it) continue;
+      const rawItemLocStr = String(it.location ?? it.Location ?? '').trim().toLowerCase();
+      const cidVal = it.containerId ?? it.ContainerId ?? it.container_id ?? it.inventoryType ?? it.InventoryType;
+      const cid = cidVal !== undefined && cidVal !== null && cidVal !== '' ? Number(cidVal) : NaN;
+      const pageInfo = getServerRetainerPageInfo(cid, rawItemLocStr);
+      if (pageInfo && (it.containerId === undefined || it.containerId === null || it.containerId === '')) {
+        it.containerId = 10000 + pageInfo.pageIndex;
+      }
+
+      const locStr = resolveServerItemRetainerLoc(it);
+      resolvedRetainerLocMap.set(it, locStr);
+      if (locStr.startsWith('retainer_') && locStr !== 'retainer_equipped') {
+        rawRetainerCounts[locStr] = (rawRetainerCounts[locStr] || 0) + 1;
+        if (!retainerSlotStats[locStr]) {
+          retainerSlotStats[locStr] = {
+            minSlot: Infinity,
+            maxSlot: -Infinity,
+            hasZeroSlot: false,
+            pages: new Set<number>(),
+            rawSlots: new Set<number>(),
+            hasDuplicateRawSlot: false,
+            minExplicitPage: Infinity,
+            maxExplicitPage: -Infinity,
+            hasExplicitPageZero: false,
+          };
+        }
+        const stats = retainerSlotStats[locStr];
+        const rawSlot = it.slot ?? it.Slot ?? it.slotIndex ?? it.SlotIndex;
+        const slotNum = typeof rawSlot === 'number' ? rawSlot : (rawSlot !== undefined && !isNaN(parseInt(String(rawSlot), 10))) ? parseInt(String(rawSlot), 10) : NaN;
+        if (!isNaN(slotNum)) {
+          if (slotNum === 0) stats.hasZeroSlot = true;
+          if (slotNum < stats.minSlot) stats.minSlot = slotNum;
+          if (slotNum > stats.maxSlot) stats.maxSlot = slotNum;
+          if (stats.rawSlots.has(slotNum)) stats.hasDuplicateRawSlot = true;
+          stats.rawSlots.add(slotNum);
+        }
+        if (pageInfo) {
+          stats.pages.add(pageInfo.pageIndex);
+        }
+        const rawPage = it.page ?? it.Page;
+        const pageNum = typeof rawPage === 'number' ? rawPage : (rawPage !== undefined && !isNaN(parseInt(String(rawPage), 10))) ? parseInt(String(rawPage), 10) : NaN;
+        if (!isNaN(pageNum)) {
+          if (pageNum === 0) stats.hasExplicitPageZero = true;
+          if (pageNum < stats.minExplicitPage) stats.minExplicitPage = pageNum;
+          if (pageNum > stats.maxExplicitPage) stats.maxExplicitPage = pageNum;
+        }
+      }
+    }
+    const corruptedRetainerDumps = new Set<string>(
+      Object.entries(rawRetainerCounts)
+        .filter(([, count]) => count > 245)
+        .map(([loc]) => loc)
+    );
+
+    const seenSlots = new Set<string>();
+    const containerCounts: Record<string, number> = {};
+
     // Filter and sanitize items
     const items = rawItems.filter((it: any) => {
       if (!it) return false;
       const rawId = Number(it.itemId ?? it.ItemId ?? it.item_id ?? it.id ?? it.Id ?? it.item?.id ?? it.Item?.Id);
       const qty = Number(it.quantity ?? it.Quantity ?? it.qty ?? it.Qty ?? it.count ?? it.Count ?? 1);
-      const locStr = String(it.location ?? it.Location ?? '').toLowerCase();
-      if (locStr === 'equipped' || locStr === 'gear_equipped' || locStr.includes('currently_equipped')) {
+      if (isNaN(rawId) || rawId <= 0 || rawId >= 2000000 || isNaN(qty) || qty <= 0 || qty > 9999) {
         return false;
       }
-      return !isNaN(rawId) && rawId > 0 && rawId < 2000000 && !isNaN(qty) && qty > 0 && qty <= 9999;
+
+      const rName = String(it.retainerName ?? it.RetainerName ?? '').trim();
+      if (rName && demoScionNames.has(rName.toLowerCase())) {
+        return false;
+      }
+
+      const origLocStr = String(it.location ?? it.Location ?? '').trim().toLowerCase();
+      if (origLocStr === 'equipped' || origLocStr === 'gear_equipped' || origLocStr.includes('currently_equipped')) {
+        return false;
+      }
+      const locStr = resolvedRetainerLocMap.get(it) || resolveServerItemRetainerLoc(it);
+      if (locStr && locStr !== origLocStr) {
+        it.location = locStr;
+      }
+
+      if (corruptedRetainerDumps.has(locStr)) {
+        return false;
+      }
+
+      const rawSlot = it.slot ?? it.Slot ?? it.slotIndex ?? it.SlotIndex;
+      let slotNum = typeof rawSlot === 'number' ? rawSlot : (rawSlot !== undefined && !isNaN(parseInt(String(rawSlot), 10))) ? parseInt(String(rawSlot), 10) : NaN;
+      const isRetainerBagLoc = locStr.startsWith('retainer_') && locStr !== 'retainer_equipped';
+      if (!isNaN(slotNum) && isRetainerBagLoc) {
+        const stats = retainerSlotStats[locStr];
+        if (stats) {
+          const cidVal = it.containerId ?? it.ContainerId ?? it.container_id ?? it.inventoryType ?? it.InventoryType;
+          const cid = cidVal !== undefined && cidVal !== null && cidVal !== '' ? Number(cidVal) : NaN;
+          const pageInfo = getServerRetainerPageInfo(cid, origLocStr);
+          const rawPage = it.page ?? it.Page;
+          const pageNum = typeof rawPage === 'number' ? rawPage : (rawPage !== undefined && !isNaN(parseInt(String(rawPage), 10))) ? parseInt(String(rawPage), 10) : NaN;
+          const usesPerPageSlots =
+            stats.maxSlot < 25 ||
+            (!stats.hasZeroSlot && stats.minSlot >= 1 && stats.maxSlot <= 25) ||
+            stats.hasDuplicateRawSlot;
+          if (!isNaN(pageNum) && usesPerPageSlots && slotNum >= 0 && slotNum <= 25) {
+            const pageIdx = stats.hasExplicitPageZero ? pageNum : (stats.minExplicitPage >= 1 ? pageNum - 1 : pageNum);
+            if (pageIdx >= 0 && pageIdx < 7) {
+              const localSlot = (!stats.hasZeroSlot && stats.maxSlot <= 25 && slotNum >= 1) ? slotNum - 1 : slotNum;
+              if (localSlot >= 0 && localSlot < 25) {
+                slotNum = pageIdx * 25 + localSlot;
+                it.slot = slotNum;
+              }
+            }
+          } else if ((!isServerRetainerVisualSorted || stats.hasDuplicateRawSlot) && pageInfo) {
+            if (stats.maxSlot < 25 && slotNum >= 0 && slotNum < 25) {
+              slotNum = pageInfo.slotOffset + slotNum;
+              it.slot = slotNum;
+            } else if (!stats.hasZeroSlot && stats.minSlot >= 1 && stats.maxSlot <= 25 && slotNum >= 1 && slotNum <= 25) {
+              slotNum = pageInfo.slotOffset + (slotNum - 1);
+              it.slot = slotNum;
+            } else if (stats.hasDuplicateRawSlot && pageInfo.pageIndex >= 1 && slotNum >= 0 && slotNum < 25) {
+              slotNum = pageInfo.slotOffset + slotNum;
+              it.slot = slotNum;
+            }
+          } else if (!stats.hasZeroSlot && stats.minSlot >= 1 && stats.maxSlot === 175) {
+            slotNum = slotNum - 1;
+            it.slot = slotNum;
+          }
+        }
+      }
+
+      if (!isNaN(slotNum)) {
+        if (slotNum < 0) return false;
+        if (isRetainerBagLoc && slotNum >= 175) return false;
+        if (locStr === 'retainer_equipped' && slotNum >= 14) return false;
+        if (locStr.startsWith('inventory_') && slotNum >= 140) return false;
+        const slotKey =
+          locStr === 'retainer_equipped'
+            ? `${locStr}:${it.retainerId || it.RetainerId || it.retainerName || it.RetainerName || ''}:${it.armorySlot || it.ArmorySlot || ''}:${slotNum}`
+            : `${locStr}:${it.armorySlot || it.ArmorySlot || ''}:${slotNum}`;
+        if (seenSlots.has(slotKey)) return false;
+        seenSlots.add(slotKey);
+      }
+
+      if (isRetainerBagLoc) {
+        const cur = containerCounts[locStr] || 0;
+        if (cur >= 175) return false;
+        containerCounts[locStr] = cur + 1;
+      }
+
+      return true;
     });
+
+    // Instant metadata resolution from cache before sorting so Chocobo Saddlebag, Retainers, and Bags have full metadata
+    items.forEach((it: any) => {
+      const rawId = Number(it.itemId ?? it.ItemId ?? it.item_id ?? it.id ?? it.Id ?? it.item?.id ?? it.Item?.Id);
+      if (rawId && itemMetadataCache[rawId]) {
+        const cached = itemMetadataCache[rawId];
+        if (!it.itemName || it.itemName.startsWith('Item #')) it.itemName = cached.name;
+        if (!it.name || it.name.startsWith('Item #')) it.name = cached.name;
+        if (!it.icon) it.icon = cached.icon;
+        if ((!it.itemLevel || (it.itemLevel <= 1 && cached.itemLevel > 1)) && cached.itemLevel > 0) {
+          it.itemLevel = cached.itemLevel;
+        }
+        if (cached.equipLevel && !it.equipLevel) it.equipLevel = cached.equipLevel;
+        if (cached.uiCategory) it.uiCategory = cached.uiCategory;
+        if (cached.description && !it.description) it.description = cached.description;
+        if (cached.category) it.category = cached.category;
+        if (Array.isArray(cached.sortTuple)) {
+          registerFfxivSortMeta(rawId, cached.sortTuple);
+        }
+      }
+    });
+
+    const sortedBagItems = applyVisualBagSortToRawItems(
+      items,
+      body.bagSortMode === 'visual_odr',
+      body.saddleBagSortMode === 'visual_odr',
+      body.retainerSortMode === 'visual_odr',
+      body.armorySortMode === 'visual_odr'
+    );
+    if (sortedBagItems !== items) {
+      items.length = 0;
+      items.push(...sortedBagItems);
+    }
 
     const itemsCount = items.length;
     const charName = body.character || body.Character || body.player || body.Player || body.playerName || body.PlayerName || 'Warrior of Light';
     const worldName = body.world || body.World || body.server || body.Server || body.worldName || body.WorldName || 'Eorzea';
     const dcName = body.datacenter || body.Datacenter || body.DC || body.dc || 'Aether';
-    const fcName = body.freeCompany || body.FreeCompany || body.companyTag || body.CompanyTag || body.fc || body.guild || '';
+    const rawFc = body.freeCompany || body.FreeCompany || body.companyTag || body.CompanyTag || body.fc || body.guild || '';
+    const fcName = String(rawFc).trim().toUpperCase() === 'DRACH' ? 'Drachen Forged' : rawFc;
     const titleName = body.title || body.Title || body.titleName || '';
     const jobName = body.job || body.Job || body.jobName || '';
     const jobAbbr = body.jobAbbr || body.JobAbbr || '';
@@ -580,32 +1999,59 @@ function extractAllInventoryItems(payload: any): any[] {
     const equipped = rawEquipped.map((g: any) => {
       const gId = Number(g.itemId ?? g.ItemId ?? g.id ?? g.Id);
       const cached = gId && itemMetadataCache[gId] ? itemMetadataCache[gId] : null;
+      const resolvedName = g.itemName || g.name || cached?.name || (gId ? `Item #${gId}` : 'Equipped Item');
+      const rawIlvl = (g.itemLevel && g.itemLevel !== 710)
+        ? g.itemLevel
+        : (cached?.itemLevel && cached.itemLevel !== 710 ? cached.itemLevel : 0);
+      const resolvedIlvl = inferServerGearItemLevel(resolvedName, rawIlvl);
       return {
         ...g,
         itemId: gId,
-        itemName: g.itemName || cached?.name || (gId ? `Item #${gId}` : 'Equipped Item'),
-        name: g.name || cached?.name || (gId ? `Item #${gId}` : 'Equipped Item'),
+        itemName: resolvedName,
+        name: resolvedName,
         icon: g.icon || cached?.icon || '',
-        itemLevel: g.itemLevel || cached?.itemLevel || 710,
+        itemLevel: resolvedIlvl,
         category: g.category || cached?.category || 'Armor',
         isHQ: Boolean(g.isHQ || g.IsHQ),
       };
     });
 
-    console.log(`[Relay Ingest] Received ${packetType} for channel [${channel}] from ${charName} (${worldName}) with ${itemsCount} items and ${equipped.length} equipped pieces.`);
+    // Extract character unlocks sent by the Dalamud plugin (preserving previous character unlocks on partial syncs)
+    const rawUnlockIds = body.unlockedItemIds || body.UnlockedItemIds || body.data?.unlockedItemIds;
+    const rawUnlockNames = body.unlockedItemNames || body.UnlockedItemNames || body.data?.unlockedItemNames;
+    let normalizedUnlockIds: number[] = Array.isArray(rawUnlockIds)
+      ? Array.from(new Set(rawUnlockIds.map((id: any) => Number(id)).filter((id: number) => Number.isFinite(id) && id > 0)))
+      : [];
+    let normalizedUnlockNames: string[] = Array.isArray(rawUnlockNames)
+      ? Array.from(new Set(rawUnlockNames.map((n: any) => String(n || '').trim()).filter(Boolean)))
+      : [];
 
-    // Instant metadata resolution from cache
-    items.forEach((it: any) => {
-      const rawId = Number(it.itemId ?? it.ItemId ?? it.item_id ?? it.id ?? it.Id ?? it.item?.id ?? it.Item?.Id);
-      if (rawId && itemMetadataCache[rawId]) {
-        const cached = itemMetadataCache[rawId];
-        if (!it.itemName || it.itemName.startsWith('Item #')) it.itemName = cached.name;
-        if (!it.name || it.name.startsWith('Item #')) it.name = cached.name;
-        if (!it.icon) it.icon = cached.icon;
-        if (!it.itemLevel) it.itemLevel = cached.itemLevel;
-        if (!it.category) it.category = cached.category;
+    if (
+      normalizedUnlockIds.length === 0 &&
+      normalizedUnlockNames.length === 0 &&
+      latestGlobalSnapshot &&
+      latestGlobalSnapshot.character === charName &&
+      latestGlobalSnapshot.world === worldName
+    ) {
+      if (Array.isArray(latestGlobalSnapshot.unlockedItemIds)) {
+        normalizedUnlockIds = latestGlobalSnapshot.unlockedItemIds;
       }
-    });
+      if (Array.isArray(latestGlobalSnapshot.unlockedItemNames)) {
+        normalizedUnlockNames = latestGlobalSnapshot.unlockedItemNames;
+      }
+    }
+
+    const mergedCurrenciesState = mergeAndPersistServerCurrencies(body, charName, worldName);
+    const resolvedCurrencies =
+      mergedCurrenciesState && Object.keys(mergedCurrenciesState.currencies).length > 0
+        ? mergedCurrenciesState.currencies
+        : undefined;
+    const resolvedCurrenciesById =
+      mergedCurrenciesState && Object.keys(mergedCurrenciesState.currenciesById).length > 0
+        ? mergedCurrenciesState.currenciesById
+        : undefined;
+
+    console.log(`[Relay Ingest] Received ${packetType} for channel [${channel}] from ${charName} (${worldName}) with ${itemsCount} items, ${equipped.length} equipped pieces, and ${normalizedUnlockIds.length} unlocks.`);
 
     const packet = {
       ...body,
@@ -625,8 +2071,13 @@ function extractAllInventoryItems(payload: any): any[] {
       maxHp: body.maxHp,
       mp: body.mp,
       maxMp: body.maxMp,
+      retainerNames: cleanRetainerNames,
       equipped,
       items,
+      ...(resolvedCurrencies ? { currencies: resolvedCurrencies } : {}),
+      ...(resolvedCurrenciesById ? { currenciesById: resolvedCurrenciesById } : {}),
+      unlockedItemIds: normalizedUnlockIds,
+      unlockedItemNames: normalizedUnlockNames,
       receivedAt: Date.now(),
       summary: packetType === 'ITEM_LOOTED'
         ? `⚡ In-Game Loot Acquired: +${body.item?.quantity || body.quantity || 1}x ${body.item?.itemName || body.item?.name || (body.item?.itemId ? `Item #${body.item.itemId}` : 'Item')} (${charName})`
@@ -645,6 +2096,12 @@ function extractAllInventoryItems(payload: any): any[] {
       } catch (err) {
         console.warn('[Relay Ingest] Failed to persist snapshot to disk:', err);
       }
+    } else if (latestGlobalSnapshot && (resolvedCurrencies || resolvedCurrenciesById)) {
+      if (resolvedCurrencies) latestGlobalSnapshot.currencies = resolvedCurrencies;
+      if (resolvedCurrenciesById) latestGlobalSnapshot.currenciesById = resolvedCurrenciesById;
+      try {
+        fs.writeFileSync(SNAPSHOT_CACHE_FILE, JSON.stringify(latestGlobalSnapshot), 'utf-8');
+      } catch {}
     }
 
     // Store in global telemetry event log (keep last 100 events)
@@ -681,15 +2138,28 @@ function extractAllInventoryItems(payload: any): any[] {
       timestamp: Date.now(),
     });
 
-    // Background asynchronous enrichment for unnamed items and equipped gear
+    // Background asynchronous enrichment for unnamed items, unverified ilvl 1 glamour/armoire gear, and equipped gear
     if (itemsCount > 0 || equipped.length > 0) {
       const itemsToEnrich = items.filter((it: any) => {
+        const rawId = Number(it.itemId ?? it.ItemId ?? it.item_id ?? it.id ?? it.Id ?? it.item?.id ?? it.Item?.Id);
         const rawName = it.itemName ?? it.ItemName ?? it.name ?? it.Name ?? it.item?.name;
-        return !rawName || rawName.startsWith('Item #');
+        if (!rawName || rawName.startsWith('Item #')) return true;
+        const loc = String(it.location || '').toLowerCase();
+        const isGlamOrArmoire = loc === 'armoire' || loc === 'glamour_dresser' || loc === 'armory_chest';
+        const cached = rawId > 0 ? itemMetadataCache[rawId] : null;
+        if (
+          isGlamOrArmoire &&
+          (!it.itemLevel || it.itemLevel <= 1) &&
+          cached?.uiCategory !== 'Outfits' &&
+          !cached?.verifiedLevelItem
+        ) {
+          return true;
+        }
+        return false;
       });
 
       const equippedToEnrich = equipped.filter((g: any) => {
-        return !g.itemName || g.itemName.startsWith('Item #') || !g.icon;
+        return !g.itemName || g.itemName.startsWith('Item #') || !g.icon || !g.itemLevel || g.itemLevel === 710;
       });
 
       if (itemsToEnrich.length > 0 || equippedToEnrich.length > 0) {
@@ -699,13 +2169,18 @@ function extractAllInventoryItems(payload: any): any[] {
             const idsFromEquipped = equippedToEnrich.map((g: any) => Number(g.itemId ?? g.ItemId ?? g.id ?? g.Id));
             const uniqueIdsToEnrich = Array.from(
               new Set([...idsFromItems, ...idsFromEquipped])
-            ).filter((id) => id > 0 && !itemMetadataCache[id]);
+            ).filter((id) => {
+              if (!id || id <= 0) return false;
+              const cached = itemMetadataCache[id];
+              if (!cached) return true;
+              return (
+                cached.uiCategory !== 'Outfits' &&
+                (!cached.itemLevel || (cached.itemLevel <= 1 && !cached.verifiedLevelItem))
+              );
+            });
 
             if (uniqueIdsToEnrich.length > 0) {
-              for (let i = 0; i < uniqueIdsToEnrich.length; i += 20) {
-                const chunk = uniqueIdsToEnrich.slice(i, i + 20);
-                await Promise.all(chunk.map((id) => resolveItemDataFromRemote(id)));
-              }
+              await resolveItemBatchFromRemote(uniqueIdsToEnrich);
 
               // Update snapshot items with resolved metadata
               items.forEach((it: any) => {
@@ -715,10 +2190,30 @@ function extractAllInventoryItems(payload: any): any[] {
                   if (!it.itemName || it.itemName.startsWith('Item #')) it.itemName = cached.name;
                   if (!it.name || it.name.startsWith('Item #')) it.name = cached.name;
                   if (!it.icon) it.icon = cached.icon;
-                  if (!it.itemLevel) it.itemLevel = cached.itemLevel;
-                  if (!it.category) it.category = cached.category;
+                  if ((!it.itemLevel || (it.itemLevel <= 1 && cached.itemLevel > 1)) && cached.itemLevel > 0) {
+                    it.itemLevel = cached.itemLevel;
+                  }
+                  if (cached.equipLevel && !it.equipLevel) it.equipLevel = cached.equipLevel;
+                  if (cached.uiCategory) it.uiCategory = cached.uiCategory;
+                  if (cached.description && !it.description) it.description = cached.description;
+                  if (cached.category) it.category = cached.category;
+                  if (Array.isArray(cached.sortTuple)) {
+                    registerFfxivSortMeta(rawId, cached.sortTuple);
+                  }
                 }
               });
+
+              const reSortedItems = applyVisualBagSortToRawItems(
+                items,
+                body.bagSortMode === 'visual_odr',
+                body.saddleBagSortMode === 'visual_odr',
+                body.retainerSortMode === 'visual_odr',
+                body.armorySortMode === 'visual_odr'
+              );
+              if (reSortedItems !== items) {
+                items.length = 0;
+                items.push(...reSortedItems);
+              }
 
               // Update equipped items with resolved metadata
               equipped.forEach((g: any) => {
@@ -728,7 +2223,7 @@ function extractAllInventoryItems(payload: any): any[] {
                   if (!g.itemName || g.itemName.startsWith('Item #')) g.itemName = cached.name;
                   if (!g.name || g.name.startsWith('Item #')) g.name = cached.name;
                   if (!g.icon) g.icon = cached.icon;
-                  if (!g.itemLevel) g.itemLevel = cached.itemLevel;
+                  if (!g.itemLevel || g.itemLevel === 710) g.itemLevel = cached.itemLevel;
                   if (!g.category) g.category = cached.category;
                 }
               });
@@ -767,10 +2262,10 @@ function extractAllInventoryItems(payload: any): any[] {
   app.post('/api/relay/scan-workspace', async (_req, res) => {
     try {
       const candidatePaths = [
+        SNAPSHOT_CACHE_FILE,
         path.join(process.cwd(), 'inventory.json'),
         path.join(process.cwd(), 'assets', 'inventory.json'),
         path.join(process.cwd(), 'dalamud-plugin', 'inventory.json'),
-        SNAPSHOT_CACHE_FILE,
       ];
 
       let foundPath: string | null = null;
@@ -802,10 +2297,7 @@ function extractAllInventoryItems(payload: any): any[] {
                 .filter((id) => !isNaN(id) && id > 0)
             )
           );
-          for (let i = 0; i < uniqueIds.length; i += 25) {
-            const chunk = uniqueIds.slice(i, i + 25);
-            await Promise.all(chunk.map((id) => resolveItemDataFromRemote(id)));
-          }
+          await resolveItemBatchFromRemote(uniqueIds);
 
           rawItems.forEach((it: any) => {
             const rawId = Number(it.itemId ?? it.ItemId ?? it.item_id ?? it.id ?? it.Id ?? it.item?.id ?? it.Item?.Id);
@@ -814,17 +2306,65 @@ function extractAllInventoryItems(payload: any): any[] {
               if (!it.itemName || it.itemName.startsWith('Item #')) it.itemName = cached.name;
               if (!it.name || it.name.startsWith('Item #')) it.name = cached.name;
               if (!it.icon) it.icon = cached.icon;
-              if (!it.itemLevel) it.itemLevel = cached.itemLevel;
-              if (!it.category) it.category = cached.category;
+              if ((!it.itemLevel || (it.itemLevel <= 1 && cached.itemLevel > 1)) && cached.itemLevel > 0) {
+                it.itemLevel = cached.itemLevel;
+              }
+              if (cached.equipLevel && !it.equipLevel) it.equipLevel = cached.equipLevel;
+              if (cached.uiCategory) it.uiCategory = cached.uiCategory;
+              if (cached.description && !it.description) it.description = cached.description;
+              if (cached.category) it.category = cached.category;
             }
           });
+
+          const visuallySortedRawItems = applyVisualBagSortToRawItems(
+            rawItems,
+            rawData.bagSortMode === 'visual_odr',
+            rawData.saddleBagSortMode === 'visual_odr',
+            rawData.retainerSortMode === 'visual_odr',
+            rawData.armorySortMode === 'visual_odr'
+          );
+
+          const scannedUnlockIds = Array.isArray(rawData.unlockedItemIds || rawData.UnlockedItemIds)
+            ? Array.from(new Set((rawData.unlockedItemIds || rawData.UnlockedItemIds).map((id: any) => Number(id)).filter((id: number) => Number.isFinite(id) && id > 0)))
+            : [];
+          const scannedUnlockNames = Array.isArray(rawData.unlockedItemNames || rawData.UnlockedItemNames)
+            ? Array.from(new Set((rawData.unlockedItemNames || rawData.UnlockedItemNames).map((n: any) => String(n || '').trim()).filter(Boolean)))
+            : [];
+
+          const scannedChar = rawData.character || rawData.Character || 'Mergood Windwalker';
+          const scannedWorld = rawData.world || rawData.World || 'Excalibur';
+          const scannedCurrenciesState = mergeAndPersistServerCurrencies(rawData, scannedChar, scannedWorld);
+          const scannedMountIds = Array.isArray(rawData.unlockedMountIds || rawData.unlockedMounts || rawData.UnlockedMounts)
+            ? Array.from(new Set((rawData.unlockedMountIds || rawData.unlockedMounts || rawData.UnlockedMounts).map((id: any) => Number(id)).filter((id: number) => Number.isFinite(id) && id > 0)))
+            : [];
 
           const packet = {
             id: `scan-${Date.now()}`,
             type: 'FULL_SYNC',
-            character: rawData.character || rawData.Character || 'Mergood Windwalker',
-            world: rawData.world || rawData.World || 'Excalibur',
-            items: rawItems,
+            character: scannedChar,
+            world: scannedWorld,
+            datacenter: rawData.datacenter || rawData.Datacenter || 'Primal',
+            freeCompany: rawData.freeCompany || rawData.FreeCompany || rawData.companyTag || '',
+            companyTag: rawData.companyTag || rawData.CompanyTag || rawData.freeCompany || '',
+            job: rawData.job || rawData.Job || 'Paladin',
+            jobAbbr: rawData.jobAbbr || rawData.JobAbbr || 'PLD',
+            level: rawData.level || rawData.Level || 100,
+            hp: rawData.hp,
+            maxHp: rawData.maxHp,
+            mp: rawData.mp,
+            maxMp: rawData.maxMp,
+            retainerNames: rawData.retainerNames || rawData.RetainerNames || {},
+            ...(scannedCurrenciesState && Object.keys(scannedCurrenciesState.currencies).length > 0
+              ? { currencies: scannedCurrenciesState.currencies }
+              : {}),
+            ...(scannedCurrenciesState && Object.keys(scannedCurrenciesState.currenciesById).length > 0
+              ? { currenciesById: scannedCurrenciesState.currenciesById }
+              : {}),
+            equipped: rawData.equipped || rawData.Equipped || [],
+            items: visuallySortedRawItems,
+            unlockedItemIds: scannedUnlockIds,
+            unlockedItemNames: scannedUnlockNames,
+            ...(scannedMountIds.length > 0 ? { unlockedMountIds: scannedMountIds } : {}),
             receivedAt: Date.now(),
             source: path.basename(foundPath || 'inventory.json'),
             summary: `⚡ Scanned ${rawItems.length} items from ${path.basename(foundPath || 'inventory.json')}`,
@@ -879,12 +2419,83 @@ function extractAllInventoryItems(payload: any): any[] {
   // Clear / Purge cached snapshot
   app.post('/api/relay/purge', (_req, res) => {
     latestGlobalSnapshot = null;
+    cachedCurrencyState = null;
     try {
       if (fs.existsSync(SNAPSHOT_CACHE_FILE)) {
         fs.unlinkSync(SNAPSHOT_CACHE_FILE);
       }
+      if (fs.existsSync(CURRENCY_CACHE_FILE)) {
+        fs.unlinkSync(CURRENCY_CACHE_FILE);
+      }
     } catch {}
     res.json({ success: true, message: 'Server snapshot cache cleared.' });
+  });
+
+  // Read persisted wallet currency balances (survives offline Dalamud relay / reloads)
+  app.get('/api/relay/currencies', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
+    const currencies =
+      cachedCurrencyState?.currencies ||
+      (latestGlobalSnapshot?.currencies && typeof latestGlobalSnapshot.currencies === 'object'
+        ? latestGlobalSnapshot.currencies
+        : {});
+    const currenciesById =
+      cachedCurrencyState?.currenciesById ||
+      (latestGlobalSnapshot?.currenciesById && typeof latestGlobalSnapshot.currenciesById === 'object'
+        ? latestGlobalSnapshot.currenciesById
+        : {});
+    res.json({
+      success: true,
+      currencies,
+      currenciesById,
+      character: cachedCurrencyState?.character || latestGlobalSnapshot?.character || null,
+      world: cachedCurrencyState?.world || latestGlobalSnapshot?.world || null,
+      updatedAt: cachedCurrencyState?.updatedAt || null,
+    });
+  });
+
+  // Persist updated wallet currency balances from the UI or companion tools
+  app.post('/api/relay/currencies', (req, res) => {
+    const body = req.body || {};
+    const replace = Boolean(body.replace);
+    if (replace) {
+      const { currencies, currenciesById } = extractServerCurrencyMaps(body);
+      cachedCurrencyState = {
+        currencies,
+        currenciesById,
+        character: body.character || latestGlobalSnapshot?.character,
+        world: body.world || latestGlobalSnapshot?.world,
+        updatedAt: Date.now(),
+      };
+      try {
+        fs.writeFileSync(CURRENCY_CACHE_FILE, JSON.stringify(cachedCurrencyState), 'utf-8');
+      } catch {}
+    } else {
+      mergeAndPersistServerCurrencies(
+        body,
+        body.character || latestGlobalSnapshot?.character,
+        body.world || latestGlobalSnapshot?.world
+      );
+    }
+    if (latestGlobalSnapshot && cachedCurrencyState) {
+      if (Object.keys(cachedCurrencyState.currencies).length > 0 || replace) {
+        latestGlobalSnapshot.currencies = cachedCurrencyState.currencies;
+      }
+      if (Object.keys(cachedCurrencyState.currenciesById).length > 0 || replace) {
+        latestGlobalSnapshot.currenciesById = cachedCurrencyState.currenciesById;
+      }
+      try {
+        fs.writeFileSync(SNAPSHOT_CACHE_FILE, JSON.stringify(latestGlobalSnapshot), 'utf-8');
+      } catch {}
+    }
+    res.json({
+      success: true,
+      currencies: cachedCurrencyState?.currencies || {},
+      currenciesById: cachedCurrencyState?.currenciesById || {},
+      updatedAt: cachedCurrencyState?.updatedAt || Date.now(),
+    });
   });
 
   // Query all recent telemetry events across all channels (polled by browser)
@@ -892,13 +2503,15 @@ function extractAllInventoryItems(payload: any): any[] {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
     res.setHeader('Pragma', 'no-cache');
     res.setHeader('Expires', '0');
+    const snapCount = latestGlobalSnapshot?.items?.length || 0;
     res.json({
       success: true,
       count: globalEventLog.length,
       events: globalEventLog,
-      hasSnapshot: !!latestGlobalSnapshot,
+      hasSnapshot: !!latestGlobalSnapshot && snapCount > 0,
+      needsFreshPush: !latestGlobalSnapshot || snapCount === 0,
       snapshotTimestamp: latestGlobalSnapshot?.receivedAt || latestGlobalSnapshot?.timestamp || null,
-      snapshotItemCount: latestGlobalSnapshot?.items?.length || 0,
+      snapshotItemCount: snapCount,
       snapshotCharacter: latestGlobalSnapshot?.character || null,
       snapshotWorld: latestGlobalSnapshot?.world || null,
     });
@@ -922,13 +2535,21 @@ function extractAllInventoryItems(payload: any): any[] {
         success: true,
         hasSnapshot: true,
         snapshot: latestGlobalSnapshot,
+        currencies: latestGlobalSnapshot.currencies || cachedCurrencyState?.currencies || {},
+        currenciesById: latestGlobalSnapshot.currenciesById || cachedCurrencyState?.currenciesById || {},
         itemCount: latestGlobalSnapshot.items?.length || 0,
         character: latestGlobalSnapshot.character || 'Warrior of Light',
         world: latestGlobalSnapshot.world || 'Eorzea',
         receivedAt: latestGlobalSnapshot.receivedAt || latestGlobalSnapshot.timestamp,
       });
     } else {
-      res.json({ success: true, hasSnapshot: false, snapshot: null });
+      res.json({
+        success: true,
+        hasSnapshot: false,
+        snapshot: null,
+        currencies: cachedCurrencyState?.currencies || {},
+        currenciesById: cachedCurrencyState?.currenciesById || {},
+      });
     }
   });
 
@@ -950,9 +2571,24 @@ function extractAllInventoryItems(payload: any): any[] {
     });
   });
 
-  // Direct ZIP download endpoint for Dalamud Plugin source files
+  // Direct ZIP download endpoint for Dalamud Plugin (prefers pre-compiled bundle when available)
   app.get('/api/plugin/download-zip', async (_req, res) => {
     try {
+      const candidateZipPaths = [
+        path.join(process.cwd(), 'dist', 'EorzeaLootLedger-Plugin.zip'),
+        path.join(process.cwd(), 'public', 'EorzeaLootLedger-Plugin.zip'),
+        path.join(process.cwd(), 'release', 'EorzeaLootLedger-Plugin.zip'),
+      ];
+      for (const zipPath of candidateZipPaths) {
+        if (fs.existsSync(zipPath)) {
+          const prebuiltBuffer = fs.readFileSync(zipPath);
+          res.setHeader('Content-Type', 'application/zip');
+          res.setHeader('Content-Disposition', 'attachment; filename="EorzeaLootLedger-Plugin.zip"');
+          res.setHeader('Content-Length', prebuiltBuffer.length);
+          return res.send(prebuiltBuffer);
+        }
+      }
+
       const JSZipModule = await import('jszip');
       const JSZipConstructor = (JSZipModule.default || JSZipModule) as any;
       const zip = new JSZipConstructor();
@@ -962,25 +2598,50 @@ function extractAllInventoryItems(payload: any): any[] {
         return res.status(404).json({ error: 'Plugin directory not found' });
       }
 
-      const fileList = ['Configuration.cs', 'EorzeaLootLedger.csproj', 'EorzeaLootLedger.json', 'Plugin.cs', 'PluginUI.cs', 'README.md'];
-      const folder = zip.folder('dalamud-plugin');
+      // Check if compiled Release output exists locally
+      const binCandidates = [
+        path.join(pluginDir, 'bin', 'x64', 'Release'),
+        path.join(pluginDir, 'bin', 'Release'),
+      ];
+      let hasCompiledDll = false;
+      for (const binRoot of binCandidates) {
+        if (!fs.existsSync(binRoot)) continue;
+        const collectBinFiles = (dir: string, relBase = '') => {
+          for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+            const full = path.join(dir, entry.name);
+            const rel = relBase ? `${relBase}/${entry.name}` : entry.name;
+            if (entry.isDirectory()) {
+              collectBinFiles(full, rel);
+            } else if (!entry.name.endsWith('.pdb')) {
+              if (entry.name === 'EorzeaLootLedger.dll') hasCompiledDll = true;
+              zip.file(rel, fs.readFileSync(full));
+            }
+          }
+        };
+        collectBinFiles(binRoot);
+        if (hasCompiledDll) break;
+      }
 
-      for (const fileName of fileList) {
-        const fullPath = path.join(pluginDir, fileName);
-        if (fs.existsSync(fullPath)) {
-          const content = fs.readFileSync(fullPath, 'utf-8');
-          folder?.file(fileName, content);
-        }
+      if (!hasCompiledDll) {
+        return res.redirect(
+          302,
+          'https://github.com/Stamoose/Eorzea-Loot-Ledger/releases/latest/download/EorzeaLootLedger-Plugin.zip'
+        );
+      }
+
+      const jsonManifest = path.join(pluginDir, 'EorzeaLootLedger.json');
+      if (fs.existsSync(jsonManifest)) {
+        zip.file('EorzeaLootLedger.json', fs.readFileSync(jsonManifest, 'utf-8'));
       }
 
       const zipBuffer = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
 
       res.setHeader('Content-Type', 'application/zip');
-      res.setHeader('Content-Disposition', 'attachment; filename="Eorzea Loot Ledger.zip"');
+      res.setHeader('Content-Disposition', 'attachment; filename="EorzeaLootLedger-Plugin.zip"');
       res.setHeader('Content-Length', zipBuffer.length);
       res.send(zipBuffer);
     } catch (err: any) {
-      console.error('Failed to create plugin zip:', err);
+      console.error('Failed to serve plugin zip:', err);
       if (!res.headersSent) res.status(500).json({ error: err.message });
     }
   });
@@ -1002,25 +2663,82 @@ function extractAllInventoryItems(payload: any): any[] {
     res.json({ success: true, files });
   });
 
-  // Safe Lazy Gemini Initialization
-  let aiClient: GoogleGenAI | null = null;
-  function getAI() {
-    if (!aiClient && process.env.GEMINI_API_KEY) {
-      aiClient = new GoogleGenAI({
-        apiKey: process.env.GEMINI_API_KEY,
-        httpOptions: {
-          headers: {
-            'User-Agent': 'aistudio-build',
-          },
-        },
-      });
-    }
-    return aiClient;
-  }
-
   // Health check
   app.get('/api/health', (_req, res) => {
     res.json({ status: 'ok', timestamp: new Date().toISOString() });
+  });
+
+  // Disk-cached FFXIV Icon Proxy (bypasses browser CDN throttling/CORS and falls back across CDNs)
+  const ICON_CACHE_DIR = path.join(CACHE_DIR, 'icons');
+  try {
+    if (!fs.existsSync(ICON_CACHE_DIR)) {
+      fs.mkdirSync(ICON_CACHE_DIR, { recursive: true });
+    }
+  } catch {}
+
+  app.get('/api/icon', async (req, res) => {
+    const rawPath = typeof req.query.path === 'string' ? req.query.path.trim() : '';
+    const rawId = typeof req.query.id === 'string' ? req.query.id.trim() : '';
+
+    let iconNumStr = '';
+    if (rawPath) {
+      const m = rawPath.match(/^ui\/icon\/\d{6}\/0*(\d+)(?:_hr1)?\.tex$/i);
+      if (m) iconNumStr = m[1];
+    } else if (rawId && /^\d+$/.test(rawId)) {
+      iconNumStr = String(parseInt(rawId, 10));
+    }
+
+    if (!iconNumStr) {
+      res.status(400).json({ error: 'Valid icon path or numeric id required' });
+      return;
+    }
+
+    const iconNum = parseInt(iconNumStr, 10);
+    const folder = String(Math.floor(iconNum / 1000) * 1000).padStart(6, '0');
+    const padded = String(iconNum).padStart(6, '0');
+    const cacheFile = path.join(ICON_CACHE_DIR, `${padded}.png`);
+
+    try {
+      if (fs.existsSync(cacheFile)) {
+        const buf = fs.readFileSync(cacheFile);
+        if (buf.length > 0) {
+          res.setHeader('Content-Type', 'image/png');
+          res.setHeader('Cache-Control', 'public, max-age=604800');
+          res.send(buf);
+          return;
+        }
+      }
+    } catch {}
+
+    const candidateUrls = [
+      `https://v2.xivapi.com/api/asset?path=${encodeURIComponent(`ui/icon/${folder}/${padded}_hr1.tex`)}&format=png`,
+      `https://v2.xivapi.com/api/asset?path=${encodeURIComponent(`ui/icon/${folder}/${padded}.tex`)}&format=png`,
+      `https://xivapi.com/i/${folder}/${padded}.png`,
+      `https://www.garlandtools.org/files/icons/item/${iconNum}.png`,
+    ];
+
+    for (const cdnUrl of candidateUrls) {
+      try {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 5000);
+        const r = await fetch(cdnUrl, { signal: controller.signal });
+        clearTimeout(timeout);
+        if (r.ok) {
+          const contentType = r.headers.get('content-type') || '';
+          const buf = Buffer.from(await r.arrayBuffer());
+          // Verify valid PNG magic header (89 50 4E 47)
+          if (buf.length > 8 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) {
+            try { fs.writeFileSync(cacheFile, buf); } catch {}
+            res.setHeader('Content-Type', contentType.includes('image/') ? contentType : 'image/png');
+            res.setHeader('Cache-Control', 'public, max-age=604800');
+            res.send(buf);
+            return;
+          }
+        }
+      } catch {}
+    }
+
+    res.status(404).json({ error: `Icon ${padded} unavailable` });
   });
 
   // Single Item Resolver Proxy & Cache
@@ -1039,7 +2757,19 @@ function extractAllInventoryItems(payload: any): any[] {
     }
   });
 
-  // Item Search by Name Proxy & Cache (GarlandTools + XIVAPI)
+  // Real XIVAPI v2 Recipe Lookup (ItemResult & Ingredient[])
+  app.get('/api/item/:id/recipes', async (req, res) => {
+    const id = parseInt(req.params.id, 10);
+    if (!id || isNaN(id) || id <= 0) {
+      res.status(400).json({ error: 'Valid positive item ID required' });
+      return;
+    }
+
+    const { recipes, verified } = await fetchRecipesForItemFromXivapi(id);
+    res.json({ success: true, itemId: id, verified, recipes });
+  });
+
+  // Item Search by Name Proxy & Cache (XIVAPI v2 + GarlandTools)
   app.get('/api/item-search', async (req, res) => {
     const query = (req.query.q || req.query.query || req.query.name || '') as string;
     if (!query || query.trim().length < 2) {
@@ -1049,19 +2779,101 @@ function extractAllInventoryItems(payload: any): any[] {
 
     const trimmed = query.trim().toLowerCase();
 
-    // Check memory cache first
+    // Check memory cache first (prefer equippable armor/weapon over ilvl 1 glamour coffers/outfits)
+    let bestCached: any = null;
     for (const cached of Object.values(itemMetadataCache)) {
-      if (cached && cached.name && cached.name.toLowerCase() === trimmed) {
-        return res.json({ success: true, item: cached });
+      if (cached && cached.name && cached.name.toLowerCase() === trimmed && cached.icon) {
+        if (
+          !bestCached ||
+          (bestCached.uiCategory === 'Outfits' && cached.uiCategory !== 'Outfits') ||
+          ((bestCached.itemLevel || 0) <= 1 && (cached.itemLevel || 0) > 1)
+        ) {
+          bestCached = cached;
+        }
       }
     }
+    if (bestCached) {
+      return res.json({ success: true, item: bestCached });
+    }
 
+    const browserHeaders = {
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+      Accept: 'application/json, text/plain, */*',
+    };
+
+    // 1. Try XIVAPI v2 search first
     try {
-      const browserHeaders = {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-        Accept: 'application/json, text/plain, */*',
-      };
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 4000);
+      const v2Url = `https://v2.xivapi.com/api/search?sheets=Item&query=${encodeURIComponent(`Name~"${query.trim().replace(/"/g, '')}"`)}&fields=Name,Icon,LevelItem.value,LevelEquip,EquipSlotCategory,Rarity,ItemUICategory.Name,Description,IsUntradable&limit=8`;
+      const v2Res = await fetch(v2Url, { headers: browserHeaders, signal: controller.signal });
+      clearTimeout(timeout);
 
+      if (v2Res.ok) {
+        const v2Json = await v2Res.json();
+        const resultsList = Array.isArray(v2Json?.results) ? v2Json.results : [];
+        if (resultsList.length > 0) {
+          const scoreV2Result = (r: any) => {
+            const rName = (r?.fields?.Name || '').toLowerCase();
+            const rUiCat = (r?.fields?.ItemUICategory?.fields?.Name || '').toLowerCase();
+            const rSlotId =
+              typeof r?.fields?.EquipSlotCategory?.row_id === 'number'
+                ? r.fields.EquipSlotCategory.row_id
+                : typeof r?.fields?.EquipSlotCategory?.value === 'number'
+                ? r.fields.EquipSlotCategory.value
+                : 0;
+            const rIlvl = typeof r?.fields?.LevelItem?.value === 'number' ? r.fields.LevelItem.value : 1;
+            let score = 0;
+            if (rName === trimmed) score += 100;
+            if (rSlotId > 0 && rUiCat !== 'outfits') score += 50;
+            if (rIlvl > 1) score += 25;
+            if (rUiCat !== 'outfits' && !rName.includes('coffer')) score += 10;
+            return score;
+          };
+          const match = [...resultsList].sort((a, b) => scoreV2Result(b) - scoreV2Result(a))[0];
+          if (match && match.fields?.Name) {
+            const id = Number(match.row_id);
+            const iconPath = match.fields.Icon?.path_hr1 || match.fields.Icon?.path || '';
+            const iconUrl = iconPath
+              ? `https://v2.xivapi.com/api/asset?path=${encodeURIComponent(iconPath)}&format=png`
+              : '';
+            const rawIlvl = typeof match.fields.LevelItem?.value === 'number' ? match.fields.LevelItem.value : 1;
+            const equipSlotId =
+              typeof match.fields.EquipSlotCategory?.row_id === 'number'
+                ? match.fields.EquipSlotCategory.row_id
+                : typeof match.fields.EquipSlotCategory?.value === 'number'
+                ? match.fields.EquipSlotCategory.value
+                : 0;
+            const rawEquipLvl = typeof match.fields.LevelEquip === 'number' ? match.fields.LevelEquip : 0;
+            const equipLvl = equipSlotId > 0 ? rawEquipLvl : 0;
+            const uiCatName = match.fields.ItemUICategory?.fields?.Name || '';
+            const cleanedSearchDesc = stripFFXIVDescriptionMarkup(match.fields.Description);
+            const normalizedCat = normalizeServerCategory(uiCatName, match.fields.Name, rawIlvl, equipLvl, cleanedSearchDesc);
+            const isGearForIlvl = isActualEquippableGear(match.fields.Name, normalizedCat, equipLvl, cleanedSearchDesc);
+            const itemObj = {
+              id,
+              name: match.fields.Name,
+              icon: iconUrl,
+              itemLevel: isGearForIlvl ? inferServerGearItemLevel(match.fields.Name, rawIlvl) : 0,
+              equipLevel: equipLvl,
+              uiCategory: uiCatName || undefined,
+              category: normalizedCat,
+              rarity: match.fields.Rarity === 7 ? 'relic' : match.fields.Rarity >= 3 ? 'rare' : 'common',
+              description: cleanedSearchDesc || '',
+              isUntradable: Boolean(match.fields.IsUntradable),
+            };
+            if (id > 0) {
+              itemMetadataCache[id] = itemObj;
+              saveItemMetadataCache();
+            }
+            return res.json({ success: true, item: itemObj, results: resultsList });
+          }
+        }
+      }
+    } catch {}
+
+    // 2. GarlandTools search fallback
+    try {
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 4000);
       const searchRes = await fetch(`https://www.garlandtools.org/api/search.php?text=${encodeURIComponent(query.trim())}&lang=en&type=item`, {
@@ -1073,19 +2885,33 @@ function extractAllInventoryItems(payload: any): any[] {
       if (searchRes.ok) {
         const list = await searchRes.json();
         if (Array.isArray(list) && list.length > 0) {
-          const match = list.find((x: any) => x.obj?.n?.toLowerCase() === trimmed) || list[0];
+          const scoreGtResult = (x: any) => {
+            const xName = (x?.obj?.n || '').toLowerCase();
+            const xIlvl = Number(x?.obj?.l || 1);
+            let score = 0;
+            if (xName === trimmed) score += 100;
+            if (xIlvl > 1) score += 25;
+            if (!xName.includes('coffer') && !xName.includes('attire')) score += 10;
+            return score;
+          };
+          const match = [...list].sort((a, b) => scoreGtResult(b) - scoreGtResult(a))[0];
           if (match && match.obj) {
             const it = match.obj;
             const id = Number(it.i || match.id);
             const iconNum = it.c;
-            const iconUrl = iconNum ? `https://www.garlandtools.org/files/icons/item/${iconNum}.png` : '';
+            const iconUrl = iconNum
+              ? `https://v2.xivapi.com/api/asset?path=${encodeURIComponent(`ui/icon/${String(Math.floor(Number(iconNum) / 1000) * 1000).padStart(6, '0')}/${String(iconNum).padStart(6, '0')}_hr1.tex`)}&format=png`
+              : '';
 
+            const normalizedCat = normalizeServerCategory(it.t, it.n, it.l || 1, 0);
+            const isGearForIlvl = isActualEquippableGear(it.n, normalizedCat, 0);
             const itemObj = {
               id,
               name: it.n,
               icon: iconUrl,
-              itemLevel: it.l || 1,
-              category: it.t || 'Gear & Glamour',
+              itemLevel: isGearForIlvl ? (it.l || 1) : 0,
+              uiCategory: it.t !== undefined ? String(it.t) : undefined,
+              category: normalizedCat,
               rarity: it.r >= 3 ? 'rare' : 'common',
             };
 
@@ -1105,7 +2931,7 @@ function extractAllInventoryItems(payload: any): any[] {
     res.status(404).json({ success: false, error: `No item found for "${query}"` });
   });
 
-  // Batch Item Resolver (resolves all item IDs in parallel with server-side caching)
+  // Batch Item Resolver (resolves all item IDs using XIVAPI v2 multi-row lookup + GarlandTools fallback)
   app.post('/api/items/resolve', async (req, res) => {
     const rawIds = req.body.ids || req.body.itemIds || [];
     if (!Array.isArray(rawIds)) {
@@ -1114,22 +2940,237 @@ function extractAllInventoryItems(payload: any): any[] {
     }
 
     const uniqueIds = Array.from(new Set(rawIds.map((x) => Number(x)).filter((x) => !isNaN(x) && x > 0)));
-    const results: Record<number, any> = {};
+    const results = await resolveItemBatchFromRemote(uniqueIds);
 
-    // Process in chunks of 25 to avoid saturating GarlandTools/XIVAPI
-    for (let i = 0; i < uniqueIds.length; i += 25) {
-      const chunk = uniqueIds.slice(i, i + 25);
-      await Promise.all(
-        chunk.map(async (id) => {
-          const item = await resolveItemDataFromRemote(id);
-          if (item) {
-            results[id] = item;
+    res.json({ success: true, count: Object.keys(results).length, items: results });
+  });
+
+  // Batch Item Resolver by Exact Name (with optional knownIds map to leverage fast multi-row sheet lookup)
+  app.post('/api/items/resolve-names', async (req, res) => {
+    const rawNames: unknown[] = Array.isArray(req.body?.names) ? req.body.names : [];
+    const knownIdsRaw = req.body?.knownIds && typeof req.body.knownIds === 'object' ? req.body.knownIds : {};
+
+    const uniqueNames: string[] = Array.from(
+      new Set<string>(
+        rawNames
+          .filter((n): n is string => typeof n === 'string')
+          .map((n) => n.trim())
+          .filter((n) => n.length >= 2)
+      )
+    );
+
+    if (uniqueNames.length === 0) {
+      res.json({ success: true, count: 0, items: {} });
+      return;
+    }
+
+    const resolvedByLowerName: Record<string, { id: number; name: string; icon: string }> = {};
+
+    // Index existing memory cache by exact lowercase name (preferring equippable armor/weapon over ilvl 1 glamour coffers)
+    const cacheByLowerName = new Map<string, any>();
+    for (const cached of Object.values(itemMetadataCache)) {
+      if (cached && cached.name && cached.icon) {
+        const keyLower = String(cached.name).toLowerCase();
+        const existing = cacheByLowerName.get(keyLower);
+        if (
+          !existing ||
+          (existing.uiCategory === 'Outfits' && cached.uiCategory !== 'Outfits') ||
+          ((existing.itemLevel || 0) <= 1 && (cached.itemLevel || 0) > 1)
+        ) {
+          cacheByLowerName.set(keyLower, cached);
+        }
+      }
+    }
+
+    const unresolved: string[] = [];
+    const knownIdsToBatch: number[] = [];
+    const nameToKnownId = new Map<string, number>();
+
+    for (const name of uniqueNames) {
+      const lower = name.toLowerCase();
+      const cached = cacheByLowerName.get(lower);
+      if (cached && cached.icon) {
+        resolvedByLowerName[lower] = {
+          id: Number(cached.id) || 0,
+          name: cached.name,
+          icon: cached.icon,
+        };
+      } else {
+        const kid = Number(knownIdsRaw[name] ?? knownIdsRaw[lower] ?? 0);
+        if (kid > 0 && kid < 500000) {
+          knownIdsToBatch.push(kid);
+          nameToKnownId.set(lower, kid);
+        }
+        unresolved.push(name);
+      }
+    }
+
+    // Batch resolve any known item IDs via multi-row XIVAPI lookup (50 items per request)
+    if (knownIdsToBatch.length > 0) {
+      try {
+        const batchResolved = await resolveItemBatchFromRemote(Array.from(new Set(knownIdsToBatch)));
+        for (const name of [...unresolved]) {
+          const lower = name.toLowerCase();
+          const kid = nameToKnownId.get(lower);
+          const itemObj = kid ? batchResolved[kid] : undefined;
+          if (itemObj && itemObj.icon && itemObj.name && itemObj.name.toLowerCase() === lower) {
+            resolvedByLowerName[lower] = {
+              id: Number(itemObj.id) || kid!,
+              name: itemObj.name,
+              icon: itemObj.icon,
+            };
           }
+        }
+      } catch {}
+    }
+
+    const stillMissing = unresolved.filter((n) => !resolvedByLowerName[n.toLowerCase()]);
+    const browserHeaders = {
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+      Accept: 'application/json, text/plain, */*',
+    };
+
+    let updatedCache = false;
+    const CONCURRENCY = 4;
+    for (let i = 0; i < stillMissing.length; i += CONCURRENCY) {
+      const chunk = stillMissing.slice(i, i + CONCURRENCY);
+      await Promise.all(
+        chunk.map(async (name) => {
+          const lower = name.toLowerCase();
+
+          // 1. XIVAPI v2 exact name search
+          try {
+            const controller = new AbortController();
+            const timeout = setTimeout(() => controller.abort(), 5000);
+            const cleanQuery = name.replace(/"/g, '');
+            const v2Url = `https://v2.xivapi.com/api/search?sheets=Item&query=${encodeURIComponent(`Name~"${cleanQuery}"`)}&fields=Name,Icon,LevelItem.value,LevelEquip,EquipSlotCategory,Rarity,ItemUICategory.Name,Description,IsUntradable&limit=6`;
+            const v2Res = await fetch(v2Url, { headers: browserHeaders, signal: controller.signal });
+            clearTimeout(timeout);
+
+            if (v2Res.ok) {
+              const v2Json = await v2Res.json();
+              const resultsList = Array.isArray(v2Json?.results) ? v2Json.results : [];
+              const scoreV2NameMatch = (r: any) => {
+                const rName = (r?.fields?.Name || '').toLowerCase();
+                const rUiCat = (r?.fields?.ItemUICategory?.fields?.Name || '').toLowerCase();
+                const rSlotId =
+                  typeof r?.fields?.EquipSlotCategory?.row_id === 'number'
+                    ? r.fields.EquipSlotCategory.row_id
+                    : typeof r?.fields?.EquipSlotCategory?.value === 'number'
+                    ? r.fields.EquipSlotCategory.value
+                    : 0;
+                const rIlvl = typeof r?.fields?.LevelItem?.value === 'number' ? r.fields.LevelItem.value : 1;
+                let score = 0;
+                if (rName === lower) score += 100;
+                if (rSlotId > 0 && rUiCat !== 'outfits') score += 50;
+                if (rIlvl > 1) score += 25;
+                if (rUiCat !== 'outfits' && !rName.includes('coffer')) score += 10;
+                return score;
+              };
+              const match = resultsList.length > 0
+                ? [...resultsList].sort((a, b) => scoreV2NameMatch(b) - scoreV2NameMatch(a))[0]
+                : null;
+              if (match && match.fields?.Name) {
+                const id = Number(match.row_id);
+                const iconPath = match.fields.Icon?.path_hr1 || match.fields.Icon?.path || '';
+                const iconUrl = iconPath
+                  ? `https://v2.xivapi.com/api/asset?path=${encodeURIComponent(iconPath)}&format=png`
+                  : '';
+                if (iconUrl) {
+                  resolvedByLowerName[lower] = {
+                    id,
+                    name: match.fields.Name,
+                    icon: iconUrl,
+                  };
+                  if (id > 0 && !itemMetadataCache[id]) {
+                    const uiCatName = match.fields.ItemUICategory?.fields?.Name || '';
+                    const rawIlvl = typeof match.fields.LevelItem?.value === 'number' ? match.fields.LevelItem.value : 1;
+                    const equipSlotId = typeof match.fields.EquipSlotCategory?.row_id === 'number' ? match.fields.EquipSlotCategory.row_id : 0;
+                    const rawEquipLvl = typeof match.fields.LevelEquip === 'number' ? match.fields.LevelEquip : 0;
+                    const equipLvl = equipSlotId > 0 ? rawEquipLvl : 0;
+                    const cleanedResolveNameDesc = stripFFXIVDescriptionMarkup(match.fields.Description);
+                    const normalizedCat = normalizeServerCategory(uiCatName, match.fields.Name, rawIlvl, equipLvl, cleanedResolveNameDesc);
+                    const isGearForIlvl = isActualEquippableGear(match.fields.Name, normalizedCat, equipLvl, cleanedResolveNameDesc);
+                    itemMetadataCache[id] = {
+                      id,
+                      name: match.fields.Name,
+                      icon: iconUrl,
+                      itemLevel: isGearForIlvl ? inferServerGearItemLevel(match.fields.Name, rawIlvl) : 0,
+                      equipLevel: equipLvl,
+                      uiCategory: uiCatName || undefined,
+                      category: normalizedCat,
+                      rarity: match.fields.Rarity === 7 ? 'relic' : match.fields.Rarity >= 3 ? 'rare' : 'common',
+                      description: cleanedResolveNameDesc || '',
+                      isUntradable: Boolean(match.fields.IsUntradable),
+                    };
+                    updatedCache = true;
+                  }
+                  return;
+                }
+              }
+            }
+          } catch {}
+
+          // 2. GarlandTools fallback
+          try {
+            const controller = new AbortController();
+            const timeout = setTimeout(() => controller.abort(), 5000);
+            const searchRes = await fetch(
+              `https://www.garlandtools.org/api/search.php?text=${encodeURIComponent(name)}&lang=en&type=item`,
+              { headers: browserHeaders, signal: controller.signal }
+            );
+            clearTimeout(timeout);
+            if (searchRes.ok) {
+              const list = await searchRes.json();
+              if (Array.isArray(list) && list.length > 0) {
+                const scoreGtNameMatch = (x: any) => {
+                  const xName = (x?.obj?.n || '').toLowerCase();
+                  const xIlvl = Number(x?.obj?.l || 1);
+                  let score = 0;
+                  if (xName === lower) score += 100;
+                  if (xIlvl > 1) score += 25;
+                  if (!xName.includes('coffer') && !xName.includes('attire')) score += 10;
+                  return score;
+                };
+                const match = [...list].sort((a, b) => scoreGtNameMatch(b) - scoreGtNameMatch(a))[0];
+                if (match && match.obj && match.obj.c) {
+                  const id = Number(match.obj.i || match.id);
+                  const iconNum = Number(match.obj.c);
+                  const folder = String(Math.floor(iconNum / 1000) * 1000).padStart(6, '0');
+                  const padded = String(iconNum).padStart(6, '0');
+                  const iconUrl = `https://v2.xivapi.com/api/asset?path=${encodeURIComponent(`ui/icon/${folder}/${padded}_hr1.tex`)}&format=png`;
+                  resolvedByLowerName[lower] = { id, name: match.obj.n, icon: iconUrl };
+                  if (id > 0 && !itemMetadataCache[id]) {
+                    const normalizedCat = normalizeServerCategory(match.obj.t, match.obj.n, match.obj.l || 1, 0);
+                    const isGearForIlvl = isActualEquippableGear(match.obj.n, normalizedCat, 0);
+                    itemMetadataCache[id] = {
+                      id,
+                      name: match.obj.n,
+                      icon: iconUrl,
+                      itemLevel: isGearForIlvl ? (match.obj.l || 1) : 0,
+                      uiCategory: match.obj.t !== undefined ? String(match.obj.t) : undefined,
+                      category: normalizedCat,
+                      rarity: match.obj.r >= 3 ? 'rare' : 'common',
+                    };
+                    updatedCache = true;
+                  }
+                }
+              }
+            }
+          } catch {}
         })
       );
     }
 
-    res.json({ success: true, count: Object.keys(results).length, items: results });
+    if (updatedCache) {
+      saveItemMetadataCache();
+    }
+
+    res.json({
+      success: true,
+      count: Object.keys(resolvedByLowerName).length,
+      items: resolvedByLowerName,
+    });
   });
 
   // Lodestone Character Search (Direct Lodestone Scraper + XIVAPI + Real Avatar & Portrait Photos)
@@ -1304,11 +3345,11 @@ function extractAllInventoryItems(payload: any): any[] {
         const portraitMatch = html.match(/class="character__detail__image">\s*<a href="([^"]+)"/);
         const levelMatch = html.match(/class="character__class__level">LEVEL\s*(\d+)/i) || html.match(/LEVEL\s*(\d+)/i);
         const jobMatch = html.match(/class="character__class_icon"[^>]*>[\s\S]*?<img[^>]*alt="([^"]+)"/) || html.match(/<p class="character__class__name">([^<]+)<\/p>/);
-        const fcMatch = html.match(/class="character__freecompany__name"[^>]*>\s*<h4><a[^>]*>([^<]+)<\/a>/);
+        const fcMatch = html.match(/class="character__freecompany__name"[\s\S]*?<h4><a[^>]*>([^<]+)<\/a>/);
         const grandCompanyMatch = html.match(/class="character-block__name">([^<]+)<\/p>/);
 
-        let server = 'Gilgamesh';
-        let dc = 'Aether';
+        let server = 'Excalibur';
+        let dc = 'Primal';
         if (worldMatch) {
           const cleanWorld = worldMatch[1].replace(/<[^>]+>/g, '').replace(/[\[\]]/g, ' ').trim();
           const parts = cleanWorld.split(/\s+/);
@@ -1318,9 +3359,96 @@ function extractAllInventoryItems(payload: any): any[] {
 
         const avatar = avatarMatch ? avatarMatch[1] : '';
         const portrait = portraitMatch ? portraitMatch[1] : (avatar ? avatar.replace(/fc0\.jpg/, 'fl0.jpg') : '');
-        const jobName = jobMatch ? jobMatch[1].trim() : 'Viper';
+        let jobName = jobMatch && jobMatch[1].trim() ? jobMatch[1].trim() : 'Viper';
+
+        // Scrape all 12 equipped gear slots from Lodestone's lazy-load tooltip endpoints
+        const slotIndexMap: Record<number, string> = {
+          0: 'main_hand',
+          1: 'off_hand',
+          2: 'head',
+          3: 'body',
+          4: 'hands',
+          6: 'legs',
+          7: 'feet',
+          8: 'ears',
+          9: 'neck',
+          10: 'wrists',
+          11: 'right_ring',
+          12: 'left_ring',
+          13: 'soul_crystal',
+        };
+
+        const lazyUrls = [...new Set([...html.matchAll(/data-lazy_load_url="([^"]+)"/g)].map((m) => m[1]))];
+        const equippedList: any[] = [];
+        const equippedGearMap: Record<string, any> = {};
+
+        if (lazyUrls.length > 0) {
+          await Promise.all(
+            lazyUrls.map(async (u) => {
+              try {
+                const idx = Number(u.split('/').pop());
+                const slotKey = slotIndexMap[idx];
+                if (!slotKey) return;
+
+                const tRes = await fetch(`https://na.finalfantasyxiv.com${u}`, {
+                  headers: {
+                    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
+                    'X-Requested-With': 'XMLHttpRequest',
+                  },
+                });
+                if (!tRes.ok) return;
+                const tHtml = await tRes.text();
+                const itemNameMatch = tHtml.match(/class="db-tooltip__item__name[^"]*">([\s\S]*?)<\/h2>/);
+                const catMatch = tHtml.match(/class="db-tooltip__item__category">([^<]+)<\/p>/);
+                const ilvlMatch = tHtml.match(/Item Level (\d+)/);
+                const iconMatch = tHtml.match(/src="([^"]+)"[^>]*class="db-tooltip__item__icon__item_image"/);
+
+                if (!itemNameMatch) return;
+                const isHQ = itemNameMatch[1].includes('') || itemNameMatch[1].includes('icon');
+                const cleanName = itemNameMatch[1]
+                  .replace(/<[^>]+>/g, '')
+                  .replace(//g, '')
+                  .replace(/&#39;/g, "'")
+                  .replace(/&amp;/g, '&')
+                  .trim();
+                const rawIlvl = ilvlMatch ? Number(ilvlMatch[1]) : 1;
+                const finalIlvl = slotKey === 'soul_crystal' ? 1 : inferServerGearItemLevel(cleanName, rawIlvl);
+                const iconUrl = iconMatch ? iconMatch[1] : '';
+
+                if (slotKey === 'soul_crystal' && cleanName.toLowerCase().startsWith('soul of the ')) {
+                  jobName = cleanName.replace(/^Soul of the /i, '').trim();
+                } else if (slotKey === 'main_hand' && catMatch) {
+                  const catStr = catMatch[1].replace(/&#39;/g, "'").trim();
+                  const armMatch = catStr.match(/^([A-Za-z\s]+)'s Arm/i);
+                  if (armMatch && (!jobName || jobName === 'Adventurer')) {
+                    jobName = armMatch[1].trim();
+                  }
+                }
+
+                const gearEntry = {
+                  id: `lodestone-${slotKey}-${idx}`,
+                  slot: slotKey,
+                  slotIndex: idx,
+                  slotLabel: slotKey.replace('_', ' ').toUpperCase(),
+                  name: cleanName,
+                  itemName: cleanName,
+                  icon: iconUrl,
+                  itemLevel: finalIlvl,
+                  equipLevel: slotKey === 'soul_crystal' ? 30 : (levelMatch ? parseInt(levelMatch[1], 10) : 100),
+                  isHQ,
+                  rarity: isHQ ? 'rare' : 'magic',
+                  gameTag: 'FFXIV',
+                  location: 'equipped',
+                };
+                equippedList.push(gearEntry);
+                equippedGearMap[slotKey] = gearEntry;
+              } catch {}
+            })
+          );
+        }
 
         if (nameMatch) {
+          const fcName = fcMatch ? fcMatch[1].replace(/&#39;/g, "'").replace(/&amp;/g, '&').trim() : '';
           res.json({
             Character: {
               ID: id,
@@ -1329,13 +3457,15 @@ function extractAllInventoryItems(payload: any): any[] {
               DC: dc,
               Avatar: avatar,
               Portrait: portrait,
-              Title: { Name: titleMatch ? titleMatch[1].trim() : 'The Final Witness' },
+              Title: { Name: titleMatch ? titleMatch[1].replace(/&#39;/g, "'").trim() : '' },
               ActiveClassJob: {
-                UnlockedState: { Name: jobName, ID: 1 },
+                UnlockedState: { Name: jobName || 'Viper', ID: 1 },
                 Level: levelMatch ? parseInt(levelMatch[1], 10) : 100,
               },
-              FreeCompanyName: fcMatch ? fcMatch[1].trim() : 'Scions of the Seventh Dawn',
-              GrandCompanyName: grandCompanyMatch ? grandCompanyMatch[1].trim() : 'Maelstrom',
+              FreeCompanyName: fcName,
+              GrandCompanyName: grandCompanyMatch ? grandCompanyMatch[1].trim() : 'Immortal Flames',
+              EquippedGear: equippedGearMap,
+              RawEquipped: equippedList,
             },
           });
           return;
@@ -1398,6 +3528,1561 @@ function extractAllInventoryItems(payload: any): any[] {
     });
   });
 
+  async function fetchUniversalisMarketData(itemId: number, worldName: string) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 5000);
+    const url = `https://universalis.app/api/v2/${encodeURIComponent(worldName)}/${itemId}?listings=5&entries=5`;
+
+    try {
+      const response = await fetch(url, { signal: controller.signal });
+      clearTimeout(timeout);
+
+      if (response.ok) {
+        const data = await response.json();
+        return {
+          ok: true,
+          status: 200,
+          data,
+        };
+      }
+
+      if (response.status === 404) {
+        return {
+          ok: true,
+          status: 404,
+          data: {
+            itemId,
+            worldName,
+            isTradable: false,
+            unavailableReason: 'not_on_market',
+            minPrice: 0,
+            currentAveragePrice: 0,
+            unitsForSale: 0,
+            listings: [],
+          },
+        };
+      }
+
+      return {
+        ok: false,
+        status: response.status,
+        data: {
+          error: `Universalis Market Board API returned HTTP ${response.status}`,
+          itemId,
+          worldName,
+          listings: [],
+        },
+      };
+    } catch {
+      clearTimeout(timeout);
+      return {
+        ok: false,
+        status: 502,
+        data: {
+          error: 'Live Universalis Market Board API is currently unreachable.',
+          itemId,
+          worldName,
+          listings: [],
+        },
+      };
+    }
+  }
+
+  // Glamour Catalog (Cabinet Armoire IDs + MirageStoreSetItem Outfit sets)
+  const GLAMOUR_CATALOG_CACHE_FILE = path.join(CACHE_DIR, 'glamour_catalog_cache.json');
+  const GLAMOUR_CATALOG_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+  let glamourCatalogCache: {
+    updatedAt: number;
+    cabinetItemIds: number[];
+    outfits: Array<{
+      outfitId: number;
+      outfitName: string;
+      classJobCategory?: string;
+      dyeCount?: number;
+      pieceIds: number[];
+    }>;
+  } | null = null;
+  let glamourCatalogPromise: Promise<typeof glamourCatalogCache> | null = null;
+
+  try {
+    if (fs.existsSync(GLAMOUR_CATALOG_CACHE_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(GLAMOUR_CATALOG_CACHE_FILE, 'utf-8'));
+      if (parsed && Array.isArray(parsed.cabinetItemIds) && Array.isArray(parsed.outfits)) {
+        glamourCatalogCache = parsed;
+      }
+    }
+  } catch {}
+
+  async function fetchXivapiSheetAll(sheet: string, fields: string): Promise<any[]> {
+    const rows: any[] = [];
+    let after: number | undefined = undefined;
+    const browserHeaders = {
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+      Accept: 'application/json',
+    };
+    while (true) {
+      const url = `https://v2.xivapi.com/api/sheet/${sheet}?fields=${fields}&limit=500${after !== undefined ? `&after=${after}` : ''}`;
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 8000);
+      const res = await fetch(url, { headers: browserHeaders, signal: controller.signal });
+      clearTimeout(timeout);
+      if (!res.ok) break;
+      const json = await res.json();
+      const batch = Array.isArray(json?.rows) ? json.rows : [];
+      if (batch.length === 0) break;
+      rows.push(...batch);
+      if (batch.length < 500) break;
+      after = batch[batch.length - 1].row_id;
+    }
+    return rows;
+  }
+
+  async function getOrLoadGlamourCatalog() {
+    if (
+      glamourCatalogCache &&
+      Date.now() - glamourCatalogCache.updatedAt < GLAMOUR_CATALOG_TTL_MS &&
+      glamourCatalogCache.cabinetItemIds.length > 0 &&
+      glamourCatalogCache.outfits.length > 0
+    ) {
+      return glamourCatalogCache;
+    }
+    if (glamourCatalogPromise) return glamourCatalogPromise;
+
+    glamourCatalogPromise = (async () => {
+      try {
+        const [cabinetRows, outfitRows] = await Promise.all([
+          fetchXivapiSheetAll('Cabinet', 'Item.value'),
+          fetchXivapiSheetAll(
+            'MirageStoreSetItem',
+            'Head.value,Body.value,Hands.value,Legs.value,Feet.value,MainHand.value,OffHand.value,Earrings.value,Necklace.value,Bracelets.value,Ring.value'
+          ),
+        ]);
+
+        const cabinetItemIds = Array.from(
+          new Set(
+            cabinetRows
+              .map((r: any) => Number(r?.fields?.Item?.value))
+              .filter((id: number) => !isNaN(id) && id > 0)
+          )
+        );
+
+        const rawOutfits = outfitRows
+          .map((r: any) => {
+            const outfitId = Number(r?.row_id);
+            const f = r?.fields || {};
+            const pieceIds = [
+              f.MainHand?.value,
+              f.OffHand?.value,
+              f.Head?.value,
+              f.Body?.value,
+              f.Hands?.value,
+              f.Legs?.value,
+              f.Feet?.value,
+              f.Earrings?.value,
+              f.Necklace?.value,
+              f.Bracelets?.value,
+              f.Ring?.value,
+            ]
+              .map((v: any) => Number(v))
+              .filter((v: number) => !isNaN(v) && v > 0);
+            const repPieceId = Number(f.Body?.value || f.Head?.value || pieceIds[0] || 0);
+            return { outfitId, pieceIds: Array.from(new Set(pieceIds)), repPieceId };
+          })
+          .filter((o) => o.outfitId > 0 && o.pieceIds.length > 0);
+
+        // Fetch Outfit item names + ClassJobCategory, and representative piece DyeCount
+        const itemIdsToLookup = Array.from(
+          new Set([
+            ...rawOutfits.map((o) => o.outfitId),
+            ...rawOutfits.map((o) => o.repPieceId).filter((id) => id > 0),
+          ])
+        );
+        const itemLookup: Record<number, { name?: string; classJobCategory?: string; dyeCount?: number }> = {};
+        const CHUNK = 100;
+        const chunks: number[][] = [];
+        for (let i = 0; i < itemIdsToLookup.length; i += CHUNK) {
+          chunks.push(itemIdsToLookup.slice(i, i + CHUNK));
+        }
+
+        const browserHeaders = {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+          Accept: 'application/json',
+        };
+        for (let i = 0; i < chunks.length; i += 4) {
+          await Promise.all(
+            chunks.slice(i, i + 4).map(async (chunk) => {
+              try {
+                const controller = new AbortController();
+                const timeout = setTimeout(() => controller.abort(), 8000);
+                const r = await fetch(
+                  `https://v2.xivapi.com/api/sheet/Item?rows=${chunk.join(',')}&fields=Name,ClassJobCategory.Name,DyeCount`,
+                  { headers: browserHeaders, signal: controller.signal }
+                );
+                clearTimeout(timeout);
+                if (r.ok) {
+                  const j = await r.json();
+                  for (const row of j?.rows || []) {
+                    const id = Number(row?.row_id);
+                    if (id > 0) {
+                      itemLookup[id] = {
+                        name: row.fields?.Name || undefined,
+                        classJobCategory: row.fields?.ClassJobCategory?.fields?.Name || undefined,
+                        dyeCount: typeof row.fields?.DyeCount === 'number' ? row.fields.DyeCount : undefined,
+                      };
+                    }
+                  }
+                }
+              } catch {}
+            })
+          );
+        }
+
+        const outfits = rawOutfits
+          .map((o) => {
+            const outfitMeta = itemLookup[o.outfitId];
+            const repMeta = itemLookup[o.repPieceId];
+            return {
+              outfitId: o.outfitId,
+              outfitName: outfitMeta?.name || `Outfit #${o.outfitId}`,
+              classJobCategory: outfitMeta?.classJobCategory || repMeta?.classJobCategory,
+              dyeCount:
+                typeof repMeta?.dyeCount === 'number'
+                  ? repMeta.dyeCount
+                  : outfitMeta?.dyeCount,
+              pieceIds: o.pieceIds,
+            };
+          })
+          .filter((o) => o.outfitName && !o.outfitName.startsWith('Outfit #'));
+
+        const fresh = {
+          updatedAt: Date.now(),
+          cabinetItemIds,
+          outfits,
+        };
+        glamourCatalogCache = fresh;
+        try {
+          fs.writeFileSync(GLAMOUR_CATALOG_CACHE_FILE, JSON.stringify(fresh), 'utf-8');
+        } catch {}
+        return fresh;
+      } catch (err) {
+        console.warn('[Glamour Catalog] Failed to load catalog:', err);
+        return glamourCatalogCache;
+      } finally {
+        glamourCatalogPromise = null;
+      }
+    })();
+
+    return glamourCatalogPromise;
+  }
+
+  app.get('/api/glamour/catalog', async (_req, res) => {
+    const catalog = await getOrLoadGlamourCatalog();
+    if (!catalog) {
+      res.status(502).json({ success: false, cabinetItemIds: [], outfits: [] });
+      return;
+    }
+    res.json({
+      success: true,
+      cabinetItemIds: catalog.cabinetItemIds,
+      outfits: catalog.outfits,
+    });
+  });
+
+  app.post('/api/glamour/enrich-items', async (req, res) => {
+    const rawIds = req.body?.ids;
+    if (!Array.isArray(rawIds)) {
+      res.status(400).json({ error: 'ids array required' });
+      return;
+    }
+
+    const uniqueIds = Array.from(
+      new Set(
+        rawIds
+          .map((x) => {
+            const n = Number(x);
+            return n > 1000000 ? n % 1000000 : n;
+          })
+          .filter((x) => !isNaN(x) && x > 0 && x < 500000)
+      )
+    );
+
+    const result: Record<
+      number,
+      { classJobCategory?: string; dyeCount?: number; uiCategory?: string; equipLevel?: number; itemLevel?: number }
+    > = {};
+    const missingIds: number[] = [];
+
+    for (const id of uniqueIds) {
+      const cached = itemMetadataCache[id];
+      const isSuspectLowIlvlWithHighEquip =
+        (cached?.equipLevel || 0) > 1 && (!cached?.itemLevel || cached.itemLevel <= 1);
+      const hasValidLevelItem =
+        !isSuspectLowIlvlWithHighEquip &&
+        typeof cached?.itemLevel === 'number' &&
+        (cached.itemLevel > 1 ||
+          cached.uiCategory === 'Outfits' ||
+          Boolean(cached.verifiedLevelItem));
+      if (cached && cached.classJobCategory && typeof cached.dyeCount === 'number' && hasValidLevelItem) {
+        result[id] = {
+          classJobCategory: cached.classJobCategory,
+          dyeCount: cached.dyeCount,
+          uiCategory: cached.uiCategory,
+          equipLevel: cached.equipLevel,
+          itemLevel: cached.itemLevel,
+        };
+      } else {
+        missingIds.push(id);
+      }
+    }
+
+    if (missingIds.length > 0) {
+      const browserHeaders = {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+        Accept: 'application/json',
+      };
+      const chunks: number[][] = [];
+      for (let i = 0; i < missingIds.length; i += 50) {
+        chunks.push(missingIds.slice(i, i + 50));
+      }
+
+      let updated = false;
+      for (let i = 0; i < chunks.length; i += 4) {
+        await Promise.all(
+          chunks.slice(i, i + 4).map(async (chunk) => {
+            try {
+              const controller = new AbortController();
+              const timeout = setTimeout(() => controller.abort(), 8000);
+              const r = await fetch(
+                `https://v2.xivapi.com/api/sheet/Item?rows=${chunk.join(',')}&fields=Name,Icon,LevelItem.value,DyeCount,ClassJobCategory.Name,ItemUICategory.Name,LevelEquip,EquipSlotCategory,Rarity,IsUntradable`,
+                { headers: browserHeaders, signal: controller.signal }
+              );
+              clearTimeout(timeout);
+              if (!r.ok) return;
+              const j = await r.json();
+              for (const row of j?.rows || []) {
+                const rowId = Number(row?.row_id);
+                const f = row?.fields;
+                if (rowId > 0 && f && f.Name) {
+                  const classJobCategory = f.ClassJobCategory?.fields?.Name || undefined;
+                  const dyeCount = typeof f.DyeCount === 'number' ? f.DyeCount : undefined;
+                  const uiCategory = f.ItemUICategory?.fields?.Name || undefined;
+                  const equipSlotId =
+                    typeof f.EquipSlotCategory?.row_id === 'number'
+                      ? f.EquipSlotCategory.row_id
+                      : typeof f.EquipSlotCategory?.value === 'number'
+                      ? f.EquipSlotCategory.value
+                      : 0;
+                  const equipLevel = equipSlotId > 0 && typeof f.LevelEquip === 'number' ? f.LevelEquip : undefined;
+                  const rawIlvl =
+                    typeof f.LevelItem?.value === 'number'
+                      ? f.LevelItem.value
+                      : typeof f.LevelItem === 'number'
+                      ? f.LevelItem
+                      : 1;
+                  const resolvedIlvl = inferServerGearItemLevel(f.Name, rawIlvl);
+                  const iconPath = f.Icon?.path_hr1 || f.Icon?.path || '';
+                  const iconUrl = iconPath
+                    ? `https://v2.xivapi.com/api/asset?path=${encodeURIComponent(iconPath)}&format=png`
+                    : '';
+                  const normalizedCat = normalizeServerCategory(
+                    uiCategory,
+                    f.Name,
+                    resolvedIlvl,
+                    equipLevel || 0
+                  );
+                  const isGearForIlvl = isActualEquippableGear(
+                    f.Name,
+                    normalizedCat,
+                    equipLevel || 0
+                  );
+                  const effectiveItemLevel = isGearForIlvl ? resolvedIlvl : (equipSlotId > 0 ? resolvedIlvl : 0);
+
+                  result[rowId] = {
+                    classJobCategory,
+                    dyeCount,
+                    uiCategory,
+                    equipLevel,
+                    itemLevel: effectiveItemLevel > 0 ? effectiveItemLevel : undefined,
+                  };
+                  if (itemMetadataCache[rowId]) {
+                    itemMetadataCache[rowId] = {
+                      ...itemMetadataCache[rowId],
+                      icon: itemMetadataCache[rowId].icon || iconUrl || undefined,
+                      classJobCategory: classJobCategory || itemMetadataCache[rowId].classJobCategory,
+                      dyeCount: dyeCount !== undefined ? dyeCount : itemMetadataCache[rowId].dyeCount,
+                      uiCategory: uiCategory || itemMetadataCache[rowId].uiCategory,
+                      equipLevel: equipLevel !== undefined ? equipLevel : itemMetadataCache[rowId].equipLevel,
+                      itemLevel:
+                        effectiveItemLevel > 0
+                          ? effectiveItemLevel
+                          : itemMetadataCache[rowId].itemLevel,
+                      verifiedLevelItem: true,
+                    };
+                  } else {
+                    itemMetadataCache[rowId] = {
+                      id: rowId,
+                      name: f.Name,
+                      icon: iconUrl || undefined,
+                      category: normalizedCat,
+                      classJobCategory,
+                      dyeCount,
+                      uiCategory,
+                      equipLevel: equipLevel || 0,
+                      itemLevel: effectiveItemLevel,
+                      rarity: f.Rarity === 7 ? 'relic' : f.Rarity >= 3 ? 'rare' : 'common',
+                      isUntradable: Boolean(f.IsUntradable),
+                      verifiedLevelItem: true,
+                    };
+                  }
+                  updated = true;
+                }
+              }
+            } catch {}
+          })
+        );
+      }
+      if (updated) {
+        saveItemMetadataCache();
+      }
+    }
+
+    res.json({ success: true, count: Object.keys(result).length, items: result });
+  });
+
+  // =========================================================================
+  // Duty & Drop Compendium (Dynamic XIVAPI v2 + GarlandTools Catalog & Loot)
+  // =========================================================================
+  const COMPENDIUM_CATALOG_CACHE_FILE = path.join(CACHE_DIR, 'compendium_catalog_cache.json');
+  const COMPENDIUM_LOOT_CACHE_FILE = path.join(CACHE_DIR, 'compendium_loot_cache.json');
+  const COMPENDIUM_CATALOG_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+  const COMPENDIUM_CATALOG_VERSION = 6;
+  const COMPENDIUM_LOOT_VERSION = 6;
+
+  let compendiumCatalogCache: { version?: number; updatedAt: number; duties: any[] } | null = null;
+  let compendiumCatalogPromise: Promise<{ version?: number; updatedAt: number; duties: any[] } | null> | null = null;
+  let compendiumLootCache: Record<string, any> = {};
+  let saveCompendiumLootTimeout: ReturnType<typeof setTimeout> | null = null;
+
+  try {
+    if (fs.existsSync(COMPENDIUM_CATALOG_CACHE_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(COMPENDIUM_CATALOG_CACHE_FILE, 'utf-8'));
+      if (
+        parsed &&
+        parsed.version === COMPENDIUM_CATALOG_VERSION &&
+        Array.isArray(parsed.duties) &&
+        parsed.duties.length > 0
+      ) {
+        compendiumCatalogCache = parsed;
+      }
+    }
+    if (fs.existsSync(COMPENDIUM_LOOT_CACHE_FILE)) {
+      const parsedLoot = JSON.parse(fs.readFileSync(COMPENDIUM_LOOT_CACHE_FILE, 'utf-8'));
+      if (parsedLoot && typeof parsedLoot === 'object') {
+        const validLoot: Record<string, any> = {};
+        for (const [k, v] of Object.entries(parsedLoot)) {
+          if (v && typeof v === 'object' && (v as any).version === COMPENDIUM_LOOT_VERSION) {
+            validLoot[k] = v;
+          }
+        }
+        compendiumLootCache = validLoot;
+      }
+    }
+  } catch {}
+
+  function scheduleSaveCompendiumLootCache() {
+    if (saveCompendiumLootTimeout) clearTimeout(saveCompendiumLootTimeout);
+    saveCompendiumLootTimeout = setTimeout(() => {
+      try {
+        fs.writeFileSync(COMPENDIUM_LOOT_CACHE_FILE, JSON.stringify(compendiumLootCache), 'utf-8');
+      } catch {}
+    }, 600);
+  }
+
+  function mapExVersionToExpansion(exId: number): string {
+    switch (exId) {
+      case 0:
+        return 'A Realm Reborn';
+      case 1:
+        return 'Heavensward';
+      case 2:
+        return 'Stormblood';
+      case 3:
+        return 'Shadowbringers';
+      case 4:
+        return 'Endwalker';
+      case 5:
+        return 'Dawntrail';
+      default:
+        return 'A Realm Reborn';
+    }
+  }
+
+  function defaultPatchForExpansion(exId: number, lvl: number, ilvl: number): string {
+    if (exId === 0) return lvl < 50 ? '2.0' : ilvl >= 90 ? '2.4' : ilvl >= 70 ? '2.2' : '2.0';
+    if (exId === 1) return lvl < 60 ? '3.0' : ilvl >= 230 ? '3.4' : ilvl >= 190 ? '3.2' : '3.0';
+    if (exId === 2) return lvl < 70 ? '4.0' : ilvl >= 360 ? '4.4' : ilvl >= 320 ? '4.2' : '4.0';
+    if (exId === 3) return lvl < 80 ? '5.0' : ilvl >= 500 ? '5.4' : ilvl >= 460 ? '5.2' : '5.0';
+    if (exId === 4) return lvl < 90 ? '6.0' : ilvl >= 640 ? '6.4' : ilvl >= 590 ? '6.2' : '6.0';
+    if (exId === 5) return lvl < 100 ? '7.0' : ilvl >= 740 ? '7.4' : ilvl >= 715 ? '7.2' : '7.0';
+    return '2.0';
+  }
+
+  function formatDutyDisplayName(rawName: string): string {
+    const trimmed = String(rawName || '').trim();
+    if (!trimmed) return '';
+    return trimmed.startsWith('the ') ? `The ${trimmed.slice(4)}` : trimmed;
+  }
+
+  function mapXivapiItemToCompendiumSlot(
+    uiCatId: number,
+    equipSlotId: number
+  ):
+    | 'Weapon'
+    | 'Head'
+    | 'Body'
+    | 'Hands'
+    | 'Legs'
+    | 'Feet'
+    | 'Earrings'
+    | 'Necklace'
+    | 'Bracelets'
+    | 'Ring'
+    | null {
+    if (uiCatId === 34 || equipSlotId === 3) return 'Head';
+    if (uiCatId === 35 || equipSlotId === 4 || equipSlotId === 15 || equipSlotId === 16) return 'Body';
+    if (uiCatId === 37 || equipSlotId === 5) return 'Hands';
+    if (uiCatId === 36 || equipSlotId === 7 || equipSlotId === 18) return 'Legs';
+    if (uiCatId === 38 || equipSlotId === 8) return 'Feet';
+    if (uiCatId === 41 || equipSlotId === 9) return 'Earrings';
+    if (uiCatId === 40 || equipSlotId === 10) return 'Necklace';
+    if (uiCatId === 42 || equipSlotId === 11) return 'Bracelets';
+    if (uiCatId === 43 || equipSlotId === 12) return 'Ring';
+    // Combat weapons & shields (exclude crafter/gatherer tools 12..33 and Fisher gig 99)
+    const isCombatWeaponCat =
+      (uiCatId >= 1 && uiCatId <= 11) ||
+      uiCatId === 84 ||
+      (uiCatId >= 87 && uiCatId <= 89) ||
+      (uiCatId >= 96 && uiCatId <= 98) ||
+      (uiCatId >= 105 && uiCatId <= 111);
+    if (isCombatWeaponCat || equipSlotId === 1 || equipSlotId === 2 || equipSlotId === 13) {
+      return isCombatWeaponCat ? 'Weapon' : null;
+    }
+    return null;
+  }
+
+  function inferCompendiumGearRole(
+    itemName: string,
+    uiCatId: number,
+    jobCatName: string
+  ): 'Fending' | 'Maiming' | 'Striking' | 'Scouting' | 'Aiming' | 'Casting' | 'Healing' {
+    const n = (itemName || '').toLowerCase();
+    if (n.includes('of fending')) return 'Fending';
+    if (n.includes('of maiming')) return 'Maiming';
+    if (n.includes('of striking')) return 'Striking';
+    if (n.includes('of scouting')) return 'Scouting';
+    if (n.includes('of aiming')) return 'Aiming';
+    if (n.includes('of casting')) return 'Casting';
+    if (n.includes('of healing')) return 'Healing';
+    if (n.includes('of slaying')) return 'Striking';
+
+    // Exact XIVAPI ItemUICategory -> Role mapping
+    if (uiCatId === 2 || uiCatId === 3 || uiCatId === 11 || uiCatId === 87 || uiCatId === 106) return 'Fending';
+    if (uiCatId === 5 || uiCatId === 108) return 'Maiming';
+    if (uiCatId === 1 || uiCatId === 96) return 'Striking';
+    if (uiCatId === 84 || uiCatId === 110) return 'Scouting';
+    if (uiCatId === 4 || uiCatId === 88 || uiCatId === 107) return 'Aiming';
+    if (uiCatId === 6 || uiCatId === 7 || uiCatId === 10 || uiCatId === 97 || uiCatId === 105 || uiCatId === 111) {
+      return 'Casting';
+    }
+    if (uiCatId === 8 || uiCatId === 9 || uiCatId === 89 || uiCatId === 98 || uiCatId === 109) {
+      return 'Healing';
+    }
+
+    const j = (jobCatName || '').toUpperCase();
+    if (/\b(PLD|GLA|WAR|MRD|DRK|GNB)\b/.test(j) && !/\b(CNJ|WHM|THM|BLM)\b/.test(j)) return 'Fending';
+    if (/\b(DRG|LNC|RPR)\b/.test(j) && !/\b(ARC|BRD|PGL|MNK)\b/.test(j)) return 'Maiming';
+    if (/\b(MNK|PGL|SAM)\b/.test(j) && !/\b(LNC|DRG|ARC|BRD)\b/.test(j)) return 'Striking';
+    if (/\b(NIN|ROG|VPR)\b/.test(j) && !/\b(ARC|BRD|MNK|PGL)\b/.test(j)) return 'Scouting';
+    if (/\b(BRD|ARC|MCH|DNC)\b/.test(j) && !/\b(MNK|PGL|LNC|DRG)\b/.test(j)) return 'Aiming';
+    if (/\b(WHM|CNJ|SCH|AST|SGE)\b/.test(j) && !/\b(BLM|THM|RDM|PCT)\b/.test(j)) return 'Healing';
+    if (/\b(BLM|THM|SMN|ACN|RDM|PCT|BLU)\b/.test(j)) return 'Casting';
+    if (j.includes('MAGIC')) {
+      return /\b(healer|cleric|acolyte|cure|mender|conjurer)\b/i.test(n) ? 'Healing' : 'Casting';
+    }
+    if (/\b(bow|ranger|hunter|sharpshooter|archer)\b/i.test(n)) return 'Aiming';
+    return 'Striking';
+  }
+
+  function classifyCollectibleCategory(
+    name: string,
+    uiCatId: number,
+    actionId: number
+  ): 'Mounts' | 'Minions' | 'Orchestrion Rolls' | 'Triple Triad Cards' | 'Fashion Accessories' | null {
+    if (actionId === 1322) return 'Mounts';
+    if (actionId === 20086) return 'Fashion Accessories';
+    if (uiCatId === 81 || actionId === 853) return 'Minions';
+    if (uiCatId === 86) return 'Triple Triad Cards';
+    if (uiCatId === 94) return 'Orchestrion Rolls';
+    const lower = (name || '').toLowerCase();
+    if (
+      uiCatId === 63 &&
+      (/\b(whistle|horn|identification key|flute|trumpet)\b/.test(lower) ||
+        lower.startsWith('wings of '))
+    ) {
+      return 'Mounts';
+    }
+    return null;
+  }
+
+  async function loadDynamicCompendiumCatalog(forceRefresh = false) {
+    if (
+      !forceRefresh &&
+      compendiumCatalogCache &&
+      Date.now() - compendiumCatalogCache.updatedAt < COMPENDIUM_CATALOG_TTL_MS &&
+      compendiumCatalogCache.duties.length > 0
+    ) {
+      return compendiumCatalogCache;
+    }
+    if (!forceRefresh && compendiumCatalogPromise) return compendiumCatalogPromise;
+
+    compendiumCatalogPromise = (async () => {
+      const browserHeaders = {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+        Accept: 'application/json',
+      };
+
+      try {
+        const [cfcRows, gtBrowseData] = await Promise.all([
+          fetchXivapiSheetAll(
+            'ContentFinderCondition',
+            'Name,ContentType.row_id,ContentMemberType.row_id,ClassJobLevelRequired,ItemLevelRequired,ItemLevelSync,TerritoryType.ExVersion.row_id,SortKey,Content.row_id'
+          ),
+          (async () => {
+            try {
+              const controller = new AbortController();
+              const t = setTimeout(() => controller.abort(), 7000);
+              const r = await fetch('https://www.garlandtools.org/db/doc/browse/en/2/instance.json', {
+                headers: browserHeaders,
+                signal: controller.signal,
+              });
+              clearTimeout(t);
+              if (!r.ok) return null;
+              return await r.json();
+            } catch {
+              return null;
+            }
+          })(),
+        ]);
+
+        const gtByContentId = new Map<number, any>();
+        if (Array.isArray(gtBrowseData?.browse)) {
+          for (const entry of gtBrowseData.browse) {
+            const cid = Number(entry?.i);
+            if (cid > 0) gtByContentId.set(cid, entry);
+          }
+        }
+
+        const duties: any[] = [];
+        for (const row of cfcRows) {
+          const f = row?.fields;
+          if (!f || !f.Name) continue;
+          const ctId = Number(f.ContentType?.row_id || 0);
+          if (ctId !== 2 && ctId !== 4 && ctId !== 5) continue;
+          // Exclude 8-player Normal & Savage raids (tracked in Raid Gear & Tokens); keep only 24-player Alliance Raids (ContentMemberType === 4)
+          const memberTypeId = Number(f.ContentMemberType?.row_id || 0);
+          if (ctId === 5 && memberTypeId !== 4) continue;
+
+          const sortKey = Number(f.SortKey || 0);
+          if (sortKey <= 0 || sortKey >= 9000) continue;
+
+          const exId = Number(f.TerritoryType?.fields?.ExVersion?.row_id ?? -1);
+          if (exId < 0 || exId > 5) continue;
+
+          const contentId = Number(f.Content?.row_id || 0);
+          const gtEntry = contentId > 0 ? gtByContentId.get(contentId) : undefined;
+          const level = Number(f.ClassJobLevelRequired || gtEntry?.min_lvl || 1);
+          const ilvlReq = Number(f.ItemLevelRequired || gtEntry?.min_ilvl || 0);
+          const ilvlSync = Number(f.ItemLevelSync || 0);
+          const itemLevel = ilvlReq > 0 ? ilvlReq : ilvlSync > 0 ? ilvlSync : undefined;
+
+          const dutyType = ctId === 2 ? 'dungeons' : ctId === 4 ? 'trials' : 'raids';
+          const expansion = mapExVersionToExpansion(exId);
+          const dutyId = `cfc-${row.row_id}`;
+          const cachedLootRaw = contentId > 0 ? compendiumLootCache[String(contentId)] : undefined;
+          const cachedLoot =
+            cachedLootRaw && cachedLootRaw.version === COMPENDIUM_LOOT_VERSION
+              ? cachedLootRaw
+              : undefined;
+
+          duties.push({
+            id: dutyId,
+            contentId: contentId > 0 ? contentId : undefined,
+            name: formatDutyDisplayName(f.Name),
+            expansion,
+            dutyType,
+            level,
+            patch: cachedLoot?.patch || defaultPatchForExpansion(exId, level, itemLevel || 0),
+            itemLevel,
+            sortKey,
+            summaryKeys: Array.isArray(cachedLoot?.summaryKeys) ? cachedLoot.summaryKeys : [],
+          });
+        }
+
+        duties.sort((a, b) => {
+          if (a.level !== b.level) return a.level - b.level;
+          const pa = parseFloat(a.patch) || 0;
+          const pb = parseFloat(b.patch) || 0;
+          if (pa !== pb) return pa - pb;
+          const ia = a.itemLevel || 0;
+          const ib = b.itemLevel || 0;
+          if (ia !== ib) return ia - ib;
+          return (a.sortKey || 0) - (b.sortKey || 0);
+        });
+
+        const payload = { version: COMPENDIUM_CATALOG_VERSION, updatedAt: Date.now(), duties };
+        compendiumCatalogCache = payload;
+        try {
+          fs.writeFileSync(COMPENDIUM_CATALOG_CACHE_FILE, JSON.stringify(payload), 'utf-8');
+        } catch {}
+        return payload;
+      } catch (err) {
+        console.warn('[Compendium] Failed to fetch XIVAPI catalog:', err);
+        return compendiumCatalogCache;
+      } finally {
+        compendiumCatalogPromise = null;
+      }
+    })();
+
+    return compendiumCatalogPromise;
+  }
+
+  function deriveGearSetLabel(itemName: string, role: string, dutyName?: string): string {
+    const cleanName = String(itemName || '').trim();
+    if (!cleanName) {
+      return dutyName ? `${dutyName} ${role} Set` : `${role} Gear Set`;
+    }
+    // Special Trial/Dungeon naming conventions
+    if (/\bof Naught$/i.test(cleanName)) {
+      return `Unmaking ${role} Set`;
+    }
+    if (/\bof the Forgiven$/i.test(cleanName)) {
+      return `Forgiven ${role} Set`;
+    }
+    if (/^(Book of the Doomed|Word of the Rail)$/i.test(cleanName)) {
+      return `Runaway ${role} Set`;
+    }
+    if (/^(Book of Chivalry|Word of the Knighthood)$/i.test(cleanName)) {
+      return `Queensknight ${role} Set`;
+    }
+    if (/coffer\b/i.test(cleanName)) {
+      const base = cleanName
+        .replace(/\s*\((Fending|Maiming|Striking|Scouting|Aiming|Casting|Healing)\)\s*$/i, '')
+        .replace(/\s*\(IL\s*\d+\)\s*$/i, '')
+        .replace(
+          /\s*(Weapon|Armor|Gear|Body|Chest|Head|Hands|Legs|Feet|Accessory|Earring|Necklace|Bracelet|Ring)\s*Coffer$/i,
+          ''
+        )
+        .trim();
+      return base ? `${base} ${role} Coffer` : `${role} Coffer`;
+    }
+
+    let stem = cleanName
+      .replace(/\s+of\s+(Fending|Maiming|Striking|Scouting|Aiming|Casting|Healing|Slaying)$/i, '')
+      .trim();
+
+    // Handle "<Slot> of [the] <Set>" items (e.g., "Crown of Light", "Axe of the Crimson Lotus", "Helm of the Divine War")
+    const slotOfMatch = stem.match(
+      /^(?:Helm|Crown|Hat|Cap|Hood|Mask|Visor|Beret|Circlet|Coronet|Headgear|Tricorne|Eyepatch|Barbut|Sallet|Armet|Armor|Armour|Coat|Cuirass|Breastplate|Mail|Hauberk|Tunic|Surcoat|Vest|Jacket|Robe|Gown|Gauntlets|Gloves|Armguards|Vambraces|Sleeves|Breeches|Trousers|Braies|Brais|Chausses|Loincloth|Greaves|Sabatons|Boots|Shoes|Sandals|Earrings|Earring|Necklace|Choker|Bracelet|Bracelets|Bangle|Armillae|Ring|Axe|Labrys|Blade|Greatsword|Sword|Shield|Buckler|Fists|Claws|Spear|Lance|Halberd|Partisan|Partizan|War Scythe|Scythe|Naigama|Bow|Longbow|Greatbow|Gun|Musketoon|Staff|Rod|Wand|Cane|Grimoire|Codex|Index|Daggers|Cleavers|Knives|Katana|Gunblade|Rapier|Brush|Glaives|Chakrams|Quoits|Van|Gaze|Beak|Wile|Will|Pain|Abandon|Lift|Tail|Blood|Honor|Spine|Plumes|Embrace|Star Globe|Planisphere|Astrometer|Torquetum|Nouliths|Pendulums)\s+of\s+(?:the\s+)?(.+)$/i
+    );
+    if (slotOfMatch && slotOfMatch[1] && slotOfMatch[1].trim().length >= 2) {
+      return `${slotOfMatch[1].trim()} ${role} Set`;
+    }
+
+    const trailingSlotWords = new Set([
+      // Head
+      'helm', 'hat', 'cap', 'hood', 'mask', 'visor', 'beret', 'circlet', 'coronet', 'headgear',
+      'hairpin', 'crown', 'eyepatch', 'monocle', 'spectacles', 'barbut', 'sallet', 'kabuto', 'serpus',
+      'armet', 'burgonet', 'celata', 'elmo', 'calot', 'bonnet', 'chapeau', 'coif', 'cowl', 'goggles',
+      'scope', 'eyeglasses', 'blinder', 'halfmask', 'headband', 'hachigane', 'hachimaki', 'mengu',
+      'tiara', 'tricorne', 'turban', 'ushanka', 'wimple', 'bandana', 'klobuk', 'petasos', 'sandogasa',
+      'plunder',
+      // Body
+      'coat', 'armor', 'armour', 'cuirass', 'mail', 'jacket', 'tunic', 'chiton', 'robe', 'gown',
+      'shirt', 'top', 'surcoat', 'doublet', 'haori', 'tabard', 'cyclas', 'vest', 'poncho',
+      'chestpiece', 'chestwrap', 'brigandine', 'hauberk', 'haubergeon', 'jerkin', 'bliaud', 'acton',
+      'dalmatica', 'hara-ate', 'togi', 'dogi', 'joi', 'corselet', 'gambison', 'greatcoat',
+      'vestments', 'breastplate', 'alb', 'bolero', 'casaque', 'chasuble', 'cloak', 'cape', 'dolman',
+      'fur', 'gilet', 'harness', 'halfrobe', 'justaucorps', 'koromo', 'longcoat', 'lorica', 'mantle',
+      'pelt', 'shroud', 'toga',
+      // Hands
+      'gloves', 'gauntlets', 'vambraces', 'armguards', 'mitts', 'halfgloves', 'grips', 'wristguards',
+      'bracelets', 'bracelet', 'wristlet', 'wristlets', 'bracers', 'kote', 'sleeves', 'armlets',
+      'armwraps', 'clawtips', 'fingerwraps', 'ringbands', 'tekko', 'yugake', 'wristwraps',
+      'wristband', 'wristbands', 'wristdress', 'wristgloves', 'gantai',
+      // Legs
+      'trousers', 'hose', 'brais', 'chausses', 'breeches', 'pantaloons', 'sarouel', 'kecks', 'slops',
+      'skirt', 'culottes', 'tassets', 'kilt', 'hakama', 'subligar', 'loincloth', 'bottoms', 'chaps',
+      'cuisses', 'flanchard', 'gaskin', 'gaskins', 'haidate', 'halfslops', 'kohakama', 'longkilt',
+      'smalls', 'tights', 'tsutsu-hakama',
+      // Feet
+      'boots', 'greaves', 'sollerets', 'shoes', 'sandals', 'sabatons', 'moccasins', 'leggings',
+      'thigboots', 'thighboots', 'highboots', 'jackboots', 'crakows', 'caligae', 'babouches',
+      'duckbills', 'espadrilles', 'gaiters', 'kyahan', 'pattens', 'pigaches', 'poleyns', 'poulaines',
+      'pumps', 'sune-ate', 'zori',
+      // Accessories
+      'earring', 'earrings', 'choker', 'necklace', 'gorget', 'ribbon', 'ribbons', 'collar', 'ring',
+      'amulet', 'band', 'bangle', 'bangles', 'chaplets', 'cuffs', 'neckband', 'scarf', 'armillae',
+      // Weapons & Offhand
+      'sword', 'falchion', 'shamshir', 'longsword', 'broadsword', 'scimitar', 'blade', 'shield',
+      'scutum', 'buckler', 'targe', 'axe', 'battleaxe', 'labrys', 'bardiche', 'greatsword',
+      'claymore', 'guillotine', 'bill', 'gunblade', 'bayonet', 'manatrigger', 'faussar', 'spear',
+      'lance', 'halberd', 'partisan', 'partizan', 'trident', 'fork', 'scythe', 'sickle', 'zaghnal', 'naigama', 'fists',
+      'claws', 'knuckles', 'baghnakhs', 'tonfa', 'patas', 'sainti', 'katana', 'tachi', 'odachi',
+      'daggers', 'knives', 'kunai', 'cleavers', 'dzi', 'twinfangs', 'bow', 'longbow', 'shortbow', 'greatbow',
+      'pistol', 'musketoon', 'arquebus', 'revolver', 'handgonne', 'culverin', 'chakrams', 'glaives',
+      'tathlums', 'quoits', 'rod', 'staff', 'wand', 'cane', 'crook', 'scepter', 'grimoire', 'index',
+      'codex', 'rapier', 'foil', 'brush', 'paintbrush', 'wings', 'globe', 'planisphere',
+      'astrometer', 'torquetum', 'pendulums', 'nouliths', 'milpreves', 'syrinxi', 'hanbo',
+    ]);
+
+    const multiWordTrailing = new Set([
+      'star globe',
+      'round brush',
+      'flat brush',
+      'filbert brush',
+      'war axe',
+      'war quoits',
+      'war scythe',
+      'ear cuffs',
+      'pot helm',
+      'kite shield',
+      'temple chain',
+      'face guard',
+      'leg guards',
+      'leg wraps',
+      'head wrap',
+      'field dressing',
+      'chain hose',
+      'celestial gloves',
+    ]);
+
+    const words = stem.split(/\s+/);
+    while (words.length > 1) {
+      const last = words[words.length - 1].toLowerCase();
+      const lastTwo = words.length >= 2 ? `${words[words.length - 2].toLowerCase()} ${last}` : '';
+      if (multiWordTrailing.has(lastTwo)) {
+        words.pop();
+        words.pop();
+      } else if (trailingSlotWords.has(last)) {
+        words.pop();
+      } else {
+        break;
+      }
+    }
+
+    const prefix = words.join(' ').trim();
+    if (!prefix || prefix.length < 2) {
+      return dutyName ? `${dutyName} ${role} Set` : `${role} Set`;
+    }
+    return `${prefix} ${role} Set`;
+  }
+
+  const CURATED_DUNGEON_XIV_SETS: Record<number, { prefix: string; ilvl: number }> = {
+    101: { prefix: 'Underkeep', ilvl: 725 },
+    102: { prefix: 'Mistic Memory', ilvl: 735 },
+    103: { prefix: 'Mistwake', ilvl: 755 },
+    104: { prefix: 'Praemagitek', ilvl: 765 },
+  };
+
+  const ACCESSORY_ONLY_DUNGEON_ARMOR_SETS: Record<number, { prefix: string; ilvl: number }> = {
+    // Dawntrail
+    93: { prefix: 'Origenics', ilvl: 678 },
+    95: { prefix: 'Epochal', ilvl: 690 },
+    98: { prefix: 'Epochal', ilvl: 690 },
+    99: { prefix: 'Epochal', ilvl: 690 },
+    // Endwalker
+    81: { prefix: 'Etheirys', ilvl: 548 },
+    84: { prefix: 'The Last', ilvl: 560 },
+    85: { prefix: 'The Last', ilvl: 560 },
+    // Shadowbringers
+    67: { prefix: 'Amaurotine', ilvl: 430 },
+    68: { prefix: 'Amaurotine', ilvl: 430 },
+    71: { prefix: 'Amaurotine', ilvl: 430 },
+    // A Realm Reborn
+    27: { prefix: "Hero's", ilvl: 90 },
+    28: { prefix: "Hero's", ilvl: 90 },
+    26: { prefix: "Hero's", ilvl: 90 },
+  };
+
+  const MSQ_ZERO_GEAR_DUNGEON_CIDS = new Set<number>([15, 16, 38, 84, 86]);
+
+  const CURATED_EX_TRIAL_SUPPLEMENTS: Record<
+    number,
+    {
+      weaponQuery?: string;
+      gearQuery?: string;
+      weaponIlvl?: number;
+      excludePrefixes?: string[];
+      extraRares?: Array<{
+        itemId: number;
+        name: string;
+        category: 'Mounts' | 'Minions' | 'Orchestrion Rolls' | 'Triple Triad Cards' | 'Fashion Accessories';
+        dropSource: string;
+      }>;
+    }
+  > = {
+    20097: {
+      gearQuery: '+Name~"Resilient" +EquipSlotCategory>0',
+      weaponIlvl: 710,
+      extraRares: [
+        { itemId: 43593, name: 'Wings of Ruin', category: 'Mounts', dropSource: 'Zoraal Ja Chest' },
+        { itemId: 43870, name: 'Zoraal Ja Card', category: 'Triple Triad Cards', dropSource: 'Duty Completion Reward' },
+      ],
+    },
+    20099: {
+      weaponIlvl: 725,
+      extraRares: [
+        { itemId: 44499, name: 'Wings of Eternity', category: 'Mounts', dropSource: 'Queen Eternal Chest' },
+        { itemId: 43876, name: 'Sphene Card', category: 'Triple Triad Cards', dropSource: 'Duty Completion Reward' },
+      ],
+    },
+    20101: {
+      weaponQuery: '+LevelItem=745 +IsUntradable=true +EquipSlotCategory>0',
+      weaponIlvl: 745,
+      excludePrefixes: ['Veldian '],
+      extraRares: [
+        { itemId: 47976, name: 'Wings of the Knighthood', category: 'Mounts', dropSource: 'Zelenia Chest' },
+        { itemId: 47998, name: 'Zelenia Card', category: 'Triple Triad Cards', dropSource: 'Duty Completion Reward' },
+      ],
+    },
+    20103: {
+      weaponQuery: '+Name~"Veldian" +LevelItem=745',
+      weaponIlvl: 745,
+      extraRares: [
+        { itemId: 46833, name: 'Seikret Horn', category: 'Mounts', dropSource: 'Guardian Arkveld Chest / Exchange' },
+        { itemId: 46780, name: 'Seikret Fledgling', category: 'Minions', dropSource: 'Guardian Arkveld Chest / Exchange' },
+      ],
+    },
+    20105: {
+      weaponQuery: '+Name~"Ageless" +EquipSlotCategory>0',
+      weaponIlvl: 755,
+      extraRares: [
+        { itemId: 46826, name: 'Wings of Death', category: 'Mounts', dropSource: 'Necron Chest' },
+        { itemId: 46815, name: 'Necron Card', category: 'Triple Triad Cards', dropSource: 'Duty Completion Reward' },
+      ],
+    },
+    20107: {
+      weaponQuery: '+LevelItem=775 +IsUntradable=true +EquipSlotCategory>0',
+      weaponIlvl: 775,
+      excludePrefixes: ['Phantom '],
+      extraRares: [
+        { itemId: 50444, name: 'Wings of Mist', category: 'Mounts', dropSource: 'Doomtrain Chest' },
+        { itemId: 49785, name: 'Doomtrain Card', category: 'Triple Triad Cards', dropSource: 'Duty Completion Reward' },
+      ],
+    },
+    20109: {
+      weaponQuery: '+LevelItem=785 +IsUntradable=true +EquipSlotCategory>0',
+      weaponIlvl: 785,
+      extraRares: [
+        { itemId: 52270, name: 'Wings of Nihility', category: 'Mounts', dropSource: 'Final Trial Chest' },
+      ],
+    },
+  };
+
+  async function resolveDutyLootDynamic(params: {
+    contentId: number;
+    dutyId: string;
+    dutyName: string;
+    expansion: string;
+    dutyType: string;
+    itemLevel?: number;
+    forceRefresh?: boolean;
+  }) {
+    const cacheKey = String(params.contentId);
+    if (!params.forceRefresh && compendiumLootCache[cacheKey]?.version === COMPENDIUM_LOOT_VERSION) {
+      const existing = compendiumLootCache[cacheKey];
+      return {
+        ...existing,
+        dutyId: params.dutyId,
+      };
+    }
+
+    const browserHeaders = {
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+      Accept: 'application/json',
+    };
+
+    const isTrial = params.dutyType === 'trials';
+    const isExtremeOrUnrealTrial =
+      isTrial && /(\((?:extreme|unreal)\)|minstrel's ballad|urth's fount)/i.test(params.dutyName);
+    const isNormalTrial = isTrial && !isExtremeOrUnrealTrial;
+
+    let patch: string | undefined;
+    let unlockNote: string | undefined;
+    const rewardIds: number[] = [];
+    let gtFetchSucceeded = false;
+
+    // 1. GarlandTools instance lookup (read rewards, top-level coffers, fight treasures, fight.coffers, and singular fight.coffer.items)
+    try {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 7000);
+      const gtRes = await fetch(
+        `https://www.garlandtools.org/db/doc/instance/en/2/${params.contentId}.json`,
+        { headers: browserHeaders, signal: controller.signal }
+      );
+      clearTimeout(timeout);
+      if (gtRes.ok) {
+        gtFetchSucceeded = true;
+        const gt = await gtRes.json();
+        const inst = gt?.instance;
+        if (inst) {
+          if (inst.patch !== undefined && inst.patch !== null) {
+            const pStr = String(inst.patch);
+            patch = pStr.includes('.') ? pStr : `${pStr}.0`;
+          }
+          if (Array.isArray(inst.rewards)) {
+            for (const id of inst.rewards) {
+              const num = Number(id);
+              if (num > 0) rewardIds.push(num);
+            }
+          }
+          if (Array.isArray(inst.coffers)) {
+            for (const coffer of inst.coffers) {
+              if (Array.isArray(coffer?.items)) {
+                for (const id of coffer.items) {
+                  const num = Number(id);
+                  if (num > 0) rewardIds.push(num);
+                }
+              }
+            }
+          }
+          if (Array.isArray(inst.fights)) {
+            for (const fight of inst.fights) {
+              if (Array.isArray(fight?.treasures)) {
+                for (const id of fight.treasures) {
+                  const num = Number(id);
+                  if (num > 0) rewardIds.push(num);
+                }
+              }
+              if (Array.isArray(fight?.coffers)) {
+                for (const coffer of fight.coffers) {
+                  if (Array.isArray(coffer?.items)) {
+                    for (const id of coffer.items) {
+                      const num = Number(id);
+                      if (num > 0) rewardIds.push(num);
+                    }
+                  }
+                }
+              }
+              if (Array.isArray(fight?.coffer?.items)) {
+                for (const id of fight.coffer.items) {
+                  const num = Number(id);
+                  if (num > 0) rewardIds.push(num);
+                }
+              }
+            }
+          }
+          if (Array.isArray(gt?.partials)) {
+            const questPartial = gt.partials.find((p: any) => p?.type === 'quest' && p?.obj?.n);
+            if (questPartial?.obj?.n) {
+              unlockNote = `Unlocked via "${questPartial.obj.n}"`;
+            }
+          }
+        }
+      }
+    } catch {}
+
+    const exSupplement = isExtremeOrUnrealTrial ? CURATED_EX_TRIAL_SUPPLEMENTS[params.contentId] : undefined;
+    if (exSupplement?.extraRares) {
+      for (const r of exSupplement.extraRares) {
+        if (r.itemId > 0) rewardIds.push(r.itemId);
+      }
+    }
+
+    const uniqueRewardIds = Array.from(new Set(rewardIds));
+    const itemRows: any[] = [];
+
+    // 2. Batch resolve item details from XIVAPI v2
+    const CHUNK_SIZE = 80;
+    for (let i = 0; i < uniqueRewardIds.length; i += CHUNK_SIZE) {
+      const chunk = uniqueRewardIds.slice(i, i + CHUNK_SIZE);
+      try {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 7000);
+        const url = `https://v2.xivapi.com/api/sheet/Item?rows=${chunk.join(',')}&fields=Name,Icon,LevelItem.value,EquipSlotCategory.row_id,ItemUICategory.row_id,ItemUICategory.Name,ClassJobCategory.Name,ItemAction.Action.row_id,IsUntradable`;
+        const res = await fetch(url, { headers: browserHeaders, signal: controller.signal });
+        clearTimeout(timeout);
+        if (res.ok) {
+          const json = await res.json();
+          if (Array.isArray(json?.rows)) {
+            itemRows.push(...json.rows);
+          }
+        }
+      } catch {}
+    }
+
+    const rareDrops: any[] = [];
+    const seenRareNames = new Set<string>();
+    const gearDrops: any[] = [];
+    const seenGearNames = new Set<string>();
+    const cofferCandidates: Array<{ id: number; name: string; icon: string }> = [];
+
+    const extractIconUrl = (fields: any) => {
+      const p = fields?.Icon?.path_hr1 || fields?.Icon?.path || '';
+      return p ? `https://v2.xivapi.com/api/asset?path=${encodeURIComponent(p)}&format=png` : '';
+    };
+
+    const extraRareMap = new Map<number, { dropSource: string }>();
+    if (exSupplement?.extraRares) {
+      for (const er of exSupplement.extraRares) {
+        extraRareMap.set(er.itemId, { dropSource: er.dropSource });
+      }
+    }
+
+    for (const row of itemRows) {
+      const id = Number(row?.row_id);
+      const f = row?.fields;
+      if (!id || !f?.Name) continue;
+
+      const name = String(f.Name).trim();
+      const lowerName = name.toLowerCase();
+      const uiCatId = Number(f.ItemUICategory?.row_id || 0);
+      const equipSlotId = Number(f.EquipSlotCategory?.row_id || 0);
+      const actionId = Number(f.ItemAction?.fields?.Action?.row_id || 0);
+      const ilvl = Number(f.LevelItem?.value || 1);
+      const icon = extractIconUrl(f);
+
+      // Check Collectible
+      const collectibleCat = classifyCollectibleCategory(name, uiCatId, actionId);
+      if (collectibleCat && !seenRareNames.has(lowerName)) {
+        // Fix GarlandTools swapped mounts between Worqor Lar Dor (Extreme) & Everkeep (Extreme)
+        let resolvedRareId = id;
+        let resolvedRareName = name;
+        let resolvedRareIcon = icon;
+        if (params.contentId === 20094 && id === 43593) {
+          resolvedRareId = 43594;
+          resolvedRareName = 'Wings of Resolve';
+        } else if (params.contentId === 20097 && id === 43594) {
+          resolvedRareId = 43593;
+          resolvedRareName = 'Wings of Ruin';
+        }
+        seenRareNames.add(resolvedRareName.toLowerCase());
+        rareDrops.push({
+          id: `${params.dutyId}-rare-${resolvedRareId}`,
+          itemId: resolvedRareId,
+          icon: resolvedRareIcon || undefined,
+          name: resolvedRareName,
+          category: collectibleCat,
+          dropSource:
+            extraRareMap.get(resolvedRareId)?.dropSource ||
+            (collectibleCat === 'Triple Triad Cards' ? 'Duty Completion / Coffer' : 'Boss Chest Drop'),
+          expansion: params.expansion,
+          dutyId: params.dutyId,
+          dutyName: params.dutyName,
+          dutyType: params.dutyType,
+        });
+        continue;
+      }
+
+      // Check Coffer (On Normal Trials, never accept gear coffers; on Extreme/Unreal Trials, accept Weapon or Accessory Coffers)
+      if (
+        uiCatId === 61 &&
+        /\bcoffer\b/i.test(name) &&
+        !/material|venture|minion|orchestrion|glamour/i.test(name)
+      ) {
+        if (!isTrial || (isExtremeOrUnrealTrial && /(?:weapon|accessory) coffer/i.test(name))) {
+          cofferCandidates.push({ id, name, icon });
+        }
+        continue;
+      }
+
+      // Check Equippable Combat Gear
+      if (equipSlotId > 0) {
+        const slot = mapXivapiItemToCompendiumSlot(uiCatId, equipSlotId);
+        if (!slot) continue;
+        // Normal Trials do not drop armor/accessory sets: keep only weapons on Normal Trials.
+        // Extreme/Unreal Trials keep GarlandTools' verified weapons, trial accessories, or Odin armor.
+        if (isNormalTrial && slot !== 'Weapon') continue;
+        if (seenGearNames.has(lowerName)) continue;
+        seenGearNames.add(lowerName);
+        const role = inferCompendiumGearRole(name, uiCatId, f.ClassJobCategory?.fields?.Name || '');
+        gearDrops.push({
+          id: `${params.dutyId}-gear-${id}`,
+          itemId: id,
+          icon: icon || undefined,
+          name,
+          role,
+          slot,
+          itemLevel: ilvl > 1 ? ilvl : params.itemLevel || 1,
+          dropSource: deriveGearSetLabel(name, role, params.dutyName),
+        });
+      }
+    }
+
+    // 3. Expand gear/weapon coffers when individual items aren't already listed
+    if (cofferCandidates.length > 0) {
+      const ALL_ROLES = ['Fending', 'Maiming', 'Striking', 'Scouting', 'Aiming', 'Casting', 'Healing'] as const;
+      for (const coffer of cofferCandidates) {
+        const ilMatch = coffer.name.match(/\(IL\s*(\d+)\)/i);
+        const cofferIlvl = ilMatch ? Number(ilMatch[1]) : params.itemLevel || 1;
+        const cleanBase = coffer.name.replace(/\s*\(IL\s*\d+\)\s*$/i, '').trim();
+        const isWeaponCoffer = /weapon coffer/i.test(cleanBase);
+        const isAccessoryCoffer = /(accessory|earring|necklace|bracelet|ring) coffer/i.test(cleanBase);
+        const setPrefix = cleanBase
+          .replace(
+            /\s*(weapon|armor|gear|body|chest|head|hands|legs|feet|accessory|earring|necklace|bracelet|ring)\s*coffer$/i,
+            ''
+          )
+          .trim();
+
+        const alreadyHasIndividual =
+          setPrefix.length >= 3 &&
+          gearDrops.some((g) => {
+            if (!g.name.toLowerCase().startsWith(setPrefix.toLowerCase())) return false;
+            if (isWeaponCoffer) return g.slot === 'Weapon';
+            if (isAccessoryCoffer) return ['Earrings', 'Necklace', 'Bracelets', 'Ring'].includes(g.slot);
+            return ['Head', 'Body', 'Hands', 'Legs', 'Feet'].includes(g.slot);
+          });
+
+        if (alreadyHasIndividual) continue;
+
+        const slotKind = isWeaponCoffer ? 'weapon' : isAccessoryCoffer ? 'accessory' : 'armor';
+        const rolesForCoffer = isAccessoryCoffer
+          ? (['Fending', 'Maiming', 'Aiming', 'Casting', 'Healing'] as const)
+          : ALL_ROLES;
+
+        for (const role of rolesForCoffer) {
+          const entryName = `${cleanBase} (${role})`;
+          const lowerEntry = entryName.toLowerCase();
+          if (seenGearNames.has(lowerEntry)) continue;
+          seenGearNames.add(lowerEntry);
+          gearDrops.push({
+            id: `${params.dutyId}-coffer-${coffer.id}-${role.toLowerCase()}`,
+            itemId: undefined,
+            icon: coffer.icon || undefined,
+            name: entryName,
+            role,
+            slot: 'Coffer',
+            itemLevel: cofferIlvl,
+            dropSource: deriveGearSetLabel(entryName, role, params.dutyName),
+            cofferMatch: setPrefix
+              ? {
+                  prefixes: [`${setPrefix} `],
+                  roleFilter: role,
+                  slotKind,
+                }
+              : undefined,
+          });
+        }
+      }
+    }
+
+    // Helper for targeted XIVAPI v2 searches
+    const fetchXivapiGearSearch = async (
+      query: string,
+      opts: { weaponsOnly?: boolean; fallbackIlvl?: number; excludePrefixes?: string[] }
+    ) => {
+      try {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 7000);
+        const searchUrl = `https://v2.xivapi.com/api/search?sheets=Item&query=${encodeURIComponent(query)}&fields=Name,Icon,LevelItem.value,EquipSlotCategory.row_id,ItemUICategory.row_id,ClassJobCategory.Name&limit=100`;
+        const sRes = await fetch(searchUrl, { headers: browserHeaders, signal: controller.signal });
+        clearTimeout(timeout);
+        if (!sRes.ok) return;
+        const sJson = await sRes.json();
+        for (const r of sJson?.results || []) {
+          const id = Number(r?.row_id);
+          const f = r?.fields;
+          if (!id || !f?.Name) continue;
+          const name = String(f.Name).trim();
+          const lower = name.toLowerCase();
+          if (
+            opts.excludePrefixes &&
+            opts.excludePrefixes.some((p) => lower.startsWith(p.toLowerCase()))
+          ) {
+            continue;
+          }
+          const uiCatId = Number(f.ItemUICategory?.row_id || 0);
+          const equipSlotId = Number(f.EquipSlotCategory?.row_id || 0);
+          const slot = mapXivapiItemToCompendiumSlot(uiCatId, equipSlotId);
+          if (!slot) continue;
+          if (opts.weaponsOnly && slot !== 'Weapon') continue;
+          if (seenGearNames.has(lower)) continue;
+          seenGearNames.add(lower);
+          const role = inferCompendiumGearRole(name, uiCatId, f.ClassJobCategory?.fields?.Name || '');
+          gearDrops.push({
+            id: `${params.dutyId}-xiv-${id}`,
+            itemId: id,
+            icon: extractIconUrl(f) || undefined,
+            name,
+            role,
+            slot,
+            itemLevel: Number(f.LevelItem?.value || opts.fallbackIlvl || params.itemLevel || 1),
+            dropSource: deriveGearSetLabel(name, role, params.dutyName),
+          });
+        }
+      } catch {}
+    };
+
+    // 4A. Curated Extreme Trial weapon/accessory supplement when GarlandTools omits DT 7.0-7.5 EX drops
+    if (isExtremeOrUnrealTrial && (exSupplement?.weaponQuery || exSupplement?.gearQuery)) {
+      const targetQuery = exSupplement.weaponQuery || exSupplement.gearQuery!;
+      const weaponsOnly = Boolean(exSupplement.weaponQuery);
+      const alreadyHas = weaponsOnly
+        ? gearDrops.some((g) => g.slot === 'Weapon')
+        : gearDrops.length > 0;
+      if (!alreadyHas) {
+        await fetchXivapiGearSearch(targetQuery, {
+          weaponsOnly,
+          fallbackIlvl: exSupplement.weaponIlvl,
+          excludePrefixes: exSupplement.excludePrefixes,
+        });
+        // If individual weapons resolved cleanly, drop redundant Weapon Coffer placeholder rows
+        if (weaponsOnly && gearDrops.some((g) => g.slot === 'Weapon')) {
+          const kept = gearDrops.filter((g) => g.slot !== 'Coffer');
+          gearDrops.length = 0;
+          gearDrops.push(...kept);
+        }
+      }
+    }
+
+    // 4B. Curated Dungeon gear set supplement when GarlandTools has partial/0 rewards (7.2-7.5 dungeons, Paglth'an)
+    const curatedDungeonSet =
+      params.dutyType === 'dungeons' ? CURATED_DUNGEON_XIV_SETS[params.contentId] : undefined;
+    if (curatedDungeonSet && gearDrops.length < 55) {
+      await fetchXivapiGearSearch(`+Name~"${curatedDungeonSet.prefix}" +EquipSlotCategory>0`, {
+        fallbackIlvl: curatedDungeonSet.ilvl,
+      });
+    }
+
+    // 4C. Generic XIVAPI v2 LevelItem fallback strictly for Dungeons / Alliance Raids with 0 GT gear
+    // (NEVER run on Normal Trials, Extreme Trials, Unreal Trials, or known 0-gear MSQ story dungeons)
+    if (
+      !isTrial &&
+      !MSQ_ZERO_GEAR_DUNGEON_CIDS.has(params.contentId) &&
+      gearDrops.length === 0
+    ) {
+      const targetIlvl =
+        params.itemLevel && params.itemLevel > 10
+          ? params.dutyType === 'raids'
+            ? params.itemLevel + 25
+            : params.itemLevel + 15
+          : 0;
+
+      if (targetIlvl > 10) {
+        await fetchXivapiGearSearch(
+          `+LevelItem=${targetIlvl} +EquipSlotCategory>0 +IsUntradable=true`,
+          { fallbackIlvl: targetIlvl }
+        );
+      }
+    }
+
+    // 4D. Populate 35-piece armor sets (7 roles x Head, Body, Hands, Legs, Feet) for level-cap dungeons
+    // whose GarlandTools tables only carry their 20 right-side accessories
+    const accessoryDungeonArmorSpec =
+      params.dutyType === 'dungeons' ? ACCESSORY_ONLY_DUNGEON_ARMOR_SETS[params.contentId] : undefined;
+    if (accessoryDungeonArmorSpec) {
+      const ARMOR_SLOTS_BY_ROLE: Record<
+        'Fending' | 'Maiming' | 'Striking' | 'Scouting' | 'Aiming' | 'Casting' | 'Healing',
+        Array<{ slot: 'Head' | 'Body' | 'Hands' | 'Legs' | 'Feet'; word: string }>
+      > = {
+        Fending: [
+          { slot: 'Head', word: 'Helm' },
+          { slot: 'Body', word: 'Cuirass' },
+          { slot: 'Hands', word: 'Gauntlets' },
+          { slot: 'Legs', word: 'Breeches' },
+          { slot: 'Feet', word: 'Sabatons' },
+        ],
+        Maiming: [
+          { slot: 'Head', word: 'Helm' },
+          { slot: 'Body', word: 'Mail' },
+          { slot: 'Hands', word: 'Gauntlets' },
+          { slot: 'Legs', word: 'Breeches' },
+          { slot: 'Feet', word: 'Greaves' },
+        ],
+        Striking: [
+          { slot: 'Head', word: 'Mask' },
+          { slot: 'Body', word: 'Coat' },
+          { slot: 'Hands', word: 'Armguards' },
+          { slot: 'Legs', word: 'Trousers' },
+          { slot: 'Feet', word: 'Boots' },
+        ],
+        Scouting: [
+          { slot: 'Head', word: 'Hood' },
+          { slot: 'Body', word: 'Jacket' },
+          { slot: 'Hands', word: 'Gloves' },
+          { slot: 'Legs', word: 'Bottoms' },
+          { slot: 'Feet', word: 'Boots' },
+        ],
+        Aiming: [
+          { slot: 'Head', word: 'Hat' },
+          { slot: 'Body', word: 'Tunic' },
+          { slot: 'Hands', word: 'Gloves' },
+          { slot: 'Legs', word: 'Kecks' },
+          { slot: 'Feet', word: 'Boots' },
+        ],
+        Casting: [
+          { slot: 'Head', word: 'Circlet' },
+          { slot: 'Body', word: 'Robe' },
+          { slot: 'Hands', word: 'Halfgloves' },
+          { slot: 'Legs', word: 'Chausses' },
+          { slot: 'Feet', word: 'Shoes' },
+        ],
+        Healing: [
+          { slot: 'Head', word: 'Circlet' },
+          { slot: 'Body', word: 'Robe' },
+          { slot: 'Hands', word: 'Halfgloves' },
+          { slot: 'Legs', word: 'Chausses' },
+          { slot: 'Feet', word: 'Sandals' },
+        ],
+      };
+
+      const setIlvl =
+        gearDrops.find((g) => g.itemLevel && g.itemLevel > 1)?.itemLevel ||
+        accessoryDungeonArmorSpec.ilvl ||
+        params.itemLevel ||
+        1;
+
+      for (const [role, pieces] of Object.entries(ARMOR_SLOTS_BY_ROLE) as Array<
+        [keyof typeof ARMOR_SLOTS_BY_ROLE, Array<{ slot: 'Head' | 'Body' | 'Hands' | 'Legs' | 'Feet'; word: string }>]
+      >) {
+        for (const piece of pieces) {
+          if (gearDrops.some((g) => g.role === role && g.slot === piece.slot)) continue;
+          const itemName = `${accessoryDungeonArmorSpec.prefix} ${piece.word} of ${role}`;
+          const lower = itemName.toLowerCase();
+          if (seenGearNames.has(lower)) continue;
+          seenGearNames.add(lower);
+          gearDrops.push({
+            id: `${params.dutyId}-armor-${role.toLowerCase()}-${piece.slot.toLowerCase()}`,
+            itemId: undefined,
+            icon: undefined,
+            name: itemName,
+            role,
+            slot: piece.slot,
+            itemLevel: setIlvl,
+            dropSource: deriveGearSetLabel(itemName, role, params.dutyName),
+          });
+        }
+      }
+    }
+
+    // Sort gear drops cleanly by Role -> Slot order -> Item Name
+    const ROLE_ORDER = ['Fending', 'Maiming', 'Striking', 'Scouting', 'Aiming', 'Casting', 'Healing'];
+    const SLOT_ORDER = ['Weapon', 'Head', 'Body', 'Hands', 'Legs', 'Feet', 'Earrings', 'Necklace', 'Bracelets', 'Ring', 'Coffer'];
+    gearDrops.sort((a, b) => {
+      const ra = ROLE_ORDER.indexOf(a.role);
+      const rb = ROLE_ORDER.indexOf(b.role);
+      if (ra !== rb) return (ra === -1 ? 99 : ra) - (rb === -1 ? 99 : rb);
+      const sa = SLOT_ORDER.indexOf(a.slot);
+      const sb = SLOT_ORDER.indexOf(b.slot);
+      if (sa !== sb) return (sa === -1 ? 99 : sa) - (sb === -1 ? 99 : sb);
+      return a.name.localeCompare(b.name);
+    });
+
+    const summaryKeys = [
+      ...rareDrops.map((r) => ({
+        name: r.name,
+        itemId: r.itemId,
+        kind: 'rare' as const,
+        isConsumable: true,
+      })),
+      ...gearDrops.map((g) => ({
+        name: g.name,
+        itemId: g.itemId,
+        kind: 'gear' as const,
+        cofferMatch: g.cofferMatch,
+      })),
+    ];
+
+    const resolved = {
+      version: COMPENDIUM_LOOT_VERSION,
+      dutyId: params.dutyId,
+      contentId: params.contentId,
+      patch,
+      unlockNote,
+      rareDrops,
+      gearDrops,
+      summaryKeys,
+      resolvedAt: Date.now(),
+    };
+
+    if (gtFetchSucceeded || gearDrops.length > 0 || rareDrops.length > 0) {
+      compendiumLootCache[cacheKey] = resolved;
+      scheduleSaveCompendiumLootCache();
+    }
+    return resolved;
+  }
+
+  app.get('/api/compendium/catalog', async (req, res) => {
+    const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
+    const catalog = await loadDynamicCompendiumCatalog(forceRefresh);
+    if (!catalog) {
+      res.status(502).json({ success: false, duties: [] });
+      return;
+    }
+    res.json({
+      success: true,
+      updatedAt: catalog.updatedAt,
+      count: catalog.duties.length,
+      duties: catalog.duties,
+    });
+  });
+
+  app.get('/api/compendium/duty/:contentId', async (req, res) => {
+    const contentId = Number(req.params.contentId);
+    if (!contentId || isNaN(contentId)) {
+      res.status(400).json({ error: 'Valid contentId is required' });
+      return;
+    }
+    const dutyId = String(req.query.dutyId || `cfc-${contentId}`);
+    const dutyName = String(req.query.name || `Duty #${contentId}`);
+    const expansion = String(req.query.expansion || 'A Realm Reborn');
+    const dutyType = String(req.query.dutyType || 'dungeons');
+    const itemLevel = req.query.ilvl ? Number(req.query.ilvl) : undefined;
+    const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
+
+    const resolved = await resolveDutyLootDynamic({
+      contentId,
+      dutyId,
+      dutyName,
+      expansion,
+      dutyType,
+      itemLevel,
+      forceRefresh,
+    });
+
+    res.json({
+      success: true,
+      ...resolved,
+    });
+  });
+
+  app.post('/api/compendium/duties/prefetch', async (req, res) => {
+    const list = Array.isArray(req.body?.duties) ? req.body.duties.slice(0, 12) : [];
+    const results: any[] = [];
+    for (let i = 0; i < list.length; i += 4) {
+      const chunk = list.slice(i, i + 4);
+      const settled = await Promise.all(
+        chunk.map((d: any) => {
+          const cid = Number(d?.contentId);
+          if (!cid || isNaN(cid)) return Promise.resolve(null);
+          return resolveDutyLootDynamic({
+            contentId: cid,
+            dutyId: String(d.dutyId || `cfc-${cid}`),
+            dutyName: String(d.dutyName || ''),
+            expansion: String(d.expansion || 'A Realm Reborn'),
+            dutyType: String(d.dutyType || 'dungeons'),
+            itemLevel: d.itemLevel ? Number(d.itemLevel) : undefined,
+          }).catch(() => null);
+        })
+      );
+      for (const r of settled) {
+        if (r) results.push(r);
+      }
+    }
+    res.json({ success: true, count: results.length, tables: results });
+  });
+
   // Universalis Market Board Price Proxy
   app.get('/api/market/price', async (req, res) => {
     const { itemId, world } = req.query;
@@ -1406,237 +5091,131 @@ function extractAllInventoryItems(payload: any): any[] {
       return;
     }
     const worldName = (world as string) || 'Gilgamesh';
-
-    try {
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 5000);
-      const url = `https://universalis.app/api/v2/${encodeURIComponent(worldName)}/${itemId}?listings=5&entries=5`;
-
-      const response = await fetch(url, { signal: controller.signal });
-      clearTimeout(timeout);
-
-      if (response.ok) {
-        const data = await response.json();
-        res.json(data);
-        return;
-      }
-      throw new Error(`Universalis returned ${response.status}`);
-    } catch (err: any) {
-      // Fallback simulated realistic market data
-      const mockPrice = Math.floor(Math.random() * 45000) + 1200;
-      res.json({
-        itemId: Number(itemId),
-        worldName,
-        minPrice: mockPrice,
-        currentAveragePrice: Math.round(mockPrice * 1.08),
-        unitsForSale: Math.floor(Math.random() * 28) + 3,
-        lastUploadTime: Date.now() - 3600000,
-        listings: [
-          { pricePerUnit: mockPrice, quantity: 10, total: mockPrice * 10, hq: true, retainerName: 'IronworksBot' },
-          { pricePerUnit: Math.round(mockPrice * 1.05), quantity: 5, total: Math.round(mockPrice * 1.05) * 5, hq: false, retainerName: 'TataruStore' }
-        ]
-      });
+    const result = await fetchUniversalisMarketData(Number(itemId), worldName);
+    if (result.ok) {
+      res.json(result.data);
+    } else {
+      res.status(502).json(result.data);
     }
   });
 
-  // AI Loot Advisor & Farm Route Recommender
-  app.post('/api/ai/analyze-loot', async (req, res) => {
-    const { items, characterJob, userQuestion } = req.body;
-    const ai = getAI();
+  // GitHub Releases Update Check Proxy (returns 200 OK JSON even when GitHub returns 404 so browser console stays clean)
+  let cachedReleaseCheck: {
+    expiresAt: number;
+    payload: Record<string, unknown>;
+  } | null = null;
+  const RELEASE_CHECK_CACHE_TTL_MS = 10 * 60 * 1000;
+  const GITHUB_RELEASE_REPO = 'Stamoose/Eorzea-Loot-Ledger';
 
-    // Comprehensive local ledger audit engine if Gemini is offline or fallback is needed
-    const generateLocalInventoryAdvice = () => {
-      const itemList = Array.isArray(items) ? items : [];
-
-      const urgentRaid = itemList.filter(
-        (i: any) =>
-          i.verdict === 'raid_exchange' ||
-          i.category === 'Raid Totem & Token' ||
-          (typeof i.name === 'string' && (i.name.includes('Holosleeve') || i.name.includes('Totem') || i.name.includes('Book') || i.name.includes('Glaze') || i.name.includes('Twine')))
-      );
-
-      const sellMb = itemList.filter(
-        (i: any) =>
-          i.verdict === 'sell_market' ||
-          i.verdict === 'high_value_craft' ||
-          i.category === 'Materia & Catalyst' ||
-          (i.isTradable && (i.marketEstimateGil || 0) >= 3000)
-      );
-
-      const gcTurnIn = itemList.filter(
-        (i: any) =>
-          i.verdict === 'gc_turnin' ||
-          i.category === 'Gear & Glamour' ||
-          (typeof i.name === 'string' && (i.name.includes('Armor') || i.name.includes('Coatee') || i.name.includes('Ring') || i.name.includes('Greaves')))
-      );
-
-      const keepRelic = itemList.filter(
-        (i: any) =>
-          i.verdict === 'relic_essential' ||
-          i.verdict === 'custom_delivery' ||
-          i.category === 'Relic Weapon Material' ||
-          i.category === 'Currency & Scrip' ||
-          (typeof i.name === 'string' && (i.name.includes('Manderville') || i.name.includes('Anima') || i.name.includes('Aethersand') || i.name.includes('Alchemical')))
-      );
-
-      const vendorDiscard = itemList.filter(
-        (i: any) =>
-          i.verdict === 'safe_vendor' ||
-          i.category === 'Miscellany & Salvage' ||
-          (!i.isTradable && !urgentRaid.includes(i) && !keepRelic.includes(i) && !gcTurnIn.includes(i))
-      );
-
-      let responseText = `### 💰 Tataru's Inventory Audit Ledger\n\n`;
-      responseText += `*Analysis prepared for **${characterJob || 'Warrior of Light'}** regarding: "${userQuestion || 'Full Bag Optimization'}"*\n\n`;
-
-      // 1. Raid Exchanges & Urgent Tokens
-      if (urgentRaid.length > 0) {
-        responseText += `### ⚡ Current Endgame Raid & Trial Tokens\n\n`;
-        urgentRaid.forEach((i: any) => {
-          const loc = i.location ? ` (${i.location})` : '';
-          const trade = Array.isArray(i.tradeIns) && i.tradeIns.length > 0 ? ` Exchange with **${i.tradeIns[0]}**.` : '';
-          responseText += `* **${i.name}** (x${i.quantity}${loc})\n`;
-          responseText += `  * **Verdict:** **EXCHANGE IMMEDIATELY**\n`;
-          responseText += `  * **Details:** ${i.verdictReason || 'High-tier raid token or extreme totem.'}${trade}\n`;
-        });
-        responseText += `\n`;
-      }
-
-      // 2. High Value Market Board Sales
-      if (sellMb.length > 0) {
-        responseText += `### 🏷️ High-Demand Market Board Items (Sell for Gil)\n\n`;
-        sellMb.forEach((i: any) => {
-          const loc = i.location ? ` (${i.location})` : '';
-          const gilEst = i.marketEstimateGil ? ` ~${Number(i.marketEstimateGil).toLocaleString()} Gil/unit.` : '';
-          responseText += `* **${i.name}** (x${i.quantity}${i.isHQ ? ' HQ' : ''}${loc})\n`;
-          responseText += `  * **Verdict:** **SELL ON MARKET BOARD**\n`;
-          responseText += `  * **Details:** ${i.verdictReason || 'Active market volume.'}${gilEst} List on your retainer during peak raid hours.\n`;
-        });
-        responseText += `\n`;
-      }
-
-      // 3. Relic & Weapon Progression (KEEP)
-      if (keepRelic.length > 0) {
-        responseText += `### ⚔️ Relic Weapon Materials & Sacred Progression\n\n`;
-        keepRelic.forEach((i: any) => {
-          const loc = i.location ? ` (${i.location})` : '';
-          const quest = Array.isArray(i.quests) && i.quests.length > 0 ? ` Required for **${i.quests[0]}**.` : '';
-          responseText += `* **${i.name}** (x${i.quantity}${loc})\n`;
-          responseText += `  * **Verdict:** **KEEP / MOVE TO SADDLEBAG**\n`;
-          responseText += `  * **Details:** ${i.verdictReason || 'Essential weapon catalyst.'}${quest} Do not vendor or discard!\n`;
-        });
-        responseText += `\n`;
-      }
-
-      // 4. Grand Company Expert Delivery
-      if (gcTurnIn.length > 0) {
-        responseText += `### 🎖️ Grand Company Expert Delivery (Seals)\n\n`;
-        gcTurnIn.forEach((i: any) => {
-          const loc = i.location ? ` (${i.location})` : '';
-          responseText += `* **${i.name}** (x${i.quantity}${loc})\n`;
-          responseText += `  * **Verdict:** **GC TURN-IN**\n`;
-          responseText += `  * **Details:** Turn in to your Grand Company Personnel Officer for seals to buy Ventures, Dark Matter, or Relic items.\n`;
-        });
-        responseText += `\n`;
-      }
-
-      // 5. Vendor / Discard
-      if (vendorDiscard.length > 0) {
-        responseText += `### 🗑️ Obsolete Gear & Safe to Vendor\n\n`;
-        vendorDiscard.forEach((i: any) => {
-          const loc = i.location ? ` (${i.location})` : '';
-          const vendPrice = i.vendorSellPrice ? ` (Vendor value: ${i.vendorSellPrice} Gil)` : '';
-          responseText += `* **${i.name}** (x${i.quantity}${loc})\n`;
-          responseText += `  * **Verdict:** **VENDOR**\n`;
-          responseText += `  * **Details:** ${i.verdictReason || 'Low market utility.'}${vendPrice} Safe to sell to any NPC merchant to free bag slots.\n`;
-        });
-        responseText += `\n`;
-      }
-
-      // Fallback if no items at all were tracked
-      if (itemList.length === 0) {
-        responseText += `*No items found in the current bag selection.* Please make sure your inventory slots are populated or synced with Lodestone!\n`;
-      }
-
-      responseText += `\n*Scion Accounting Note: Always check retainer market tax rates in your home city before posting high-value items!*`;
-      return responseText;
-    };
-
-    if (!ai) {
-      res.json({ advice: generateLocalInventoryAdvice() });
+  app.get('/api/app/latest-release', async (req, res) => {
+    const force = req.query.force === '1' || req.query.force === 'true';
+    const now = Date.now();
+    if (!force && cachedReleaseCheck && now < cachedReleaseCheck.expiresAt) {
+      res.json(cachedReleaseCheck.payload);
       return;
     }
 
+    const htmlUrlFallback = `https://github.com/${GITHUB_RELEASE_REPO}/releases`;
     try {
-      const systemPrompt = `You are Tataru Taru, master accountant and coordinator for the Scions of the Seventh Dawn in Final Fantasy XIV (Dawntrail 7.0/7.1+).
-You provide crisp, lively, and structured FFXIV loot & inventory guidance.
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 5000);
+      const ghRes = await fetch(
+        `https://api.github.com/repos/${GITHUB_RELEASE_REPO}/releases/latest`,
+        {
+          headers: {
+            Accept: 'application/vnd.github.v3+json',
+            'User-Agent': 'Eorzea-Loot-Ledger-Updater',
+          },
+          signal: controller.signal,
+        }
+      );
+      clearTimeout(timeout);
 
-CRITICAL INSTRUCTIONS:
-- You MUST audit and categorize the user's actual tracked items provided in the list.
-- Group items into clear categories using Markdown headings:
-  ### ⚡ Current Endgame Raid & Trial Tokens (if present)
-  ### 🏷️ High-Demand Market Board Items (Sell for Gil) (if present)
-  ### ⚔️ Relic Weapon Materials & Sacred Progression (if present)
-  ### 🎖️ Grand Company Expert Delivery (Seals) (if present)
-  ### 🗑️ Obsolete Gear & Safe to Vendor (if present)
+      if (ghRes.status === 404) {
+        const payload = {
+          success: true,
+          unpublished: true,
+          status: 404,
+          htmlUrl: htmlUrlFallback,
+          statusMessage: 'No published releases yet',
+        };
+        cachedReleaseCheck = { expiresAt: now + RELEASE_CHECK_CACHE_TTL_MS, payload };
+        res.json(payload);
+        return;
+      }
 
-For every item mentioned, use this bullet format:
-* **Item Name** (xQuantity, Location)
-  * **Verdict:** **EXCHANGE IMMEDIATELY** (or **KEEP / MOVE TO SADDLEBAG**, **SELL ON MARKET BOARD**, **GC TURN-IN**, **VENDOR**)
-  * **Details:** Clear guidance including NPC names, cities/zones, coordinates, or Market Board advice.
+      if (!ghRes.ok) {
+        res.json({
+          success: false,
+          unavailable: true,
+          status: ghRes.status,
+          htmlUrl: htmlUrlFallback,
+        });
+        return;
+      }
 
-Maintain your enthusiastic Scion accountant persona while delivering precise, actionable advice.`;
+      const data = await ghRes.json();
+      const tagName = String(data.tag_name || data.name || '');
+      let cleanVersion = tagName.replace(/^v/i, '').trim();
+      let downloadUrl = data.html_url || htmlUrlFallback;
+      let latestYmlUrl: string | undefined;
 
-      const promptText = `Character: ${characterJob || 'Level 100 Warrior of Light'}\nQuestion: ${userQuestion || 'Analyze my current inventory items for usefulness and tell me what to keep vs sell.'}\n\nTracked Inventory Items:\n${JSON.stringify(items || [], null, 2)}`;
-
-      // Supported Gemini 3 models per system guidelines
-      const candidateModels = ['gemini-3.7-flash', 'gemini-flash-latest'];
-      let generatedText: string | null = null;
-
-      // Clean & compact items list so request payload is fast and fits token bounds
-      const sanitizedItems = (Array.isArray(items) ? items : []).slice(0, 150).map((i: any) => ({
-        name: i.name,
-        qty: i.quantity,
-        hq: Boolean(i.isHQ),
-        loc: i.location,
-        cat: i.category,
-        verdict: i.verdict || i.verdictLabel,
-        note: i.note,
-      }));
-
-      const compactPrompt = `Character: ${characterJob || 'Level 100 Warrior of Light'}\nQuestion: ${userQuestion || 'Analyze my current inventory items for usefulness and tell me what to keep vs sell.'}\n\nTracked Inventory Items:\n${JSON.stringify(sanitizedItems, null, 2)}`;
-
-      for (const model of candidateModels) {
-        try {
-          const timeoutPromise = new Promise<null>((_, reject) =>
-            setTimeout(() => reject(new Error('AI generation timeout')), 3500)
-          );
-          const aiPromise = ai.models.generateContent({
-            model,
-            contents: compactPrompt,
-            config: {
-              systemInstruction: systemPrompt,
-            },
-          });
-
-          const response = await Promise.race([aiPromise, timeoutPromise]);
-          if (response && response.text) {
-            generatedText = response.text;
-            break;
-          }
-        } catch {
-          // Fallback to next model or local advisor
-          continue;
+      if (Array.isArray(data.assets)) {
+        const latestYmlAsset = data.assets.find(
+          (a: { name?: string; browser_download_url?: string }) =>
+            a?.name && a.name.toLowerCase() === 'latest.yml'
+        );
+        if (latestYmlAsset?.browser_download_url) {
+          latestYmlUrl = latestYmlAsset.browser_download_url;
+        }
+        const exeAsset = data.assets.find(
+          (a: { name?: string; browser_download_url?: string }) =>
+            a?.name && (a.name.endsWith('.exe') || a.name.includes('SETUP'))
+        );
+        if (exeAsset?.browser_download_url) {
+          downloadUrl = exeAsset.browser_download_url;
         }
       }
 
-      if (generatedText) {
-        res.json({ advice: generatedText });
-      } else {
-        res.json({ advice: generateLocalInventoryAdvice() });
+      if (!cleanVersion && latestYmlUrl) {
+        try {
+          const ymlController = new AbortController();
+          const ymlTimeout = setTimeout(() => ymlController.abort(), 4000);
+          const ymlRes = await fetch(latestYmlUrl, { signal: ymlController.signal });
+          clearTimeout(ymlTimeout);
+          if (ymlRes.ok) {
+            const ymlText = await ymlRes.text();
+            const match = ymlText.match(/^version:\s*['"]?([^\s'"]+)['"]?/m);
+            if (match?.[1]) {
+              cleanVersion = match[1].trim();
+            }
+          }
+        } catch {}
       }
+
+      const payload = {
+        success: true,
+        unpublished: false,
+        status: 200,
+        release: {
+          version: cleanVersion || tagName,
+          releaseName: data.name || tagName,
+          releaseNotes: data.body || '',
+          publishedAt: data.published_at || new Date().toISOString(),
+          downloadUrl,
+          htmlUrl: data.html_url || htmlUrlFallback,
+          latestYmlUrl,
+          isPreRelease: Boolean(data.prerelease),
+        },
+      };
+      cachedReleaseCheck = { expiresAt: now + RELEASE_CHECK_CACHE_TTL_MS, payload };
+      res.json(payload);
     } catch {
-      res.json({ advice: generateLocalInventoryAdvice() });
+      res.json({
+        success: false,
+        unavailable: true,
+        htmlUrl: htmlUrlFallback,
+      });
     }
   });
 

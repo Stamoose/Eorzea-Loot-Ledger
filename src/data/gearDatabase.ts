@@ -1,5 +1,6 @@
-import { CharacterGearSet, GearItem, GearSlotKey, LodestoneCharacter } from '../types/ffxiv';
+import { CharacterGearSet, GearItem, GearSlotKey, GearUpgradeOption, LodestoneCharacter } from '../types/ffxiv';
 import { resolveItemSynchronous, getSmartIconFallback } from '../services/ffxivApiService';
+import { resolveJobProfile } from '../utils/jobHelper';
 
 export const PRESET_GEAR_SETS: CharacterGearSet[] = [
   {
@@ -37,7 +38,7 @@ export const PRESET_GEAR_SETS: CharacterGearSet[] = [
         rarity: 'rare',
         icon: 'https://www.garlandtools.org/files/icons/item/40381.png',
         gameTag: 'FFXIV',
-        shortSummary: 'IL 660, Fending, Resil. +100',
+        shortSummary: 'ilvl 660, Fending, Resil. +100',
         defense: 760,
         magicDefense: 760,
         stats: {
@@ -137,7 +138,7 @@ export const PRESET_GEAR_SETS: CharacterGearSet[] = [
         rarity: 'rare',
         icon: 'https://www.garlandtools.org/files/icons/item/43958.png',
         gameTag: 'FFXIV',
-        shortSummary: 'IL 660, STR +310, VIT +325',
+        shortSummary: 'ilvl 660, STR +310, VIT +325',
         defense: 1240,
         magicDefense: 1240,
         stats: {
@@ -237,7 +238,7 @@ export const PRESET_GEAR_SETS: CharacterGearSet[] = [
         rarity: 'rare',
         icon: 'https://www.garlandtools.org/files/icons/item/48851.png',
         gameTag: 'FFXIV',
-        shortSummary: 'IL 660, Crit +150',
+        shortSummary: 'ilvl 660, Crit +150',
         defense: 760,
         magicDefense: 760,
         stats: {
@@ -333,7 +334,7 @@ export const PRESET_GEAR_SETS: CharacterGearSet[] = [
         rarity: 'rare',
         icon: 'https://www.garlandtools.org/files/icons/item/46079.png',
         gameTag: 'FFXIV',
-        shortSummary: 'IL 660, Det +140',
+        shortSummary: 'ilvl 660, Det +140',
         defense: 1240,
         magicDefense: 1240,
         stats: {
@@ -429,7 +430,7 @@ export const PRESET_GEAR_SETS: CharacterGearSet[] = [
         rarity: 'rare',
         icon: 'https://www.garlandtools.org/files/icons/item/49411.png',
         gameTag: 'FFXIV',
-        shortSummary: 'IL 660, SkSpd +120',
+        shortSummary: 'ilvl 660, SkSpd +120',
         defense: 760,
         magicDefense: 760,
         stats: {
@@ -525,7 +526,7 @@ export const PRESET_GEAR_SETS: CharacterGearSet[] = [
         rarity: 'rare',
         icon: 'https://www.garlandtools.org/files/icons/item/33989.png',
         gameTag: 'FFXIV',
-        shortSummary: 'IL 665, DMG 145, STR +180',
+        shortSummary: 'ilvl 665, DMG 145, STR +180',
         damage: 145,
         stats: {
           strength: 180,
@@ -623,7 +624,7 @@ export const PRESET_GEAR_SETS: CharacterGearSet[] = [
         rarity: 'rare',
         icon: 'https://www.garlandtools.org/files/icons/item/30228.png',
         gameTag: 'FFXIV',
-        shortSummary: 'IL 665, BLOCK 1011, VIT +190',
+        shortSummary: 'ilvl 665, BLOCK 1011, VIT +190',
         blockStrength: 1011,
         stats: {
           vitality: 190,
@@ -714,7 +715,7 @@ export const PRESET_GEAR_SETS: CharacterGearSet[] = [
         rarity: 'rare',
         icon: 'https://www.garlandtools.org/files/icons/item/55056.png',
         gameTag: 'FFXIV',
-        shortSummary: 'IL 660, Crit +108, Det +75',
+        shortSummary: 'ilvl 660, Crit +108, Det +75',
         stats: {
           strength: 155,
           vitality: 165,
@@ -808,7 +809,7 @@ export const PRESET_GEAR_SETS: CharacterGearSet[] = [
         rarity: 'rare',
         icon: 'https://www.garlandtools.org/files/icons/item/55493.png',
         gameTag: 'FFXIV',
-        shortSummary: 'IL 660, Det +108, Tenacity +75',
+        shortSummary: 'ilvl 660, Det +108, Tenacity +75',
         stats: {
           strength: 155,
           vitality: 165,
@@ -902,7 +903,7 @@ export const PRESET_GEAR_SETS: CharacterGearSet[] = [
         rarity: 'rare',
         icon: 'https://www.garlandtools.org/files/icons/item/55858.png',
         gameTag: 'FFXIV',
-        shortSummary: 'IL 660, Crit +108, SkSpd +75',
+        shortSummary: 'ilvl 660, Crit +108, SkSpd +75',
         stats: {
           strength: 155,
           vitality: 165,
@@ -962,7 +963,7 @@ export const PRESET_GEAR_SETS: CharacterGearSet[] = [
         rarity: 'rare',
         icon: 'https://www.garlandtools.org/files/icons/item/54709.png',
         gameTag: 'FFXIV',
-        shortSummary: 'IL 660, Crit +108, Det +75',
+        shortSummary: 'ilvl 660, Crit +108, Det +75',
         stats: {
           strength: 155,
           vitality: 165,
@@ -1022,7 +1023,7 @@ export const PRESET_GEAR_SETS: CharacterGearSet[] = [
         rarity: 'rare',
         icon: 'https://www.garlandtools.org/files/icons/item/54709.png',
         gameTag: 'FFXIV',
-        shortSummary: 'IL 660, Crit +108, Direct Hit +75',
+        shortSummary: 'ilvl 660, Crit +108, Direct Hit +75',
         stats: {
           strength: 155,
           vitality: 165,
@@ -1069,17 +1070,17 @@ export const PRESET_GEAR_SETS: CharacterGearSet[] = [
     title: 'Vanguard Champion',
     avatarUrl: 'https://img2.finalfantasyxiv.com/f/6a3cf69a160ed720b4542a2a3a70ce2b_7a573cbc0cda3a3dfc1795cb3d9f7b23fc0.jpg',
     characterArtworkUrl: 'https://img2.finalfantasyxiv.com/f/6a3cf69a160ed720b4542a2a3a70ce2b_7a573cbc0cda3a3dfc1795cb3d9f7b23fl0.jpg',
-    averageItemLevel: 712,
+    averageItemLevel: 775,
     statsHud: {
-      hp: 1420,
-      mp: 390,
-      str: 85,
-      vit: 410,
-      dex: 425,
-      crit: 285,
-      directHit: 210,
-      det: 195,
-      skillSpeed: 110,
+      hp: 171450,
+      mp: 10000,
+      str: 390,
+      vit: 6040,
+      dex: 5785,
+      crit: 3280,
+      directHit: 2360,
+      det: 2490,
+      skillSpeed: 648,
     },
     slots: {
       head: {
@@ -1092,7 +1093,7 @@ export const PRESET_GEAR_SETS: CharacterGearSet[] = [
         rarity: 'rare',
         icon: 'https://www.garlandtools.org/files/icons/item/56764.png',
         gameTag: 'FFXIV',
-        shortSummary: 'IL 710, DEX +265, Crit +195',
+        shortSummary: 'ilvl 710, DEX +265, Crit +195',
         stats: { dexterity: 265, vitality: 280, criticalHit: 195, directHit: 135 },
         materiaSlots: 2,
         meldedMateria: [
@@ -1148,7 +1149,7 @@ export const PRESET_GEAR_SETS: CharacterGearSet[] = [
         rarity: 'rare',
         icon: 'https://www.garlandtools.org/files/icons/item/57149.png',
         gameTag: 'FFXIV',
-        shortSummary: 'IL 710, DEX +420, Crit +310',
+        shortSummary: 'ilvl 710, DEX +420, Crit +310',
         stats: { dexterity: 420, vitality: 440, criticalHit: 310, determination: 215 },
         materiaSlots: 2,
         meldedMateria: [
@@ -1187,7 +1188,7 @@ export const PRESET_GEAR_SETS: CharacterGearSet[] = [
         rarity: 'rare',
         icon: 'https://www.garlandtools.org/files/icons/item/56272.png',
         gameTag: 'FFXIV',
-        shortSummary: 'IL 720, DEX +287, Det +210',
+        shortSummary: 'ilvl 720, DEX +287, Det +210',
         stats: { dexterity: 287, vitality: 308, determination: 210, criticalHit: 145 },
         materiaSlots: 2,
         meldedMateria: [
@@ -1226,7 +1227,7 @@ export const PRESET_GEAR_SETS: CharacterGearSet[] = [
         rarity: 'rare',
         icon: 'https://www.garlandtools.org/files/icons/item/57636.png',
         gameTag: 'FFXIV',
-        shortSummary: 'IL 710, DEX +420, Direct Hit +310',
+        shortSummary: 'ilvl 710, DEX +420, Direct Hit +310',
         stats: { dexterity: 420, vitality: 440, directHit: 310, criticalHit: 215 },
         materiaSlots: 2,
         meldedMateria: [
@@ -1265,7 +1266,7 @@ export const PRESET_GEAR_SETS: CharacterGearSet[] = [
         rarity: 'rare',
         icon: 'https://www.garlandtools.org/files/icons/item/49769.png',
         gameTag: 'FFXIV',
-        shortSummary: 'IL 710, DEX +265, Crit +195',
+        shortSummary: 'ilvl 710, DEX +265, Crit +195',
         stats: { dexterity: 265, vitality: 280, criticalHit: 195, skillSpeed: 135 },
         materiaSlots: 2,
         meldedMateria: [
@@ -1304,7 +1305,7 @@ export const PRESET_GEAR_SETS: CharacterGearSet[] = [
         rarity: 'rare',
         icon: 'https://www.garlandtools.org/files/icons/item/37042.png',
         gameTag: 'FFXIV',
-        shortSummary: 'IL 720, DMG 174, DEX +335',
+        shortSummary: 'ilvl 720, DMG 174, DEX +335',
         damage: 174,
         stats: { dexterity: 335, vitality: 360, criticalHit: 245, directHit: 170 },
         materiaSlots: 2,
@@ -1345,7 +1346,7 @@ export const PRESET_GEAR_SETS: CharacterGearSet[] = [
         rarity: 'rare',
         icon: 'https://www.garlandtools.org/files/icons/item/55091.png',
         gameTag: 'FFXIV',
-        shortSummary: 'IL 710, DEX +200, Crit +145',
+        shortSummary: 'ilvl 710, DEX +200, Crit +145',
         stats: { dexterity: 200, vitality: 210, criticalHit: 145, directHit: 100 },
         materiaSlots: 2,
         meldedMateria: [
@@ -1383,7 +1384,7 @@ export const PRESET_GEAR_SETS: CharacterGearSet[] = [
         rarity: 'rare',
         icon: 'https://www.garlandtools.org/files/icons/item/55539.png',
         gameTag: 'FFXIV',
-        shortSummary: 'IL 710, DEX +200, Direct Hit +145',
+        shortSummary: 'ilvl 710, DEX +200, Direct Hit +145',
         stats: { dexterity: 200, vitality: 210, directHit: 145, determination: 100 },
         materiaSlots: 2,
         meldedMateria: [
@@ -1421,7 +1422,7 @@ export const PRESET_GEAR_SETS: CharacterGearSet[] = [
         rarity: 'rare',
         icon: 'https://www.garlandtools.org/files/icons/item/55892.png',
         gameTag: 'FFXIV',
-        shortSummary: 'IL 720, DEX +215, Crit +158',
+        shortSummary: 'ilvl 720, DEX +215, Crit +158',
         stats: { dexterity: 215, vitality: 230, criticalHit: 158, determination: 110 },
         materiaSlots: 2,
         meldedMateria: [
@@ -1459,7 +1460,7 @@ export const PRESET_GEAR_SETS: CharacterGearSet[] = [
         rarity: 'rare',
         icon: 'https://www.garlandtools.org/files/icons/item/54741.png',
         gameTag: 'FFXIV',
-        shortSummary: 'IL 710, DEX +200, Crit +145',
+        shortSummary: 'ilvl 710, DEX +200, Crit +145',
         stats: { dexterity: 200, vitality: 210, criticalHit: 145, directHit: 100 },
         materiaSlots: 2,
         meldedMateria: [
@@ -1497,7 +1498,7 @@ export const PRESET_GEAR_SETS: CharacterGearSet[] = [
         rarity: 'rare',
         icon: 'https://www.garlandtools.org/files/icons/item/54743.png',
         gameTag: 'FFXIV',
-        shortSummary: 'IL 720, DEX +215, Det +158',
+        shortSummary: 'ilvl 720, DEX +215, Det +158',
         stats: { dexterity: 215, vitality: 230, determination: 158, directHit: 110 },
         materiaSlots: 2,
         meldedMateria: [
@@ -1539,17 +1540,17 @@ export const PRESET_GEAR_SETS: CharacterGearSet[] = [
     title: 'Pictomancer of the Dawn',
     avatarUrl: 'https://img2.finalfantasyxiv.com/f/6a3cf69a160ed720b4542a2a3a70ce2b_7a573cbc0cda3a3dfc1795cb3d9f7b23fc0.jpg',
     characterArtworkUrl: 'https://img2.finalfantasyxiv.com/f/6a3cf69a160ed720b4542a2a3a70ce2b_7a573cbc0cda3a3dfc1795cb3d9f7b23fl0.jpg',
-    averageItemLevel: 715,
+    averageItemLevel: 775,
     statsHud: {
-      hp: 1350,
-      mp: 1000,
-      str: 45,
-      vit: 390,
-      int: 440,
-      crit: 295,
-      directHit: 225,
-      det: 190,
-      spellSpeed: 105,
+      hp: 156800,
+      mp: 10000,
+      str: 360,
+      vit: 5890,
+      int: 5740,
+      crit: 3220,
+      directHit: 2290,
+      det: 2440,
+      spellSpeed: 820,
     },
     slots: {
       head: {
@@ -1562,7 +1563,7 @@ export const PRESET_GEAR_SETS: CharacterGearSet[] = [
         rarity: 'rare',
         icon: 'https://www.garlandtools.org/files/icons/item/56760.png',
         gameTag: 'FFXIV',
-        shortSummary: 'IL 710, INT +265, Crit +195',
+        shortSummary: 'ilvl 710, INT +265, Crit +195',
         stats: { intelligence: 265, vitality: 280, criticalHit: 195, spellSpeed: 135 },
         materiaSlots: 2,
         meldedMateria: [
@@ -1600,7 +1601,7 @@ export const PRESET_GEAR_SETS: CharacterGearSet[] = [
         rarity: 'rare',
         icon: 'https://www.garlandtools.org/files/icons/item/57152.png',
         gameTag: 'FFXIV',
-        shortSummary: 'IL 720, INT +450, Crit +330',
+        shortSummary: 'ilvl 720, INT +450, Crit +330',
         stats: { intelligence: 450, vitality: 475, criticalHit: 330, directHit: 230 },
         materiaSlots: 2,
         meldedMateria: [
@@ -1638,7 +1639,7 @@ export const PRESET_GEAR_SETS: CharacterGearSet[] = [
         rarity: 'rare',
         icon: 'https://www.garlandtools.org/files/icons/item/56268.png',
         gameTag: 'FFXIV',
-        shortSummary: 'IL 710, INT +265, Det +195',
+        shortSummary: 'ilvl 710, INT +265, Det +195',
         stats: { intelligence: 265, vitality: 280, determination: 195, criticalHit: 135 },
         materiaSlots: 2,
         meldedMateria: [
@@ -1676,7 +1677,7 @@ export const PRESET_GEAR_SETS: CharacterGearSet[] = [
         rarity: 'rare',
         icon: 'https://www.garlandtools.org/files/icons/item/57638.png',
         gameTag: 'FFXIV',
-        shortSummary: 'IL 720, INT +450, Crit +330',
+        shortSummary: 'ilvl 720, INT +450, Crit +330',
         stats: { intelligence: 450, vitality: 475, criticalHit: 330, determination: 230 },
         materiaSlots: 2,
         meldedMateria: [
@@ -1714,7 +1715,7 @@ export const PRESET_GEAR_SETS: CharacterGearSet[] = [
         rarity: 'rare',
         icon: 'https://www.garlandtools.org/files/icons/item/49770.png',
         gameTag: 'FFXIV',
-        shortSummary: 'IL 710, INT +265, Direct Hit +195',
+        shortSummary: 'ilvl 710, INT +265, Direct Hit +195',
         stats: { intelligence: 265, vitality: 280, directHit: 195, criticalHit: 135 },
         materiaSlots: 2,
         meldedMateria: [
@@ -1752,7 +1753,7 @@ export const PRESET_GEAR_SETS: CharacterGearSet[] = [
         rarity: 'rare',
         icon: 'https://www.garlandtools.org/files/icons/item/37619.png',
         gameTag: 'FFXIV',
-        shortSummary: 'IL 710, Magic DMG 168, INT +315',
+        shortSummary: 'ilvl 710, Magic DMG 168, INT +315',
         damage: 168,
         stats: { intelligence: 315, vitality: 335, criticalHit: 230, directHit: 160 },
         materiaSlots: 2,
@@ -1808,7 +1809,7 @@ export const PRESET_GEAR_SETS: CharacterGearSet[] = [
         rarity: 'rare',
         icon: 'https://www.garlandtools.org/files/icons/item/55091.png',
         gameTag: 'FFXIV',
-        shortSummary: 'IL 710, INT +200, Crit +145',
+        shortSummary: 'ilvl 710, INT +200, Crit +145',
         stats: { intelligence: 200, vitality: 210, criticalHit: 145, spellSpeed: 100 },
         materiaSlots: 2,
         meldedMateria: [
@@ -1846,7 +1847,7 @@ export const PRESET_GEAR_SETS: CharacterGearSet[] = [
         rarity: 'rare',
         icon: 'https://www.garlandtools.org/files/icons/item/55539.png',
         gameTag: 'FFXIV',
-        shortSummary: 'IL 720, INT +215, Crit +158',
+        shortSummary: 'ilvl 720, INT +215, Crit +158',
         stats: { intelligence: 215, vitality: 230, criticalHit: 158, directHit: 110 },
         materiaSlots: 2,
         meldedMateria: [
@@ -1884,7 +1885,7 @@ export const PRESET_GEAR_SETS: CharacterGearSet[] = [
         rarity: 'rare',
         icon: 'https://www.garlandtools.org/files/icons/item/55892.png',
         gameTag: 'FFXIV',
-        shortSummary: 'IL 710, INT +200, Direct Hit +145',
+        shortSummary: 'ilvl 710, INT +200, Direct Hit +145',
         stats: { intelligence: 200, vitality: 210, directHit: 145, determination: 100 },
         materiaSlots: 2,
         meldedMateria: [
@@ -1922,7 +1923,7 @@ export const PRESET_GEAR_SETS: CharacterGearSet[] = [
         rarity: 'rare',
         icon: 'https://www.garlandtools.org/files/icons/item/54741.png',
         gameTag: 'FFXIV',
-        shortSummary: 'IL 710, INT +200, Crit +145',
+        shortSummary: 'ilvl 710, INT +200, Crit +145',
         stats: { intelligence: 200, vitality: 210, criticalHit: 145, directHit: 100 },
         materiaSlots: 2,
         meldedMateria: [
@@ -1960,7 +1961,7 @@ export const PRESET_GEAR_SETS: CharacterGearSet[] = [
         rarity: 'rare',
         icon: 'https://www.garlandtools.org/files/icons/item/54743.png',
         gameTag: 'FFXIV',
-        shortSummary: 'IL 720, INT +215, Det +158',
+        shortSummary: 'ilvl 720, INT +215, Det +158',
         stats: { intelligence: 215, vitality: 230, determination: 158, directHit: 110 },
         materiaSlots: 2,
         meldedMateria: [
@@ -2033,57 +2034,397 @@ export const JOB_SOUL_CRYSTAL_ICONS: Record<string, string> = {
   Pictomancer: 'https://xivapi.com/i/062000/062121.png',
 };
 
+export function getSlotMaxBiSItemLevel(slotKey: GearSlotKey): number {
+  return slotKey === 'main_hand' || slotKey === 'off_hand' ? 795 : 790;
+}
+
+export function inferGearItemLevel(
+  itemName: string,
+  rawIlvl?: number,
+  slotKey?: GearSlotKey,
+  jobLevel: number = 100
+): number {
+  const lower = (itemName || '').toLowerCase().trim();
+  if (slotKey === 'soul_crystal' || lower.startsWith('soul of the ')) {
+    return 1;
+  }
+
+  const isWeapon = slotKey === 'main_hand' || slotKey === 'off_hand';
+
+  // Exact Dawntrail & Endgame Set Item Levels
+  if (lower.includes('aac heavyweight') || lower.includes('heavyweight ')) {
+    return isWeapon ? 795 : 790;
+  }
+  if (lower.includes('augmented bygone brass')) return 790;
+  if (lower.includes('bygone brass')) return 780;
+  if (lower.includes("courtly lover")) return 770;
+  if (lower.includes('augmented historia')) return 760;
+  if (lower.includes('aac cruiserweight') || lower.includes('cruiserweight ') || lower.includes('babyface ')) {
+    return isWeapon ? 765 : 760;
+  }
+  if (lower.includes('historia')) return 750;
+  if (lower.includes('ceremonial')) return 740;
+  if (lower.includes('aac light-heavy') || lower.includes('light-heavy ') || lower.includes('dark horse ')) {
+    return isWeapon ? 735 : 730;
+  }
+  if (lower.includes('augmented quetzalli')) return 730;
+  if (lower.includes('quetzalli')) return 720;
+  if (lower.includes('archeo kingdom')) return 710;
+  if (lower.includes('neo kingdom') || lower.includes('epochal')) return 700;
+  if (lower.includes('augmented credendum')) return 660;
+  if (lower.includes('credendum')) return 650;
+  if (lower.includes('augmented cryptlurker')) return 530;
+  if (lower.includes('cryptlurker')) return 520;
+  if (lower.includes('augmented shire')) return 270;
+  if (lower.includes('shire ')) return 260;
+
+  if (rawIlvl && rawIlvl > 1 && rawIlvl !== 400 && rawIlvl !== 710) {
+    return rawIlvl;
+  }
+  if (rawIlvl === 710) {
+    return 710;
+  }
+  return jobLevel >= 100 ? 750 : 710;
+}
+
+export function inferGearSourceSummary(itemName: string, itemLevel: number, slotKey: GearSlotKey): string {
+  if (slotKey === 'soul_crystal') return 'Job Quest / Specialization Stone';
+  const lower = (itemName || '').toLowerCase();
+  if (lower.includes("courtly lover")) return 'Master Crafted (ilvl 770) / Market Board';
+  if (lower.includes('augmented bygone brass')) return 'Augmented Tomestone Exchange — Solution Nine (ilvl 790)';
+  if (lower.includes('bygone brass')) return 'Tomestone Exchange — Solution Nine (ilvl 780)';
+  if (lower.includes('heavyweight')) return `AAC Heavyweight Savage Raid (${slotKey === 'main_hand' ? 'ilvl 795' : 'ilvl 790'} BiS)`;
+  if (lower.includes('augmented historia')) return 'Augmented Historia Exchange — Solution Nine (ilvl 760)';
+  if (lower.includes('historia')) return 'Tomestone Exchange — Solution Nine (ilvl 750)';
+  if (lower.includes('cruiserweight')) return 'AAC Cruiserweight Savage Raid';
+  if (lower.includes('light-heavy')) return 'AAC Light-heavyweight Savage Raid';
+  if (itemLevel >= 790) return 'Savage Raid / Augmented Endgame BiS';
+  if (itemLevel === 780) return 'Tomestone Vendor — Solution Nine (X:8.6, Y:13.5)';
+  if (itemLevel === 770) return 'Master Crafted (HQ) / Market Board';
+  return 'Solution Nine Endgame Vendor / Duty';
+}
+
+export function generateDynamicUpgradesForGear(
+  slotKey: GearSlotKey,
+  currentItemName: string,
+  currentIlvl: number,
+  jobName: string
+): GearUpgradeOption[] {
+  if (slotKey === 'soul_crystal') return [];
+
+  const maxBiSIL = getSlotMaxBiSItemLevel(slotKey);
+  if (currentIlvl >= maxBiSIL) {
+    return [];
+  }
+
+  const jobLower = (jobName || 'Viper').toLowerCase();
+  const isWeapon = slotKey === 'main_hand' || slotKey === 'off_hand';
+
+  // Determine Primary Stat & Role Suffixes for Armor vs Accessories
+  let primaryStat = 'Strength';
+  let armorRole = 'Maiming';
+  let accessoryRole = 'Slaying';
+  let weaponType = 'Blade';
+
+  if (jobLower.includes('viper') || jobLower.includes('ninja') || jobLower === 'vpr' || jobLower === 'nin') {
+    primaryStat = 'Dexterity';
+    armorRole = 'Scouting';
+    accessoryRole = 'Aiming';
+    weaponType = jobLower.includes('ninja') || jobLower === 'nin' ? 'Daggers' : 'Twinfangs';
+  } else if (jobLower.includes('bard') || jobLower.includes('machinist') || jobLower.includes('dancer') || jobLower === 'brd' || jobLower === 'mch' || jobLower === 'dnc') {
+    primaryStat = 'Dexterity';
+    armorRole = 'Aiming';
+    accessoryRole = 'Aiming';
+    weaponType = jobLower.includes('bard') ? 'Cavalry Bow' : jobLower.includes('machinist') ? ' Pistol' : 'Chakrams';
+  } else if (jobLower.includes('paladin') || jobLower.includes('warrior') || jobLower.includes('dark') || jobLower.includes('gunbreaker')) {
+    primaryStat = 'Strength';
+    armorRole = 'Fending';
+    accessoryRole = 'Fending';
+    weaponType = jobLower.includes('paladin')
+      ? (slotKey === 'off_hand' ? 'Kite Shield' : 'Bastard Sword')
+      : jobLower.includes('warrior')
+      ? 'Labrys'
+      : jobLower.includes('dark')
+      ? 'Greatsword'
+      : 'Gunblade';
+  } else if (jobLower.includes('white') || jobLower.includes('scholar') || jobLower.includes('astrologian') || jobLower.includes('sage')) {
+    primaryStat = 'Mind';
+    armorRole = 'Healing';
+    accessoryRole = 'Healing';
+    weaponType = jobLower.includes('white')
+      ? 'Cane'
+      : jobLower.includes('scholar')
+      ? 'Codex'
+      : jobLower.includes('astrologian')
+      ? 'Planisphere'
+      : 'Milpreves';
+  } else if (jobLower.includes('black') || jobLower.includes('summoner') || jobLower.includes('red') || jobLower.includes('picto')) {
+    primaryStat = 'Intelligence';
+    armorRole = 'Casting';
+    accessoryRole = 'Casting';
+    weaponType = jobLower.includes('picto')
+      ? 'Roundbrush'
+      : jobLower.includes('red')
+      ? 'Rapier'
+      : jobLower.includes('summoner')
+      ? 'Index'
+      : 'Rod';
+  } else if (jobLower.includes('monk') || jobLower.includes('samurai') || jobLower === 'mnk' || jobLower === 'sam') {
+    primaryStat = 'Strength';
+    armorRole = 'Striking';
+    accessoryRole = 'Slaying';
+    weaponType = jobLower.includes('samurai') ? 'Tachi' : 'Cesti';
+  } else {
+    // Dragoon / Reaper
+    primaryStat = 'Strength';
+    armorRole = 'Maiming';
+    accessoryRole = 'Slaying';
+    weaponType = jobLower.includes('reaper') ? 'War Scythe' : 'Spear';
+  }
+
+  // Extract exact role suffix from current item name if present (e.g. "of Scouting", "of Aiming", "of Fending")
+  const roleMatch = (currentItemName || '').match(/of\s+(Fending|Maiming|Striking|Aiming|Scouting|Healing|Casting|Slaying)/i);
+  const isAccessory = ['ears', 'neck', 'wrists', 'right_ring', 'left_ring'].includes(slotKey);
+  const effectiveRoleSuffix = roleMatch ? roleMatch[1] : (isAccessory ? accessoryRole : armorRole);
+
+  const pieceMap: Record<GearSlotKey, string> = {
+    main_hand: weaponType,
+    off_hand: 'Kite Shield',
+    head: effectiveRoleSuffix === 'Scouting' || effectiveRoleSuffix === 'Aiming' ? 'Cap' : 'Helm',
+    body: effectiveRoleSuffix === 'Scouting' || effectiveRoleSuffix === 'Striking' ? 'Jacket' : 'Cuirass',
+    hands: effectiveRoleSuffix === 'Scouting' ? 'Clawtips' : 'Gauntlets',
+    legs: effectiveRoleSuffix === 'Scouting' ? 'Brais' : 'Breeches',
+    feet: 'Sabatons',
+    soul_crystal: 'Soul Crystal',
+    ears: 'Earrings',
+    neck: 'Choker',
+    wrists: 'Wristlet',
+    right_ring: 'Ring',
+    left_ring: 'Ring',
+  };
+
+  const pieceName = pieceMap[slotKey] || 'Gear';
+  const upgrades: GearUpgradeOption[] = [];
+
+  if (isWeapon) {
+    // Weapon Progression -> Max ilvl 795
+    if (currentIlvl < 770) {
+      upgrades.push({
+        targetItemName: `Courtly Lover's ${weaponType} (HQ)`,
+        targetItemLevel: 770,
+        targetRarity: 'rare',
+        tierCategory: 'Master Crafted',
+        statGains: [
+          { statName: primaryStat, gain: Math.max(20, Math.round((770 - currentIlvl) * 3.5)) },
+          { statName: 'Vitality', gain: Math.max(24, Math.round((770 - currentIlvl) * 4.2)) },
+          { statName: 'Critical Hit', gain: Math.max(12, Math.round((770 - currentIlvl) * 1.8)) },
+        ],
+        whereToGet: {
+          method: 'Master Crafter / Market Board',
+          location: 'Solution Nine / Market Board',
+          marketCost: '~350,000 Gil',
+          notes: 'Supports 5-materia pentamelding for immediate raid entry.',
+        },
+      });
+    }
+
+    if (currentIlvl < 780) {
+      upgrades.push({
+        targetItemName: `Bygone Brass ${weaponType}`,
+        targetItemLevel: 780,
+        targetRarity: 'rare',
+        tierCategory: 'Tomestone Exchange',
+        statGains: [
+          { statName: primaryStat, gain: Math.max(28, Math.round((780 - currentIlvl) * 3.6)) },
+          { statName: 'Vitality', gain: Math.max(34, Math.round((780 - currentIlvl) * 4.4)) },
+          { statName: 'Critical Hit', gain: Math.max(16, Math.round((780 - currentIlvl) * 1.9)) },
+        ],
+        whereToGet: {
+          method: 'Tomestone Weapon Exchange',
+          npcName: "Uah'shepya",
+          location: 'Solution Nine - Nexus Arcade (X:8.6, Y:13.5)',
+          currencyCost: '500 Capped Tomestones + 1x Heavyweight Tomestone',
+          notes: 'Base ilvl 780 weapon; can be augmented to ilvl 790.',
+        },
+      });
+    }
+
+    if (currentIlvl < 790) {
+      const baseWeaponName = currentItemName.toLowerCase().includes('bygone brass')
+        ? currentItemName.replace(/^Augmented\s+/i, '')
+        : `Bygone Brass ${weaponType}`;
+      upgrades.push({
+        targetItemName: `Augmented ${baseWeaponName}`,
+        targetItemLevel: 790,
+        targetRarity: 'rare',
+        tierCategory: 'Immediate Upgrade',
+        statGains: [
+          { statName: primaryStat, gain: Math.max(32, Math.round((790 - currentIlvl) * 3.6)) },
+          { statName: 'Vitality', gain: Math.max(38, Math.round((790 - currentIlvl) * 4.4)) },
+          { statName: 'Critical Hit', gain: Math.max(18, Math.round((790 - currentIlvl) * 1.9)) },
+        ],
+        whereToGet: {
+          method: 'Weapon Augmentation Vendor',
+          npcName: 'Thelen',
+          location: 'Solution Nine - Nexus Arcade (X:8.6, Y:13.4)',
+          currencyCost: `1x ${baseWeaponName} + 1x Augmentation Solvent`,
+          notes: 'Solvent drops from AAC Heavyweight M3S (Savage) or exchanges via Hunt/Alliance tokens.',
+        },
+      });
+    }
+
+    // Weapon BiS Cap: ilvl 795
+    if (currentIlvl < 795) {
+      upgrades.push({
+        targetItemName: `AAC Heavyweight ${weaponType} (BiS)`,
+        targetItemLevel: 795,
+        targetRarity: 'relic',
+        tierCategory: 'Savage Raid BiS',
+        statGains: [
+          { statName: primaryStat, gain: Math.max(18, Math.round((795 - currentIlvl) * 3.6)) },
+          { statName: 'Vitality', gain: Math.max(22, Math.round((795 - currentIlvl) * 4.4)) },
+          { statName: 'Critical Hit', gain: Math.max(11, Math.round((795 - currentIlvl) * 1.9)) },
+        ],
+        whereToGet: {
+          method: 'Savage Raid Weapon Coffer / Book Exchange',
+          dutyName: 'AAC Heavyweight M4S (Savage)',
+          npcName: 'Hhihwi',
+          location: 'Solution Nine - Nexus Arcade (X:8.7, Y:13.4)',
+          currencyCost: '8x AAC Illustrated: HW Edition IV',
+          notes: 'Peak ilvl 795 Weapon Best-in-Slot (+3 Weapon Damage & 2 Materia Sockets).',
+        },
+      });
+    }
+
+    return upgrades;
+  }
+
+  // Armor & Accessories Progression -> Max ilvl 790
+  const isMajorArmor = slotKey === 'body' || slotKey === 'legs';
+  const statMultiplier = isMajorArmor ? 3.6 : isAccessory ? 1.8 : 2.3;
+  const subStatMultiplier = isMajorArmor ? 1.85 : isAccessory ? 1.0 : 1.25;
+  const savageFloor = isAccessory
+    ? 'AAC Heavyweight M1S / M9S (Savage)'
+    : slotKey === 'legs'
+    ? 'AAC Heavyweight M3S / M11S (Savage)'
+    : slotKey === 'body'
+    ? 'AAC Heavyweight M4S / M12S (Savage)'
+    : 'AAC Heavyweight M2S / M10S (Savage)';
+  const bookPage = isAccessory ? '3x Page 1' : slotKey === 'legs' ? '6x Page 3' : slotKey === 'body' ? '6x Page 4' : '4x Page 2';
+  const tomestoneCost = isMajorArmor ? '825 Allagan Tomestones of Mnemonics' : isAccessory ? '375 Allagan Tomestones of Mnemonics' : '495 Allagan Tomestones of Mnemonics';
+  const augmentCatalyst = isAccessory ? 'Augmentation Glaze (M2S / M10S Savage)' : 'Augmentation Twine (M3S / M11S Savage)';
+
+  if (currentIlvl < 770) {
+    upgrades.push({
+      targetItemName: `Courtly Lover's ${pieceName} of ${effectiveRoleSuffix} (HQ)`,
+      targetItemLevel: 770,
+      targetRarity: 'rare',
+      tierCategory: 'Master Crafted',
+      statGains: [
+        { statName: primaryStat, gain: Math.max(14, Math.round((770 - currentIlvl) * statMultiplier)) },
+        { statName: 'Vitality', gain: Math.max(18, Math.round((770 - currentIlvl) * (statMultiplier * 1.22))) },
+        { statName: 'Critical Hit', gain: Math.max(10, Math.round((770 - currentIlvl) * subStatMultiplier)) },
+      ],
+      whereToGet: {
+        method: 'Master Crafter / Market Board',
+        location: 'Solution Nine / Market Board',
+        marketCost: '~180,000 Gil',
+        notes: 'Overmeldable up to 5 materia slots.',
+      },
+    });
+  }
+
+  if (currentIlvl < 780) {
+    upgrades.push({
+      targetItemName: `Bygone Brass ${pieceName} of ${effectiveRoleSuffix}`,
+      targetItemLevel: 780,
+      targetRarity: 'rare',
+      tierCategory: 'Tomestone Exchange',
+      statGains: [
+        { statName: primaryStat, gain: Math.max(16, Math.round((780 - currentIlvl) * statMultiplier)) },
+        { statName: 'Vitality', gain: Math.max(20, Math.round((780 - currentIlvl) * (statMultiplier * 1.22))) },
+        { statName: 'Critical Hit', gain: Math.max(10, Math.round((780 - currentIlvl) * subStatMultiplier)) },
+      ],
+      whereToGet: {
+        method: 'Tomestone Gear Vendor',
+        npcName: "Uah'shepya",
+        location: 'Solution Nine - Nexus Arcade (X:8.6, Y:13.5)',
+        currencyCost: tomestoneCost,
+        notes: 'Upgrades to ilvl 790 Augmented Bygone Brass via Thelen.',
+      },
+    });
+  }
+
+  if (currentIlvl < 790) {
+    const isCurrentBygone = (currentItemName || '').toLowerCase().includes('bygone brass');
+    const baseTomeName = isCurrentBygone
+      ? currentItemName.replace(/^Augmented\s+/i, '')
+      : `Bygone Brass ${pieceName} of ${effectiveRoleSuffix}`;
+
+    upgrades.push({
+      targetItemName: `Augmented ${baseTomeName}`,
+      targetItemLevel: 790,
+      targetRarity: 'rare',
+      tierCategory: isCurrentBygone ? 'Immediate Upgrade' : 'Tomestone Exchange',
+      statGains: [
+        { statName: primaryStat, gain: Math.max(18, Math.round((790 - currentIlvl) * statMultiplier)) },
+        { statName: 'Vitality', gain: Math.max(22, Math.round((790 - currentIlvl) * (statMultiplier * 1.22))) },
+        { statName: 'Direct Hit Rate', gain: Math.max(10, Math.round((790 - currentIlvl) * subStatMultiplier)) },
+      ],
+      whereToGet: {
+        method: 'Item Augmentation Vendor',
+        npcName: 'Thelen',
+        location: 'Solution Nine - Nexus Arcade (X:8.6, Y:13.4)',
+        currencyCost: `1x ${baseTomeName} + 1x ${augmentCatalyst}`,
+        notes: 'Peak ilvl 790 Augmented Tomestone gear; pairs with AAC Heavyweight Savage pieces for BiS.',
+      },
+    });
+
+    upgrades.push({
+      targetItemName: `AAC Heavyweight ${pieceName} of ${effectiveRoleSuffix} (BiS)`,
+      targetItemLevel: 790,
+      targetRarity: 'rare',
+      tierCategory: 'Savage Raid BiS',
+      statGains: [
+        { statName: primaryStat, gain: Math.max(18, Math.round((790 - currentIlvl) * statMultiplier)) },
+        { statName: 'Vitality', gain: Math.max(22, Math.round((790 - currentIlvl) * (statMultiplier * 1.22))) },
+        { statName: 'Critical Hit', gain: Math.max(10, Math.round((790 - currentIlvl) * subStatMultiplier)) },
+      ],
+      whereToGet: {
+        method: 'Savage Raid Coffer / Manifesto Exchange',
+        dutyName: savageFloor,
+        npcName: 'Hhihwi',
+        location: 'Solution Nine - Nexus Arcade (X:8.7, Y:13.4)',
+        currencyCost: `${bookPage} (AAC Illustrated: HW Edition)`,
+        notes: `Peak ilvl 790 Savage Raid Best-in-Slot for ${slotKey.replace('_', ' ')}.`,
+      },
+    });
+  }
+
+  return upgrades;
+}
+
 export function buildDynamicGearSetFromLodestone(character: LodestoneCharacter): CharacterGearSet {
-  const job = character.activeJob?.name || 'Monk';
+  const initialProfile = resolveJobProfile({
+    jobName: character.activeJob?.name,
+    soulCrystalName: character.equippedGear?.soul_crystal?.name,
+    mainHandName: character.equippedGear?.main_hand?.name,
+    fallbackRole: character.activeJob?.role,
+  });
+  const job = character.activeJob?.name ? initialProfile.name : 'Monk';
   const jobLower = job.toLowerCase();
   const charName = character.name || 'Warrior of Light';
 
   // Find the closest base archetype template
   let baseTemplate = PRESET_GEAR_SETS[1]; // default
-  if (jobLower.includes('paladin') || jobLower.includes('warrior') || jobLower.includes('dark') || jobLower.includes('gunbreaker') || jobLower.includes('tank')) {
+  if (initialProfile.role === 'tank') {
     baseTemplate = PRESET_GEAR_SETS[0]; // Tank/Paladin
-  } else if (jobLower.includes('picto') || jobLower.includes('mage') || jobLower.includes('summoner') || jobLower.includes('caster') || jobLower.includes('healer') || jobLower.includes('sage') || jobLower.includes('scholar') || jobLower.includes('astrologian')) {
+  } else if (initialProfile.role === 'magic_ranged' || initialProfile.role === 'healer') {
     baseTemplate = PRESET_GEAR_SETS[2]; // Caster/Pictomancer
   } else {
     baseTemplate = PRESET_GEAR_SETS[1]; // Viper/Melee/Monk
   }
 
-  const role: 'tank' | 'healer' | 'melee' | 'phys_ranged' | 'magic_ranged' =
-    character.activeJob?.role === 'tank'
-      ? 'tank'
-      : character.activeJob?.role === 'healer'
-      ? 'healer'
-      : character.activeJob?.role === 'magic_ranged'
-      ? 'magic_ranged'
-      : character.activeJob?.role === 'phys_ranged'
-      ? 'phys_ranged'
-      : 'melee';
-
-  const abbrMap: Record<string, string> = {
-    Viper: 'VPR',
-    Paladin: 'PLD',
-    Pictomancer: 'PCT',
-    'Dark Knight': 'DRK',
-    Warrior: 'WAR',
-    Gunbreaker: 'GNB',
-    'White Mage': 'WHM',
-    Scholar: 'SCH',
-    Astrologian: 'AST',
-    Sage: 'SGE',
-    Monk: 'MNK',
-    Dragoon: 'DRG',
-    Ninja: 'NIN',
-    Samurai: 'SAM',
-    Reaper: 'RPR',
-    Bard: 'BRD',
-    Machinist: 'MCH',
-    Dancer: 'DNC',
-    'Black Mage': 'BLM',
-    Summoner: 'SMN',
-    'Red Mage': 'RDM',
-  };
-
-  const jobAbbr = abbrMap[job] || job.substring(0, 3).toUpperCase();
   const photoUrl = character.portrait || character.avatar || 'https://img2.finalfantasyxiv.com/f/6a3cf69a160ed720b4542a2a3a70ce2b_7a573cbc0cda3a3dfc1795cb3d9f7b23fl0.jpg';
 
   const soulCrystalIcon = JOB_SOUL_CRYSTAL_ICONS[job] || 'https://xivapi.com/i/062000/062102.png';
@@ -2133,9 +2474,12 @@ export function buildDynamicGearSetFromLodestone(character: LodestoneCharacter):
         const finalIcon = (resolved && resolved.icon && !resolved.icon.includes('020000/020001.png'))
           ? resolved.icon
           : (directItem.icon && !directItem.icon.includes('files/icons/item/') ? directItem.icon : (rawId ? getSmartIconFallback(finalName, rawId) : SLOT_DEFAULT_ICONS[slotKey]));
-        const finalIlvl = (resolved && resolved.itemLevel && resolved.itemLevel > 1)
+        const candidateIlvl = (resolved && resolved.itemLevel && resolved.itemLevel > 1 && resolved.itemLevel !== 400 && resolved.itemLevel !== 710)
           ? resolved.itemLevel
-          : (directItem.itemLevel > 1 ? directItem.itemLevel : (character.activeJob?.level && character.activeJob.level >= 100 ? 750 : 710));
+          : directItem.itemLevel;
+        const finalIlvl = inferGearItemLevel(finalName, candidateIlvl, slotKey, character.activeJob?.level || 100);
+
+        const dynamicUpgrades = generateDynamicUpgradesForGear(slotKey, finalName, finalIlvl, job);
 
         slots[slotKey] = {
           ...directItem,
@@ -2145,9 +2489,11 @@ export function buildDynamicGearSetFromLodestone(character: LodestoneCharacter):
           slot: slotKey,
           icon: finalIcon,
           itemLevel: finalIlvl,
-          equipLevel: (resolved && resolved.equipLevel && resolved.equipLevel > 0) ? resolved.equipLevel : (directItem.equipLevel || character.activeJob?.level || 100),
+          equipLevel: slotKey === 'soul_crystal' ? 30 : ((resolved && resolved.equipLevel && resolved.equipLevel > 0) ? resolved.equipLevel : (directItem.equipLevel || character.activeJob?.level || 100)),
           rarity: (resolved && resolved.rarity as any) || directItem.rarity || 'rare',
-          shortSummary: `IL ${finalIlvl} • Live In-Game Loadout`,
+          sourceSummary: directItem.sourceSummary || inferGearSourceSummary(finalName, finalIlvl, slotKey),
+          shortSummary: slotKey === 'soul_crystal' ? `Soul Crystal • Lv ${character.activeJob?.level || 100}` : undefined,
+          upgrades: dynamicUpgrades,
         };
       } else if (rawEntry) {
         const rawId = Number(rawEntry.itemId ?? rawEntry.ItemId ?? rawEntry.id);
@@ -2158,13 +2504,16 @@ export function buildDynamicGearSetFromLodestone(character: LodestoneCharacter):
         const name = (resolved && resolved.name && !resolved.name.startsWith('Item #'))
           ? resolved.name
           : (rawEntry.name || rawEntry.itemName || (rawId ? `Item #${rawId}` : `${job} Gear`));
-        const itemLvl = (resolved && resolved.itemLevel && resolved.itemLevel > 1)
+        const candidateIlvl = (resolved && resolved.itemLevel && resolved.itemLevel > 1 && resolved.itemLevel !== 400 && resolved.itemLevel !== 710)
           ? resolved.itemLevel
-          : (Number(rawEntry.itemLevel ?? rawEntry.ItemLevel) || (character.activeJob?.level && character.activeJob.level >= 100 ? 750 : 710));
+          : Number(rawEntry.itemLevel ?? rawEntry.ItemLevel);
+        const itemLvl = inferGearItemLevel(name, candidateIlvl, slotKey, character.activeJob?.level || 100);
         const icon = (resolved && resolved.icon && !resolved.icon.includes('020000/020001.png'))
           ? resolved.icon
           : (rawEntry.icon || (rawId ? getSmartIconFallback(name, rawId) : SLOT_DEFAULT_ICONS[slotKey]));
         const isHQ = Boolean(rawEntry.isHQ || rawEntry.IsHQ);
+
+        const dynamicUpgrades = generateDynamicUpgradesForGear(slotKey, name, itemLvl, job);
 
         slots[slotKey] = {
           id: `live-${slotKey}-${rawId}`,
@@ -2173,19 +2522,20 @@ export function buildDynamicGearSetFromLodestone(character: LodestoneCharacter):
           slot: slotKey,
           slotLabel: slotKey.replace('_', ' ').toUpperCase(),
           itemLevel: itemLvl,
-          equipLevel: (resolved && resolved.equipLevel && resolved.equipLevel > 0) ? resolved.equipLevel : (character.activeJob?.level || 100),
+          equipLevel: slotKey === 'soul_crystal' ? 30 : ((resolved && resolved.equipLevel && resolved.equipLevel > 0) ? resolved.equipLevel : (character.activeJob?.level || 100)),
           rarity: (resolved && resolved.rarity as any) || 'rare',
           icon,
           isHQ,
           gameTag: 'FFXIV',
-          shortSummary: `IL ${itemLvl} • Live In-Game Loadout`,
-          upgrades: baseTemplate.slots[slotKey]?.upgrades || [],
+          sourceSummary: inferGearSourceSummary(name, itemLvl, slotKey),
+          shortSummary: slotKey === 'soul_crystal' ? `Soul Crystal • Lv ${character.activeJob?.level || 100}` : undefined,
+          upgrades: dynamicUpgrades,
         };
       }
     });
 
-    // Ensure soul crystal is present
-    if (!slots.soul_crystal) {
+    // Ensure soul crystal is present for combat jobs
+    if (!slots.soul_crystal && initialProfile.role !== 'crafter' && initialProfile.role !== 'gatherer') {
       slots.soul_crystal = {
         id: `${jobLower}-soul-crystal`,
         name: `Soul of the ${job}`,
@@ -2196,7 +2546,7 @@ export function buildDynamicGearSetFromLodestone(character: LodestoneCharacter):
         rarity: 'rare',
         icon: soulCrystalIcon,
         gameTag: 'FFXIV',
-        shortSummary: `Job Crystal: Master of the ${job}`,
+        shortSummary: `Soul Crystal • Lv ${character.activeJob?.level || 100}`,
         upgrades: [],
       };
     }
@@ -2209,86 +2559,86 @@ export function buildDynamicGearSetFromLodestone(character: LodestoneCharacter):
 
     slots.main_hand = {
       id: `${jobLower}-weapon`,
-      name: isMergood ? 'Augmented Shire Cesti' : baseTemplate.slots.main_hand?.name || `${job} Weapon`,
+      name: isMergood ? "Courtly Lover's Twinfangs" : baseTemplate.slots.main_hand?.name || `Courtly Lover's ${job} Arm`,
       slot: 'main_hand',
       slotLabel: 'Main Hand',
-      itemLevel: isMergood ? 270 : baseTemplate.slots.main_hand?.itemLevel || (level >= 100 ? 710 : level * 7),
+      itemLevel: isMergood ? 770 : baseTemplate.slots.main_hand?.itemLevel || (level >= 100 ? 770 : level * 7),
       equipLevel: level,
       rarity: 'rare',
-      icon: isMergood ? 'https://www.garlandtools.org/files/icons/item/31116.png' : (baseTemplate.slots.main_hand?.icon || SLOT_DEFAULT_ICONS.main_hand),
+      icon: isMergood ? 'https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F037000%2F037456_hr1.tex&format=png' : (baseTemplate.slots.main_hand?.icon || SLOT_DEFAULT_ICONS.main_hand),
       gameTag: 'FFXIV',
-      shortSummary: isMergood ? 'IL 270, STR +142, Crit +136' : `IL ${level >= 100 ? 710 : level * 7}, Primary Stat +280`,
-      upgrades: baseTemplate.slots.main_hand?.upgrades || [],
+      shortSummary: isMergood ? 'ilvl 770 • Patch 7.4 Mastercraft' : `ilvl ${level >= 100 ? 770 : level * 7}, Primary Stat +495`,
+      upgrades: generateDynamicUpgradesForGear('main_hand', isMergood ? "Courtly Lover's Twinfangs" : `Courtly Lover's ${job} Arm`, level >= 100 ? 770 : level * 7, job),
     };
 
     slots.head = {
       id: `${jobLower}-head`,
-      name: isMergood ? "Augmented Shire Pankratiast's Headband" : baseTemplate.slots.head?.name || "Archeo Kingdom Circlet",
+      name: isMergood ? 'Bygone Brass Cap of Scouting' : baseTemplate.slots.head?.name || 'Bygone Brass Headgear',
       slot: 'head',
       slotLabel: 'Head',
-      itemLevel: isMergood ? 270 : (level >= 100 ? 710 : level * 7),
+      itemLevel: isMergood ? 780 : (level >= 100 ? 780 : level * 7),
       equipLevel: level,
       rarity: 'rare',
-      icon: isMergood ? 'https://www.garlandtools.org/files/icons/item/40733.png' : (baseTemplate.slots.head?.icon || SLOT_DEFAULT_ICONS.head),
+      icon: isMergood ? 'https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F056000%2F056920_hr1.tex&format=png' : (baseTemplate.slots.head?.icon || SLOT_DEFAULT_ICONS.head),
       gameTag: 'FFXIV',
-      shortSummary: isMergood ? 'IL 270, STR +81, Crit +78' : 'IL 710, Primary +265, Crit +195',
-      upgrades: baseTemplate.slots.head?.upgrades || [],
+      shortSummary: 'ilvl 780 • Tomestones of Mnemonics',
+      upgrades: generateDynamicUpgradesForGear('head', isMergood ? 'Bygone Brass Cap of Scouting' : 'Bygone Brass Headgear', level >= 100 ? 780 : level * 7, job),
     };
 
     slots.body = {
       id: `${jobLower}-body`,
-      name: isMergood ? "Augmented Shire Pankratiast's Jacket" : baseTemplate.slots.body?.name || "Archeo Kingdom Gambison",
+      name: isMergood ? 'Bygone Brass Jacket of Scouting' : baseTemplate.slots.body?.name || 'Bygone Brass Cuirass',
       slot: 'body',
       slotLabel: 'Body',
-      itemLevel: isMergood ? 270 : (level >= 100 ? 710 : level * 7),
+      itemLevel: isMergood ? 780 : (level >= 100 ? 780 : level * 7),
       equipLevel: level,
       rarity: 'rare',
-      icon: isMergood ? 'https://www.garlandtools.org/files/icons/item/43311.png' : (baseTemplate.slots.body?.icon || SLOT_DEFAULT_ICONS.body),
+      icon: isMergood ? 'https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F057000%2F057340_hr1.tex&format=png' : (baseTemplate.slots.body?.icon || SLOT_DEFAULT_ICONS.body),
       gameTag: 'FFXIV',
-      shortSummary: isMergood ? 'IL 270, STR +132, Det +124' : 'IL 710, Primary +420, Crit +310',
-      upgrades: baseTemplate.slots.body?.upgrades || [],
+      shortSummary: 'ilvl 780 • Tomestones of Mnemonics',
+      upgrades: generateDynamicUpgradesForGear('body', isMergood ? 'Bygone Brass Jacket of Scouting' : 'Bygone Brass Cuirass', level >= 100 ? 780 : level * 7, job),
     };
 
     slots.hands = {
       id: `${jobLower}-hands`,
-      name: isMergood ? "Augmented Shire Pankratiast's Gloves" : baseTemplate.slots.hands?.name || "Quetzalli Gloves",
+      name: isMergood ? 'Bygone Brass Clawtips of Scouting' : baseTemplate.slots.hands?.name || 'Bygone Brass Gauntlets',
       slot: 'hands',
       slotLabel: 'Hands',
-      itemLevel: isMergood ? 270 : (level >= 100 ? 720 : level * 7),
+      itemLevel: isMergood ? 780 : (level >= 100 ? 780 : level * 7),
       equipLevel: level,
       rarity: 'rare',
-      icon: isMergood ? 'https://www.garlandtools.org/files/icons/item/44482.png' : (baseTemplate.slots.hands?.icon || SLOT_DEFAULT_ICONS.hands),
+      icon: isMergood ? 'https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F056000%2F056423_hr1.tex&format=png' : (baseTemplate.slots.hands?.icon || SLOT_DEFAULT_ICONS.hands),
       gameTag: 'FFXIV',
-      shortSummary: isMergood ? 'IL 270, STR +81, Direct Hit +78' : 'IL 720, Primary +287, Det +210',
-      upgrades: baseTemplate.slots.hands?.upgrades || [],
+      shortSummary: 'ilvl 780 • Tomestones of Mnemonics',
+      upgrades: generateDynamicUpgradesForGear('hands', isMergood ? 'Bygone Brass Clawtips of Scouting' : 'Bygone Brass Gauntlets', level >= 100 ? 780 : level * 7, job),
     };
 
     slots.legs = {
       id: `${jobLower}-legs`,
-      name: isMergood ? "Augmented Shire Pankratiast's Hose" : baseTemplate.slots.legs?.name || "Archeo Kingdom Hose",
+      name: isMergood ? 'Bygone Brass Brais of Scouting' : baseTemplate.slots.legs?.name || 'Bygone Brass Brais',
       slot: 'legs',
       slotLabel: 'Legs',
-      itemLevel: isMergood ? 270 : (level >= 100 ? 710 : level * 7),
+      itemLevel: isMergood ? 780 : (level >= 100 ? 780 : level * 7),
       equipLevel: level,
       rarity: 'rare',
-      icon: isMergood ? 'https://www.garlandtools.org/files/icons/item/45839.png' : (baseTemplate.slots.legs?.icon || SLOT_DEFAULT_ICONS.legs),
+      icon: isMergood ? 'https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F057000%2F057442_hr1.tex&format=png' : (baseTemplate.slots.legs?.icon || SLOT_DEFAULT_ICONS.legs),
       gameTag: 'FFXIV',
-      shortSummary: isMergood ? 'IL 270, STR +132, Crit +128' : 'IL 710, Primary +420, Det +215',
-      upgrades: baseTemplate.slots.legs?.upgrades || [],
+      shortSummary: 'ilvl 780 • Tomestones of Mnemonics',
+      upgrades: generateDynamicUpgradesForGear('legs', isMergood ? 'Bygone Brass Brais of Scouting' : 'Bygone Brass Brais', level >= 100 ? 780 : level * 7, job),
     };
 
     slots.feet = {
       id: `${jobLower}-feet`,
-      name: isMergood ? "Augmented Shire Pankratiast's Boots" : baseTemplate.slots.feet?.name || "Archeo Kingdom Boots",
+      name: isMergood ? 'Bygone Brass Sabatons of Scouting' : baseTemplate.slots.feet?.name || 'Bygone Brass Sabatons',
       slot: 'feet',
       slotLabel: 'Feet',
-      itemLevel: isMergood ? 270 : (level >= 100 ? 710 : level * 7),
+      itemLevel: isMergood ? 780 : (level >= 100 ? 780 : level * 7),
       equipLevel: level,
       rarity: 'rare',
-      icon: isMergood ? 'https://www.garlandtools.org/files/icons/item/46655.png' : (baseTemplate.slots.feet?.icon || SLOT_DEFAULT_ICONS.feet),
+      icon: isMergood ? 'https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F057000%2F057933_hr1.tex&format=png' : (baseTemplate.slots.feet?.icon || SLOT_DEFAULT_ICONS.feet),
       gameTag: 'FFXIV',
-      shortSummary: isMergood ? 'IL 270, STR +81, Crit +78' : 'IL 710, Primary +265, Crit +195',
-      upgrades: baseTemplate.slots.feet?.upgrades || [],
+      shortSummary: 'ilvl 780 • Tomestones of Mnemonics',
+      upgrades: generateDynamicUpgradesForGear('feet', isMergood ? 'Bygone Brass Sabatons of Scouting' : 'Bygone Brass Sabatons', level >= 100 ? 780 : level * 7, job),
     };
 
     slots.soul_crystal = {
@@ -2301,87 +2651,87 @@ export function buildDynamicGearSetFromLodestone(character: LodestoneCharacter):
       rarity: 'rare',
       icon: soulCrystalIcon,
       gameTag: 'FFXIV',
-      shortSummary: `Job Crystal: Master of the ${job}`,
+      shortSummary: `Soul Crystal • Lv ${character.activeJob?.level || 100}`,
       upgrades: [],
     };
 
     slots.ears = {
       id: `${jobLower}-ears`,
-      name: isMergood ? "Augmented Shire Pankratiast's Earring" : baseTemplate.slots.ears?.name || "Archeo Kingdom Earring",
+      name: isMergood ? "Courtly Lover's Earrings of Aiming" : baseTemplate.slots.ears?.name || "Courtly Lover's Earrings",
       slot: 'ears',
       slotLabel: 'Earrings',
-      itemLevel: isMergood ? 270 : (level >= 100 ? 710 : level * 7),
+      itemLevel: isMergood ? 770 : (level >= 100 ? 770 : level * 7),
       equipLevel: level,
       rarity: 'rare',
-      icon: isMergood ? 'https://www.garlandtools.org/files/icons/item/55378.png' : (baseTemplate.slots.ears?.icon || SLOT_DEFAULT_ICONS.ears),
+      icon: isMergood ? 'https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F055000%2F055565_hr1.tex&format=png' : (baseTemplate.slots.ears?.icon || SLOT_DEFAULT_ICONS.ears),
       gameTag: 'FFXIV',
-      shortSummary: isMergood ? 'IL 270, STR +61, Crit +58' : 'IL 710, Primary +198, Crit +146',
-      upgrades: baseTemplate.slots.ears?.upgrades || [],
+      shortSummary: 'ilvl 770 • Patch 7.4 Mastercraft',
+      upgrades: generateDynamicUpgradesForGear('ears', isMergood ? "Courtly Lover's Earrings of Aiming" : "Courtly Lover's Earrings", level >= 100 ? 770 : level * 7, job),
     };
 
     slots.neck = {
       id: `${jobLower}-neck`,
-      name: isMergood ? "Augmented Shire Pankratiast's Choker" : baseTemplate.slots.neck?.name || "Quetzalli Choker",
+      name: isMergood ? "Courtly Lover's Choker of Aiming" : baseTemplate.slots.neck?.name || "Courtly Lover's Choker",
       slot: 'neck',
       slotLabel: 'Necklace',
-      itemLevel: isMergood ? 270 : (level >= 100 ? 720 : level * 7),
+      itemLevel: isMergood ? 770 : (level >= 100 ? 770 : level * 7),
       equipLevel: level,
       rarity: 'rare',
-      icon: isMergood ? 'https://www.garlandtools.org/files/icons/item/54954.png' : (baseTemplate.slots.neck?.icon || SLOT_DEFAULT_ICONS.neck),
+      icon: isMergood ? 'https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F055000%2F055110_hr1.tex&format=png' : (baseTemplate.slots.neck?.icon || SLOT_DEFAULT_ICONS.neck),
       gameTag: 'FFXIV',
-      shortSummary: isMergood ? 'IL 270, STR +61, Det +58' : 'IL 720, Primary +215, Crit +155',
-      upgrades: baseTemplate.slots.neck?.upgrades || [],
+      shortSummary: 'ilvl 770 • Patch 7.4 Mastercraft',
+      upgrades: generateDynamicUpgradesForGear('neck', isMergood ? "Courtly Lover's Choker of Aiming" : "Courtly Lover's Choker", level >= 100 ? 770 : level * 7, job),
     };
 
     slots.wrists = {
       id: `${jobLower}-wrists`,
-      name: isMergood ? "Augmented Shire Pankratiast's Bracelets" : baseTemplate.slots.wrists?.name || "Archeo Kingdom Wristband",
+      name: isMergood ? "Courtly Lover's Wristlet of Aiming" : baseTemplate.slots.wrists?.name || "Courtly Lover's Wristlet",
       slot: 'wrists',
       slotLabel: 'Bracelets',
-      itemLevel: isMergood ? 270 : (level >= 100 ? 710 : level * 7),
+      itemLevel: isMergood ? 770 : (level >= 100 ? 770 : level * 7),
       equipLevel: level,
       rarity: 'rare',
-      icon: isMergood ? 'https://www.garlandtools.org/files/icons/item/55755.png' : (baseTemplate.slots.wrists?.icon || SLOT_DEFAULT_ICONS.wrists),
+      icon: isMergood ? 'https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F055000%2F055908_hr1.tex&format=png' : (baseTemplate.slots.wrists?.icon || SLOT_DEFAULT_ICONS.wrists),
       gameTag: 'FFXIV',
-      shortSummary: isMergood ? 'IL 270, STR +61, Direct Hit +58' : 'IL 710, Primary +198, Det +146',
-      upgrades: baseTemplate.slots.wrists?.upgrades || [],
+      shortSummary: 'ilvl 770 • Patch 7.4 Mastercraft',
+      upgrades: generateDynamicUpgradesForGear('wrists', isMergood ? "Courtly Lover's Wristlet of Aiming" : "Courtly Lover's Wristlet", level >= 100 ? 770 : level * 7, job),
     };
 
     slots.right_ring = {
       id: `${jobLower}-right-ring`,
-      name: isMergood ? "Augmented Shire Pankratiast's Ring" : baseTemplate.slots.right_ring?.name || "Archeo Kingdom Ring",
+      name: isMergood ? "Courtly Lover's Ring of Aiming" : baseTemplate.slots.right_ring?.name || "Courtly Lover's Ring",
       slot: 'right_ring',
       slotLabel: 'Right Ring',
-      itemLevel: isMergood ? 270 : (level >= 100 ? 710 : level * 7),
+      itemLevel: isMergood ? 770 : (level >= 100 ? 770 : level * 7),
       equipLevel: level,
       rarity: 'rare',
-      icon: isMergood ? 'https://www.garlandtools.org/files/icons/item/54605.png' : (baseTemplate.slots.right_ring?.icon || SLOT_DEFAULT_ICONS.right_ring),
+      icon: isMergood ? 'https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F054000%2F054761_hr1.tex&format=png' : (baseTemplate.slots.right_ring?.icon || SLOT_DEFAULT_ICONS.right_ring),
       gameTag: 'FFXIV',
-      shortSummary: isMergood ? 'IL 270, STR +61, Crit +58' : 'IL 710, Primary +198, Crit +146',
-      upgrades: baseTemplate.slots.right_ring?.upgrades || [],
+      shortSummary: 'ilvl 770 • Patch 7.4 Mastercraft',
+      upgrades: generateDynamicUpgradesForGear('right_ring', isMergood ? "Courtly Lover's Ring of Aiming" : "Courtly Lover's Ring", level >= 100 ? 770 : level * 7, job),
     };
 
     slots.left_ring = {
       id: `${jobLower}-left-ring`,
-      name: isMergood ? "Shire Pankratiast's Ring" : baseTemplate.slots.left_ring?.name || "Quetzalli Ring",
+      name: isMergood ? "Courtly Lover's Ring of Aiming" : baseTemplate.slots.left_ring?.name || 'Bygone Brass Ring',
       slot: 'left_ring',
       slotLabel: 'Left Ring',
-      itemLevel: isMergood ? 260 : (level >= 100 ? 720 : level * 7),
+      itemLevel: isMergood ? 770 : (level >= 100 ? 780 : level * 7),
       equipLevel: level,
       rarity: 'rare',
-      icon: isMergood ? 'https://www.garlandtools.org/files/icons/item/54605.png' : (baseTemplate.slots.left_ring?.icon || SLOT_DEFAULT_ICONS.left_ring),
+      icon: isMergood ? 'https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F054000%2F054761_hr1.tex&format=png' : (baseTemplate.slots.left_ring?.icon || SLOT_DEFAULT_ICONS.left_ring),
       gameTag: 'FFXIV',
-      shortSummary: isMergood ? 'IL 260, STR +56, Det +54' : 'IL 720, Primary +215, Det +155',
-      upgrades: baseTemplate.slots.left_ring?.upgrades || [],
+      shortSummary: isMergood ? 'ilvl 770 • Patch 7.4 Mastercraft' : 'ilvl 780 • Tomestones of Mnemonics',
+      upgrades: generateDynamicUpgradesForGear('left_ring', isMergood ? "Courtly Lover's Ring of Aiming" : 'Bygone Brass Ring', level >= 100 ? 770 : level * 7, job),
     };
 
     if (jobLower.includes('paladin')) {
       slots.off_hand = {
         id: 'pld-shield',
-        name: 'Augmented Radiant Kite Shield',
+        name: "Courtly Lover's Shield",
         slot: 'off_hand',
         slotLabel: 'Off Hand',
-        itemLevel: level >= 100 ? 710 : 660,
+        itemLevel: level >= 100 ? 770 : 660,
         equipLevel: level,
         rarity: 'rare',
         icon: SLOT_DEFAULT_ICONS.off_hand,
@@ -2392,27 +2742,96 @@ export function buildDynamicGearSetFromLodestone(character: LodestoneCharacter):
     }
   }
 
+  const resolvedProfile = resolveJobProfile({
+    jobName: character.activeJob?.name || job,
+    soulCrystalName: slots.soul_crystal?.name,
+    mainHandName: slots.main_hand?.name,
+    fallbackRole: character.activeJob?.role,
+  });
+  const role = resolvedProfile.role;
+  const jobAbbr = resolvedProfile.abbr;
+
   // Calculate dynamic average item level
   const nonCrystalSlots = Object.entries(slots).filter(([key, s]) => key !== 'soul_crystal' && Boolean(s && s.itemLevel && s.itemLevel > 1));
   const avgIL = nonCrystalSlots.length > 0
     ? Math.round(nonCrystalSlots.reduce((sum, [, s]) => sum + (s?.itemLevel || 0), 0) / nonCrystalSlots.length)
     : (baseTemplate.averageItemLevel || 715);
 
-  const statsHud = character.stats ? {
-    hp: character.stats.hp || 145000,
-    mp: character.stats.mp || 10000,
-    str: character.stats.str || 4200,
-    vit: character.stats.vit || 4600,
-    crit: character.stats.crit || 2800,
-    directHit: character.stats.directHit || 1950,
-    det: character.stats.det || 2400,
-    skillSpeed: character.stats.skillSpeed || 980,
-  } : { ...baseTemplate.statsHud };
+  const activeLv = character.activeJob?.level || 100;
+  const usesDex =
+    resolvedProfile.statCategory === 'phys_ranged' ||
+    resolvedProfile.statCategory === 'melee_dex';
+  const usesInt = resolvedProfile.statCategory === 'caster';
+  const usesMnd = resolvedProfile.statCategory === 'healer';
+  const isTank = resolvedProfile.statCategory === 'tank';
+  const isHealer = resolvedProfile.statCategory === 'healer';
+  const isCrafter = resolvedProfile.statCategory === 'crafter';
+  const isGatherer = resolvedProfile.statCategory === 'gatherer';
+
+  const ilScale = avgIL >= 700 ? Math.max(0.9, avgIL / 775) : Math.max(0.25, avgIL / 775);
+  const lvScale = activeLv >= 100 ? 1 : Math.max(0.2, activeLv / 100);
+  const combinedScale = ilScale * lvScale;
+
+  const computedDefaultStats = {
+    hp: Math.round((isTank ? 248500 : isHealer || usesInt ? 156800 : 171450) * combinedScale),
+    mp: 10000,
+    str: Math.round((usesDex || usesInt || usesMnd ? 390 : 5785) * combinedScale),
+    dex: usesDex ? Math.round(5785 * combinedScale) : undefined,
+    int: usesInt ? Math.round(5740 * combinedScale) : undefined,
+    mnd: usesMnd ? Math.round(5740 * combinedScale) : undefined,
+    vit: Math.round((isTank ? 6620 : 6040) * combinedScale),
+    crit: Math.round(3280 * combinedScale),
+    directHit: Math.round((isHealer ? 1120 : 2360) * combinedScale),
+    det: Math.round(2490 * combinedScale),
+    tenacity: isTank ? Math.round(1420 * combinedScale) : undefined,
+    spellSpeed: usesInt || isHealer ? Math.round(820 * combinedScale) : undefined,
+    skillSpeed: !usesInt && !isHealer && !isTank && !isCrafter && !isGatherer ? Math.round(648 * combinedScale) : undefined,
+    piety: isHealer ? Math.round(1180 * combinedScale) : undefined,
+    cp: isCrafter ? Math.round(615 * lvScale) : undefined,
+    craftsmanship: isCrafter ? Math.round(5280 * combinedScale) : undefined,
+    control: isCrafter ? Math.round(4960 * combinedScale) : undefined,
+    gp: isGatherer ? Math.round(940 * lvScale) : undefined,
+    gathering: isGatherer ? Math.round(4850 * combinedScale) : undefined,
+    perception: isGatherer ? Math.round(4720 * combinedScale) : undefined,
+  };
+
+  const hasValidLiveStats =
+    Boolean(character.stats) &&
+    (activeLv < 90 ||
+      (character.stats?.hp || 0) >= 20000 ||
+      (character.stats?.cp || 0) >= 200 ||
+      (character.stats?.gp || 0) >= 200);
+
+  const liveStats = character.stats as any;
+  const statsHud = hasValidLiveStats && liveStats
+    ? {
+        hp: liveStats.hp || computedDefaultStats.hp,
+        mp: liveStats.mp || 10000,
+        str: liveStats.str || computedDefaultStats.str,
+        dex: liveStats.dex || computedDefaultStats.dex,
+        int: liveStats.int || computedDefaultStats.int,
+        mnd: liveStats.mnd || computedDefaultStats.mnd,
+        vit: liveStats.vit || computedDefaultStats.vit,
+        crit: liveStats.crit || computedDefaultStats.crit,
+        directHit: liveStats.directHit || computedDefaultStats.directHit,
+        det: liveStats.det || computedDefaultStats.det,
+        tenacity: liveStats.tenacity || computedDefaultStats.tenacity,
+        spellSpeed: liveStats.spellSpeed || computedDefaultStats.spellSpeed,
+        skillSpeed: liveStats.skillSpeed || computedDefaultStats.skillSpeed,
+        piety: liveStats.piety || computedDefaultStats.piety,
+        cp: liveStats.cp || computedDefaultStats.cp,
+        craftsmanship: liveStats.craftsmanship || computedDefaultStats.craftsmanship,
+        control: liveStats.control || computedDefaultStats.control,
+        gp: liveStats.gp || computedDefaultStats.gp,
+        gathering: liveStats.gathering || computedDefaultStats.gathering,
+        perception: liveStats.perception || computedDefaultStats.perception,
+      }
+    : computedDefaultStats;
 
   return {
     id: `lodestone-${character.id || 'active'}`,
     characterName: charName,
-    job,
+    job: resolvedProfile.name,
     jobAbbr,
     role,
     level: character.activeJob?.level || 100,

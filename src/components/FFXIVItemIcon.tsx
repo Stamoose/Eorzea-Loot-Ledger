@@ -9,6 +9,7 @@ import {
   FlaskConical,
   Gem,
   Swords,
+  Sword,
   Crown,
   Shirt,
   Footprints,
@@ -16,13 +17,28 @@ import {
   Layers,
   Crosshair,
   Wand2,
+  PawPrint,
+  Music,
+  BookOpen,
 } from 'lucide-react';
-import { ItemCategory } from '../types/ffxiv';
+import { FFXIVItem, ItemCategory } from '../types/ffxiv';
 import { FFXIV_DATABASE } from '../data/ffxivDatabase';
+
+const FFXIV_DB_BY_ID = new Map<number, FFXIVItem>();
+const FFXIV_DB_BY_NAME = new Map<string, FFXIVItem>();
+for (const entry of FFXIV_DATABASE) {
+  if (entry.id && !FFXIV_DB_BY_ID.has(entry.id)) {
+    FFXIV_DB_BY_ID.set(entry.id, entry);
+  }
+  const lower = entry.name?.trim().toLowerCase();
+  if (lower && !FFXIV_DB_BY_NAME.has(lower)) {
+    FFXIV_DB_BY_NAME.set(lower, entry);
+  }
+}
 
 // In-memory cache for dynamic icon resolutions
 const dynamicIconCache = new Map<string, string>();
-const pendingIconRequests = new Set<string>();
+const inflightIconLookups = new Map<string, Promise<string | null>>();
 const permanentlyFailedIconUrls = new Set<string>();
 
 interface FFXIVItemIconProps {
@@ -30,32 +46,52 @@ interface FFXIVItemIconProps {
   name: string;
   itemId?: number;
   category?: ItemCategory;
+  collectibleCategory?: string;
+  gearSlot?: string;
+  deferSelfLookup?: boolean;
   isHQ?: boolean;
   className?: string;
   sizeClassName?: string;
+  borderClassName?: string;
   showHQBadge?: boolean;
 }
 
-// Convert GarlandTools / XIVAPI URLs back and forth for multi-CDN resilience
-function getAlternateCdnUrl(url: string): string | null {
+// Extract numeric FFXIV icon ID from XIVAPI v2, XIVAPI v1, GarlandTools, or /api/icon URLs
+function extractIconId(url: string): string | null {
   if (!url) return null;
-  
-  // If it is XIVAPI: e.g. https://xivapi.com/i/022000/022001.png -> https://www.garlandtools.org/files/icons/item/22001.png
-  const xivMatch = url.match(/\/i\/\d{6}\/0*(\d+)\.png/);
-  if (xivMatch && xivMatch[1]) {
-    return `https://www.garlandtools.org/files/icons/item/${xivMatch[1]}.png`;
-  }
+  const v2Match = url.match(/ui(?:%2F|\/)icon(?:%2F|\/)\d{6}(?:%2F|\/)0*(\d+)(?:_hr1)?\.tex/i);
+  if (v2Match && v2Match[1]) return v2Match[1];
 
-  // If it is GarlandTools: e.g. https://www.garlandtools.org/files/icons/item/22001.png -> https://xivapi.com/i/022000/022001.png
-  const gtMatch = url.match(/\/files\/icons\/item\/(\d+)\.png/);
-  if (gtMatch && gtMatch[1]) {
-    const iconNum = parseInt(gtMatch[1], 10);
-    const folder = String(Math.floor(iconNum / 1000) * 1000).padStart(6, '0');
-    const file = String(iconNum).padStart(6, '0');
-    return `https://xivapi.com/i/${folder}/${file}.png`;
-  }
+  const v1Match = url.match(/\/i\/\d{6}\/0*(\d+)\.png/i);
+  if (v1Match && v1Match[1]) return v1Match[1];
+
+  const gtMatch = url.match(/\/files\/icons\/item\/(?:t\/)?(\d+)\.png/i);
+  if (gtMatch && gtMatch[1]) return gtMatch[1];
+
+  const proxyMatch = url.match(/\/api\/icon\?(?:[^#]*&)?id=(\d+)/i);
+  if (proxyMatch && proxyMatch[1]) return proxyMatch[1];
 
   return null;
+}
+
+// Build an ordered list of fallback CDN + same-origin proxy URLs for an FFXIV icon
+function buildFallbackChain(url: string): string[] {
+  const iconNumStr = extractIconId(url);
+  if (!iconNumStr) return [];
+  const iconNum = parseInt(iconNumStr, 10);
+  if (isNaN(iconNum) || iconNum <= 0) return [];
+  const folder = String(Math.floor(iconNum / 1000) * 1000).padStart(6, '0');
+  const padded = String(iconNum).padStart(6, '0');
+
+  const candidates = [
+    `https://v2.xivapi.com/api/asset?path=${encodeURIComponent(`ui/icon/${folder}/${padded}_hr1.tex`)}&format=png`,
+    `/api/icon?id=${iconNum}`,
+    `https://v2.xivapi.com/api/asset?path=${encodeURIComponent(`ui/icon/${folder}/${padded}.tex`)}&format=png`,
+    `https://xivapi.com/i/${folder}/${padded}.png`,
+    `https://www.garlandtools.org/files/icons/item/${iconNum}.png`,
+  ];
+
+  return candidates.filter((c) => c !== url);
 }
 
 export const FFXIVItemIcon: React.FC<FFXIVItemIconProps> = React.memo(({
@@ -63,83 +99,117 @@ export const FFXIVItemIcon: React.FC<FFXIVItemIconProps> = React.memo(({
   name,
   itemId,
   category,
+  collectibleCategory,
+  gearSlot,
+  deferSelfLookup = false,
   isHQ = false,
   className = '',
   sizeClassName = 'w-12 h-12',
+  borderClassName,
   showHQBadge = true,
 }) => {
-  const [triedAltCdn, setTriedAltCdn] = useState(false);
+  const [fallbackQueue, setFallbackQueue] = useState<string[]>([]);
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const [dynamicIcon, setDynamicIcon] = useState<string | null>(null);
 
-  // 1. Check if item exists in curated database - prioritize exact name match
+  // 1. Check if item exists in curated database - prioritize exact itemId match, then exact name match
   const hasSpecificName = name && name.trim() !== '' && !name.startsWith('Item #');
-  const dbMatch = hasSpecificName
-    ? FFXIV_DATABASE.find((i) => i.name.toLowerCase() === name.toLowerCase())
-    : itemId
-    ? FFXIV_DATABASE.find((i) => i.id === itemId)
-    : null;
+  const dbMatch = (itemId ? FFXIV_DB_BY_ID.get(itemId) : undefined)
+    || (hasSpecificName ? FFXIV_DB_BY_NAME.get(name.trim().toLowerCase()) : undefined)
+    || null;
 
-  // Detect corrupted, generic UI icons (060000 series are UI/crafting actions), mismatched ore icons or broken legacy icon textures
+  // Detect corrupted, generic UI icons (060000-064000 are UI/crafting actions), or known legacy placeholder icons
   const isSuspectIcon =
     Boolean(
       icon &&
       (icon.includes('21203') ||
         icon.includes('021000/021203') ||
         icon.includes('020000/020001.png') ||
+        icon.includes('020000/020801.png') ||
+        icon.includes('020000/020501.png') ||
+        icon.includes('026000/026168.png') ||
+        icon.includes('065000/065089.png') ||
+        icon.includes('065000/065088.png') ||
         icon.includes('031000/03152') ||
         icon.includes('031000/03153') ||
+        icon.includes('files/icons/item/26880.png') ||
         icon.includes('/060000/') ||
         icon.includes('/061000/') ||
         icon.includes('/062000/') ||
         icon.includes('/063000/') ||
-        icon.includes('/064000/') ||
-        icon.includes('/065000/')) &&
+        icon.includes('/064000/')) &&
       category !== 'Crafting Material' &&
       (!name || !name.toLowerCase().includes('ore'))
     );
+
+  const isDbIconValid = Boolean(
+    dbMatch?.icon &&
+    !permanentlyFailedIconUrls.has(dbMatch.icon) &&
+    !dbMatch.icon.includes('020000/020801.png') &&
+    !dbMatch.icon.includes('020000/020501.png') &&
+    !dbMatch.icon.includes('026000/026168.png') &&
+    !dbMatch.icon.includes('065000/065089.png') &&
+    !dbMatch.icon.includes('files/icons/item/26880.png')
+  );
 
   const cacheKey = `${itemId || ''}_${(name || '').toLowerCase()}`;
   const nameCacheKey = (name || '').toLowerCase();
   const cachedUrl = dynamicIconCache.get(cacheKey) || dynamicIconCache.get(nameCacheKey) || null;
 
   const validPropIcon = icon && icon.trim() !== '' && !icon.includes('020000/020001.png') && !isSuspectIcon && !permanentlyFailedIconUrls.has(icon) ? icon : null;
-  const initialUrl = (dbMatch?.icon && !permanentlyFailedIconUrls.has(dbMatch.icon) ? dbMatch.icon : null) || validPropIcon || (cachedUrl && !permanentlyFailedIconUrls.has(cachedUrl) ? cachedUrl : null);
+  const initialUrl = validPropIcon || (isDbIconValid ? dbMatch!.icon : null) || (cachedUrl && !permanentlyFailedIconUrls.has(cachedUrl) ? cachedUrl : null);
   const [activeUrl, setActiveUrl] = useState<string | null>(initialUrl);
 
   // Sync if props change
   useEffect(() => {
-    const directUrl = (dbMatch?.icon && !permanentlyFailedIconUrls.has(dbMatch.icon) ? dbMatch.icon : null)
-      || (icon && icon.trim() !== '' && !icon.includes('020000/020001.png') && !isSuspectIcon && !permanentlyFailedIconUrls.has(icon) ? icon : null)
+    const directUrl = (icon && icon.trim() !== '' && !icon.includes('020000/020001.png') && !isSuspectIcon && !permanentlyFailedIconUrls.has(icon) ? icon : null)
+      || (isDbIconValid ? dbMatch!.icon : null)
       || (cachedUrl && !permanentlyFailedIconUrls.has(cachedUrl) ? cachedUrl : null);
     
     if (directUrl && directUrl !== activeUrl && !permanentlyFailedIconUrls.has(directUrl)) {
       setActiveUrl(directUrl);
-      setTriedAltCdn(false);
+      setFallbackQueue([]);
       setFailedUrl(null);
     }
-  }, [icon, itemId, name, isSuspectIcon, dbMatch?.icon, cacheKey, cachedUrl, activeUrl]);
+  }, [icon, itemId, name, isSuspectIcon, isDbIconValid, dbMatch, cacheKey, cachedUrl, activeUrl]);
 
   // Background resolution for custom items without icons or with invalid icons
   useEffect(() => {
+    if (deferSelfLookup) return;
     if (activeUrl && !permanentlyFailedIconUrls.has(activeUrl)) return;
     if ((!name || name.length < 2) && (!itemId || itemId <= 0)) return;
 
     if (dynamicIconCache.has(cacheKey) && !permanentlyFailedIconUrls.has(dynamicIconCache.get(cacheKey)!)) {
-      setDynamicIcon(dynamicIconCache.get(cacheKey)!);
+      const cached = dynamicIconCache.get(cacheKey)!;
+      setDynamicIcon(cached);
+      setActiveUrl(cached);
       return;
     }
     if (dynamicIconCache.has(nameCacheKey) && !permanentlyFailedIconUrls.has(dynamicIconCache.get(nameCacheKey)!)) {
-      setDynamicIcon(dynamicIconCache.get(nameCacheKey)!);
+      const cached = dynamicIconCache.get(nameCacheKey)!;
+      setDynamicIcon(cached);
+      setActiveUrl(cached);
       return;
     }
 
-    if (pendingIconRequests.has(cacheKey) || pendingIconRequests.has(nameCacheKey)) return;
-    pendingIconRequests.add(cacheKey);
-    pendingIconRequests.add(nameCacheKey);
-
     let isMounted = true;
-    const resolveAsync = async () => {
+
+    const existingPromise =
+      inflightIconLookups.get(cacheKey) || inflightIconLookups.get(nameCacheKey);
+
+    if (existingPromise) {
+      existingPromise.then((resolved) => {
+        if (resolved && isMounted && !permanentlyFailedIconUrls.has(resolved)) {
+          setDynamicIcon(resolved);
+          setActiveUrl(resolved);
+        }
+      });
+      return () => {
+        isMounted = false;
+      };
+    }
+
+    const lookupPromise = (async (): Promise<string | null> => {
       try {
         // 1. If itemId is provided, resolve directly via server cache / GarlandTools / XIVAPI
         if (itemId && itemId > 0) {
@@ -150,11 +220,7 @@ export const FFXIVItemIcon: React.FC<FFXIVItemIconProps> = React.memo(({
               if (itemObj && itemObj.icon && !permanentlyFailedIconUrls.has(itemObj.icon)) {
                 dynamicIconCache.set(cacheKey, itemObj.icon);
                 dynamicIconCache.set(nameCacheKey, itemObj.icon);
-                if (isMounted) {
-                  setDynamicIcon(itemObj.icon);
-                  setActiveUrl(itemObj.icon);
-                }
-                return;
+                return itemObj.icon;
               }
             }
           } catch {}
@@ -169,11 +235,7 @@ export const FFXIVItemIcon: React.FC<FFXIVItemIconProps> = React.memo(({
               if (searchObj && searchObj.item && searchObj.item.icon && !permanentlyFailedIconUrls.has(searchObj.item.icon)) {
                 dynamicIconCache.set(cacheKey, searchObj.item.icon);
                 dynamicIconCache.set(nameCacheKey, searchObj.item.icon);
-                if (isMounted) {
-                  setDynamicIcon(searchObj.item.icon);
-                  setActiveUrl(searchObj.item.icon);
-                }
-                return;
+                return searchObj.item.icon;
               }
             }
           } catch {}
@@ -191,43 +253,58 @@ export const FFXIVItemIcon: React.FC<FFXIVItemIconProps> = React.memo(({
                 if (!permanentlyFailedIconUrls.has(fetchedIcon)) {
                   dynamicIconCache.set(cacheKey, fetchedIcon);
                   dynamicIconCache.set(nameCacheKey, fetchedIcon);
-                  if (isMounted) {
-                    setDynamicIcon(fetchedIcon);
-                    setActiveUrl(fetchedIcon);
-                  }
+                  return fetchedIcon;
                 }
               }
             }
           }
         }
-      } catch (e) {
-        // Silently fail to SVG fallback
+        return null;
+      } catch {
+        return null;
       } finally {
-        pendingIconRequests.delete(cacheKey);
-        pendingIconRequests.delete(nameCacheKey);
+        inflightIconLookups.delete(cacheKey);
+        inflightIconLookups.delete(nameCacheKey);
       }
-    };
+    })();
 
-    resolveAsync();
+    inflightIconLookups.set(cacheKey, lookupPromise);
+    inflightIconLookups.set(nameCacheKey, lookupPromise);
+
+    lookupPromise.then((resolved) => {
+      if (resolved && isMounted && !permanentlyFailedIconUrls.has(resolved)) {
+        setDynamicIcon(resolved);
+        setActiveUrl(resolved);
+      }
+    });
+
     return () => {
       isMounted = false;
     };
-  }, [activeUrl, name, itemId, cacheKey, nameCacheKey]);
+  }, [activeUrl, name, itemId, cacheKey, nameCacheKey, deferSelfLookup]);
 
   const handleImageError = () => {
     const failingUrl = activeUrl || dynamicIcon;
     if (failingUrl) {
       permanentlyFailedIconUrls.add(failingUrl);
     }
-    
-    if (failingUrl && !triedAltCdn) {
-      const altUrl = getAlternateCdnUrl(failingUrl);
-      if (altUrl && altUrl !== failingUrl && !permanentlyFailedIconUrls.has(altUrl)) {
-        setTriedAltCdn(true);
-        setActiveUrl(altUrl);
-        return;
-      }
+
+    const candidates = fallbackQueue.length > 0
+      ? fallbackQueue
+      : failingUrl
+      ? buildFallbackChain(failingUrl)
+      : [];
+
+    const nextIdx = candidates.findIndex((u) => !permanentlyFailedIconUrls.has(u));
+    if (nextIdx !== -1) {
+      const nextUrl = candidates[nextIdx];
+      setFallbackQueue(candidates.slice(nextIdx + 1));
+      setActiveUrl(nextUrl);
+      setFailedUrl(null);
+      return;
     }
+
+    setFallbackQueue([]);
     setFailedUrl(failingUrl || 'failed');
     setActiveUrl(null);
     setDynamicIcon(null);
@@ -241,6 +318,154 @@ export const FFXIVItemIcon: React.FC<FFXIVItemIconProps> = React.memo(({
   const getSlotFallback = () => {
     const n = (name || '').toLowerCase();
     const cat = category || '';
+    const cCat = (collectibleCategory || '').toLowerCase();
+    const gSlot = (gearSlot || '').toLowerCase();
+
+    // Collectible-specific clean Lucide fallbacks (checked before armor keyword heuristics so minions like "Bluecoat Cat" never render as shirts/boots)
+    if (cCat === 'minion' || cCat === 'minions') {
+      return {
+        icon: <PawPrint className="w-1/2 h-1/2 text-amber-400" />,
+        bg: 'from-amber-950/70 to-slate-900',
+        border: 'border-amber-500/40',
+        badgeText: 'MINION',
+      };
+    }
+
+    if (
+      cCat === 'orchestrion roll' ||
+      cCat === 'orchestrion rolls' ||
+      cat === 'Music & Orchestrion' ||
+      n.includes('orchestrion roll')
+    ) {
+      return {
+        icon: <Music className="w-1/2 h-1/2 text-cyan-400" />,
+        bg: 'from-cyan-950/70 to-slate-900',
+        border: 'border-cyan-500/40',
+        badgeText: 'ROLL',
+      };
+    }
+
+    if (
+      cCat === 'mount' ||
+      cCat === 'mounts' ||
+      cCat === 'hairstyle / emote' ||
+      cCat === 'framing kit' ||
+      cCat === 'fashion accessory' ||
+      cCat === 'fashion accessories'
+    ) {
+      return {
+        icon: <Sparkles className="w-1/2 h-1/2 text-amber-300" />,
+        bg: 'from-amber-950/70 to-slate-900',
+        border: 'border-amber-500/40',
+        badgeText:
+          cCat === 'mount' || cCat === 'mounts'
+            ? 'MOUNT'
+            : cCat === 'framing kit'
+            ? 'FRAME'
+            : cCat.startsWith('fashion')
+            ? 'FASHION'
+            : 'STYLE',
+      };
+    }
+
+    if (cCat === 'triple triad card' || cCat === 'triple triad cards' || n.endsWith(' card')) {
+      return {
+        icon: <Layers className="w-1/2 h-1/2 text-indigo-300" />,
+        bg: 'from-indigo-950/70 to-slate-900',
+        border: 'border-indigo-500/40',
+        badgeText: 'CARD',
+      };
+    }
+
+    if (cCat === 'recipe book') {
+      return {
+        icon: <BookOpen className="w-1/2 h-1/2 text-emerald-400" />,
+        bg: 'from-emerald-950/70 to-slate-900',
+        border: 'border-emerald-500/40',
+        badgeText: 'BOOK',
+      };
+    }
+
+    if (gSlot === 'coffer') {
+      return {
+        icon: <Package className="w-1/2 h-1/2 text-[#E5C358]" />,
+        bg: 'from-[#2A230B] to-[#121217]',
+        border: 'border-[#C9A227]/50',
+        badgeText: 'COFFER',
+      };
+    }
+
+    if (gSlot === 'head') {
+      return {
+        icon: <Crown className="w-1/2 h-1/2 text-cyan-400" />,
+        bg: 'from-cyan-950/80 to-slate-900',
+        border: 'border-cyan-500/40',
+        badgeText: 'HEAD',
+      };
+    }
+
+    if (gSlot === 'body') {
+      return {
+        icon: <Shirt className="w-1/2 h-1/2 text-sky-400" />,
+        bg: 'from-sky-950/80 to-slate-900',
+        border: 'border-sky-500/40',
+        badgeText: 'BODY',
+      };
+    }
+
+    if (gSlot === 'hands') {
+      return {
+        icon: <Hand className="w-1/2 h-1/2 text-teal-400" />,
+        bg: 'from-teal-950/80 to-slate-900',
+        border: 'border-teal-500/40',
+        badgeText: 'HANDS',
+      };
+    }
+
+    if (gSlot === 'legs') {
+      return {
+        icon: <Layers className="w-1/2 h-1/2 text-indigo-400" />,
+        bg: 'from-indigo-950/80 to-slate-900',
+        border: 'border-indigo-500/40',
+        badgeText: 'LEGS',
+      };
+    }
+
+    if (gSlot === 'feet') {
+      return {
+        icon: <Footprints className="w-1/2 h-1/2 text-amber-400" />,
+        bg: 'from-amber-950/80 to-slate-900',
+        border: 'border-amber-500/40',
+        badgeText: 'FEET',
+      };
+    }
+
+    if (gSlot === 'ring' || gSlot === 'accessory' || cCat === 'accessory set' || cCat === 'accessory') {
+      return {
+        icon: <Gem className="w-1/2 h-1/2 text-cyan-300" />,
+        bg: 'from-cyan-950/70 to-slate-900',
+        border: 'border-cyan-500/40',
+        badgeText: gSlot === 'ring' ? 'RING' : 'ACCESSORY',
+      };
+    }
+
+    if (gSlot === 'weapon' || cCat === 'weapon') {
+      return {
+        icon: <Sword className="w-1/2 h-1/2 text-amber-400" />,
+        bg: 'from-amber-950/70 to-slate-900',
+        border: 'border-amber-500/40',
+        badgeText: 'WEAPON',
+      };
+    }
+
+    if (cCat === 'chocobo barding') {
+      return {
+        icon: <Shield className="w-1/2 h-1/2 text-sky-400" />,
+        bg: 'from-sky-950/70 to-slate-900',
+        border: 'border-sky-500/40',
+        badgeText: 'BARDING',
+      };
+    }
 
     // Head / Helm / Cap / Hat / Mask / Circlet / Hood / Beret
     if (
@@ -372,27 +597,24 @@ export const FFXIVItemIcon: React.FC<FFXIVItemIconProps> = React.memo(({
       };
     }
 
-    // General Gear & Glamour fallback
+    // Accessories / Rings (checked before generic "of fending/aiming" armor catch-all)
     if (
-      cat === 'Gear & Glamour' ||
-      n.includes('of aiming') ||
-      n.includes('of healing') ||
-      n.includes('of fending') ||
-      n.includes('of striking') ||
-      n.includes('of maiming') ||
-      n.includes('of scouting') ||
-      n.includes('of casting') ||
-      n.includes('yorha')
+      n.includes('ring ') ||
+      n.includes(' ring') ||
+      n.includes('earring') ||
+      n.includes('choker') ||
+      n.includes('necklace') ||
+      n.includes('bracelet')
     ) {
       return {
-        icon: <Shield className="w-1/2 h-1/2 text-sky-400" />,
-        bg: 'from-sky-950/80 to-slate-900',
-        border: 'border-sky-500/40',
-        badgeText: 'GEAR',
+        icon: <Gem className="w-1/2 h-1/2 text-cyan-300" />,
+        bg: 'from-cyan-950/80 to-slate-900',
+        border: 'border-cyan-500/40',
+        badgeText: n.includes('ring') ? 'RING' : 'ACCESSORY',
       };
     }
 
-    // Weapons (Ranged / Melee / Magic)
+    // Weapons (Ranged / Melee / Magic - checked before generic "Gear & Glamour" catch-all)
     if (n.includes('bow') || n.includes('gun') || n.includes('revolver') || n.includes('gunblade') || n.includes('pistol') || n.includes('rifle')) {
       return {
         icon: <Crosshair className="w-1/2 h-1/2 text-orange-400" />,
@@ -426,13 +648,40 @@ export const FFXIVItemIcon: React.FC<FFXIVItemIconProps> = React.memo(({
       n.includes('fists') ||
       n.includes('greatsword') ||
       n.includes('greataxe') ||
-      n.includes('halberd')
+      n.includes('halberd') ||
+      n.includes('tonfa') ||
+      n.includes('knives') ||
+      n.includes('dzi') ||
+      n.includes('tuck') ||
+      n.includes('labrys') ||
+      n.includes('hanger') ||
+      n.includes('twinfangs')
     ) {
       return {
         icon: <Swords className="w-1/2 h-1/2 text-amber-400" />,
         bg: 'from-amber-950/80 to-slate-900',
         border: 'border-amber-500/40',
-        badgeText: n.includes('spear') || n.includes('lance') ? 'LANCE' : n.includes('axe') ? 'AXE' : 'WEAPON',
+        badgeText: n.includes('spear') || n.includes('lance') || n.includes('halberd') ? 'LANCE' : n.includes('axe') ? 'AXE' : 'WEAPON',
+      };
+    }
+
+    // General Gear & Glamour fallback
+    if (
+      cat === 'Gear & Glamour' ||
+      n.includes('of aiming') ||
+      n.includes('of healing') ||
+      n.includes('of fending') ||
+      n.includes('of striking') ||
+      n.includes('of maiming') ||
+      n.includes('of scouting') ||
+      n.includes('of casting') ||
+      n.includes('yorha')
+    ) {
+      return {
+        icon: <Shield className="w-1/2 h-1/2 text-sky-400" />,
+        bg: 'from-sky-950/80 to-slate-900',
+        border: 'border-sky-500/40',
+        badgeText: 'GEAR',
       };
     }
 
@@ -467,7 +716,7 @@ export const FFXIVItemIcon: React.FC<FFXIVItemIconProps> = React.memo(({
     }
 
     // Materia
-    if (cat === 'Materia & Catalyst' || n.includes('materia') || n.includes('cluster') || n.includes('crystal')) {
+    if (cat === 'Materia & Catalyst' || /\b(materia|demimateria)\b/i.test(n) || n.includes('cluster') || n.includes('crystal')) {
       return {
         icon: <Gem className="w-1/2 h-1/2 text-cyan-400" />,
         bg: 'from-cyan-950/80 to-slate-900',
@@ -511,16 +760,17 @@ export const FFXIVItemIcon: React.FC<FFXIVItemIconProps> = React.memo(({
           src={currentIconUrl}
           alt={name}
           onError={handleImageError}
-          className="w-full h-full rounded-xl object-cover bg-[#0A0A0C] border border-[#272734] shadow-sm p-0.5"
+          className={`w-full h-full rounded-xl object-cover bg-[#0A0A0C] border ${borderClassName || 'border-[#272734]'} shadow-sm p-0.5`}
           referrerPolicy="no-referrer"
           loading="lazy"
+          decoding="async"
         />
       ) : (
         (() => {
           const fallback = getSlotFallback();
           return (
             <div
-              className={`w-full h-full rounded-xl bg-gradient-to-br ${fallback.bg} border ${fallback.border} shadow-sm flex flex-col items-center justify-center p-1 relative overflow-hidden select-none`}
+              className={`w-full h-full rounded-xl bg-gradient-to-br ${fallback.bg} border ${borderClassName || fallback.border} shadow-sm flex flex-col items-center justify-center p-1 relative overflow-hidden select-none`}
               title={`${name} (${category || 'FFXIV Item'})`}
             >
               <div className="absolute inset-0 bg-white/5 opacity-50 pointer-events-none" />

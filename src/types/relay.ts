@@ -48,6 +48,15 @@ export interface RelayRetainerSummary {
   itemCount?: number;
 }
 
+export interface SyncedCharacterUnlocks {
+  unlockedItemIds: number[];
+  unlockedItemNames: string[];
+  unlockedMountIds?: number[];
+  characterName?: string;
+  world?: string;
+  updatedAt?: number;
+}
+
 export interface RelayPacket {
   id: string;
   type: RelayPacketType;
@@ -59,6 +68,15 @@ export interface RelayPacket {
     items?: InGameItemPayload[];
     item?: InGameItemPayload;
     retainers?: RelayRetainerSummary[];
+    unlockedItemIds?: number[];
+    unlockedItemNames?: string[];
+    unlockedMounts?: number[];
+    unlockedMinions?: number[];
+    unlockedOrchestrion?: number[];
+    unlockedFacewear?: number[];
+    unlockedHairstyles?: number[];
+    unlockedEmotes?: number[];
+    unlockedFramerKits?: number[];
     currency?: {
       gil?: number;
       gcSeals?: number;
@@ -66,7 +84,16 @@ export interface RelayPacket {
       causality?: number;
       comedy?: number;
       heliometry?: number;
+      mnemonics?: number;
+      mathematics?: number;
+      mgp?: number;
+      wolfMarks?: number;
+      trophyCrystals?: number;
+      bicolorGemstones?: number;
+      sacksOfNuts?: number;
     };
+    currencies?: Record<string, number>;
+    currenciesById?: Record<string, number>;
     character?: Partial<LodestoneCharacter>;
     message?: string;
   };

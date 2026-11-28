@@ -1,315 +1,1015 @@
-import React, { useState, useMemo, useEffect } from 'react';
-import { createPortal } from 'react-dom';
+import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import {
   Search,
-  BookOpen,
-  Sparkles,
-  Award,
-  Hammer,
-  Shield,
   Coins,
   MapPin,
-  ExternalLink,
-  Tag,
   CheckCircle2,
-  Globe,
-  Loader2,
-  Star,
-  Plus,
-  Trash2,
-  Edit3,
   Check,
-  Compass,
-  ArrowRight,
-  TrendingUp,
-  Sliders,
+  Circle,
   Filter,
-  CheckCircle,
-  HelpCircle,
-  Clock,
+  ChevronDown,
+  ChevronLeft,
   ChevronRight,
+  ChevronsUpDown,
 } from 'lucide-react';
-import { FFXIVItem, InventorySlot } from '../types/ffxiv';
+import { FFXIVItem, GearItem, InventorySlot, ItemCategory } from '../types/ffxiv';
+import { SyncedCharacterUnlocks } from '../types/relay';
 import { FFXIVItemIcon } from './FFXIVItemIcon';
-import { searchFFXIVItemsOnline, getExpansionAndPatchForItem } from '../services/ffxivApiService';
-import { CURRENCY_CHEAT_SHEET_DATA, CurrencyExchangeItem } from '../data/currencyCheatSheetData';
+import { RoleGearSetMatrix } from './RoleGearSetMatrix';
+import { ItemHoverTooltip } from './ItemHoverTooltip';
+import { useViewDensity, ViewDensityMode } from '../contexts/ViewDensityContext';
+import { ViewDensitySwitcher } from './ViewDensitySwitcher';
 import {
-  WishlistItem,
-  getSavedWishlist,
-  addToWishlist,
-  removeFromWishlist,
-  updateWishlistItem,
-  checkInventoryQuantity,
-} from '../utils/wishlistManager';
+  CURRENCY_CHEAT_SHEET_DATA,
+  CurrencyExchangeItem,
+  CollectibleExpansion,
+  CollectibleCategory,
+  CollectibleRoleFilter,
+  EXPANSION_FILTER_OPTIONS,
+  COLLECTIBLE_CATEGORY_FILTERS,
+  ROLE_FILTER_OPTIONS,
+  getCollectibleRoleFilters,
+} from '../data/currencyCheatSheetData';
+import {
+  buildPhysicalInventoryOwnershipIndex,
+  buildSyncedUnlockLookup,
+  detectCollectibleOwnership,
+  normalizeCollectibleMatchName,
+  CollectibleOwnershipResult,
+} from '../utils/vendorCollectibleTracker';
+import {
+  CURRENCY_DEF_BY_KEY,
+  CATEGORY_PRIMARY_WALLET_KEYS,
+  SyncedCurrencyBalances,
+  LiveCurrencyBalanceMap,
+  buildInventoryTokenLookup,
+  buildLiveCurrencyBalanceMap,
+  evaluateCurrencyAffordability,
+  resolveCurrencyIconForItem,
+  resolveCategoryCurrencyIcon,
+  CurrencyAffordabilityResult,
+} from '../utils/currencyTracker';
 
 interface EncyclopediaViewProps {
   inventory?: InventorySlot[];
-  onSelectItem: (item: FFXIVItem) => void;
+  equippedItems?: GearItem[];
+  syncedCurrencies?: SyncedCurrencyBalances;
+  syncedUnlocks?: SyncedCharacterUnlocks;
+  onSelectItem: (item: FFXIVItem, slot?: InventorySlot | null) => void;
   isDarkMode: boolean;
 }
 
-const CATEGORIES = [
-  'All Categories',
-  'Raid Totem & Token',
-  'Relic Weapon Material',
-  'Crafting Material',
-  'Custom Delivery & Quest',
-  'Currency & Scrip',
-  'Miscellany & Salvage',
-  'Gear & Glamour',
-];
+const ROWS_PER_PAGE = 25;
 
-const EXPANSIONS = ['All Expansions', 'Dawntrail', 'Endwalker', 'Shadowbringers', 'Stormblood', 'Heavensward', 'A Realm Reborn'];
+const mapCollectibleCategoryToItemCategory = (cat: CollectibleCategory): ItemCategory => {
+  switch (cat) {
+    case 'Armor':
+    case 'Accessory':
+    case 'Weapon':
+    case 'Chocobo Barding':
+    case 'Framing Kit':
+      return 'Gear & Glamour';
+    case 'Orchestrion Roll':
+      return 'Music & Orchestrion';
+    case 'Crafting':
+    case 'Upgrade Reagent':
+      return 'Crafting Material';
+    case 'Materia':
+      return 'Materia & Catalyst';
+    case 'Consumable':
+      return 'Food & Tincture';
+    case 'Recipe Book':
+      return 'Custom Delivery & Quest';
+    default:
+      return 'Miscellany & Salvage';
+  }
+};
+
+const CurrencyIconGlyph = React.memo<{
+  src: string;
+  alt: string;
+  title?: string;
+  sizeClassName?: string;
+}>(({ src, alt, title, sizeClassName = 'w-3.5 h-3.5' }) => {
+  const [hasError, setHasError] = useState(false);
+
+  useEffect(() => {
+    setHasError(false);
+  }, [src]);
+
+  if (!src || hasError) {
+    return <Coins className={`${sizeClassName} text-amber-400 shrink-0`} aria-hidden="true" />;
+  }
+
+  return (
+    <img
+      src={src}
+      alt={alt}
+      title={title || alt}
+      onError={() => setHasError(true)}
+      className={`${sizeClassName} object-contain shrink-0 select-none`}
+      loading="lazy"
+      decoding="async"
+    />
+  );
+});
+CurrencyIconGlyph.displayName = 'CurrencyIconGlyph';
+
+interface CurrencyExchangeRowProps {
+  item: CurrencyExchangeItem;
+  ownership: CollectibleOwnershipResult;
+  affordability: CurrencyAffordabilityResult;
+  resolvedIconUrl: string;
+  resolvedIconName: string;
+  resolvedIconItemId?: number;
+  currencyIconUrl: string;
+  mappedItemCategory: ItemCategory;
+  viewDensity: ViewDensityMode;
+  onInspect: (item: CurrencyExchangeItem, ownership: CollectibleOwnershipResult) => void;
+  onHoverItem: (
+    item: CurrencyExchangeItem,
+    ownership: CollectibleOwnershipResult,
+    resolvedIconUrl: string,
+    resolvedIconItemId: number | undefined,
+    rect: DOMRect
+  ) => void;
+  onLeaveItem: () => void;
+}
+
+const CurrencyExchangeRow = React.memo<CurrencyExchangeRowProps>(({
+  item,
+  ownership,
+  affordability,
+  resolvedIconUrl,
+  resolvedIconName,
+  resolvedIconItemId,
+  currencyIconUrl,
+  mappedItemCategory,
+  viewDensity,
+  onInspect,
+  onHoverItem,
+  onLeaveItem,
+}) => {
+  const balanceVal = affordability.balance ?? 0;
+  const deficitVal = affordability.deficit;
+
+  if (viewDensity === 'compact') {
+    return (
+      <div
+        onClick={() => onInspect(item, ownership)}
+        onMouseEnter={(e) =>
+          onHoverItem(
+            item,
+            ownership,
+            resolvedIconUrl,
+            resolvedIconItemId,
+            e.currentTarget.getBoundingClientRect()
+          )
+        }
+        onMouseLeave={onLeaveItem}
+        className={`min-h-[34px] px-3 py-1.5 flex items-center justify-between gap-2.5 text-xs transition-colors cursor-pointer ${
+          ownership.isOwned
+            ? 'bg-emerald-950/12 hover:bg-emerald-950/22'
+            : affordability.canAfford && !item.isRepeatable
+            ? 'bg-cyan-950/10 hover:bg-cyan-950/20'
+            : 'hover:bg-[#101727]/60'
+        }`}
+      >
+        <div className="flex items-center gap-2 min-w-0 flex-1">
+          <div className="w-6 h-6 shrink-0 flex items-center justify-center">
+            <FFXIVItemIcon
+              icon={resolvedIconUrl}
+              name={resolvedIconName}
+              itemId={resolvedIconItemId}
+              category={mappedItemCategory}
+              collectibleCategory={item.category}
+              sizeClassName="w-6 h-6"
+            />
+          </div>
+
+          <span
+            className={`font-semibold truncate min-w-0 ${
+              ownership.isOwned ? 'text-emerald-200' : 'text-slate-100'
+            }`}
+            title={item.name}
+          >
+            {item.name}
+          </span>
+
+          <span className="hidden sm:inline-block text-[10px] font-medium px-1.5 py-0.2 rounded bg-[#07090E] text-slate-300 border border-cyan-950/70 whitespace-nowrap shrink-0">
+            {item.slotLabel || item.category}
+          </span>
+
+          <span
+            className="hidden lg:inline-block flex-1 min-w-0 text-[11px] text-slate-400 truncate"
+            title={`${item.vendorName} — ${item.zone} (${item.coordinates})`}
+          >
+            {item.vendorName} · {item.zone}
+          </span>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1 font-mono tabular-nums text-[11px] whitespace-nowrap">
+            <CurrencyIconGlyph
+              src={currencyIconUrl}
+              alt={item.currencyName}
+              title={item.currencyName}
+              sizeClassName="w-3.5 h-3.5"
+            />
+            <span
+              className={`font-bold ${
+                affordability.canAfford && !ownership.isOwned ? 'text-cyan-300' : 'text-amber-300'
+              }`}
+            >
+              {item.costQuantity.toLocaleString()}
+            </span>
+          </div>
+
+          {ownership.isOwned ? (
+            <span
+              title={
+                ownership.source === 'unlocked'
+                  ? 'Unlocked on character'
+                  : `Auto-detected in ${ownership.locationLabel || 'Storage'}`
+              }
+              className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[10px] font-semibold border bg-emerald-500/15 text-emerald-300 border-emerald-500/40 whitespace-nowrap"
+            >
+              <CheckCircle2 className="w-3 h-3 text-emerald-400 shrink-0" />
+              <span>Owned</span>
+            </span>
+          ) : affordability.canAfford ? (
+            <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[10px] font-semibold border bg-cyan-500/15 text-cyan-200 border-cyan-400/50 whitespace-nowrap">
+              <Check className="w-2.5 h-2.5 text-cyan-300 shrink-0" />
+              <span>Afford</span>
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[10px] font-semibold border bg-[#07090E] text-amber-300/90 border-amber-500/35 whitespace-nowrap font-mono tabular-nums">
+              -{deficitVal.toLocaleString()}
+            </span>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className={`grid grid-cols-1 xl:grid-cols-[152px_minmax(0,1.5fr)_minmax(100px,auto)_minmax(150px,1fr)_96px_76px] gap-2.5 xl:gap-3 items-start xl:items-center px-4 py-2.5 transition-colors ${
+        ownership.isOwned
+          ? 'bg-emerald-950/12 hover:bg-emerald-950/20'
+          : affordability.canAfford && !item.isRepeatable
+          ? 'bg-cyan-950/10 hover:bg-cyan-950/20'
+          : 'hover:bg-[#101727]/60'
+      }`}
+    >
+      {/* Deterministic Status Cell: Owned (with Location/Unlocked) / Can Afford / Need X More */}
+      <div className="flex flex-col items-start gap-1 min-w-0">
+        {ownership.isOwned ? (
+          <span
+            title={
+              ownership.source === 'unlocked'
+                ? 'Unlocked on character (auto-synced via Dalamud)'
+                : `Auto-detected in ${ownership.locationLabel || 'Storage'}`
+            }
+            className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-semibold border bg-emerald-500/15 text-emerald-300 border-emerald-500/40 whitespace-nowrap"
+          >
+            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+            <span>Owned</span>
+          </span>
+        ) : affordability.canAfford ? (
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold border bg-cyan-500/15 text-cyan-200 border-cyan-400/50 whitespace-nowrap">
+            <Check className="w-3 h-3 text-cyan-300 shrink-0" />
+            <span>Can Afford</span>
+          </span>
+        ) : (
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold border bg-[#07090E] text-amber-300/90 border-amber-500/35 whitespace-nowrap font-mono tabular-nums">
+            <Circle className="w-3 h-3 text-slate-500 shrink-0" />
+            <span>Need {deficitVal.toLocaleString()} More</span>
+          </span>
+        )}
+
+        {ownership.isOwned ? (
+          <span className="text-[10px] font-mono text-emerald-400/90 break-words">
+            {ownership.source === 'unlocked' ? 'Unlocked' : ownership.locationLabel || 'Storage'}
+            {item.isRepeatable && ownership.ownedCount > 0 ? ` · ×${ownership.ownedCount}` : ''}
+          </span>
+        ) : (
+          <span className="text-[10px] font-mono tabular-nums text-slate-400">
+            Held: {balanceVal.toLocaleString()}
+          </span>
+        )}
+      </div>
+
+      {/* Collectible Name + Icon + Metadata */}
+      <div className="flex items-start xl:items-center gap-3 min-w-0">
+        <FFXIVItemIcon
+          icon={resolvedIconUrl}
+          name={resolvedIconName}
+          itemId={resolvedIconItemId}
+          category={mappedItemCategory}
+          collectibleCategory={item.category}
+          sizeClassName="w-9 h-9 shrink-0"
+        />
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2 min-w-0">
+            <button
+              type="button"
+              onClick={() => onInspect(item, ownership)}
+              className={`text-left text-xs font-bold leading-snug break-words transition-colors cursor-pointer ${
+                ownership.isOwned
+                  ? 'text-emerald-200 hover:text-emerald-100'
+                  : 'text-slate-100 hover:text-cyan-300'
+              }`}
+              title={item.name}
+            >
+              {item.name}
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-slate-400 mt-0.5">
+            {item.roleOrTag && <span className="text-cyan-300/90">{item.roleOrTag}</span>}
+            {item.roleOrTag && <span className="text-slate-600">·</span>}
+            <span>{item.expansion}</span>
+            {item.notes && (
+              <>
+                <span className="text-slate-600">·</span>
+                <span className="text-slate-500 break-words" title={item.notes}>
+                  {item.notes}
+                </span>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Slot / Category */}
+      <div className="flex items-center min-w-0">
+        <span className="text-[11px] font-medium px-2 py-0.5 rounded bg-[#07090E] text-slate-300 border border-cyan-950/70 break-words">
+          {item.slotLabel || item.category}
+        </span>
+      </div>
+
+      {/* Vendor & Location */}
+      <div className="min-w-0 text-[11px] text-slate-300">
+        <div className="flex items-start gap-1 break-words" title={`${item.vendorName} — ${item.zone} (${item.coordinates})`}>
+          <MapPin className="w-3 h-3 text-cyan-400 shrink-0 mt-0.5" />
+          <span className="font-medium text-slate-200 break-words">{item.vendorName}</span>
+        </div>
+        <div className="text-slate-400 pl-4 break-words">
+          {item.zone} <span className="font-mono text-slate-500">({item.coordinates})</span>
+        </div>
+      </div>
+
+      {/* Currency Cost */}
+      <div className="flex items-center xl:justify-end gap-1.5 font-mono tabular-nums text-xs whitespace-nowrap">
+        <CurrencyIconGlyph
+          src={currencyIconUrl}
+          alt={item.currencyName}
+          title={item.currencyName}
+          sizeClassName="w-3.5 h-3.5"
+        />
+        <span
+          title={`${item.costQuantity.toLocaleString()} ${item.currencyName}`}
+          className={`font-bold ${affordability.canAfford && !ownership.isOwned ? 'text-cyan-300' : 'text-amber-300'}`}
+        >
+          {item.costQuantity.toLocaleString()}
+        </span>
+      </div>
+
+      {/* Details Action */}
+      <div className="flex items-center xl:justify-end shrink-0">
+        <button
+          type="button"
+          onClick={() => onInspect(item, ownership)}
+          className="px-2.5 py-1 rounded-lg text-[11px] font-medium text-slate-300 hover:text-cyan-300 hover:bg-slate-800/60 border border-transparent hover:border-cyan-500/30 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+        >
+          Details
+        </button>
+      </div>
+    </div>
+  );
+});
+CurrencyExchangeRow.displayName = 'CurrencyExchangeRow';
 
 export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
   inventory = [],
+  equippedItems = [],
+  syncedCurrencies = {},
+  syncedUnlocks,
   onSelectItem,
   isDarkMode,
 }) => {
-  // Navigation Tabs: 'wishlist' | 'cheatsheet' | 'search'
-  const [activeTab, setActiveTab] = useState<'wishlist' | 'cheatsheet' | 'search'>('wishlist');
-
-  // Wishlist Filter: 'all' | 'in_progress' | 'completed'
-  const [wishlistFilter, setWishlistFilter] = useState<'all' | 'in_progress' | 'completed'>('all');
-
-  // Wishlist State
-  const [wishlist, setWishlist] = useState<WishlistItem[]>([]);
-  const [wishlistModalItem, setWishlistModalItem] = useState<{
-    item: FFXIVItem | CurrencyExchangeItem | null;
-    targetQuantity: number;
-    note: string;
-    source: string;
-    vendorOrLocation: string;
-    isSearchingPicker?: boolean;
+  const { viewDensity } = useViewDensity();
+  const rowsPerPage = viewDensity === 'grid' ? 50 : ROWS_PER_PAGE;
+  const [selectedVendorExpansion, setSelectedVendorExpansion] = useState<'All' | CollectibleExpansion>('All');
+  const [selectedVendorRole, setSelectedVendorRole] = useState<CollectibleRoleFilter>('All Roles');
+  const [selectedVendorCategory, setSelectedVendorCategory] = useState<'All' | CollectibleCategory>('All');
+  const [selectedCurrencyCat, setSelectedCurrencyCat] = useState<string>('all');
+  const [vendorSearchQuery, setVendorSearchQuery] = useState<string>('');
+  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState<string>('');
+  const [missingOnly, setMissingOnly] = useState<boolean>(false);
+  const [expandedCurrencyIds, setExpandedCurrencyIds] = useState<Record<string, boolean>>({});
+  const [sectionPages, setSectionPages] = useState<Record<string, number>>({});
+  const [resolvedCatalogIcons, setResolvedCatalogIcons] = useState<
+    Record<string, { id?: number; icon: string }>
+  >({});
+  const [resolvedTokenIcons, setResolvedTokenIcons] = useState<Record<number, string>>({});
+  const resolvedCatalogIconsRef = useRef(resolvedCatalogIcons);
+  resolvedCatalogIconsRef.current = resolvedCatalogIcons;
+  const catalogLookupAttemptedRef = useRef<Set<string>>(new Set());
+  const tokenIconAttemptedRef = useRef<Set<number>>(new Set());
+  const isMountedRef = useRef<boolean>(true);
+  const [hoveredSlotState, setHoveredSlotState] = useState<{
+    slot: InventorySlot;
+    rect: DOMRect;
   } | null>(null);
 
-  // Goal Modal Live In-Game Item Search State
-  const [modalSearchQuery, setModalSearchQuery] = useState('');
-  const [modalSearchResults, setModalSearchResults] = useState<FFXIVItem[]>([]);
-  const [isModalSearching, setIsModalSearching] = useState(false);
-
-  // Main Search State
-  const [searchQuery, setSearchQuery] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState('All Categories');
-  const [selectedExpansion, setSelectedExpansion] = useState('All Expansions');
-  const [onlineResults, setOnlineResults] = useState<FFXIVItem[]>([]);
-  const [isSearchingOnline, setIsSearchingOnline] = useState(false);
-
-  // Cheat Sheet Currency Filter
-  const [selectedCurrencyCat, setSelectedCurrencyCat] = useState<string>('all');
-
-  // Load wishlist on mount
   useEffect(() => {
-    setWishlist(getSavedWishlist());
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
   }, []);
 
-  // Debounced online search across all 40,000+ FFXIV items via XIVAPI & GarlandTools for main search tab
   useEffect(() => {
-    const trimmed = searchQuery.trim();
-    if (trimmed.length < 2) {
-      setOnlineResults([]);
-      setIsSearchingOnline(false);
-      return;
-    }
+    const timer = window.setTimeout(() => {
+      setDebouncedSearchQuery(vendorSearchQuery);
+    }, 150);
+    return () => window.clearTimeout(timer);
+  }, [vendorSearchQuery]);
 
-    setIsSearchingOnline(true);
-    const timeout = setTimeout(async () => {
-      try {
-        const results = await searchFFXIVItemsOnline(trimmed);
-        setOnlineResults(results);
-      } catch (err) {
-        console.warn('Online item search failed:', err);
-      } finally {
-        setIsSearchingOnline(false);
-      }
-    }, 280);
-
-    return () => clearTimeout(timeout);
-  }, [searchQuery]);
-
-  // Debounced search for the Goal Modal Item Picker
   useEffect(() => {
-    const trimmed = modalSearchQuery.trim();
-    if (trimmed.length < 2) {
-      setModalSearchResults([]);
-      setIsModalSearching(false);
-      return;
-    }
+    setSectionPages({});
+  }, [
+    debouncedSearchQuery,
+    selectedVendorExpansion,
+    selectedCurrencyCat,
+    selectedVendorRole,
+    selectedVendorCategory,
+    missingOnly,
+  ]);
 
-    setIsModalSearching(true);
-    const timeout = setTimeout(async () => {
-      try {
-        const results = await searchFFXIVItemsOnline(trimmed);
-        setModalSearchResults(results);
-      } catch (err) {
-        console.warn('Goal modal search failed:', err);
-      } finally {
-        setIsModalSearching(false);
-      }
-    }, 250);
+  useEffect(() => {
+    if (!hoveredSlotState) return;
+    const handleScrollOrResize = () => setHoveredSlotState(null);
+    window.addEventListener('scroll', handleScrollOrResize, true);
+    window.addEventListener('resize', handleScrollOrResize);
+    return () => {
+      window.removeEventListener('scroll', handleScrollOrResize, true);
+      window.removeEventListener('resize', handleScrollOrResize);
+    };
+  }, [hoveredSlotState]);
 
-    return () => clearTimeout(timeout);
-  }, [modalSearchQuery]);
+  const buildCurrencyItemModel = useCallback(
+    (
+      curr: CurrencyExchangeItem,
+      ownership?: CollectibleOwnershipResult,
+      resolvedIconUrl?: string,
+      resolvedIconItemId?: number
+    ): FFXIVItem => {
+      const validExpansion: FFXIVItem['utility']['expansion'] =
+        curr.expansion === 'PvP & Gold Saucer' ? 'A Realm Reborn' : curr.expansion;
+      const isSingleUnlock = !curr.isRepeatable;
+      const lookupName = (ownership?.matchedItemName || curr.representativeItemName || curr.name).toLowerCase();
+      const batchIcon = resolvedCatalogIconsRef.current[lookupName];
+      const resolvedId =
+        resolvedIconItemId ||
+        ownership?.matchedItemId ||
+        batchIcon?.id ||
+        (curr.representativeItemId && curr.representativeItemId < 500000 ? curr.representativeItemId : undefined) ||
+        curr.id;
 
-  // Filtered search results for the main search tab
-  const filteredSearchResults = useMemo(() => {
-    return onlineResults.filter((item) => {
-      if (selectedCategory !== 'All Categories' && item.category !== selectedCategory) {
-        return false;
-      }
-      const exp = item.utility?.expansion || getExpansionAndPatchForItem(item.name, item.itemLevel).expansion;
-      if (selectedExpansion !== 'All Expansions' && exp !== selectedExpansion) {
-        return false;
-      }
-      return true;
-    });
-  }, [onlineResults, selectedCategory, selectedExpansion]);
-
-  // Wishlist handlers
-  const handleOpenAddModal = (
-    item: FFXIVItem | CurrencyExchangeItem,
-    defaultTarget: number = 1,
-    defaultNote: string = '',
-    source: string = '',
-    vendor: string = ''
-  ) => {
-    setWishlistModalItem({
-      item,
-      targetQuantity: (item as any).defaultTarget || defaultTarget || 1,
-      note: (item as any).notes || defaultNote || '',
-      source: (item as any).source || (item as any).zone || source || (item as any).utility?.verdictLabel || '',
-      vendorOrLocation: (item as any).vendorOrLocation || ((item as any).vendorName ? `${(item as any).vendorName || ''} (${(item as any).zone || ''} ${(item as any).coordinates || ''})`.trim() : vendor || ''),
-      isSearchingPicker: false,
-    });
-    setModalSearchQuery('');
-    setModalSearchResults([]);
-  };
-
-  const handleOpenNewGoalModal = () => {
-    setWishlistModalItem({
-      item: null,
-      targetQuantity: 1,
-      note: '',
-      source: '',
-      vendorOrLocation: '',
-      isSearchingPicker: true,
-    });
-    setModalSearchQuery('');
-    setModalSearchResults([]);
-  };
-
-  const handleSelectGoalItem = (item: FFXIVItem) => {
-    setWishlistModalItem({
-      item,
-      targetQuantity: wishlistModalItem?.targetQuantity && wishlistModalItem.targetQuantity > 1 ? wishlistModalItem.targetQuantity : 1,
-      note: wishlistModalItem?.note || '',
-      source: item.utility?.verdictLabel || item.utility?.expansion || wishlistModalItem?.source || '',
-      vendorOrLocation: wishlistModalItem?.vendorOrLocation || '',
-      isSearchingPicker: false,
-    });
-  };
-
-  const handleSaveWishlistModal = () => {
-    if (!wishlistModalItem || !wishlistModalItem.item) return;
-    const { item, targetQuantity, note, source, vendorOrLocation } = wishlistModalItem;
-    const updated = addToWishlist(item as any, targetQuantity, note, source, vendorOrLocation);
-    setWishlist(updated);
-    setWishlistModalItem(null);
-    setActiveTab('wishlist');
-  };
-
-  const handleRemoveFromWishlist = (itemId: number) => {
-    const updated = removeFromWishlist(itemId);
-    setWishlist(updated);
-  };
-
-  const handleToggleCompleteWishlist = (itemId: number, currentCompleted?: boolean) => {
-    const updated = updateWishlistItem(itemId, { isCompleted: !currentCompleted });
-    setWishlist(updated);
-  };
-
-  const handleAdjustTarget = (itemId: number, delta: number) => {
-    const found = wishlist.find((w) => w.id === itemId);
-    if (!found) return;
-    const newQty = Math.max(1, (found.targetQuantity || 1) + delta);
-    const updated = updateWishlistItem(itemId, { targetQuantity: newQty });
-    setWishlist(updated);
-  };
-
-  // Convert CurrencyExchangeItem to a full FFXIVItem for the inspection modal
-  const handleInspectCurrencyItem = (curr: CurrencyExchangeItem) => {
-    const convertedItem: FFXIVItem = {
-      id: curr.id,
-      name: curr.name,
-      icon: curr.currencyIcon || 'https://xivapi.com/i/065000/065089.png',
-      itemLevel: curr.itemLevel || 710,
-      rarity: 'rare',
-      category: curr.category === 'Gear' ? 'Gear & Glamour' : curr.category === 'Crafting' ? 'Crafting Material' : 'Miscellany & Salvage',
-      description: curr.description,
-      stackSize: curr.category === 'Gear' ? 1 : 999,
-      canBeHQ: true,
-      utility: {
-        expansion: 'Dawntrail',
-        patchVersion: '7.1',
-        verdict: curr.category === 'Gear' ? 'raid_exchange' : 'high_value_craft',
-        verdictLabel: `${curr.currencyName} Exchange`,
-        verdictReason: `Traded at ${curr.vendorName} in ${curr.zone} (${curr.coordinates}).`,
-        marketBoard: {
-          isTradable: curr.category !== 'Gear' && !curr.name.includes('Quetzalli'),
-          marketEstimateGil: 25000,
-          vendorSellPrice: 100,
+      return {
+        id: resolvedId,
+        name: curr.name,
+        icon: resolvedIconUrl || ownership?.matchedIconUrl || batchIcon?.icon || '',
+        itemLevel: curr.itemLevel || 1,
+        rarity:
+          curr.category === 'Weapon' ||
+          curr.category === 'Armor' ||
+          curr.category === 'Accessory'
+            ? 'rare'
+            : 'uncommon',
+        category: mapCollectibleCategoryToItemCategory(curr.category),
+        description: curr.description,
+        stackSize: isSingleUnlock ? 1 : 999,
+        canBeHQ: curr.category === 'Crafting' || curr.category === 'Consumable',
+        utility: {
+          expansion: validExpansion,
+          patchVersion: curr.expansion === 'Dawntrail' ? '7.x' : undefined,
+          verdict:
+            curr.category === 'Armor' ||
+            curr.category === 'Accessory' ||
+            curr.category === 'Weapon'
+              ? 'raid_exchange'
+              : curr.isRepeatable
+                ? 'high_value_craft'
+                : 'collectible',
+          verdictLabel: `${curr.costQuantity.toLocaleString()} ${curr.currencyUnit}`,
+          verdictReason: `Sold by ${curr.vendorName} in ${curr.zone} (${curr.coordinates}).`,
+          sourceOrigin: `${curr.vendorName} · ${curr.zone} (${curr.coordinates})`,
+          marketBoard: {
+            isTradable: Boolean(
+              curr.isRepeatable &&
+                (curr.category === 'Crafting' || curr.category === 'Materia' || curr.category === 'Consumable')
+            ),
+            marketEstimateGil: 0,
+            vendorSellPrice: 0,
+            isLiveUniversalis: false,
+          },
         },
-      },
-    };
-    onSelectItem(convertedItem);
+      };
+    },
+    []
+  );
+
+  const handleInspectCurrencyItem = useCallback(
+    (curr: CurrencyExchangeItem, ownership?: CollectibleOwnershipResult) => {
+      onSelectItem(buildCurrencyItemModel(curr, ownership));
+    },
+    [buildCurrencyItemModel, onSelectItem]
+  );
+
+  const handleHoverCurrencyItem = useCallback(
+    (
+      curr: CurrencyExchangeItem,
+      ownership: CollectibleOwnershipResult,
+      resolvedIconUrl: string,
+      resolvedIconItemId: number | undefined,
+      rect: DOMRect
+    ) => {
+      const ffxivItem = buildCurrencyItemModel(curr, ownership, resolvedIconUrl, resolvedIconItemId);
+      const syntheticSlot: InventorySlot = {
+        id: `currency-hover-${curr.id}`,
+        location: 'inventory_1',
+        itemId: ffxivItem.id,
+        item: ffxivItem,
+        quantity: ownership.ownedCount || 0,
+        isHQ: false,
+        purposeNote: `${curr.costQuantity.toLocaleString()} ${curr.currencyName} · ${curr.vendorName} (${curr.zone})`,
+        lastUpdated: new Date().toISOString(),
+      };
+      setHoveredSlotState({ slot: syntheticSlot, rect });
+    },
+    [buildCurrencyItemModel]
+  );
+
+  const handleLeaveCurrencyItem = useCallback(() => {
+    setHoveredSlotState(null);
+  }, []);
+
+  const inventoryTokenLookup = useMemo(() => buildInventoryTokenLookup(inventory), [inventory]);
+  const liveBalanceMap = useMemo(
+    () => buildLiveCurrencyBalanceMap(syncedCurrencies, inventoryTokenLookup),
+    [syncedCurrencies, inventoryTokenLookup]
+  );
+  const inventoryIconById = useMemo(() => {
+    const map: Record<number, string> = {};
+    for (const slot of inventory) {
+      if (slot?.itemId > 0 && slot.item?.icon && !map[slot.itemId]) {
+        map[slot.itemId] = slot.item.icon;
+      }
+    }
+    return map;
+  }, [inventory]);
+  const mergedTokenIcons = useMemo(
+    () => ({ ...resolvedTokenIcons, ...inventoryIconById }),
+    [resolvedTokenIcons, inventoryIconById]
+  );
+  const syncedUnlockLookup = useMemo(
+    () => buildSyncedUnlockLookup(syncedUnlocks),
+    [syncedUnlocks]
+  );
+
+  // Precompute O(1) physical storage + equipped + unlocked ownership sets once per inventory/unlock update
+  const physicalOwnershipIndex = useMemo(
+    () => buildPhysicalInventoryOwnershipIndex(inventory, equippedItems),
+    [inventory, equippedItems]
+  );
+
+  const ownedLookupSets = useMemo(() => {
+    const ownedItemIds = new Set<number>(physicalOwnershipIndex.ownedIds);
+    const ownedItemNames = new Set<string>(physicalOwnershipIndex.ownedNames);
+
+    syncedUnlockLookup.byId.forEach((id) => ownedItemIds.add(id));
+    syncedUnlockLookup.byName.forEach((name) => ownedItemNames.add(name));
+
+    return { ownedItemIds, ownedItemNames };
+  }, [physicalOwnershipIndex, syncedUnlockLookup]);
+
+  // Exclude any Gil entries strictly (Currency Exchange covers tokens & in-game currencies only)
+  const currencyOnlyCatalog = useMemo(
+    () =>
+      CURRENCY_CHEAT_SHEET_DATA.map((cat) => ({
+        ...cat,
+        exchanges: cat.exchanges.filter(
+          (ex) => ex.currencyUnit.trim().toLowerCase() !== 'gil' && ex.currencyName.trim().toLowerCase() !== 'gil'
+        ),
+      })),
+    []
+  );
+
+  // Compute O(1) ownership map across all 775 catalog items only when inventory/unlocks change
+  const ownershipByCategory = useMemo(() => {
+    const byCategory = new Map<string, Map<number, CollectibleOwnershipResult>>();
+
+    for (const cat of currencyOnlyCatalog) {
+      const catMap = new Map<number, CollectibleOwnershipResult>();
+
+      for (const ex of cat.exchanges) {
+        if (ex.detectPrefixes && ex.detectPrefixes.length > 0) {
+          catMap.set(
+            ex.id,
+            detectCollectibleOwnership(
+              ex,
+              inventory,
+              syncedUnlockLookup,
+              equippedItems,
+              physicalOwnershipIndex
+            )
+          );
+          continue;
+        }
+
+        const cleanTarget = normalizeCollectibleMatchName(ex.name);
+        const repLower = normalizeCollectibleMatchName(ex.representativeItemName);
+        const hasNameHit =
+          (cleanTarget ? ownedLookupSets.ownedItemNames.has(cleanTarget) : false) ||
+          (repLower ? ownedLookupSets.ownedItemNames.has(repLower) : false) ||
+          Boolean(
+            ex.detectNames?.some((dn) => {
+              const norm = normalizeCollectibleMatchName(dn);
+              return norm ? ownedLookupSets.ownedItemNames.has(norm) : false;
+            })
+          );
+
+        const explicitRepId =
+          ex.representativeItemId && ex.representativeItemId > 0 && ex.representativeItemId < 500000
+            ? ex.representativeItemId
+            : undefined;
+        const hasIdHit =
+          Boolean(ex.detectItemIds?.some((id) => id > 0 && ownedLookupSets.ownedItemIds.has(id))) ||
+          (explicitRepId ? ownedLookupSets.ownedItemIds.has(explicitRepId) : false) ||
+          (ex.id > 0 && ex.id < 500000 && ownedLookupSets.ownedItemIds.has(ex.id));
+
+        if (!hasNameHit && !hasIdHit) {
+          catMap.set(ex.id, {
+            isOwned: false,
+            source: 'none',
+            ownedCount: 0,
+            remainingCostQuantity: ex.costQuantity,
+          });
+        } else {
+          catMap.set(
+            ex.id,
+            detectCollectibleOwnership(
+              ex,
+              inventory,
+              syncedUnlockLookup,
+              equippedItems,
+              physicalOwnershipIndex
+            )
+          );
+        }
+      }
+
+      byCategory.set(cat.id, catMap);
+    }
+
+    return byCategory;
+  }, [
+    currencyOnlyCatalog,
+    physicalOwnershipIndex,
+    ownedLookupSets,
+    syncedUnlockLookup,
+    inventory,
+    equippedItems,
+  ]);
+
+  // Available currency options for the active expansion
+  const availableCurrencyCategories = useMemo(() => {
+    return currencyOnlyCatalog.filter((cat) =>
+      cat.exchanges.some(
+        (ex) =>
+          !ex.isRepeatable &&
+          (selectedVendorExpansion === 'All' || ex.expansion === selectedVendorExpansion)
+      )
+    );
+  }, [currencyOnlyCatalog, selectedVendorExpansion]);
+
+  const handleSelectExpansionFilter = (exp: 'All' | CollectibleExpansion) => {
+    setSelectedVendorExpansion(exp);
+    if (selectedCurrencyCat !== 'all') {
+      const stillHasItems = currencyOnlyCatalog.some(
+        (cat) =>
+          cat.id === selectedCurrencyCat &&
+          cat.exchanges.some(
+            (ex) => !ex.isRepeatable && (exp === 'All' || ex.expansion === exp)
+          )
+      );
+      if (!stillHasItems) {
+        setSelectedCurrencyCat('all');
+      }
+    }
   };
 
-  // Wishlist statistics and filtering
-  const wishlistStats = useMemo(() => {
-    let completed = 0;
-    wishlist.forEach((item) => {
-      const inv = checkInventoryQuantity(item.id, item.name, inventory);
-      if (item.isCompleted || (item.targetQuantity > 0 && inv.totalOwned >= item.targetQuantity)) {
-        completed++;
+  // Vendor Catalog Sections with Buyout Progress & Checklist Filtering
+  const vendorCatalogSections = useMemo(() => {
+    const normalizedSearch = debouncedSearchQuery.trim().toLowerCase();
+
+    return currencyOnlyCatalog
+      .filter((cat) => selectedCurrencyCat === 'all' || cat.id === selectedCurrencyCat)
+      .map((cat) => {
+        const ownershipByItemId =
+          ownershipByCategory.get(cat.id) || new Map<number, CollectibleOwnershipResult>();
+
+        const finiteScope = cat.exchanges.filter(
+          (ex) =>
+            !ex.isRepeatable &&
+            (selectedVendorExpansion === 'All' || ex.expansion === selectedVendorExpansion) &&
+            (selectedVendorRole === 'All Roles' ||
+              getCollectibleRoleFilters(ex).includes(selectedVendorRole)) &&
+            (selectedVendorCategory === 'All' || ex.category === selectedVendorCategory)
+        );
+
+        let ownedFiniteCount = 0;
+        let remainingBuyoutCost = 0;
+
+        finiteScope.forEach((ex) => {
+          const own = ownershipByItemId.get(ex.id);
+          if (own?.isOwned) {
+            ownedFiniteCount++;
+          } else {
+            remainingBuyoutCost += Number(ex.costQuantity) || 0;
+          }
+        });
+
+        const visibleRows = cat.exchanges.filter((ex) => {
+          if (ex.isRepeatable) return false;
+          if (selectedVendorExpansion !== 'All' && ex.expansion !== selectedVendorExpansion) return false;
+          if (
+            selectedVendorRole !== 'All Roles' &&
+            !getCollectibleRoleFilters(ex).includes(selectedVendorRole)
+          ) {
+            return false;
+          }
+          if (selectedVendorCategory !== 'All' && ex.category !== selectedVendorCategory) return false;
+
+          const own = ownershipByItemId.get(ex.id);
+          if (missingOnly && own?.isOwned) return false;
+
+          if (normalizedSearch) {
+            const haystack = [
+              ex.name,
+              ex.category,
+              ex.slotLabel || '',
+              ex.roleOrTag || '',
+              ex.vendorName,
+              ex.zone,
+              ex.expansion,
+              ex.description,
+              ex.notes || '',
+            ]
+              .join(' ')
+              .toLowerCase();
+            if (!haystack.includes(normalizedSearch)) return false;
+          }
+
+          return true;
+        });
+
+        const totalFiniteCount = finiteScope.length;
+        const buyoutPct =
+          totalFiniteCount > 0 ? Math.round((ownedFiniteCount / totalFiniteCount) * 100) : 0;
+
+        return {
+          category: cat,
+          totalFiniteCount,
+          ownedFiniteCount,
+          remainingBuyoutCost,
+          buyoutPct,
+          visibleRows,
+          ownershipByItemId,
+        };
+      })
+      .filter((section) => section.visibleRows.length > 0);
+  }, [
+    currencyOnlyCatalog,
+    ownershipByCategory,
+    selectedCurrencyCat,
+    selectedVendorExpansion,
+    selectedVendorRole,
+    selectedVendorCategory,
+    missingOnly,
+    debouncedSearchQuery,
+  ]);
+
+  // Batch-resolve collectible & physical token icons only for the currently visible 25-row page in expanded sections
+  useEffect(() => {
+    const namesToResolve: string[] = [];
+    const knownIds: Record<string, number> = {};
+    const queuedLower = new Set<string>();
+    const tokenIdsToResolve: number[] = [];
+    const queuedTokenIds = new Set<number>();
+
+    const queueName = (rawName: string, knownId?: number) => {
+      const clean = rawName.trim();
+      const lower = clean.toLowerCase();
+      if (
+        clean.length < 2 ||
+        queuedLower.has(lower) ||
+        resolvedCatalogIcons[lower] ||
+        catalogLookupAttemptedRef.current.has(lower)
+      ) {
+        return;
       }
-    });
-    return {
-      total: wishlist.length,
-      completed,
-      inProgress: wishlist.length - completed,
+      queuedLower.add(lower);
+      catalogLookupAttemptedRef.current.add(lower);
+      namesToResolve.push(clean);
+      if (knownId && knownId > 0 && knownId < 500000) {
+        knownIds[clean] = knownId;
+        knownIds[lower] = knownId;
+      }
     };
-  }, [wishlist, inventory]);
 
-  const filteredWishlist = useMemo(() => {
-    if (wishlistFilter === 'all') return wishlist;
-    return wishlist.filter((item) => {
-      const inv = checkInventoryQuantity(item.id, item.name, inventory);
-      const isComp = item.isCompleted || (item.targetQuantity > 0 && inv.totalOwned >= item.targetQuantity);
-      if (wishlistFilter === 'completed') return isComp;
-      if (wishlistFilter === 'in_progress') return !isComp;
-      return true;
+    vendorCatalogSections.forEach((section) => {
+      if (!expandedCurrencyIds[section.category.id]) return;
+
+      const totalPages = Math.max(1, Math.ceil(section.visibleRows.length / rowsPerPage));
+      const currentPage = Math.min(sectionPages[section.category.id] || 1, totalPages);
+      const startIndex = (currentPage - 1) * rowsPerPage;
+      const pageRows = section.visibleRows.slice(startIndex, startIndex + rowsPerPage);
+
+      pageRows.forEach((item) => {
+        const ownership = section.ownershipByItemId.get(item.id);
+        if (!ownership?.matchedIconUrl) {
+          const targetName = ownership?.matchedItemName || item.representativeItemName || item.name;
+          const targetId =
+            ownership?.matchedItemId ||
+            item.representativeItemId ||
+            (item.id < 500000 ? item.id : undefined);
+          queueName(targetName, targetId);
+        }
+
+        const tokenId = item.currencyTokenId;
+        if (
+          tokenId &&
+          tokenId > 0 &&
+          !mergedTokenIcons[tokenId] &&
+          !queuedTokenIds.has(tokenId) &&
+          !tokenIconAttemptedRef.current.has(tokenId)
+        ) {
+          queuedTokenIds.add(tokenId);
+          tokenIconAttemptedRef.current.add(tokenId);
+          tokenIdsToResolve.push(tokenId);
+        }
+      });
     });
-  }, [wishlist, wishlistFilter, inventory]);
 
-  // Filtered Cheat Sheet items
-  const filteredCurrencyData = useMemo(() => {
-    if (selectedCurrencyCat === 'all') return CURRENCY_CHEAT_SHEET_DATA;
-    return CURRENCY_CHEAT_SHEET_DATA.filter((cat) => cat.id === selectedCurrencyCat);
-  }, [selectedCurrencyCat]);
+    if (namesToResolve.length > 0) {
+      const CHUNK_SIZE = 40;
+      (async () => {
+        for (let i = 0; i < namesToResolve.length; i += CHUNK_SIZE) {
+          const chunk = namesToResolve.slice(i, i + CHUNK_SIZE);
+          const chunkKnownIds: Record<string, number> = {};
+          chunk.forEach((n) => {
+            const lower = n.toLowerCase();
+            if (knownIds[n]) chunkKnownIds[n] = knownIds[n];
+            if (knownIds[lower]) chunkKnownIds[lower] = knownIds[lower];
+          });
+
+          try {
+            const res = await fetch('/api/items/resolve-names', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ names: chunk, knownIds: chunkKnownIds }),
+            });
+            if (!res.ok) continue;
+            const data = await res.json();
+            if (!isMountedRef.current || !data?.items || typeof data.items !== 'object') continue;
+
+            const entries = Object.entries(
+              data.items as Record<string, { id?: number; name?: string; icon?: string }>
+            );
+            if (entries.length === 0) continue;
+
+            setResolvedCatalogIcons((prev) => {
+              const next = { ...prev };
+              entries.forEach(([lowerKey, val]) => {
+                if (val?.icon) {
+                  next[lowerKey] = { id: val.id, icon: val.icon };
+                }
+              });
+              return next;
+            });
+          } catch {
+            // FFXIVItemIcon handles single-item fallback gracefully if batch call fails
+          }
+        }
+      })();
+    }
+
+    if (tokenIdsToResolve.length > 0) {
+      const TOKEN_CHUNK_SIZE = 60;
+      (async () => {
+        for (let i = 0; i < tokenIdsToResolve.length; i += TOKEN_CHUNK_SIZE) {
+          const chunk = tokenIdsToResolve.slice(i, i + TOKEN_CHUNK_SIZE);
+          try {
+            const res = await fetch('/api/items/resolve', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ ids: chunk }),
+            });
+            if (!res.ok) continue;
+            const data = await res.json();
+            if (!isMountedRef.current || !data?.items || typeof data.items !== 'object') continue;
+
+            const resolvedEntries: Array<[number, string]> = [];
+            for (const [idKey, val] of Object.entries(
+              data.items as Record<string, { id?: number; icon?: string }>
+            )) {
+              const numId = Number(idKey);
+              if (!isNaN(numId) && val?.icon) {
+                resolvedEntries.push([numId, val.icon]);
+              }
+            }
+            if (resolvedEntries.length > 0) {
+              setResolvedTokenIcons((prev) => {
+                const next = { ...prev };
+                for (const [id, icon] of resolvedEntries) {
+                  next[id] = icon;
+                }
+                return next;
+              });
+            }
+          } catch {
+            // Default totem icon fallback remains active
+          }
+        }
+      })();
+    }
+  }, [vendorCatalogSections, expandedCurrencyIds, sectionPages, rowsPerPage, resolvedCatalogIcons, mergedTokenIcons]);
+
+  // Global finite collectible stats for the active filter scope
+  const globalCatalogStats = useMemo(() => {
+    let totalFinite = 0;
+    let ownedFinite = 0;
+    let affordableFinite = 0;
+    currencyOnlyCatalog
+      .filter((cat) => selectedCurrencyCat === 'all' || cat.id === selectedCurrencyCat)
+      .forEach((cat) => {
+        const ownershipMap = ownershipByCategory.get(cat.id);
+        cat.exchanges.forEach((ex) => {
+          if (ex.isRepeatable) return;
+          if (selectedVendorExpansion !== 'All' && ex.expansion !== selectedVendorExpansion) return;
+          if (
+            selectedVendorRole !== 'All Roles' &&
+            !getCollectibleRoleFilters(ex).includes(selectedVendorRole)
+          ) {
+            return;
+          }
+          if (selectedVendorCategory !== 'All' && ex.category !== selectedVendorCategory) return;
+          totalFinite++;
+          if (ownershipMap?.get(ex.id)?.isOwned) {
+            ownedFinite++;
+          } else if (
+            evaluateCurrencyAffordability(ex, syncedCurrencies, inventoryTokenLookup, liveBalanceMap)
+              .canAfford
+          ) {
+            affordableFinite++;
+          }
+        });
+      });
+    return {
+      totalFinite,
+      ownedFinite,
+      affordableFinite,
+    };
+  }, [
+    currencyOnlyCatalog,
+    ownershipByCategory,
+    selectedCurrencyCat,
+    selectedVendorExpansion,
+    selectedVendorRole,
+    selectedVendorCategory,
+    syncedCurrencies,
+    inventoryTokenLookup,
+    liveBalanceMap,
+  ]);
 
   return (
-    <div className="space-y-6 animate-fade-in">
-      {/* Top Banner with Sub-Nav */}
+    <div className="space-y-5 animate-fade-in">
+      {/* Top Banner */}
       <div
-        className={`p-6 rounded-2xl border relative overflow-hidden shadow-md transition-all ${
+        className={`p-5 sm:p-6 rounded-2xl border relative overflow-hidden shadow-md transition-all ${
           isDarkMode
             ? 'bg-gradient-to-r from-[#0C111F] via-[#1E150A] to-[#2B1D0A] border-amber-900/50 backdrop-blur-xl shadow-[0_4px_30px_rgba(245,158,11,0.18)]'
             : 'bg-gradient-to-r from-amber-50 via-yellow-50 to-white border-amber-200'
         }`}
       >
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1 min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
               <span
                 className={`text-xs px-2.5 py-0.5 rounded-full font-bold border tracking-wide ${
                   isDarkMode
@@ -317,1036 +1017,584 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
                     : 'bg-amber-500/20 text-amber-700 border-amber-500/30'
                 }`}
               >
-                Loot Hub & Tracker
+                Currency Exchange
               </span>
-              <span className={`text-xs ${isDarkMode ? 'text-amber-300/80' : 'text-slate-500'}`}>
-                {wishlist.length} Tracked Targets
+              <span className={`text-xs font-mono tabular-nums ${isDarkMode ? 'text-amber-300/85' : 'text-slate-600'}`}>
+                {globalCatalogStats.ownedFinite} / {globalCatalogStats.totalFinite} Owned · {globalCatalogStats.affordableFinite} Can Afford
               </span>
             </div>
             <div>
-              <h1 className={`text-xl font-extrabold tracking-tight ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
-                Loot Database & Farm Tracker
+              <h1 className={`font-display text-xl font-bold tracking-[0.02em] ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
+                Currency Exchange
               </h1>
-              <p className={`text-xs ${isDarkMode ? 'text-slate-400' : 'text-slate-600'} mt-0.5 max-w-xl`}>
-                Search 40,000+ FFXIV items across all expansions, track your custom farming wishlists with live inventory counts, and reference endgame currency vendors.
+              <p className={`text-xs ${isDarkMode ? 'text-slate-400' : 'text-slate-600'} mt-0.5 max-w-2xl`}>
+                Deterministic vendor purchases for Tomestones, MGP, Wolf Marks, Trophy Crystals, Hunt Nuts, Scrips, and Allied Society currencies (excluding Gil).
               </p>
             </div>
-          </div>
-
-          {/* Sub Navigation Segmented Switcher */}
-          <div className="flex items-center p-1 rounded-xl bg-[#07090E] border border-amber-950/80 shadow-inner">
-            <button
-              onClick={() => setActiveTab('wishlist')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                activeTab === 'wishlist'
-                  ? 'bg-amber-500/25 text-amber-300 border border-amber-500/50 shadow-[0_0_10px_rgba(245,158,11,0.3)] font-bold'
-                  : 'text-slate-400 hover:text-amber-200'
-              }`}
-            >
-              <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400/20" />
-              <span>Farm Wishlist</span>
-              {wishlist.length > 0 && (
-                <span className="ml-1 px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-amber-950 text-amber-300 border border-amber-500/40">
-                  {wishlist.length}
-                </span>
-              )}
-            </button>
-
-            <button
-              onClick={() => setActiveTab('cheatsheet')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                activeTab === 'cheatsheet'
-                  ? 'bg-amber-500/25 text-amber-300 border border-amber-500/50 shadow-[0_0_10px_rgba(245,158,11,0.3)] font-bold'
-                  : 'text-slate-400 hover:text-amber-200'
-              }`}
-            >
-              <Coins className="w-3.5 h-3.5 text-amber-400" />
-              <span>Currency Cheat Sheet</span>
-            </button>
-
-            <button
-              onClick={() => setActiveTab('search')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                activeTab === 'search'
-                  ? 'bg-amber-500/25 text-amber-300 border border-amber-500/50 shadow-[0_0_10px_rgba(245,158,11,0.3)] font-bold'
-                  : 'text-slate-400 hover:text-amber-200'
-              }`}
-            >
-              <Search className="w-3.5 h-3.5 text-amber-400" />
-              <span>Item Search</span>
-            </button>
           </div>
         </div>
       </div>
 
-      {/* ========================================================================= */}
-      {/* TAB 1: FARM WISHLIST & TARGETS                                            */}
-      {/* ========================================================================= */}
-      {activeTab === 'wishlist' && (
-        <div className="space-y-6 animate-fade-in">
-          {/* Wishlist Header Bar */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl bg-[#0B101B]/70 border border-cyan-950/70">
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0">
-                <Star className="w-4 h-4 fill-amber-400/20" />
-              </div>
-              <div>
-                <h3 className="font-bold text-sm text-slate-100">Personal Farming & Loot Wishlist</h3>
-                <p className="text-xs text-slate-400">
-                  Tracked items automatically cross-reference your bags, saddlebags, and retainers.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
-              {wishlist.length > 0 && (
-                <div className="flex items-center gap-1 bg-[#07090E] p-1 rounded-xl border border-cyan-950/80">
-                  <button
-                    onClick={() => setWishlistFilter('all')}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all ${
-                      wishlistFilter === 'all'
-                        ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-500/40 shadow-[0_0_8px_rgba(6,182,212,0.2)]'
-                        : 'text-slate-400 hover:text-slate-200'
-                    }`}
-                  >
-                    All ({wishlistStats.total})
-                  </button>
-                  <button
-                    onClick={() => setWishlistFilter('in_progress')}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all ${
-                      wishlistFilter === 'in_progress'
-                        ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
-                        : 'text-slate-400 hover:text-slate-200'
-                    }`}
-                  >
-                    In Progress ({wishlistStats.inProgress})
-                  </button>
-                  <button
-                    onClick={() => setWishlistFilter('completed')}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all ${
-                      wishlistFilter === 'completed'
-                        ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
-                        : 'text-slate-400 hover:text-slate-200'
-                    }`}
-                  >
-                    Completed ({wishlistStats.completed})
-                  </button>
-                </div>
-              )}
-
-              <button
-                onClick={handleOpenNewGoalModal}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 transition-all shadow-[0_0_10px_rgba(245,158,11,0.15)] shrink-0"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>+ Add Goal</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Wishlist Cards Grid */}
-          {wishlist.length > 0 ? (
-            filteredWishlist.length > 0 ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {filteredWishlist.map((target) => {
-                  const invCheck = checkInventoryQuantity(target.id, target.name, inventory);
-                  const isComplete = target.isCompleted || (target.targetQuantity > 0 && invCheck.totalOwned >= target.targetQuantity);
-                  const progressPct = target.targetQuantity > 0
-                    ? Math.min(100, Math.round((invCheck.totalOwned / target.targetQuantity) * 100))
-                    : 0;
-
-                  return (
-                    <div
-                      key={target.id}
-                      className={`p-4 rounded-2xl border flex flex-col justify-between space-y-3 transition-all duration-200 shadow-md ${
-                        isComplete
-                          ? 'bg-emerald-950/20 border-emerald-500/40 shadow-[0_0_15px_rgba(16,185,129,0.1)] text-slate-200'
-                          : isDarkMode
-                          ? 'bg-[#0B101B]/85 border-cyan-950/70 hover:border-cyan-500/50 hover:shadow-[0_0_20px_rgba(6,182,212,0.15)] backdrop-blur-md text-slate-200'
-                          : 'bg-white border-slate-200 hover:border-amber-400'
-                      }`}
-                    >
-                    <div>
-                      {/* Top Header */}
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex items-start gap-3 min-w-0">
-                          <FFXIVItemIcon
-                            icon={target.icon}
-                            name={target.name}
-                            itemId={target.id}
-                            category={target.category as any}
-                            sizeClassName="w-12 h-12"
-                          />
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-1.5 mb-0.5">
-                              <span className="text-[10px] font-semibold px-1.5 py-0.2 rounded border bg-[#07090E] text-slate-400 border-cyan-950/80">
-                                iLv {target.itemLevel}
-                              </span>
-                              <span className="text-[10px] font-medium text-cyan-400">{target.expansion}</span>
-                            </div>
-                            <h4 className="font-bold text-sm leading-snug truncate text-slate-100" title={target.name}>
-                              {target.name}
-                            </h4>
-                            <p className="text-[11px] truncate text-slate-400">{target.category}</p>
-                          </div>
-                        </div>
-
-                        {/* Delete & Complete Action Buttons */}
-                        <div className="flex items-center gap-1">
-                          <button
-                            onClick={() => handleToggleCompleteWishlist(target.id, target.isCompleted)}
-                            className={`p-1.5 rounded-lg transition-colors ${
-                              isComplete
-                                ? 'bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30'
-                                : 'text-slate-500 hover:text-slate-300 hover:bg-slate-800/50'
-                            }`}
-                            title={isComplete ? 'Mark as in progress' : 'Mark as completed'}
-                          >
-                            <CheckCircle className={`w-4 h-4 ${isComplete ? 'text-emerald-400 fill-emerald-400/20' : ''}`} />
-                          </button>
-
-                          <button
-                            onClick={() => handleRemoveFromWishlist(target.id)}
-                            className="p-1.5 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-950/30 transition-colors"
-                            title="Remove from Wishlist"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
-                      </div>
-
-                      {/* Source & Location Notes */}
-                      {(target.source || target.vendorOrLocation) && (
-                        <div className="mt-2.5 p-2 rounded-xl bg-[#07090E]/80 border border-cyan-950/60 text-xs space-y-1">
-                          {target.source && (
-                            <div className="flex items-center gap-1.5 text-slate-300">
-                              <Compass className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-                              <span className="truncate">Source: <strong className="text-slate-100">{target.source}</strong></span>
-                            </div>
-                          )}
-                          {target.vendorOrLocation && (
-                            <div className="flex items-center gap-1.5 text-slate-400 text-[11px]">
-                              <MapPin className="w-3 h-3 text-amber-400 shrink-0" />
-                              <span className="truncate">{target.vendorOrLocation}</span>
-                            </div>
-                          )}
-                        </div>
-                      )}
-
-                      {/* User Custom Note */}
-                      {target.note && (
-                        <p className="text-xs mt-2 italic text-amber-300/90 flex items-center gap-1">
-                          <Tag className="w-3 h-3 text-amber-400" />
-                          <span>{target.note}</span>
-                        </p>
-                      )}
-                    </div>
-
-                    {/* Progress & Live Inventory Breakdown */}
-                    <div className="pt-2 border-t border-cyan-950/60 space-y-2">
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="text-slate-400 font-medium">Progress / Target:</span>
-                        <div className="flex items-center gap-1.5 font-mono">
-                          <span className={invCheck.totalOwned >= target.targetQuantity ? 'text-emerald-400 font-bold' : 'text-slate-200 font-semibold'}>
-                            {invCheck.totalOwned}
-                          </span>
-                          <span className="text-slate-500">/</span>
-                          <span className="text-amber-300 font-bold">{target.targetQuantity}</span>
-                          <span className="text-[10px] text-slate-400">({progressPct}%)</span>
-                        </div>
-                      </div>
-
-                      {/* Progress Bar */}
-                      <div className="w-full h-2 bg-[#07090E] rounded-full overflow-hidden border border-cyan-950/80">
-                        <div
-                          className={`h-full transition-all duration-300 ${
-                            isComplete ? 'bg-emerald-400' : 'bg-gradient-to-r from-cyan-500 to-amber-400'
-                          }`}
-                          style={{ width: `${progressPct}%` }}
-                        />
-                      </div>
-
-                      {/* Storage Locations Breakdown */}
-                      <div className="flex flex-wrap items-center justify-between gap-1 pt-1">
-                        <div className="flex flex-wrap gap-1">
-                          {invCheck.breakdown.length > 0 ? (
-                            invCheck.breakdown.map((b, idx) => (
-                              <span
-                                key={idx}
-                                className="text-[10px] px-1.5 py-0.2 rounded bg-cyan-950/60 border border-cyan-800/40 text-cyan-300 font-mono"
-                              >
-                                {b.locationName}: {b.count}
-                              </span>
-                            ))
-                          ) : (
-                            <span className="text-[10px] text-slate-500 italic">0 in inventory / retainers</span>
-                          )}
-                        </div>
-
-                        {/* Adjust Target Controls */}
-                        <div className="flex items-center gap-1">
-                          <button
-                            onClick={() => handleAdjustTarget(target.id, -1)}
-                            className="w-5 h-5 rounded bg-[#121927] hover:bg-[#1a2336] text-slate-300 text-xs flex items-center justify-center border border-cyan-950/80"
-                            title="Decrease target by 1"
-                          >
-                            -
-                          </button>
-                          <button
-                            onClick={() => handleAdjustTarget(target.id, 1)}
-                            className="w-5 h-5 rounded bg-[#121927] hover:bg-[#1a2336] text-slate-300 text-xs flex items-center justify-center border border-cyan-950/80"
-                            title="Increase target by 1"
-                          >
-                            +
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          ) : (
-            /* Empty Filter View (when items exist in wishlist but none in selected filter) */
-            <div className="p-8 rounded-2xl bg-[#0B101B]/80 border border-cyan-950/80 text-center space-y-3 shadow-md">
-              <p className="text-sm font-bold text-slate-200">
-                No items match the "{wishlistFilter === 'completed' ? 'Completed' : 'In Progress'}" filter.
-              </p>
-              <button
-                onClick={() => setWishlistFilter('all')}
-                className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-cyan-950/80 hover:bg-cyan-900 text-cyan-300 border border-cyan-500/40"
-              >
-                Show All Goals ({wishlistStats.total})
-              </button>
-            </div>
-          )) : (
-            /* Clean Empty State: Informative and uncluttered */
-            <div className="p-12 rounded-2xl bg-[#0B101B]/80 border border-cyan-950/80 text-center space-y-3 shadow-lg">
-              <div className="w-12 h-12 rounded-full bg-amber-500/10 border border-amber-500/30 flex items-center justify-center mx-auto text-amber-400">
-                <Star className="w-6 h-6" />
-              </div>
-              <h3 className="text-base font-bold text-slate-100">Your Farm Wishlist is Empty</h3>
-              <p className="text-xs text-slate-400 leading-relaxed max-w-md mx-auto">
-                Use the <strong className="text-amber-400">+ Add Goal</strong> button above to track any in-game item, mount, raid token, or crafting material and monitor progress against your storage in real time.
-              </p>
-            </div>
-          )}
+      {/* Filter Toolbar */}
+      <div className="p-3 rounded-2xl bg-[#0B101B]/85 border border-cyan-950/80 shadow-md flex flex-wrap items-center gap-x-2 gap-y-2">
+        <div className="relative flex-1 min-w-[200px] max-w-full">
+          <Search className="w-3.5 h-3.5 text-cyan-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={vendorSearchQuery}
+            onChange={(e) => setVendorSearchQuery(e.target.value)}
+            placeholder="Search items, vendors, zones..."
+            className="w-full pl-8 pr-3 py-1.5 rounded-xl text-xs bg-[#07090E] border border-cyan-950/80 focus:border-cyan-400/70 text-slate-200 placeholder-slate-500 outline-none"
+          />
         </div>
-      )}
 
-      {/* ========================================================================= */}
-      {/* TAB 2: CURRENCY & EXCHANGE CHEAT SHEET                                    */}
-      {/* ========================================================================= */}
-      {activeTab === 'cheatsheet' && (
-        <div className="space-y-6 animate-fade-in">
-          {/* Currency Category Filter Chips */}
-          <div className="flex flex-wrap items-center gap-2 p-3 rounded-xl bg-[#0B101B]/70 border border-cyan-950/70">
-            <span className="text-xs text-slate-400 font-semibold flex items-center gap-1.5 mr-1">
-              <Filter className="w-3.5 h-3.5 text-cyan-400" />
-              <span>Filter Currency:</span>
-            </span>
+        <select
+          aria-label="Filter by Expansion"
+          value={selectedVendorExpansion}
+          onChange={(e) => handleSelectExpansionFilter(e.target.value as 'All' | CollectibleExpansion)}
+          className="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-[#07090E] border border-cyan-950/80 focus:border-cyan-400/70 text-slate-200 outline-none cursor-pointer max-w-full min-w-0"
+        >
+          <option value="All">All Expansions</option>
+          {EXPANSION_FILTER_OPTIONS.map((exp) => (
+            <option key={exp} value={exp}>
+              {exp}
+            </option>
+          ))}
+        </select>
 
+        <select
+          aria-label="Filter by Currency"
+          value={selectedCurrencyCat}
+          onChange={(e) => setSelectedCurrencyCat(e.target.value)}
+          className="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-[#07090E] border border-cyan-950/80 focus:border-cyan-400/70 text-slate-200 outline-none cursor-pointer max-w-full sm:max-w-[200px] min-w-0"
+        >
+          <option value="all">All Currencies</option>
+          {availableCurrencyCategories.map((cat) => (
+            <option key={cat.id} value={cat.id}>
+              {cat.shortName}
+            </option>
+          ))}
+        </select>
+
+        <select
+          aria-label="Filter by Role"
+          value={selectedVendorRole}
+          onChange={(e) => setSelectedVendorRole(e.target.value as CollectibleRoleFilter)}
+          className="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-[#07090E] border border-cyan-950/80 focus:border-cyan-400/70 text-slate-200 outline-none cursor-pointer max-w-full min-w-0"
+        >
+          {ROLE_FILTER_OPTIONS.map((roleOpt) => (
+            <option key={roleOpt} value={roleOpt}>
+              {roleOpt}
+            </option>
+          ))}
+        </select>
+
+        <select
+          aria-label="Filter by Type"
+          value={selectedVendorCategory}
+          onChange={(e) => setSelectedVendorCategory(e.target.value as 'All' | CollectibleCategory)}
+          className="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-[#07090E] border border-cyan-950/80 focus:border-cyan-400/70 text-slate-200 outline-none cursor-pointer max-w-full min-w-0"
+        >
+          {COLLECTIBLE_CATEGORY_FILTERS.map((catFilter) => (
+            <option key={catFilter} value={catFilter}>
+              {catFilter === 'All' ? 'All Types' : catFilter}
+            </option>
+          ))}
+        </select>
+
+        <button
+          type="button"
+          onClick={() => setMissingOnly((prev) => !prev)}
+          className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+            missingOnly
+              ? 'bg-amber-500/20 text-amber-300 border-amber-500/50'
+              : 'bg-[#07090E] text-slate-400 hover:text-slate-200 border-cyan-950/70'
+          }`}
+        >
+          <Filter className="w-3 h-3" />
+          <span>Missing Only</span>
+        </button>
+
+        {vendorCatalogSections.length > 0 && (() => {
+          const areAllExpanded = vendorCatalogSections.every((s) =>
+            Boolean(expandedCurrencyIds[s.category.id])
+          );
+          return (
             <button
-              onClick={() => setSelectedCurrencyCat('all')}
-              className={`px-3 py-1 rounded-xl text-xs font-semibold transition-all ${
-                selectedCurrencyCat === 'all'
-                  ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-400/50 font-bold'
-                  : 'bg-[#07090E] text-slate-400 hover:bg-[#121927] hover:text-slate-200 border border-cyan-950/60'
-              }`}
+              type="button"
+              onClick={() => {
+                if (areAllExpanded) {
+                  setExpandedCurrencyIds({});
+                } else {
+                  const next: Record<string, boolean> = {};
+                  vendorCatalogSections.forEach((s) => {
+                    next[s.category.id] = true;
+                  });
+                  setExpandedCurrencyIds(next);
+                }
+              }}
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition-all whitespace-nowrap shrink-0 bg-[#07090E] text-slate-300 hover:text-cyan-200 border-cyan-950/80 hover:border-cyan-500/50 cursor-pointer"
             >
-              All Endgame Currencies
+              <ChevronsUpDown className="w-3.5 h-3.5 text-cyan-400" />
+              <span>{areAllExpanded ? 'Collapse All' : 'Expand All'}</span>
             </button>
+          );
+        })()}
 
-            {CURRENCY_CHEAT_SHEET_DATA.map((cat) => (
-              <button
-                key={cat.id}
-                onClick={() => setSelectedCurrencyCat(cat.id)}
-                className={`px-3 py-1 rounded-xl text-xs font-semibold transition-all ${
-                  selectedCurrencyCat === cat.id
-                    ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-400/50 font-bold'
-                    : 'bg-[#07090E] text-slate-400 hover:bg-[#121927] hover:text-slate-200 border border-cyan-950/60'
-                }`}
-              >
-                {cat.name.split(' (')[0]}
-              </button>
-            ))}
-          </div>
+        <ViewDensitySwitcher isDarkMode={isDarkMode} accent="cyan" />
+      </div>
 
-          {/* Currency Categories and Exchanges List */}
-          <div className="space-y-6">
-            {filteredCurrencyData.map((cat) => (
+      {/* Vendor Currency Sections (Collapsed by Default) */}
+      {vendorCatalogSections.length > 0 ? (
+        <div className="space-y-4">
+          {vendorCatalogSections.map((section) => {
+            const {
+              category: cat,
+              totalFiniteCount,
+              ownedFiniteCount,
+              remainingBuyoutCost,
+              buyoutPct,
+              visibleRows,
+              ownershipByItemId,
+            } = section;
+            const isVendorComplete = totalFiniteCount > 0 && ownedFiniteCount === totalFiniteCount;
+            const isExpanded = Boolean(expandedCurrencyIds[cat.id]);
+            const categoryIconMeta = resolveCategoryCurrencyIcon(cat.id);
+            const walletKeys = CATEGORY_PRIMARY_WALLET_KEYS[cat.id] || [];
+
+            const renderSectionHeldInline = () => {
+              if (cat.id === 'allied_societies') {
+                const nonZeroAllied = walletKeys
+                  .map((k) => {
+                    const def = CURRENCY_DEF_BY_KEY.get(k);
+                    const val = liveBalanceMap.walletBalances[k] ?? 0;
+                    return def && val > 0 ? { def, val } : null;
+                  })
+                  .filter((x): x is { def: NonNullable<typeof x>['def']; val: number } => Boolean(x));
+
+                if (nonZeroAllied.length === 0) {
+                  return (
+                    <span className="text-slate-300">
+                      Held: <strong className="text-slate-400">0</strong>
+                    </span>
+                  );
+                }
+
+                return (
+                  <span className="inline-flex flex-wrap items-center justify-end gap-x-2 gap-y-0.5 text-slate-300">
+                    <span>Held:</span>
+                    {nonZeroAllied.map(({ def, val }) => (
+                      <span
+                        key={def.key}
+                        title={`${def.label}: ${val.toLocaleString()}`}
+                        className="inline-flex items-center gap-1"
+                      >
+                        <CurrencyIconGlyph src={def.icon} alt={def.shortLabel} title={def.label} sizeClassName="w-3.5 h-3.5" />
+                        <strong className="text-cyan-300">{val.toLocaleString()}</strong>
+                      </span>
+                    ))}
+                  </span>
+                );
+              }
+
+              if (walletKeys.length === 1) {
+                const walletKey = walletKeys[0];
+                const def = CURRENCY_DEF_BY_KEY.get(walletKey);
+                const val = liveBalanceMap.walletBalances[walletKey] ?? 0;
+                return (
+                  <span className="text-slate-300" title={def ? `${def.label}: ${val.toLocaleString()}` : undefined}>
+                    Held: <strong className={val > 0 ? 'text-cyan-300' : 'text-slate-400'}>{val.toLocaleString()}</strong>
+                  </span>
+                );
+              }
+
+              if (walletKeys.length > 1) {
+                return (
+                  <span className="inline-flex flex-wrap items-center justify-end gap-x-2.5 gap-y-0.5 text-slate-300">
+                    <span>Held:</span>
+                    {walletKeys.map((k) => {
+                      const def = CURRENCY_DEF_BY_KEY.get(k);
+                      if (!def) return null;
+                      const val = liveBalanceMap.walletBalances[k] ?? 0;
+                      return (
+                        <span
+                          key={k}
+                          title={`${def.label}: ${val.toLocaleString()}`}
+                          className="inline-flex items-center gap-1"
+                        >
+                          <CurrencyIconGlyph src={def.icon} alt={def.shortLabel} title={def.label} sizeClassName="w-3.5 h-3.5" />
+                          <strong className={val > 0 ? 'text-cyan-300' : 'text-slate-400'}>
+                            {val.toLocaleString()}
+                          </strong>
+                        </span>
+                      );
+                    })}
+                  </span>
+                );
+              }
+
+              return null;
+            };
+
+            return (
               <div
                 key={cat.id}
-                className="p-5 rounded-2xl bg-[#0B101B]/85 border border-cyan-950/80 shadow-md space-y-4"
+                className={`rounded-2xl border shadow-md overflow-hidden transition-colors ${
+                  isVendorComplete
+                    ? 'bg-[#0A1112]/90 border-emerald-500/40 hover:border-emerald-400/60'
+                    : 'bg-[#0B101B]/85 border-cyan-950/80 hover:border-cyan-500/40'
+                }`}
               >
-                {/* Category Header */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-cyan-950/60">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <h3 className="text-base font-bold text-slate-100">{cat.name}</h3>
-                      <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-cyan-950 text-cyan-300 border border-cyan-500/40">
-                        {cat.badge}
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-400 mt-0.5">{cat.shortDesc}</p>
-                  </div>
-
-                  {cat.capInfo && (
-                    <span className="text-[11px] text-amber-300/90 font-mono bg-[#07090E] px-2.5 py-1 rounded-lg border border-cyan-950/80 shrink-0">
-                      {cat.capInfo}
-                    </span>
-                  )}
-                </div>
-
-                {/* Exchanges Grid */}
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
-                  {cat.exchanges.map((item) => {
-                    const invCheck = checkInventoryQuantity(item.id, item.name, inventory);
-                    const isTracked = wishlist.some((w) => w.id === item.id);
-
-                    return (
-                      <div
-                        key={item.id}
-                        className="p-3.5 rounded-xl bg-[#07090E] border border-cyan-950/70 hover:border-cyan-500/50 flex flex-col justify-between space-y-3 transition-all"
-                      >
-                        <div className="space-y-2">
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="min-w-0">
-                              <span className="text-[10px] font-semibold px-1.5 py-0.2 rounded bg-[#121927] text-cyan-400 border border-cyan-950/80">
-                                {item.category}
-                              </span>
-                              <h4 className="font-bold text-xs text-slate-100 mt-1 truncate" title={item.name}>
-                                {item.name}
-                              </h4>
-                            </div>
-
-                            <span className="text-xs font-bold text-amber-400 font-mono bg-amber-950/50 px-2 py-0.5 rounded border border-amber-500/30 shrink-0">
-                              {item.costQuantity} {item.currencyName.split(' ')[0]}
-                            </span>
-                          </div>
-
-                          <p className="text-xs text-slate-400 line-clamp-2">{item.description}</p>
-
-                          {/* Vendor & Location info */}
-                          <div className="text-[11px] text-slate-300 space-y-0.5 pt-1">
-                            <div className="flex items-center gap-1 text-slate-300">
-                              <MapPin className="w-3 h-3 text-cyan-400 shrink-0" />
-                              <span className="truncate">{item.vendorName} — <strong className="text-slate-200">{item.zone}</strong> ({item.coordinates})</span>
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Bottom Actions & Inventory Count */}
-                        <div className="pt-2 border-t border-cyan-950/60 flex items-center justify-between gap-2">
-                          <span className="text-[10px] text-slate-400 font-mono">
-                            {invCheck.totalOwned > 0 ? (
-                              <strong className="text-emerald-400 font-semibold">Owned: {invCheck.totalOwned}</strong>
-                            ) : (
-                              'Not in bags'
-                            )}
-                          </span>
-
-                          <div className="flex items-center gap-1.5">
-                            <button
-                              onClick={() => handleInspectCurrencyItem(item)}
-                              className="text-[11px] text-slate-400 hover:text-cyan-300 px-2 py-1 rounded hover:bg-slate-800/40 transition-colors"
-                            >
-                              Details
-                            </button>
-
-                            <button
-                              onClick={() => handleOpenAddModal(item)}
-                              className={`text-[11px] font-semibold px-2.5 py-1 rounded-lg transition-all ${
-                                isTracked
-                                  ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
-                                  : 'bg-cyan-950/80 hover:bg-cyan-900 text-cyan-300 border border-cyan-500/40'
-                              }`}
-                            >
-                              {isTracked ? '✓ Wishlist' : '+ Wishlist'}
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* ========================================================================= */}
-      {/* TAB 3: ON-DEMAND ITEM SEARCH & ENCYCLOPEDIA (No Dummy Cards Clutter)      */}
-      {/* ========================================================================= */}
-      {activeTab === 'search' && (
-        <div className="space-y-6 animate-fade-in">
-          {/* Search Header Bar */}
-          <div className="p-5 rounded-2xl bg-[#0B101B]/85 border border-cyan-950/80 space-y-4 shadow-md">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-              <div className="relative flex-1">
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Type any item name to search 40,000+ FFXIV items (e.g. Wings of Resolve, Leather, Holosleeve, Materia)..."
-                  className="w-full pl-9 pr-10 py-3 text-xs sm:text-sm rounded-xl border outline-none transition-all bg-[#07090E] border-cyan-950/80 focus:border-cyan-400/80 focus:shadow-[0_0_15px_rgba(6,182,212,0.25)] text-slate-200 placeholder-slate-500"
-                  autoFocus
-                />
-                <Search className="w-4 h-4 absolute left-3 top-3.5 text-cyan-400" />
-                {isSearchingOnline ? (
-                  <Loader2 className="w-4 h-4 absolute right-3 top-3.5 text-cyan-400 animate-spin" />
-                ) : searchQuery.trim().length >= 2 ? (
-                  <span className="absolute right-3 top-3 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-cyan-950/80 border border-cyan-800/40 text-cyan-300">
-                    Live
-                  </span>
-                ) : null}
-              </div>
-
-              {/* Expansion Selector */}
-              <div className="flex items-center gap-2 text-xs shrink-0">
-                <span className="text-slate-400">Expansion:</span>
-                <select
-                  value={selectedExpansion}
-                  onChange={(e) => setSelectedExpansion(e.target.value)}
-                  className="px-3 py-2 rounded-xl text-xs font-semibold border outline-none bg-[#07090E] border-cyan-950/80 focus:border-cyan-500 text-slate-200"
-                >
-                  {EXPANSIONS.map((exp) => (
-                    <option key={exp} value={exp}>
-                      {exp}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            {/* Category Filter Pills */}
-            <div className="flex flex-wrap gap-1.5 pt-2 border-t border-cyan-950/60">
-              {CATEGORIES.map((cat) => (
+                {/* Full-Row Clickable Vendor Header & Buyout Progress */}
                 <button
-                  key={cat}
-                  onClick={() => setSelectedCategory(cat)}
-                  className={`px-3 py-1 rounded-xl text-xs font-semibold transition-all ${
-                    selectedCategory === cat
-                      ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-400/50 shadow-[0_0_10px_rgba(6,182,212,0.25)] font-bold'
-                      : 'bg-[#07090E] text-slate-400 hover:bg-[#121927] hover:text-slate-200 border border-cyan-950/60'
+                  type="button"
+                  aria-expanded={isExpanded}
+                  onClick={() =>
+                    setExpandedCurrencyIds((prev) => ({
+                      ...prev,
+                      [cat.id]: !prev[cat.id],
+                    }))
+                  }
+                  className={`w-full text-left p-4 sm:p-5 space-y-3 bg-[#090D16]/70 hover:bg-[#0D1320]/80 cursor-pointer transition-colors ${
+                    isExpanded ? 'border-b border-cyan-950/70' : ''
                   }`}
                 >
-                  {cat}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Search Content Results OR Clean Landing State */}
-          {searchQuery.trim().length >= 2 ? (
-            <div>
-              <div className="flex items-center justify-between mb-3 text-xs text-slate-400">
-                <span>
-                  Found <strong className="text-cyan-300">{filteredSearchResults.length}</strong> items matching "{searchQuery}"
-                </span>
-              </div>
-
-              {filteredSearchResults.length > 0 ? (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                  {filteredSearchResults.map((item) => {
-                    const isTracked = wishlist.some((w) => w.id === item.id);
-                    const invCheck = checkInventoryQuantity(item.id, item.name, inventory);
-
-                    return (
-                      <div
-                        key={item.id}
-                        onClick={() => onSelectItem(item)}
-                        className="p-4 rounded-2xl border cursor-pointer flex flex-col justify-between space-y-3 transition-all duration-200 shadow-md bg-[#0B101B]/85 border-cyan-950/70 hover:border-cyan-500/50 hover:shadow-[0_0_20px_rgba(6,182,212,0.15)] backdrop-blur-md text-slate-200"
-                      >
-                        <div>
-                          <div className="flex items-start gap-3">
-                            <FFXIVItemIcon
-                              icon={item.icon}
-                              name={item.name}
-                              itemId={item.id}
-                              category={item.category}
-                              sizeClassName="w-12 h-12"
-                            />
-                            <div className="min-w-0 flex-1">
-                              <div className="flex items-center gap-1.5 mb-0.5">
-                                <span className="text-[10px] font-semibold px-1.5 py-0.2 rounded border bg-[#07090E] text-slate-400 border-cyan-950/80">
-                                  iLv {item.itemLevel}
-                                </span>
-                                <span className="text-[10px] font-medium text-cyan-400">
-                                  {item.utility?.expansion || getExpansionAndPatchForItem(item.name, item.itemLevel).expansion}
-                                </span>
-                              </div>
-                              <h3 className="font-bold text-sm leading-snug truncate text-slate-100 hover:text-cyan-300 transition-colors">
-                                {item.name}
-                              </h3>
-                              <p className="text-[11px] truncate text-slate-400 mt-0.5">{item.category}</p>
-                            </div>
-                          </div>
-
-                          <p className="text-xs mt-2.5 line-clamp-2 text-slate-400">
-                            {item.description}
-                          </p>
-                        </div>
-
-                        {/* Verdict Box */}
-                        <div className="p-2.5 rounded-xl border text-xs bg-cyan-950/40 border-cyan-500/40 text-cyan-300">
-                          <span className="font-bold block text-[11px]">{item.utility.verdictLabel}</span>
-                          <span className="text-[11px] opacity-85 line-clamp-1 mt-0.5">{item.utility.verdictReason}</span>
-                        </div>
-
-                        {/* Bottom Actions */}
-                        <div className="pt-2 border-t border-cyan-950/60 flex items-center justify-between">
-                          <span className="text-[11px] font-mono text-slate-400">
-                            {invCheck.totalOwned > 0 ? (
-                              <span className="text-emerald-400 font-semibold">In Bags: {invCheck.totalOwned}</span>
-                            ) : item.utility.marketBoard?.isTradable ? (
-                              `~${(item.utility.marketBoard.marketEstimateGil || 15000).toLocaleString()} Gil`
-                            ) : (
-                              'Untradable'
-                            )}
+                  <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                    <div className="flex items-start gap-3 min-w-0 flex-1">
+                      <CurrencyIconGlyph
+                        src={categoryIconMeta.iconUrl}
+                        alt={cat.shortName}
+                        title={cat.name}
+                        sizeClassName="w-7 h-7 mt-0.5 shrink-0"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="font-display text-base sm:text-lg font-bold uppercase tracking-wide text-white">{cat.name}</h3>
+                          <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-cyan-950/80 text-cyan-300 border border-cyan-500/40 break-words">
+                            {cat.badge}
                           </span>
-
-                          <div className="flex items-center gap-1.5">
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleOpenAddModal(item);
-                              }}
-                              className={`text-xs font-semibold px-2.5 py-1 rounded-lg transition-colors ${
-                                isTracked
-                                  ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
-                                  : 'bg-cyan-950/80 hover:bg-cyan-900 text-cyan-300 border border-cyan-500/40'
-                              }`}
-                            >
-                              {isTracked ? '✓ Tracked' : '+ Wishlist'}
-                            </button>
-
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onSelectItem(item);
-                              }}
-                              className="text-xs font-semibold px-2.5 py-1 rounded-lg text-cyan-400 hover:text-cyan-300 hover:bg-cyan-950/40 transition-colors"
-                            >
-                              Details →
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              ) : (
-                <div className="p-12 text-center rounded-2xl bg-[#0B101B]/80 border border-cyan-950/80 space-y-2">
-                  <p className="text-sm font-bold text-slate-200">No items found for "{searchQuery}"</p>
-                  <p className="text-xs text-slate-400">Try searching for a different keyword or checking your spelling.</p>
-                </div>
-              )}
-            </div>
-          ) : (
-            /* Clean Search Landing State */
-            <div className="p-12 rounded-2xl bg-[#0B101B]/80 border border-cyan-950/80 text-center space-y-4 shadow-lg">
-              <div className="max-w-md mx-auto space-y-2">
-                <div className="w-12 h-12 rounded-full bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center mx-auto text-cyan-400">
-                  <Search className="w-6 h-6" />
-                </div>
-                <h3 className="text-base font-bold text-slate-100">Live Item Search</h3>
-                <p className="text-xs text-slate-400 leading-relaxed">
-                  Type at least 2 characters in the search box above to search 40,000+ items across all Final Fantasy XIV expansions.
-                </p>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* ========================================================================= */}
-      {/* MODAL: ADD / EDIT WISHLIST TARGET DIALOG (Portaled to document.body)      */}
-      {/* ========================================================================= */}
-      {wishlistModalItem && typeof document !== 'undefined' && createPortal(
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6 bg-black/85 backdrop-blur-md animate-fade-in app-no-drag"
-          style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
-        >
-          <div
-            className="relative w-full max-w-4xl max-h-[88vh] min-h-[440px] rounded-2xl bg-[#0B101B] border border-cyan-500/50 shadow-[0_0_60px_rgba(6,182,212,0.3)] flex flex-col overflow-hidden my-auto app-no-drag"
-            style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
-          >
-            {/* Modal Header */}
-            <div className="flex items-start justify-between gap-3 shrink-0 p-4 sm:p-5 border-b border-cyan-950/80 bg-[#07090E]/90">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-10 h-10 rounded-xl bg-amber-500/10 border border-amber-500/40 flex items-center justify-center text-amber-400 shrink-0">
-                  <Star className="w-5 h-5 fill-amber-400/20" />
-                </div>
-                <div className="min-w-0">
-                  <h3 className="font-bold text-base text-slate-100 truncate">
-                    {wishlistModalItem.isSearchingPicker || !wishlistModalItem.item
-                      ? 'Select In-Game Item to Track'
-                      : 'Configure Farming Goal'}
-                  </h3>
-                  <p className="text-xs text-slate-400 truncate">
-                    {wishlistModalItem.isSearchingPicker || !wishlistModalItem.item
-                      ? 'Search verified in-game items across Final Fantasy XIV'
-                      : (wishlistModalItem.item as any)?.name}
-                  </p>
-                </div>
-              </div>
-
-              <button
-                onClick={() => setWishlistModalItem(null)}
-                className="text-slate-400 hover:text-white p-1.5 rounded-lg hover:bg-slate-800/50 transition-colors text-base shrink-0"
-              >
-                ✕
-              </button>
-            </div>
-
-            {/* Modal Body: STEP 1 - SELECT IN-GAME ITEM */}
-            {(wishlistModalItem.isSearchingPicker || !wishlistModalItem.item) ? (
-              <div className="flex-1 min-h-0 flex flex-col p-4 sm:p-5 overflow-hidden">
-                {/* Search Bar */}
-                <div className="relative shrink-0 mb-3">
-                  <Search className="absolute left-4 top-3 w-4 h-4 text-cyan-400" />
-                  <input
-                    type="text"
-                    value={modalSearchQuery}
-                    onChange={(e) => setModalSearchQuery(e.target.value)}
-                    placeholder="Search 40,000+ items (e.g. Wings of Ruin, Totem, Whistle, Leather, Ingot, Materia)..."
-                    className="w-full pl-11 pr-10 py-2.5 rounded-xl text-sm font-semibold bg-[#07090E] border border-cyan-950/80 focus:border-cyan-400 text-slate-100 outline-none placeholder:text-slate-500 transition-colors shadow-inner"
-                    autoFocus
-                  />
-                  {modalSearchQuery && (
-                    <button
-                      onClick={() => setModalSearchQuery('')}
-                      className="absolute right-3.5 top-2.5 text-slate-400 hover:text-white text-xs p-1"
-                    >
-                      ✕
-                    </button>
-                  )}
-                </div>
-
-                {/* Search Results Header */}
-                <div className="flex items-center justify-between text-xs font-bold text-slate-400 shrink-0 mb-2 px-0.5">
-                  <span>
-                    {modalSearchQuery.trim().length >= 2
-                      ? `Search Results (${modalSearchResults.length})`
-                      : 'Search for an item to set as a goal'}
-                  </span>
-                  {isModalSearching && (
-                    <span className="flex items-center gap-1.5 text-cyan-400 font-mono text-xs">
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      Searching FFXIV database...
-                    </span>
-                  )}
-                </div>
-
-                {/* Search Results Scrollable List */}
-                <div className="flex-1 min-h-0 overflow-y-auto pr-1">
-                  {modalSearchQuery.trim().length >= 2 ? (
-                    modalSearchResults.length > 0 ? (
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 pb-2">
-                        {modalSearchResults.map((item) => {
-                          const inv = checkInventoryQuantity(item.id, item.name, inventory);
-                          return (
-                            <button
-                              key={item.id}
-                              onClick={() => handleSelectGoalItem(item)}
-                              className="w-full p-3 rounded-xl bg-[#07090E]/90 hover:bg-[#121927] border border-cyan-950/80 hover:border-cyan-500/50 flex items-center justify-between gap-3 text-left transition-all group shadow-sm hover:shadow-[0_0_15px_rgba(6,182,212,0.15)]"
-                            >
-                              <div className="flex items-center gap-3 min-w-0">
-                                <FFXIVItemIcon
-                                  icon={item.icon}
-                                  name={item.name}
-                                  itemId={item.id}
-                                  category={item.category as any}
-                                  sizeClassName="w-10 h-10 shrink-0"
-                                />
-                                <div className="min-w-0">
-                                  <p className="text-xs font-bold text-slate-100 group-hover:text-cyan-300 truncate transition-colors">
-                                    {item.name}
-                                  </p>
-                                  <div className="flex items-center gap-1.5 text-[11px] text-slate-400 flex-wrap mt-0.5">
-                                    <span className="text-amber-400 font-mono">iLvl {item.itemLevel}</span>
-                                    <span>•</span>
-                                    <span className="truncate max-w-[130px]">{item.category}</span>
-                                    {(() => {
-                                      const exp = item.utility?.expansion || getExpansionAndPatchForItem(item.name, item.itemLevel).expansion;
-                                      return exp ? (
-                                        <>
-                                          <span>•</span>
-                                          <span className="text-cyan-400">{exp}</span>
-                                        </>
-                                      ) : null;
-                                    })()}
-                                  </div>
-                                </div>
-                              </div>
-
-                              <div className="flex items-center gap-2 shrink-0">
-                                {inv.totalOwned > 0 ? (
-                                  <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-emerald-950/80 text-emerald-300 border border-emerald-500/40">
-                                    {inv.totalOwned} owned
-                                  </span>
-                                ) : (
-                                  <span className="px-2 py-0.5 rounded-md text-[10px] font-mono text-slate-500 bg-slate-900 border border-slate-800">
-                                    0 in bags
-                                  </span>
-                                )}
-                                <span className="text-xs text-cyan-400 opacity-0 group-hover:opacity-100 transition-opacity font-bold">
-                                  Select →
-                                </span>
-                              </div>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    ) : !isModalSearching ? (
-                      <div className="p-8 text-center rounded-xl bg-[#07090E]/60 border border-cyan-950/60 text-xs text-slate-400 space-y-2 my-auto">
-                        <p className="font-bold text-slate-200 text-sm">No in-game items found for "{modalSearchQuery}"</p>
-                        <p className="text-slate-400">
-                          Search for Mount Whistles, Totems, Savage Books, Vouchers, or Crafting Reagents.
-                        </p>
-                      </div>
-                    ) : null
-                  ) : (
-                    <div className="p-10 text-center rounded-xl bg-[#07090E]/40 border border-cyan-950/40 text-xs text-slate-400 space-y-2 my-auto">
-                      <Search className="w-8 h-8 mx-auto text-slate-500 mb-1" />
-                      <h4 className="text-slate-200 font-bold text-sm">Search 40,000+ Items</h4>
-                      <p className="text-slate-400 max-w-md mx-auto">
-                        Type any item name in the box above to find and set your farming target.
-                      </p>
-                    </div>
-                  )}
-                </div>
-              </div>
-            ) : (
-              /* Modal Body: STEP 2 - CONFIGURE TARGET QUANTITY & NOTES */
-              <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 space-y-4">
-                {/* Selected Item Summary Card */}
-                {wishlistModalItem.item && (() => {
-                  const item = wishlistModalItem.item as FFXIVItem;
-                  const inv = checkInventoryQuantity(item.id, item.name, inventory);
-                  return (
-                    <div className="p-4 rounded-xl bg-[#07090E] border border-cyan-500/40 flex items-center justify-between gap-4 shadow-inner">
-                      <div className="flex items-center gap-3.5 min-w-0">
-                        <FFXIVItemIcon
-                          icon={item.icon}
-                          name={item.name}
-                          itemId={item.id}
-                          category={item.category as any}
-                          sizeClassName="w-12 h-12 shrink-0"
-                        />
-                        <div className="min-w-0">
-                          <p className="text-sm font-bold text-cyan-300 truncate">
-                            {item.name}
-                          </p>
-                          <div className="flex items-center gap-2 text-xs text-slate-400 mt-0.5 flex-wrap">
-                            <span className="text-amber-400 font-mono font-bold">iLvl {item.itemLevel || 710}</span>
-                            <span>•</span>
-                            <span>{item.category || 'Miscellany'}</span>
-                            <span>•</span>
-                            <span className="text-slate-300 font-mono">ID: {item.id}</span>
-                          </div>
-                          {/* Live Inventory Status */}
-                          <div className="mt-1.5 flex items-center gap-2 text-xs">
-                            <span className={`font-semibold ${inv.totalOwned > 0 ? 'text-emerald-400' : 'text-slate-400'}`}>
-                              📦 Currently in Storage: <strong className="font-mono">{inv.totalOwned}</strong> owned
+                          {cat.capInfo && (
+                            <span className="text-[11px] font-mono text-amber-300/90 break-words">
+                              {cat.capInfo}
                             </span>
-                            {inv.breakdown && inv.breakdown.length > 0 && (
-                              <span className="text-[11px] text-slate-500">
-                                ({inv.breakdown.map((b) => `${b.locationName}: ${b.count}`).join(', ')})
+                          )}
+                        </div>
+                        <p className="font-readable text-[13px] tracking-[0.01em] text-slate-300 mt-1 break-words">{cat.shortDesc}</p>
+                      </div>
+                    </div>
+
+                    {/* Buyout Summary Figures & Minimalist Chevron Indicator */}
+                    <div className="flex items-center justify-between lg:justify-end gap-3.5 min-w-0 max-w-full">
+                      {totalFiniteCount > 0 && (
+                        <div className="text-left lg:text-right min-w-0">
+                          <div className="text-xs font-mono tabular-nums">
+                            <span className={isVendorComplete ? 'text-emerald-400 font-bold' : 'text-slate-100 font-bold'}>
+                              {ownedFiniteCount} / {totalFiniteCount}
+                            </span>{' '}
+                            <span className="text-slate-400 font-sans">Collectibles Owned</span>
+                            <span className="text-slate-500 ml-1.5">({buyoutPct}%)</span>
+                          </div>
+                          <div className="text-[11px] font-mono tabular-nums mt-0.5 flex flex-wrap items-center lg:justify-end gap-x-1.5">
+                            {renderSectionHeldInline()}
+                            <span className="text-slate-600">·</span>
+                            {remainingBuyoutCost > 0 ? (
+                              <span className="text-amber-300">
+                                Remaining Buyout:{' '}
+                                <strong>{remainingBuyoutCost.toLocaleString()}</strong>
+                              </span>
+                            ) : (
+                              <span className="text-emerald-400 font-semibold">
+                                Vendor Buyout Complete
                               </span>
                             )}
                           </div>
                         </div>
-                      </div>
+                      )}
 
-                      <button
-                        onClick={() =>
-                          setWishlistModalItem({
-                            ...wishlistModalItem,
-                            isSearchingPicker: true,
-                          })
-                        }
-                        className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-cyan-950/80 hover:bg-cyan-900 text-cyan-300 border border-cyan-500/40 transition-colors shrink-0"
-                      >
-                        Change Item
-                      </button>
-                    </div>
-                  );
-                })()}
-
-                {/* 2-Column Inputs Grid */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {/* Target Quantity Input & Presets */}
-                  <div className="p-4 rounded-xl bg-[#07090E]/80 border border-cyan-950/80 space-y-3">
-                    <div className="flex items-center justify-between">
-                      <label className="block text-xs font-bold text-slate-200">
-                        Target Farming Quantity: <span className="text-amber-400">*</span>
-                      </label>
-                      <span className="text-[11px] text-slate-400">
-                        Goal for tracker
-                      </span>
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      <button
-                        onClick={() =>
-                          setWishlistModalItem({
-                            ...wishlistModalItem,
-                            targetQuantity: Math.max(1, (wishlistModalItem.targetQuantity || 1) - 1),
-                          })
-                        }
-                        className="w-10 h-10 rounded-xl bg-[#121927] border border-cyan-950/80 hover:border-cyan-500 text-slate-200 font-bold flex items-center justify-center text-base transition-colors"
-                      >
-                        -
-                      </button>
-                      <input
-                        type="number"
-                        min={1}
-                        max={9999}
-                        value={wishlistModalItem.targetQuantity}
-                        onChange={(e) =>
-                          setWishlistModalItem({
-                            ...wishlistModalItem,
-                            targetQuantity: Math.max(1, parseInt(e.target.value) || 1),
-                          })
-                        }
-                        className="flex-1 px-3 py-2 rounded-xl text-center text-base font-mono font-bold bg-[#0B101B] border border-cyan-950/80 focus:border-cyan-400 text-slate-100 outline-none"
-                      />
-                      <button
-                        onClick={() =>
-                          setWishlistModalItem({
-                            ...wishlistModalItem,
-                            targetQuantity: Math.min(9999, (wishlistModalItem.targetQuantity || 1) + 1),
-                          })
-                        }
-                        className="w-10 h-10 rounded-xl bg-[#121927] border border-cyan-950/80 hover:border-cyan-500 text-slate-200 font-bold flex items-center justify-center text-base transition-colors"
-                      >
-                        +
-                      </button>
-                    </div>
-
-                    {/* Preset Shortcuts */}
-                    <div className="space-y-1.5 pt-1">
-                      <span className="text-[11px] text-slate-400 font-semibold">Quick Presets:</span>
-                      <div className="flex flex-wrap gap-1.5">
-                        {[
-                          { label: '1x (Mount/Gear)', val: 1 },
-                          { label: '4x (Gear)', val: 4 },
-                          { label: '8x (Books)', val: 8 },
-                          { label: '10x (Materia)', val: 10 },
-                          { label: '20x (Crafting)', val: 20 },
-                          { label: '99x (EX Totems)', val: 99 },
-                          { label: '100x (Vouchers)', val: 100 },
-                          { label: '500x (Mount Vouchers)', val: 500 },
-                        ].map((preset) => (
-                          <button
-                            key={preset.val}
-                            onClick={() =>
-                              setWishlistModalItem({
-                                ...wishlistModalItem,
-                                targetQuantity: preset.val,
-                              })
-                            }
-                            className={`px-2.5 py-1 rounded-lg text-xs font-mono font-semibold transition-colors ${
-                              wishlistModalItem.targetQuantity === preset.val
-                                ? 'bg-amber-500/30 text-amber-300 border border-amber-500/60 shadow-[0_0_8px_rgba(245,158,11,0.2)]'
-                                : 'bg-[#121927] text-slate-400 hover:text-slate-200 border border-cyan-950/80'
-                            }`}
-                          >
-                            {preset.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Notes and Location */}
-                  <div className="p-4 rounded-xl bg-[#07090E]/80 border border-cyan-950/80 space-y-3">
-                    {/* Personal Note / Purpose */}
-                    <div className="space-y-1.5">
-                      <label className="block text-xs font-bold text-slate-200">
-                        Personal Note / Purpose (Optional):
-                      </label>
-                      <input
-                        type="text"
-                        value={wishlistModalItem.note}
-                        onChange={(e) =>
-                          setWishlistModalItem({
-                            ...wishlistModalItem,
-                            note: e.target.value,
-                          })
-                        }
-                        placeholder="e.g., Exchange 99 Totems for Wings of Ruin Mount whistle..."
-                        className="w-full px-3.5 py-2 rounded-xl text-xs bg-[#0B101B] border border-cyan-950/80 focus:border-cyan-400 text-slate-200 outline-none placeholder:text-slate-600"
-                      />
-                    </div>
-
-                    {/* Source / Location */}
-                    <div className="space-y-1.5">
-                      <label className="block text-xs font-bold text-slate-200">
-                        Source / Vendor Location (Optional):
-                      </label>
-                      <input
-                        type="text"
-                        value={wishlistModalItem.source}
-                        onChange={(e) =>
-                          setWishlistModalItem({
-                            ...wishlistModalItem,
-                            source: e.target.value,
-                          })
-                        }
-                        placeholder="e.g., Worqor Lar Dor (Zoraal Ja Extreme) - Uah'shepya in Tuliyollal..."
-                        className="w-full px-3.5 py-2 rounded-xl text-xs bg-[#0B101B] border border-cyan-950/80 focus:border-cyan-400 text-slate-200 outline-none placeholder:text-slate-600"
+                      <ChevronDown
+                        className={`w-4 h-4 shrink-0 transition-transform duration-200 ${
+                          isExpanded ? 'rotate-180 text-cyan-300' : 'text-slate-400'
+                        }`}
                       />
                     </div>
                   </div>
-                </div>
-              </div>
-            )}
 
-            {/* Modal Footer Actions */}
-            <div className="flex items-center justify-between gap-2 p-3 sm:p-4 px-4 sm:px-5 border-t border-cyan-950/80 bg-[#07090E]/90 shrink-0">
-              {wishlistModalItem.item && wishlistModalItem.isSearchingPicker ? (
-                <button
-                  onClick={() =>
-                    setWishlistModalItem({
-                      ...wishlistModalItem,
-                      isSearchingPicker: false,
-                    })
-                  }
-                  className="px-3.5 py-2 rounded-xl text-xs font-semibold text-cyan-300 hover:text-cyan-200"
-                >
-                  ← Keep Selected Item
+                  {/* Vendor Buyout Progress Bar */}
+                  {totalFiniteCount > 0 && (
+                    <div className="w-full h-1.5 bg-[#07090E] rounded-full overflow-hidden border border-cyan-950/80">
+                      <div
+                        className={`h-full transition-all duration-300 ${
+                          isVendorComplete
+                            ? 'bg-emerald-400'
+                            : 'bg-gradient-to-r from-cyan-500 to-amber-400'
+                        }`}
+                        style={{ width: `${buyoutPct}%` }}
+                      />
+                    </div>
+                  )}
                 </button>
-              ) : (
-                <div />
-              )}
 
-              <div className="flex items-center gap-2.5">
-                <button
-                  onClick={() => setWishlistModalItem(null)}
-                  className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-400 hover:text-slate-200"
-                >
-                  Cancel
-                </button>
-                {wishlistModalItem.item && !wishlistModalItem.isSearchingPicker && (
-                  <button
-                    onClick={handleSaveWishlistModal}
-                    className="flex items-center gap-2 px-5 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 shadow-[0_0_15px_rgba(245,158,11,0.3)] transition-all"
-                  >
-                    <Star className="w-4 h-4 fill-slate-950/30" />
-                    <span>Save to Farm Wishlist</span>
-                  </button>
+                {isExpanded && (
+                  <>
+                    {(cat.id === 'tomestones_mnemonics' || cat.id === 'tomestones_mathematics') && (
+                      <RoleGearSetMatrix
+                        tierId={cat.id === 'tomestones_mnemonics' ? 'bygone_brass' : 'historia'}
+                        inventory={inventory}
+                        equippedItems={equippedItems}
+                        onSelectItem={onSelectItem}
+                        onHoverSlot={(slot, rect) => setHoveredSlotState({ slot, rect })}
+                        onLeaveSlot={(slotId) =>
+                          setHoveredSlotState((prev) => (prev?.slot.id === slotId ? null : prev))
+                        }
+                        isDarkMode={isDarkMode}
+                        accent="cyan"
+                      />
+                    )}
+
+                    {/* Desktop Table Header (Detailed mode only) */}
+                    {viewDensity === 'detailed' && (
+                      <div className="hidden xl:grid xl:grid-cols-[152px_minmax(0,1.5fr)_minmax(100px,auto)_minmax(150px,1fr)_96px_76px] gap-3 px-4 py-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400 bg-[#07090E]/80 border-b border-cyan-950/60">
+                        <span>Status / Balance</span>
+                        <span>Item</span>
+                        <span>Slot / Type</span>
+                        <span>Vendor &amp; Location</span>
+                        <span className="text-right">Cost</span>
+                        <span className="text-right">Details</span>
+                      </div>
+                    )}
+
+                    {/* Memoized Deterministic Checklist Rows / Grid */}
+                    {(() => {
+                      const totalRows = visibleRows.length;
+                      const totalPages = Math.max(1, Math.ceil(totalRows / rowsPerPage));
+                      const currentPage = Math.min(sectionPages[cat.id] || 1, totalPages);
+                      const pageStart = (currentPage - 1) * rowsPerPage;
+                      const pageEnd = Math.min(pageStart + rowsPerPage, totalRows);
+                      const paginatedRows = visibleRows.slice(pageStart, pageEnd);
+
+                      return (
+                        <>
+                          {viewDensity === 'grid' ? (
+                            <div className="p-3 grid grid-cols-5 sm:grid-cols-7 md:grid-cols-9 lg:grid-cols-[repeat(auto-fill,minmax(58px,1fr))] gap-1.5">
+                              {paginatedRows.map((item) => {
+                                const ownership = ownershipByItemId.get(item.id) || {
+                                  isOwned: false,
+                                  source: 'none' as const,
+                                  ownedCount: 0,
+                                };
+                                const affordability = evaluateCurrencyAffordability(
+                                  item,
+                                  syncedCurrencies,
+                                  inventoryTokenLookup,
+                                  liveBalanceMap
+                                );
+                                const resolvedIconName =
+                                  ownership.matchedItemName || item.representativeItemName || item.name;
+                                const batchIcon = resolvedCatalogIcons[resolvedIconName.toLowerCase()];
+                                const resolvedIconUrl =
+                                  ownership.matchedIconUrl || batchIcon?.icon || '';
+                                const resolvedIconItemId =
+                                  ownership.matchedItemId ||
+                                  batchIcon?.id ||
+                                  (item.representativeItemId && item.representativeItemId < 500000
+                                    ? item.representativeItemId
+                                    : undefined);
+
+                                return (
+                                  <button
+                                    key={`${cat.id}-${item.id}`}
+                                    type="button"
+                                    onClick={() => {
+                                      setHoveredSlotState(null);
+                                      handleInspectCurrencyItem(item, ownership);
+                                    }}
+                                    onMouseEnter={(e) =>
+                                      handleHoverCurrencyItem(
+                                        item,
+                                        ownership,
+                                        resolvedIconUrl,
+                                        resolvedIconItemId,
+                                        e.currentTarget.getBoundingClientRect()
+                                      )
+                                    }
+                                    onMouseLeave={handleLeaveCurrencyItem}
+                                    className={`group relative aspect-square rounded-xl border p-1 transition-all cursor-pointer flex items-center justify-center ${
+                                      ownership.isOwned
+                                        ? 'bg-emerald-950/20 border-emerald-500/45 hover:border-emerald-400'
+                                        : affordability.canAfford && !item.isRepeatable
+                                        ? 'bg-cyan-950/20 border-cyan-500/50 hover:border-cyan-400'
+                                        : 'bg-[#07090E] border-slate-800/80 hover:border-amber-400/60'
+                                    }`}
+                                  >
+                                    <FFXIVItemIcon
+                                      icon={resolvedIconUrl}
+                                      name={resolvedIconName}
+                                      itemId={resolvedIconItemId}
+                                      category={mapCollectibleCategoryToItemCategory(item.category)}
+                                      collectibleCategory={item.category}
+                                      sizeClassName="w-full h-full"
+                                    />
+                                    <span
+                                      className={`absolute top-0.5 left-0.5 w-2 h-2 rounded-full border border-black/60 pointer-events-none ${
+                                        ownership.isOwned
+                                          ? 'bg-emerald-400'
+                                          : affordability.canAfford
+                                          ? 'bg-cyan-400'
+                                          : 'bg-amber-400/80'
+                                      }`}
+                                    />
+                                    <span className="absolute bottom-0.5 right-0.5 px-1 rounded text-[8.5px] font-mono font-bold bg-black/80 text-amber-200 leading-tight pointer-events-none">
+                                      {item.costQuantity}
+                                    </span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          ) : (
+                            <div className="divide-y divide-cyan-950/50">
+                              {paginatedRows.map((item) => {
+                                const ownership = ownershipByItemId.get(item.id) || {
+                                  isOwned: false,
+                                  source: 'none' as const,
+                                  ownedCount: 0,
+                                };
+                                const affordability = evaluateCurrencyAffordability(
+                                  item,
+                                  syncedCurrencies,
+                                  inventoryTokenLookup,
+                                  liveBalanceMap
+                                );
+                                const rowKey = `${cat.id}-${item.id}`;
+
+                                const resolvedIconName =
+                                  ownership.matchedItemName || item.representativeItemName || item.name;
+                                const batchIcon = resolvedCatalogIcons[resolvedIconName.toLowerCase()];
+                                const resolvedIconUrl =
+                                  ownership.matchedIconUrl || batchIcon?.icon || '';
+                                const resolvedIconItemId =
+                                  ownership.matchedItemId ||
+                                  batchIcon?.id ||
+                                  (item.representativeItemId && item.representativeItemId < 500000
+                                    ? item.representativeItemId
+                                    : undefined);
+                                const currencyIconMeta = resolveCurrencyIconForItem(item, mergedTokenIcons);
+
+                                return (
+                                  <CurrencyExchangeRow
+                                    key={rowKey}
+                                    item={item}
+                                    ownership={ownership}
+                                    affordability={affordability}
+                                    resolvedIconUrl={resolvedIconUrl}
+                                    resolvedIconName={resolvedIconName}
+                                    resolvedIconItemId={resolvedIconItemId}
+                                    currencyIconUrl={currencyIconMeta.iconUrl}
+                                    mappedItemCategory={mapCollectibleCategoryToItemCategory(item.category)}
+                                    viewDensity={viewDensity}
+                                    onInspect={handleInspectCurrencyItem}
+                                    onHoverItem={handleHoverCurrencyItem}
+                                    onLeaveItem={handleLeaveCurrencyItem}
+                                  />
+                                );
+                              })}
+                            </div>
+                          )}
+
+                          {totalRows > rowsPerPage && (
+                            <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 bg-[#07090E]/90 border-t border-cyan-950/70 text-xs">
+                              <span className="text-[11px] font-mono tabular-nums text-slate-400">
+                                Showing <strong className="text-slate-200">{pageStart + 1}</strong>–
+                                <strong className="text-slate-200">{pageEnd}</strong> of{' '}
+                                <strong className="text-slate-200">{totalRows}</strong>
+                              </span>
+
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  disabled={currentPage <= 1}
+                                  onClick={() =>
+                                    setSectionPages((prev) => ({
+                                      ...prev,
+                                      [cat.id]: Math.max(1, currentPage - 1),
+                                    }))
+                                  }
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold border border-cyan-950/80 bg-[#0B101B] text-slate-300 hover:text-cyan-200 hover:border-cyan-500/50 disabled:opacity-40 disabled:pointer-events-none transition-colors cursor-pointer"
+                                >
+                                  <ChevronLeft className="w-3.5 h-3.5" />
+                                  <span>Prev</span>
+                                </button>
+
+                                <span className="px-2 text-[11px] font-mono tabular-nums text-slate-300">
+                                  Page <strong className="text-cyan-300">{currentPage}</strong> of{' '}
+                                  <strong className="text-slate-200">{totalPages}</strong>
+                                </span>
+
+                                <button
+                                  type="button"
+                                  disabled={currentPage >= totalPages}
+                                  onClick={() =>
+                                    setSectionPages((prev) => ({
+                                      ...prev,
+                                      [cat.id]: Math.min(totalPages, currentPage + 1),
+                                    }))
+                                  }
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold border border-cyan-950/80 bg-[#0B101B] text-slate-300 hover:text-cyan-200 hover:border-cyan-500/50 disabled:opacity-40 disabled:pointer-events-none transition-colors cursor-pointer"
+                                >
+                                  <span>Next</span>
+                                  <ChevronRight className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                        </>
+                      );
+                    })()}
+                  </>
                 )}
               </div>
-            </div>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="p-10 rounded-2xl bg-[#0B101B]/85 border border-cyan-950/80 text-center space-y-3 shadow-md">
+          <div className="w-11 h-11 rounded-full bg-cyan-950/70 border border-cyan-500/30 flex items-center justify-center mx-auto text-cyan-400">
+            <CheckCircle2 className="w-5 h-5" />
           </div>
-        </div>,
-        document.body
+          <h3 className="font-sans text-sm font-semibold tracking-normal text-slate-100">
+            {missingOnly && !debouncedSearchQuery.trim()
+              ? 'All Matching Collectibles Owned'
+              : 'No Collectibles Match Current Filters'}
+          </h3>
+          <p className="text-xs text-slate-400 max-w-md mx-auto">
+            {missingOnly && !debouncedSearchQuery.trim()
+              ? 'Every finite collectible in the selected expansion, role, and category is marked owned.'
+              : 'Try clearing your search query or switching expansion, currency, role, or category filters.'}
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedVendorExpansion('All');
+              setSelectedVendorRole('All Roles');
+              setSelectedVendorCategory('All');
+              setSelectedCurrencyCat('all');
+              setVendorSearchQuery('');
+              setDebouncedSearchQuery('');
+              setMissingOnly(false);
+              setSectionPages({});
+            }}
+            className="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-cyan-950/80 hover:bg-cyan-900 text-cyan-300 border border-cyan-500/40 transition-colors cursor-pointer"
+          >
+            Reset Catalog Filters
+          </button>
+        </div>
+      )}
+
+      {hoveredSlotState && (
+        <ItemHoverTooltip
+          slot={hoveredSlotState.slot}
+          anchorRect={hoveredSlotState.rect}
+          isDarkMode={isDarkMode}
+        />
       )}
     </div>
   );

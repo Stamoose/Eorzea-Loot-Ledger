@@ -2,17 +2,54 @@ import { FFXIVItem, InventorySlot, ItemCategory, StorageLocation, VerdictType } 
 import { FFXIV_DATABASE } from '../data/ffxivDatabase';
 import { apiFetch } from './apiConfig';
 import { identifyRelicWeapon } from '../utils/relicWeaponData';
+import { classifyFFXIVItem, getAuthenticCategory, isActualEquippableGear, isExplicitlyNonUniqueItem, isGenuineMateriaOrCatalyst, isVendorUnsellableItem } from '../utils/itemClassificationHelper';
+import { registerFfxivSortMeta } from '../utils/ffxivBagSorter';
+import { lookupCatalogCrossReference, stripFFXIVDescriptionMarkup } from '../utils/catalogCrossReference';
 
 // Fast O(1) indexed lookup maps
 const ffxivDbById = new Map<number, FFXIVItem>();
 const ffxivDbByName = new Map<string, FFXIVItem>();
 
-FFXIV_DATABASE.forEach((item) => {
-  if (item && item.id) {
+FFXIV_DATABASE.forEach((rawItem) => {
+  if (!rawItem) return;
+  const isGear = isActualEquippableGear(rawItem.name, rawItem.category, rawItem.equipLevel, rawItem.description);
+  const isNonUnique = isExplicitlyNonUniqueItem(rawItem.name, rawItem.id);
+  const isUnsellableDb = isVendorUnsellableItem(
+    rawItem.name,
+    rawItem.category,
+    undefined,
+    undefined,
+    rawItem.utility?.isUntradable || rawItem.utility?.marketBoard?.isTradable === false,
+    rawItem.description
+  );
+  const item: FFXIVItem = {
+    ...rawItem,
+    itemLevel: isGear ? rawItem.itemLevel : 0,
+    stackSize: !isNonUnique && (rawItem.utility?.isUnique || rawItem.category === 'Gear & Glamour') ? 1 : 999,
+    utility: {
+      ...rawItem.utility,
+      ...(isNonUnique ? { isUnique: false } : {}),
+      marketBoard: rawItem.utility?.marketBoard
+        ? {
+            ...rawItem.utility.marketBoard,
+            vendorSellPrice: isUnsellableDb ? 0 : (rawItem.utility.marketBoard.vendorSellPrice || 0),
+          }
+        : undefined,
+    },
+  };
+  if (item.id) {
     ffxivDbById.set(item.id, item);
   }
-  if (item && item.name) {
-    ffxivDbByName.set(item.name.toLowerCase().trim(), item);
+  if (item.name) {
+    const key = item.name.toLowerCase().trim();
+    const existing = ffxivDbByName.get(key);
+    if (
+      !existing ||
+      (existing.category !== 'Gear & Glamour' && item.category === 'Gear & Glamour') ||
+      ((existing.itemLevel || 0) <= 1 && (item.itemLevel || 0) > 1)
+    ) {
+      ffxivDbByName.set(key, item);
+    }
   }
 });
 
@@ -46,349 +83,120 @@ function saveToLocalCache(item: FFXIVItem) {
   }
 }
 
-// Smart heuristic icon guess based on item keywords for instant responsive UI before XIVAPI returns
-export function getSmartIconFallback(name: string, itemId?: number): string {
-  const n = name.toLowerCase();
+// Detect legacy generic placeholder icons that should never override real item icons
+export function isGenericPlaceholderIcon(url?: string | null): boolean {
+  if (!url || url.trim() === '') return true;
+  return (
+    url.includes('020000/020001.png') ||
+    url.includes('020000/020801.png') ||
+    url.includes('020000/020501.png') ||
+    url.includes('026000/026168.png') ||
+    url.includes('065000/065089.png') ||
+    url.includes('065000/065088.png') ||
+    url.includes('021000/021203') ||
+    url.includes('21203.png') ||
+    url.includes('031000/031521') ||
+    url.includes('files/icons/item/26880.png')
+  );
+}
 
-  // Currencies and Scrips
-  if (n.includes('nuts') || n.includes('scrip') || n.includes('voucher') || n.includes('poetics') || n.includes('causality') || n.includes('comedy') || n.includes('heliometry') || n.includes('aesthetics')) {
-    return 'https://xivapi.com/i/065000/065089.png';
-  }
-
-  // Totems and Ex Trial tokens
-  if (n.includes('totem') || n.includes('feather') || n.includes('wing') || n.includes('holosleeve') || n.includes('recording') || n.includes('puppet\'s coin') || n.includes('copied coin') || n.includes('breach coin')) {
-    return 'https://xivapi.com/i/026000/026168.png';
-  }
-
-  // Potions and Alchemy
-  if (n.includes('tincture') || n.includes('potion') || n.includes('draught') || n.includes('dissolvent') || n.includes('ether') || n.includes('elixir')) {
-    return 'https://xivapi.com/i/020000/020501.png';
-  }
-
-  // Materia
-  if (n.includes('materia')) {
-    return 'https://xivapi.com/i/020000/020801.png';
-  }
-
-  // For all gear slots and custom items, return empty string so FFXIVItemIcon displays the crisp slot-accurate badge (HEAD, BOTTOMS, BOOTS, CLOAK, WEAPON, etc.)
+// Return empty string when an item does not yet have its official GarlandTools/XIVAPI icon URL
+// so FFXIVItemIcon immediately fetches the exact item icon from /api/item/:id or GarlandTools
+export function getSmartIconFallback(_name: string, _itemId?: number): string {
   return '';
 }
 
 // Category mapping helper
-export function mapItemUICategoryToAppCategory(categoryInput?: string | number, itemName?: string): ItemCategory {
-  const n = (itemName || '').toLowerCase();
+export function mapItemUICategoryToAppCategory(
+  categoryInput?: string | number,
+  itemName?: string,
+  description?: string
+): ItemCategory {
+  const n = (itemName || '').toLowerCase().trim();
 
-  // Explicit FFXIV Gear Role & Equipment Keywords
-  const isGearByName =
-    n.includes('of aiming') ||
-    n.includes('of healing') ||
-    n.includes('of fending') ||
-    n.includes('of striking') ||
-    n.includes('of maiming') ||
-    n.includes('of scouting') ||
-    n.includes('of casting') ||
-    n.includes('of gathering') ||
-    n.includes('of crafting') ||
-    n.includes('yorha') ||
-    n.includes('cloak') ||
-    n.includes('jacket') ||
-    n.includes('bottoms') ||
-    n.includes('thighboots') ||
-    n.includes('halfgloves') ||
-    n.includes('halfmask') ||
-    n.includes('halfrobe') ||
-    n.includes('breeches') ||
-    n.includes('trousers') ||
-    n.includes('cuirass') ||
-    n.includes('sollerets') ||
-    n.includes('sabotons') ||
-    n.includes('gauntlets') ||
-    n.includes('bracers') ||
-    n.includes('vambraces') ||
-    n.includes('greaves') ||
-    n.includes('chiton') ||
-    n.includes('dalmatica') ||
-    n.includes('doublet') ||
-    n.includes('gambeson') ||
-    n.includes('surcoat') ||
-    n.includes('chapeau') ||
-    n.includes('coronet') ||
-    n.includes('bustier') ||
-    n.includes('subligar') ||
-    n.includes('sarouel') ||
-    n.includes('culottes') ||
-    n.includes('sarong') ||
-    n.includes('chausses') ||
-    n.includes('tights') ||
-    n.includes('caligae') ||
-    n.includes('slippers') ||
-    n.includes('boots') ||
-    n.includes('shoes') ||
-    n.includes('gloves') ||
-    n.includes('headgear') ||
-    n.includes('headwear') ||
-    n.includes('helm') ||
-    n.includes('helmet') ||
-    n.includes('circlet') ||
-    n.includes('beret') ||
-    n.includes('hood') ||
-    n.includes('mask') ||
-    n.includes('eyepatch') ||
-    n.includes('goggles') ||
-    n.includes('monocle') ||
-    n.includes('spectacles') ||
-    n.includes('coif') ||
-    n.includes('casque') ||
-    n.includes('armet') ||
-    n.includes('sallet') ||
-    n.includes('barbut') ||
-    n.includes('kabuto') ||
-    n.includes('turban') ||
-    n.includes('headdress') ||
-    n.includes('visor') ||
-    n.includes('visage') ||
-    n.includes('veil') ||
-    n.includes('bandana') ||
-    n.includes('hairpin') ||
-    n.includes('ribbon') ||
-    n.includes('tiara') ||
-    n.includes('crown') ||
-    n.includes('diadem') ||
-    n.includes('faceguard') ||
-    n.includes('blindfold') ||
-    n.includes('hat') ||
-    n.includes('cap') ||
-    n.includes('chapeau') ||
-    n.includes('bonnet') ||
-    n.includes('mitre') ||
-    n.includes('coronet') ||
-    n.includes('crest') ||
-    n.includes('horns') ||
-    n.includes('ears') ||
-    n.includes('hairband') ||
-    n.includes('snood') ||
-    n.includes('fascinator') ||
-    n.includes('wreath') ||
-    n.includes('laurel') ||
-    n.includes('cowl') ||
-    n.includes('capeline') ||
-    n.includes('fedora') ||
-    n.includes('trilby') ||
-    n.includes('pelt') ||
-    n.includes('guise') ||
-    n.includes('halfmask') ||
-    n.includes('galea') ||
-    n.includes('morion') ||
-    n.includes('celata') ||
-    n.includes('bascinet') ||
-    n.includes('kettle hat') ||
-    n.includes('pot helm') ||
-    n.includes('skullcap') ||
-    n.includes('headband') ||
-    n.includes('coat') ||
-    n.includes('robe') ||
-    n.includes('tunic') ||
-    n.includes('vest') ||
-    n.includes('mail') ||
-    n.includes('armor') ||
-    n.includes('armour') ||
-    n.includes('dress') ||
-    n.includes('sword') ||
-    n.includes('blade') ||
-    n.includes('greatsword') ||
-    n.includes('claymore') ||
-    n.includes('katana') ||
-    n.includes('axe') ||
-    n.includes('greataxe') ||
-    n.includes('bow') ||
-    n.includes('spear') ||
-    n.includes('lance') ||
-    n.includes('gun') ||
-    n.includes('revolver') ||
-    n.includes('gunblade') ||
-    n.includes('scythe') ||
-    n.includes('staff') ||
-    n.includes('rod') ||
-    n.includes('cane') ||
-    n.includes('wand') ||
-    n.includes('grimoire') ||
-    n.includes('codex') ||
-    n.includes('daggers') ||
-    n.includes('dagger') ||
-    n.includes('knuckles') ||
-    n.includes('claws') ||
-    n.includes('fists') ||
-    n.includes('rapier') ||
-    n.includes('astrometer') ||
-    n.includes('buckler') ||
-    n.includes('scutum') ||
-    n.includes('rondache') ||
-    n.includes('target') ||
-    n.includes('shield');
-
-  // Specific token, raid catalog, and currency overrides
-  const isRaidToken =
-    n.includes('catalog') ||
-    n.includes('totem') ||
-    n.includes('feather') ||
-    n.includes('coffer') ||
-    n.includes('holosleeve') ||
-    n.includes('recording') ||
-    n.includes('deltascape') ||
-    n.includes('sigmascape') ||
-    n.includes('alphascape') ||
-    n.includes('edengate') ||
-    n.includes('edengrace') ||
-    n.includes('edenmorn') ||
-    n.includes('edenpromise') ||
-    n.includes('asphodelos') ||
-    n.includes('abyssos') ||
-    n.includes('anabaseios') ||
-    n.includes('light-heavy') ||
-    n.includes('cruiser') ||
-    n.includes('puppet\'s coin') ||
-    n.includes('copied coin') ||
-    n.includes('breach coin') ||
-    n.includes('aglaia coin') ||
-    n.includes('euphrosyne coin') ||
-    n.includes('thaleia coin');
-
-  const isRelicMat =
-    n.includes('meteorite') ||
-    n.includes('scalepowder') ||
-    n.includes('crystal sand') ||
-    n.includes('raw emotion') ||
-    n.includes('singing cluster') ||
-    n.includes('memory of the dying') ||
-    n.includes('timeworn artifact') ||
-    n.includes('compact axilite') ||
-    n.includes('amplifying achondrite') ||
-    n.includes('complementary chondrite');
-
-  const isCurrencyOrVoucher =
-    n.includes('voucher') ||
-    n.includes('bicolor') ||
-    n.includes('nuts') ||
-    n.includes('scrip') ||
-    n.includes('poetics') ||
-    n.includes('coin') ||
-    n.includes('tomestone') ||
-    n.includes('token') ||
-    n.includes('ticket');
-
-  const isFishingOrSeafood =
-    n.includes('fish') ||
-    n.includes('seafood') ||
-    n.includes('bait') ||
-    n.includes('lure') ||
-    n.includes('jig') ||
-    n.includes('minnow') ||
-    n.includes('salmon') ||
-    n.includes('trout') ||
-    n.includes('crab') ||
-    n.includes('squid') ||
-    n.includes('shrimp') ||
-    n.includes('clam');
-
-  if (isRaidToken) return 'Raid Totem & Token';
-  if (isRelicMat) return 'Relic Weapon Material';
-  if (isCurrencyOrVoucher) return 'Currency & Scrip';
-  if (isFishingOrSeafood && !n.includes('rod') && !n.includes('tackle')) return 'Crafting Material';
+  if (n) {
+    const authentic = getAuthenticCategory(
+      itemName || '',
+      typeof categoryInput === 'string' ? categoryInput : undefined,
+      1,
+      0,
+      description
+    );
+    if (authentic && authentic !== 'Miscellany & Salvage') {
+      return authentic;
+    }
+  }
 
   // Handle numeric Lumina ItemUICategory row IDs if passed as numbers or numeric strings
-  const numCat = typeof categoryInput === 'number' ? categoryInput : (typeof categoryInput === 'string' && /^\d+$/.test(categoryInput.trim())) ? parseInt(categoryInput.trim(), 10) : NaN;
+  const numCat =
+    typeof categoryInput === 'number'
+      ? categoryInput
+      : typeof categoryInput === 'string' && /^\d+$/.test(categoryInput.trim())
+      ? parseInt(categoryInput.trim(), 10)
+      : NaN;
   if (!isNaN(numCat)) {
-    if ((numCat >= 1 && numCat <= 43) || (numCat >= 84 && numCat <= 112) || numCat === 62) {
-      return 'Gear & Glamour';
+    // 94 = Orchestrion Roll
+    if (numCat === 94) {
+      return n.startsWith('faded copy of ') ? 'Crafting Material' : 'Music & Orchestrion';
     }
-    if ((numCat >= 65 && numCat <= 82) || numCat === 57 || numCat === 80 || numCat === 79) {
+    // Housing & Furnishing: 57 Furnishing, 64..80 Construction/Roof..Wall-mounted/Rug, 82 Gardening, 95 Painting
+    if (numCat === 57 || (numCat >= 64 && numCat <= 80) || numCat === 82 || numCat === 95) {
       return 'Housing & Furnishing';
     }
+    // Food & Medicine: 44 Medicine, 46 Meal
     if (numCat === 44 || numCat === 46) {
       return 'Food & Tincture';
     }
-    if (numCat === 58 || numCat === 59 || numCat === 60) {
+    // Materia, Catalyst & Demimateria: 58 Materia, 60 Catalyst, 83 Demimateria
+    if (numCat === 58 || numCat === 60 || numCat === 83) {
       return 'Materia & Catalyst';
     }
-    if (numCat >= 45 && numCat <= 56) {
+    // Crafting & Workshop parts: 45 Ingredient, 47..56 Seafood..Part, 59 Crystal, 90..93 Airship, 101..104 Submersible
+    if (
+      numCat === 45 ||
+      (numCat >= 47 && numCat <= 56) ||
+      numCat === 59 ||
+      (numCat >= 90 && numCat <= 93) ||
+      (numCat >= 101 && numCat <= 104)
+    ) {
       return 'Crafting Material';
     }
-    if (numCat === 61 || numCat === 63 || numCat === 85) {
-      if (isRaidToken) return 'Raid Totem & Token';
-      if (isCurrencyOrVoucher) return 'Currency & Scrip';
-      if (isRelicMat) return 'Relic Weapon Material';
+    // Currency
+    if (numCat === 100) {
+      return 'Currency & Scrip';
+    }
+    // Miscellany, Other, Minion, Seasonal, Triple Triad
+    if (numCat === 61 || numCat === 63 || numCat === 81 || numCat === 85 || numCat === 86) {
       return 'Miscellany & Salvage';
+    }
+    // Authentic Gear, Arms, Tools, Outfits & Facewear
+    if (
+      (numCat >= 1 && numCat <= 38) ||
+      (numCat >= 40 && numCat <= 43) ||
+      numCat === 62 ||
+      numCat === 84 ||
+      (numCat >= 87 && numCat <= 89) ||
+      (numCat >= 96 && numCat <= 99) ||
+      (numCat >= 105 && numCat <= 115)
+    ) {
+      return 'Gear & Glamour';
     }
   }
 
   const categoryName = typeof categoryInput === 'string' ? categoryInput : '';
-
-  if (!categoryName) {
-    if (isRaidToken) return 'Raid Totem & Token';
-    if (n.includes('materia')) return 'Materia & Catalyst';
-    if (isCurrencyOrVoucher) return 'Currency & Scrip';
-    if (isRelicMat) return 'Relic Weapon Material';
-    if (
-      n.includes('advertisement') ||
-      n.includes('make it rain') ||
-      n.includes('poster') ||
-      n.includes('standee') ||
-      n.includes('furnishing') ||
-      n.includes('tabletop') ||
-      n.includes('orchestrion roll') ||
-      n.includes('enquire within') ||
-      n.includes('chandelier') ||
-      n.includes('lamp')
-    ) {
-      return 'Housing & Furnishing';
-    }
-    if (n.includes('tincture') || n.includes('potion') || n.includes('draught') || n.includes('soup') || n.includes('tea') || n.includes('meal') || n.includes('food')) return 'Food & Tincture';
-    if (isGearByName && !isFishingOrSeafood) return 'Gear & Glamour';
-    return 'Crafting Material';
-  }
-
   const cat = String(categoryName).toLowerCase();
-  if (
-    cat.includes('furnishing') ||
-    cat.includes('housing') ||
-    cat.includes('tabletop') ||
-    cat.includes('wall-mounted') ||
-    cat.includes('painting') ||
-    cat.includes('rug') ||
-    n.includes('advertisement') ||
-    n.includes('make it rain') ||
-    n.includes('poster') ||
-    n.includes('standee') ||
-    n.includes('furnishing') ||
-    n.includes('tabletop')
-  ) {
+
+  if (cat.includes('orchestrion') || cat === 'music & orchestrion') {
+    return n.startsWith('faded copy of ') ? 'Crafting Material' : 'Music & Orchestrion';
+  }
+  if (cat.includes('furnishing') || cat.includes('housing') || cat.includes('tabletop') || cat.includes('wall-mounted') || cat.includes('painting')) {
     return 'Housing & Furnishing';
   }
-  if (cat.includes('token') || cat.includes('catalog')) return 'Raid Totem & Token';
+  if (cat.includes('token') || cat.includes('catalog') || cat.includes('totem')) return 'Raid Totem & Token';
   if (cat.includes('currency') || cat.includes('scrip') || cat.includes('coin') || cat.includes('tomestone') || cat.includes('voucher')) return 'Currency & Scrip';
-  if (
-    (cat.includes('weapon') ||
-    cat.includes('arm') ||
-    cat.includes('shield') ||
-    cat.includes('head') ||
-    cat.includes('body') ||
-    cat.includes('hands') ||
-    cat.includes('legs') ||
-    cat.includes('feet') ||
-    cat.includes('earrings') ||
-    cat.includes('necklace') ||
-    cat.includes('bracelets') ||
-    cat.includes('ring') ||
-    cat.includes('soul crystal') ||
-    isGearByName) && !isFishingOrSeafood && !isRaidToken
-  ) {
-    return 'Gear & Glamour';
-  }
+  if (isGenuineMateriaOrCatalyst(n, categoryInput)) return 'Materia & Catalyst';
   if (cat.includes('meal') || cat.includes('medicine') || cat.includes('potion') || cat.includes('drink')) {
     return 'Food & Tincture';
-  }
-  if (cat.includes('materia') || cat.includes('catalyst') || cat.includes('crystal')) {
-    return 'Materia & Catalyst';
   }
   if (
     cat.includes('lumber') ||
@@ -400,7 +208,6 @@ export function mapItemUICategoryToAppCategory(categoryInput?: string | number, 
     cat.includes('reagent') ||
     cat.includes('ingredient') ||
     cat.includes('part') ||
-    cat.includes('miscellaneous') ||
     cat.includes('material') ||
     cat.includes('seafood')
   ) {
@@ -474,30 +281,262 @@ export function getItemRarityVisuals(
     cardClass: isDarkMode
       ? 'bg-[#0B101B]/85 border-cyan-950/70 hover:border-cyan-500/50 backdrop-blur-md'
       : 'bg-white border-slate-200 hover:border-slate-300 shadow-sm',
-    label: (itemLevel && itemLevel > 1) ? `iLv ${itemLevel}` : 'Standard',
+    label: (itemLevel && itemLevel > 1) ? `ilvl ${itemLevel}` : 'Standard',
   };
 }
 
 // Map storage locations from Allagan Tools, Dalamud, or CSV
 const retainerMap = new Map<string, StorageLocation>();
 
+export interface RetainerPageMeta {
+  containerId: number;
+  pageKey: string;
+  pageIndex: number; // 0..6
+  slotOffset: number; // 0, 25, 50, 75, 100, 125, 150
+}
+
+// Explicit container ID mapping across all 7 FFXIV retainer pages (175 total slots = 7 pages × 25 slots)
+export const RETAINER_PAGE_CONTAINER_MAP: Record<number, RetainerPageMeta> = {
+  10000: { containerId: 10000, pageKey: 'RetainerPage1', pageIndex: 0, slotOffset: 0 },   // Slots 1–25
+  10001: { containerId: 10001, pageKey: 'RetainerPage2', pageIndex: 1, slotOffset: 25 },  // Slots 26–50
+  10002: { containerId: 10002, pageKey: 'RetainerPage3', pageIndex: 2, slotOffset: 50 },  // Slots 51–75
+  10003: { containerId: 10003, pageKey: 'RetainerPage4', pageIndex: 3, slotOffset: 75 },  // Slots 76–100
+  10004: { containerId: 10004, pageKey: 'RetainerPage5', pageIndex: 4, slotOffset: 100 }, // Slots 101–125
+  10005: { containerId: 10005, pageKey: 'RetainerPage6', pageIndex: 5, slotOffset: 125 }, // Slots 126–150
+  10006: { containerId: 10006, pageKey: 'RetainerPage7', pageIndex: 6, slotOffset: 150 }, // Slots 151–175
+};
+
+export const RETAINER_PAGE_NAME_MAP: Record<string, RetainerPageMeta> = {
+  retainerpage1: RETAINER_PAGE_CONTAINER_MAP[10000],
+  retainerpage2: RETAINER_PAGE_CONTAINER_MAP[10001],
+  retainerpage3: RETAINER_PAGE_CONTAINER_MAP[10002],
+  retainerpage4: RETAINER_PAGE_CONTAINER_MAP[10003],
+  retainerpage5: RETAINER_PAGE_CONTAINER_MAP[10004],
+  retainerpage6: RETAINER_PAGE_CONTAINER_MAP[10005],
+  retainerpage7: RETAINER_PAGE_CONTAINER_MAP[10006],
+};
+
+export function getRetainerPageInfo(
+  rawContainerId?: number | string,
+  rawLocation?: string | number
+): RetainerPageMeta | null {
+  const parsedCid =
+    typeof rawContainerId === 'number' && !isNaN(rawContainerId)
+      ? rawContainerId
+      : typeof rawContainerId === 'string' && /^\d+$/.test(rawContainerId.trim())
+        ? parseInt(rawContainerId.trim(), 10)
+        : NaN;
+
+  if (!isNaN(parsedCid)) {
+    if (RETAINER_PAGE_CONTAINER_MAP[parsedCid]) {
+      return RETAINER_PAGE_CONTAINER_MAP[parsedCid];
+    }
+    if (parsedCid >= 10000 && parsedCid <= 10069) {
+      const pageIdx = (parsedCid - 10000) % 7;
+      return RETAINER_PAGE_CONTAINER_MAP[10000 + pageIdx];
+    }
+  }
+
+  if (rawLocation !== undefined && rawLocation !== null && rawLocation !== '') {
+    const locStr = String(rawLocation).trim().toLowerCase();
+    if (/^\d+$/.test(locStr)) {
+      const locCid = parseInt(locStr, 10);
+      if (RETAINER_PAGE_CONTAINER_MAP[locCid]) {
+        return RETAINER_PAGE_CONTAINER_MAP[locCid];
+      }
+      if (locCid >= 10000 && locCid <= 10069) {
+        const pageIdx = (locCid - 10000) % 7;
+        return RETAINER_PAGE_CONTAINER_MAP[10000 + pageIdx];
+      }
+    }
+    const compact = locStr.replace(/[\s_-]+/g, '');
+    if (RETAINER_PAGE_NAME_MAP[compact]) {
+      return RETAINER_PAGE_NAME_MAP[compact];
+    }
+  }
+
+  return null;
+}
+
+export function resolveExplicitRetainerRef(
+  rawRetainerId?: string | number,
+  retainerIdToLoc?: Map<string, StorageLocation>
+): StorageLocation | null {
+  if (rawRetainerId === undefined || rawRetainerId === null || rawRetainerId === '' || rawRetainerId === 0 || rawRetainerId === '0') {
+    return null;
+  }
+  const key = String(rawRetainerId).trim();
+  const keyLower = key.toLowerCase();
+  if (!keyLower || keyLower === 'null' || keyLower === 'undefined') return null;
+
+  if (retainerIdToLoc?.has(keyLower)) {
+    return retainerIdToLoc.get(keyLower)!;
+  }
+
+  const directMatch = keyLower.match(/^retainer[\s_-]*([1-9]|10)$/);
+  if (directMatch) {
+    return `retainer_${directMatch[1]}` as StorageLocation;
+  }
+
+  if (/^(?:[1-9]|10)$/.test(keyLower)) {
+    return `retainer_${keyLower}` as StorageLocation;
+  }
+
+  return null;
+}
+
+export interface RetainerSlotStats {
+  minSlot: number;
+  maxSlot: number;
+  hasZeroSlot: boolean;
+  pages: Set<number>;
+  rawSlots: Set<number>;
+  hasDuplicateRawSlot: boolean;
+  minExplicitPage: number;
+  hasExplicitPageZero: boolean;
+}
+
+export function normalizeRetainerSlotIndex(
+  slotNum: number,
+  pageInfo: RetainerPageMeta | null,
+  pageNum: number | undefined,
+  meta: RetainerSlotStats | undefined,
+  isRetainerVisualSorted: boolean = false
+): number {
+  let normalizedSlot = slotNum;
+  if (!meta) {
+    if (!isRetainerVisualSorted && pageInfo && normalizedSlot >= 0 && normalizedSlot < 25) {
+      return pageInfo.slotOffset + normalizedSlot;
+    }
+    return normalizedSlot;
+  }
+
+  const usesPerPageSlots =
+    meta.maxSlot < 25 ||
+    (!meta.hasZeroSlot && meta.minSlot >= 1 && meta.maxSlot <= 25) ||
+    meta.hasDuplicateRawSlot;
+
+  if (pageNum !== undefined && !isNaN(pageNum) && usesPerPageSlots && normalizedSlot >= 0 && normalizedSlot <= 25) {
+    const pageIdx = meta.hasExplicitPageZero ? pageNum : (meta.minExplicitPage >= 1 ? pageNum - 1 : pageNum);
+    if (pageIdx >= 0 && pageIdx < 7) {
+      const localSlot = (!meta.hasZeroSlot && meta.maxSlot <= 25 && normalizedSlot >= 1) ? normalizedSlot - 1 : normalizedSlot;
+      if (localSlot >= 0 && localSlot < 25) {
+        return pageIdx * 25 + localSlot;
+      }
+    }
+  }
+
+  if ((!isRetainerVisualSorted || meta.hasDuplicateRawSlot) && pageInfo) {
+    if (meta.maxSlot < 25 && normalizedSlot >= 0 && normalizedSlot < 25) {
+      return pageInfo.slotOffset + normalizedSlot;
+    }
+    if (!meta.hasZeroSlot && meta.minSlot >= 1 && meta.maxSlot <= 25 && normalizedSlot >= 1 && normalizedSlot <= 25) {
+      return pageInfo.slotOffset + (normalizedSlot - 1);
+    }
+    if (meta.hasDuplicateRawSlot && pageInfo.pageIndex >= 1 && normalizedSlot >= 0 && normalizedSlot < 25) {
+      return pageInfo.slotOffset + normalizedSlot;
+    }
+  }
+
+  if (!meta.hasZeroSlot && meta.minSlot >= 1 && meta.maxSlot === 175) {
+    return normalizedSlot - 1;
+  }
+
+  return normalizedSlot;
+}
+
 export function parseStorageLocation(
   rawLocation?: string | number,
   slotIndex?: number,
-  rawContainerId?: number
+  rawContainerId?: number | string,
+  rawRetainerId?: number | string
 ): StorageLocation {
   // Normalize slot index if numeric
   const slot = typeof slotIndex === 'number' ? slotIndex : typeof slotIndex === 'string' ? parseInt(slotIndex, 10) : NaN;
   const hasSlot = !isNaN(slot);
 
-  // Normalize container ID if provided
-  const containerId = typeof rawContainerId === 'number' ? rawContainerId : typeof rawContainerId === 'string' ? parseInt(rawContainerId, 10) : NaN;
+  // Normalize container ID only if explicitly provided and non-empty
+  const parsedRawContainerId =
+    typeof rawContainerId === 'number' && !isNaN(rawContainerId)
+      ? rawContainerId
+      : typeof rawContainerId === 'string' && /^\d+$/.test(rawContainerId.trim())
+        ? parseInt(rawContainerId.trim(), 10)
+        : NaN;
+  const parsedLocAsContainerId =
+    isNaN(parsedRawContainerId) &&
+    typeof rawLocation === 'string' &&
+    /^\d+$/.test(rawLocation.trim()) &&
+    parseInt(rawLocation.trim(), 10) >= 1000
+      ? parseInt(rawLocation.trim(), 10)
+      : NaN;
+  const containerId = !isNaN(parsedRawContainerId) ? parsedRawContainerId : parsedLocAsContainerId;
+  const explicitRetainerLoc = resolveExplicitRetainerRef(rawRetainerId);
 
-  // 1. High-range and standard Container IDs (Dalamud / Lumina / Official FFXIV InventoryType Enums)
+  // 1. Check explicit named Container or Retainer location strings FIRST
+  // (Crucial so "glamour_dresser", "armoire", "armory_chest", "saddlebag", and "retainer_1..10" are never overridden by containerId=0)
+  if (rawLocation !== undefined && rawLocation !== null && rawLocation !== '') {
+    const locStr = String(rawLocation).trim().toLowerCase();
+
+    if (locStr === 'glamour_dresser' || locStr.includes('glamour') || locStr.includes('dresser') || locStr.includes('mirage') || locStr.includes('prismbox')) {
+      return 'glamour_dresser';
+    }
+    if (locStr === 'armoire' || locStr.includes('armoire') || locStr.includes('cabinet')) {
+      return 'armoire';
+    }
+    if (locStr === 'armory_chest' || locStr.includes('armour') || locStr.includes('armory')) {
+      return 'armory_chest';
+    }
+    if (locStr === 'saddlebag' || locStr.includes('saddle') || locStr.includes('chocobo') || locStr.includes('csb')) {
+      return 'saddlebag';
+    }
+    if (locStr === 'fc_chest' || locStr.includes('free company') || locStr.includes('freecompany') || locStr.includes('company chest')) {
+      return 'fc_chest';
+    }
+    if (
+      locStr === 'retainer_equipped' ||
+      locStr === 'retainer equipped' ||
+      locStr === 'retainer_equipped_items' ||
+      locStr === 'retainerequippeditems'
+    ) {
+      return 'retainer_equipped';
+    }
+    if (locStr === 'equipped' || locStr === 'gear_equipped' || locStr.includes('currently_equipped')) {
+      return 'equipped';
+    }
+    if (locStr === 'inventory_1' || locStr === 'inventory_2' || locStr === 'inventory_3' || locStr === 'inventory_4') {
+      return locStr as StorageLocation;
+    }
+
+    // RetainerPage1..7 (10000..10006; all 7 physical pages belong to their parent retainer, slots 1..175)
+    if (/^retainer[\s_-]*page[\s_-]*([1-7])$/i.test(locStr)) {
+      if (explicitRetainerLoc) {
+        return explicitRetainerLoc;
+      }
+      if (!isNaN(containerId) && containerId >= 10000 && containerId <= 10069) {
+        const retainerIndex = Math.floor((containerId - 10000) / 7) + 1;
+        return `retainer_${Math.min(10, Math.max(1, retainerIndex))}` as StorageLocation;
+      }
+      return 'retainer_1';
+    }
+
+    // Exact match for retainer_1 .. retainer_10 or "Retainer 1" .. "Retainer 10"
+    const exactRetainerMatch = locStr.match(/retainer[\s_-]*([0-9]+)|^r([0-9]+)$/i);
+    if (exactRetainerMatch) {
+      const num = parseInt(exactRetainerMatch[1] || exactRetainerMatch[2], 10);
+      if (num >= 1 && num <= 10) {
+        return `retainer_${num}` as StorageLocation;
+      }
+    }
+  }
+
+  // 2. High-range and standard Container IDs (Dalamud / Lumina / Official FFXIV InventoryType Enums)
   if (!isNaN(containerId)) {
-    // Equipped Gear (InventoryType.EquippedItems = 1000)
+    // Equipped Gear (InventoryType.EquippedItems = 1000) and Retainer Equipped Gear (10007)
     if (containerId === 1000) {
       return 'equipped';
+    }
+    if (containerId === 10007) {
+      return 'retainer_equipped';
     }
     // Saddlebag Enums: 2000 (SaddleBag0), 2001 (SaddleBag1), 2002 (PremiumSaddleBag0), 2003 (PremiumSaddleBag1), 4000..4100
     if ((containerId >= 2000 && containerId <= 2005) || (containerId >= 4000 && containerId <= 4100)) {
@@ -507,9 +546,11 @@ export function parseStorageLocation(
     if (containerId >= 3200 && containerId <= 3500) {
       return 'armory_chest';
     }
-    // Retainers 1 through 10
-    // Container range 10000..10069 (10 retainers * 7 inventory tabs each)
-    if (containerId >= 10000 && containerId <= 10069) {
+    // Retainer pages 10000..10006 (RetainerPage1..7) and 10000..10069 across retainers 1..10
+    if (RETAINER_PAGE_CONTAINER_MAP[containerId] || (containerId >= 10000 && containerId <= 10069)) {
+      if (explicitRetainerLoc) {
+        return explicitRetainerLoc;
+      }
       const retainerIndex = Math.floor((containerId - 10000) / 7) + 1; // 1..10
       const locKey = `retainer_${Math.min(10, Math.max(1, retainerIndex))}` as StorageLocation;
       return locKey;
@@ -526,7 +567,7 @@ export function parseStorageLocation(
     if (containerId === 4) return 'inventory_4';
   }
 
-  // 2. String & Named Container matching
+  // 3. String & Named Container matching
   if (rawLocation !== undefined && rawLocation !== null && rawLocation !== '') {
     const locStr = String(rawLocation).trim().toLowerCase();
 
@@ -579,7 +620,7 @@ export function parseStorageLocation(
     }
 
     // Retainers 1 through 10 regex/keyword check
-    const retainerMatch = locStr.match(/retainer\s*([0-9]+)|r([0-9]+)/i);
+    const retainerMatch = locStr.match(/retainer[\s_-]*([0-9]+)|^r([0-9]+)$/i);
     if (retainerMatch) {
       const num = parseInt(retainerMatch[1] || retainerMatch[2], 10);
       if (num >= 1 && num <= 10) {
@@ -770,6 +811,12 @@ export function getExpansionAndPatchForItem(
 
   const lower = (name || '').toLowerCase().trim();
 
+  // Extract explicit item level inside coffer names like "Sophic Weapon Coffer (IL 255)"
+  const cofferIlvlMatch = lower.match(/\(il\s*(\d+)\)/i);
+  const effectiveItemLevel = cofferIlvlMatch
+    ? Math.max(itemLevel, parseInt(cofferIlvlMatch[1], 10) || itemLevel)
+    : itemLevel;
+
   // Expansion Keyword Identifiers
   const isShB =
     lower.includes("law's order") ||
@@ -845,6 +892,7 @@ export function getExpansionAndPatchForItem(
     lower.includes('pyros') ||
     lower.includes('hydatos') ||
     lower.includes('physeos') ||
+    lower.includes('protean crystal') ||
     lower.includes('byakko totem') ||
     lower.includes('tsukuyomi totem') ||
     lower.includes('suzaku totem') ||
@@ -852,6 +900,7 @@ export function getExpansionAndPatchForItem(
     lower.includes('shinryu totem') ||
     lower.includes('lakshmi totem') ||
     lower.includes('susano totem') ||
+    lower.includes('blade of revelry') ||
     lower.includes('alphascape') ||
     lower.includes('sigmascape') ||
     lower.includes('deltascape') ||
@@ -878,6 +927,7 @@ export function getExpansionAndPatchForItem(
     lower.includes('gordian') ||
     lower.includes('midan') ||
     lower.includes('alexandrian') ||
+    lower.includes('sophic ') ||
     lower.includes('sophia totem') ||
     lower.includes('zurvan totem') ||
     lower.includes('sephirot totem') ||
@@ -919,51 +969,160 @@ export function getExpansionAndPatchForItem(
     lower.includes('labyrinth of the ancients');
 
   const isDT =
+    lower.includes('mnemonics') ||
+    lower.includes('mathematics') ||
     lower.includes('heliometry') ||
     lower.includes('aesthetics') ||
-    lower.includes('historia ') ||
+    lower.includes('bygone brass') ||
     lower.includes('courtly lover') ||
+    lower.includes('aac heavyweight') ||
+    lower.includes('heavyweight ') ||
+    lower.includes('historia ') ||
+    lower.includes('ceremonial ') ||
+    lower.includes('aac cruiserweight') ||
+    lower.includes('cruiserweight ') ||
+    lower.includes('babyface champion') ||
+    lower.includes('quetzalli') ||
+    lower.includes('dark horse champion') ||
     lower.includes('wings of resolve') ||
     lower.includes('wings of ruin') ||
     lower.includes('wings of radiance') ||
+    lower.includes('wings of eternity') ||
     lower.includes('aac light-heavy') ||
+    lower.includes('yuweyawata') ||
+    lower.includes('mistwake') ||
+    lower.includes('meso terminal') ||
+    lower.includes('underkeep') ||
     lower.includes('brachyura') ||
     lower.includes('gron slate') ||
+    lower.includes('gemdraught') ||
     lower.includes('make it rain campaign mmxxiv') ||
     lower.includes('make it rain campaign mmxxv') ||
     lower.includes('dark matter grade 9') ||
     lower.includes('archeo kingdom') ||
-    lower.includes("ra'kaznar");
+    lower.includes('neo kingdom') ||
+    lower.includes("ra'kaznar") ||
+    lower.includes('rroneek') ||
+    lower.includes('turali') ||
+    lower.includes('ponzecake') ||
+    lower.includes('goldentail') ||
+    lower.includes('maraging steel') ||
+    lower.includes('purussaurus') ||
+    lower.includes('sterling silver') ||
+    effectiveItemLevel >= 690;
 
-  // 2. Explicit patch provided (e.g. from GarlandTools / official catalog: 5.41, 5.25, 6.0, 7.05, 2.0, 3.4)
+  const inferDawntrailPatch = (): string => {
+    if (
+      lower.includes('courtly lover') ||
+      lower.includes('bygone brass') ||
+      lower.includes('mnemonics') ||
+      lower.includes('heavyweight') ||
+      lower.includes('mistwake') ||
+      lower.includes('rroneek au gratin') ||
+      lower.includes('prune ponzecake') ||
+      lower.includes('prune-packed fruitcake') ||
+      lower.includes('grade 4 gemdraught') ||
+      (effectiveItemLevel >= 770 && effectiveItemLevel <= 795)
+    ) {
+      return '7.4';
+    }
+    if (
+      lower.includes('meso terminal') ||
+      lower.includes("san d'oria") ||
+      lower.includes('arkveld') ||
+      (effectiveItemLevel >= 755 && effectiveItemLevel < 760)
+    ) {
+      return '7.3';
+    }
+    if (lower.includes('occult crescent') || lower.includes('phantom ')) {
+      return '7.25';
+    }
+    if (
+      lower.includes('historia ') ||
+      lower.includes('ceremonial ') ||
+      lower.includes('mathematics') ||
+      lower.includes('cruiserweight') ||
+      lower.includes('babyface champion') ||
+      lower.includes('underkeep') ||
+      lower.includes('grade 3 gemdraught') ||
+      (effectiveItemLevel >= 740 && effectiveItemLevel <= 765)
+    ) {
+      return '7.2';
+    }
+    if (
+      lower.includes('wings of radiance') ||
+      lower.includes('yuweyawata') ||
+      lower.includes('jeuno') ||
+      lower.includes('futures rewritten') ||
+      lower.includes('make it rain campaign mmxxv') ||
+      (effectiveItemLevel === 725 || effectiveItemLevel === 715)
+    ) {
+      return '7.1';
+    }
+    if (
+      lower.includes('archeo kingdom') ||
+      lower.includes('quetzalli') ||
+      lower.includes('heliometry') ||
+      lower.includes('aac light-heavy') ||
+      lower.includes('dark horse champion') ||
+      lower.includes('grade 2 gemdraught') ||
+      lower.includes('brachyura') ||
+      lower.includes('gron slate') ||
+      (effectiveItemLevel >= 710 && effectiveItemLevel <= 735)
+    ) {
+      return '7.05';
+    }
+    return '7.0';
+  };
+
+  // Helper: authentic itemLevel bracket beats stale/default equipLevel=1 or equipLevel=70 fallback
+  const ilvlBracketRank =
+    effectiveItemLevel > 665
+      ? 6
+      : effectiveItemLevel > 535
+      ? 5
+      : effectiveItemLevel > 405
+      ? 4
+      : effectiveItemLevel > 275
+      ? 3
+      : effectiveItemLevel > 135
+      ? 2
+      : effectiveItemLevel > 1
+      ? 1
+      : 0;
+
+  // 2. Explicit patch provided (e.g. from GarlandTools / official catalog: 5.41, 5.25, 6.0, 7.05, 7.4, 2.0, 3.4)
   if (explicitPatch !== undefined && explicitPatch !== null && explicitPatch !== '') {
     const pStr = String(explicitPatch).trim();
     const pNum = parseFloat(pStr);
     if (!isNaN(pNum)) {
       // CRITICAL SANITIZATION:
-      // Remote APIs (XIVAPI/GarlandTools) frequently return 7.0 for legacy items because the database was rebuilt or updated in Patch 7.0.
-      // If the item belongs to an earlier expansion by keywords, equipLevel, or itemLevel, sanitize it away from 7.0!
-      if (pNum >= 7.0 && !isDT) {
-        if (isShB || equipLevel === 80 || (equipLevel >= 71 && equipLevel <= 80) || (itemLevel >= 430 && itemLevel <= 535)) {
+      // Remote APIs (XIVAPI/GarlandTools) occasionally return 7.0 for legacy items updated in 7.0.
+      // Only sanitize away from 7.0 if authentic keywords, high equipLevel (>1), or lower itemLevel (<=665) indicate an older expansion.
+      if (pNum >= 7.0 && !isDT && effectiveItemLevel <= 665) {
+        if (isShB || (equipLevel >= 71 && equipLevel <= 80 && ilvlBracketRank <= 4) || (effectiveItemLevel > 405 && effectiveItemLevel <= 535)) {
           return { expansion: 'Shadowbringers', patchVersion: '5.0' };
         }
-        if (isEW || equipLevel === 90 || (equipLevel >= 81 && equipLevel <= 90) || (itemLevel >= 560 && itemLevel <= 665)) {
+        if (isEW || (equipLevel >= 81 && equipLevel <= 90 && ilvlBracketRank <= 5) || (effectiveItemLevel > 535 && effectiveItemLevel <= 665)) {
           return { expansion: 'Endwalker', patchVersion: '6.0' };
         }
-        if (isSB || equipLevel === 70 || (equipLevel >= 61 && equipLevel <= 70) || (itemLevel >= 290 && itemLevel <= 405)) {
+        if (isSB || (equipLevel >= 61 && equipLevel <= 70 && ilvlBracketRank <= 3) || (effectiveItemLevel > 275 && effectiveItemLevel <= 405)) {
           return { expansion: 'Stormblood', patchVersion: '4.0' };
         }
-        if (isHW || equipLevel === 60 || (equipLevel >= 51 && equipLevel <= 60) || (itemLevel >= 150 && itemLevel <= 275)) {
+        if (isHW || (equipLevel >= 51 && equipLevel <= 60 && ilvlBracketRank <= 2) || (effectiveItemLevel > 135 && effectiveItemLevel <= 275)) {
           return { expansion: 'Heavensward', patchVersion: '3.0' };
         }
-        if (isARR || (equipLevel > 0 && equipLevel <= 50) || (itemLevel > 1 && itemLevel <= 135)) {
+        if (isARR || (equipLevel > 1 && equipLevel <= 50 && ilvlBracketRank <= 1) || (effectiveItemLevel > 1 && effectiveItemLevel <= 135)) {
           return { expansion: 'A Realm Reborn', patchVersion: '2.0' };
         }
       }
 
       let exp: 'A Realm Reborn' | 'Heavensward' | 'Stormblood' | 'Shadowbringers' | 'Endwalker' | 'Dawntrail';
-      if (pNum >= 7.0) exp = 'Dawntrail';
-      else if (pNum >= 6.0) exp = 'Endwalker';
+      if (pNum >= 7.0) {
+        exp = 'Dawntrail';
+        const refined = inferDawntrailPatch();
+        return { expansion: exp, patchVersion: refined !== '7.0' ? refined : pStr };
+      } else if (pNum >= 6.0) exp = 'Endwalker';
       else if (pNum >= 5.0) exp = 'Shadowbringers';
       else if (pNum >= 4.0) exp = 'Stormblood';
       else if (pNum >= 3.0) exp = 'Heavensward';
@@ -972,28 +1131,28 @@ export function getExpansionAndPatchForItem(
     }
   }
 
-  // 3. Name-based keyword heuristics
+  // 3. Name-based keyword heuristics (excluding generic effectiveItemLevel >= 690 check so Steps 4/5 handle brackets cleanly)
   if (isShB) return { expansion: 'Shadowbringers', patchVersion: '5.35' };
   if (isEW) return { expansion: 'Endwalker', patchVersion: '6.0' };
-  if (isDT) return { expansion: 'Dawntrail', patchVersion: '7.0' };
+  if (isDT) return { expansion: 'Dawntrail', patchVersion: inferDawntrailPatch() };
   if (isSB) return { expansion: 'Stormblood', patchVersion: '4.0' };
   if (isHW) return { expansion: 'Heavensward', patchVersion: '3.0' };
   if (isARR) return { expansion: 'A Realm Reborn', patchVersion: '2.0' };
 
-  // 4. Equip Level
-  if (equipLevel >= 91) return { expansion: 'Dawntrail', patchVersion: '7.0' };
+  // 4. Item Level Bracket (authoritative for food, tinctures, craftables, materias & gear where equipLevel is 0, 1, or fallback 70)
+  if (effectiveItemLevel > 665) return { expansion: 'Dawntrail', patchVersion: inferDawntrailPatch() };
+  if (effectiveItemLevel > 535) return { expansion: 'Endwalker', patchVersion: '6.0' };
+  if (effectiveItemLevel > 405) return { expansion: 'Shadowbringers', patchVersion: '5.0' };
+  if (effectiveItemLevel > 275) return { expansion: 'Stormblood', patchVersion: '4.0' };
+  if (effectiveItemLevel > 135) return { expansion: 'Heavensward', patchVersion: '3.0' };
+
+  // 5. Equip Level (only when itemLevel didn't already resolve a post-ARR tier)
+  if (equipLevel >= 91) return { expansion: 'Dawntrail', patchVersion: inferDawntrailPatch() };
   if (equipLevel >= 81) return { expansion: 'Endwalker', patchVersion: '6.0' };
   if (equipLevel >= 71) return { expansion: 'Shadowbringers', patchVersion: '5.0' };
   if (equipLevel >= 61) return { expansion: 'Stormblood', patchVersion: '4.0' };
   if (equipLevel >= 51) return { expansion: 'Heavensward', patchVersion: '3.0' };
   if (equipLevel > 0 && equipLevel <= 50) return { expansion: 'A Realm Reborn', patchVersion: '2.0' };
-
-  // 5. Item Level
-  if (itemLevel >= 690) return { expansion: 'Dawntrail', patchVersion: '7.0' };
-  if (itemLevel >= 560) return { expansion: 'Endwalker', patchVersion: '6.0' };
-  if (itemLevel >= 430) return { expansion: 'Shadowbringers', patchVersion: '5.0' };
-  if (itemLevel >= 290) return { expansion: 'Stormblood', patchVersion: '4.0' };
-  if (itemLevel >= 150) return { expansion: 'Heavensward', patchVersion: '3.0' };
 
   return { expansion: 'A Realm Reborn', patchVersion: '2.0' };
 }
@@ -1009,34 +1168,75 @@ export function resolveItemSynchronous(
 ): FFXIVItem {
   const hasSpecificName = Boolean(fallbackName && fallbackName.trim() !== '' && !fallbackName.startsWith('Item #'));
 
+  const hasValidFallbackIcon = Boolean(fallbackIcon && !isGenericPlaceholderIcon(fallbackIcon));
+
   // 1. Instant lookup in pre-indexed database by ID (Unique Primary Key in FFXIV)
   if (itemId && itemId > 0) {
     const idMatch = ffxivDbById.get(itemId);
     if (idMatch) {
+      const isGear = isActualEquippableGear(idMatch.name, idMatch.category, idMatch.equipLevel, idMatch.description);
+      const validFallbackIlvl =
+        fallbackIlvl && fallbackIlvl > 0 && !isSuspectPoisonedIlvl400(fallbackIlvl, idMatch.name)
+          ? fallbackIlvl
+          : 0;
+      const rawCandidateIlvl = validFallbackIlvl > 1 ? validFallbackIlvl : idMatch.itemLevel;
       return {
         ...idMatch,
+        id: itemId,
+        icon: hasValidFallbackIcon ? fallbackIcon! : (!isGenericPlaceholderIcon(idMatch.icon) ? idMatch.icon : ''),
+        itemLevel: isGear ? rawCandidateIlvl : 0,
         canBeHQ: isHQ ? true : idMatch.canBeHQ,
-        rarity: isHQ ? 'rare' : idMatch.rarity,
+        rarity: idMatch.rarity,
       };
     }
   }
 
-  // 2. Instant lookup in pre-indexed database by Name
-  if (hasSpecificName) {
-    const nameMatch = ffxivDbByName.get(fallbackName!.toLowerCase().trim());
-    if (nameMatch) return nameMatch;
+  // 2. Check local memory cache by primary itemId before falling back to name lookup
+  if (itemId && itemId > 0) {
+    const cached = itemMemoryCache.get(itemId);
+    if (cached) {
+      const nextName =
+        hasSpecificName && cached.name.startsWith('Item #') ? fallbackName! : cached.name;
+      const nextIcon =
+        hasValidFallbackIcon && isGenericPlaceholderIcon(cached.icon) ? fallbackIcon! : cached.icon;
+      const cachedPoisoned400 = isSuspectPoisonedIlvl400(cached.itemLevel, nextName);
+      const fallbackPoisoned400 = isSuspectPoisonedIlvl400(fallbackIlvl, nextName);
+      const validFallback = fallbackIlvl && fallbackIlvl > 0 && !fallbackPoisoned400 ? fallbackIlvl : 0;
+      const nextIlvl =
+        validFallback > 0 && (cachedPoisoned400 || (cached.itemLevel || 0) <= 1)
+          ? validFallback
+          : cachedPoisoned400
+          ? 1
+          : cached.itemLevel;
+      return {
+        ...cached,
+        name: nextName,
+        icon: nextIcon,
+        itemLevel: nextIlvl,
+        canBeHQ: isHQ ? true : cached.canBeHQ,
+      };
+    }
   }
 
-  // 3. Check local memory cache (ignore if cached as generic Item # when a real name is supplied)
-  const cached = itemMemoryCache.get(itemId);
-  if (cached) {
-    if (fallbackName && !fallbackName.startsWith('Item #') && cached.name.startsWith('Item #')) {
-      cached.name = fallbackName;
+  // 3. Instant lookup in pre-indexed database by Name fallback
+  if (hasSpecificName) {
+    const nameMatch = ffxivDbByName.get(fallbackName!.toLowerCase().trim());
+    if (nameMatch) {
+      const isGear = isActualEquippableGear(nameMatch.name, nameMatch.category, nameMatch.equipLevel, nameMatch.description);
+      const validFallbackIlvl =
+        fallbackIlvl && fallbackIlvl > 0 && !isSuspectPoisonedIlvl400(fallbackIlvl, nameMatch.name)
+          ? fallbackIlvl
+          : 0;
+      const rawCandidateIlvl = validFallbackIlvl > 1 ? validFallbackIlvl : nameMatch.itemLevel;
+      return {
+        ...nameMatch,
+        id: (itemId && itemId > 0) ? itemId : nameMatch.id,
+        icon: hasValidFallbackIcon ? fallbackIcon! : (!isGenericPlaceholderIcon(nameMatch.icon) ? nameMatch.icon : ''),
+        itemLevel: isGear ? rawCandidateIlvl : 0,
+        canBeHQ: isHQ ? true : nameMatch.canBeHQ,
+        rarity: nameMatch.rarity,
+      };
     }
-    if (fallbackIcon && (!cached.icon || cached.icon.includes('020000/020001.png'))) {
-      cached.icon = fallbackIcon;
-    }
-    return cached;
   }
 
   let cleanName = fallbackName;
@@ -1048,18 +1248,66 @@ export function resolveItemSynchronous(
     ? mapItemUICategoryToAppCategory(fallbackCategory, cleanName)
     : mapItemUICategoryToAppCategory(undefined, cleanName);
 
-  const icon = (fallbackIcon && fallbackIcon.trim() !== '' && !fallbackIcon.includes('020000/020001.png'))
-    ? fallbackIcon
+  const icon = hasValidFallbackIcon
+    ? fallbackIcon!
     : getSmartIconFallback(cleanName, itemId);
 
-  // Determine realistic market estimate
-  const isTradable = !cleanName.toLowerCase().includes('totem') && !cleanName.toLowerCase().includes('feather') && !cleanName.toLowerCase().includes('scrip');
-  const marketEstimateGil = isTradable ? (category === 'Gear & Glamour' ? 45000 : category === 'Crafting Material' ? 1200 : 3500) : 0;
+  const rawIlvlForMeta =
+    fallbackIlvl && fallbackIlvl > 0 && !isSuspectPoisonedIlvl400(fallbackIlvl, cleanName)
+      ? fallbackIlvl
+      : 1;
+  const defaultEquipLevel =
+    category === 'Gear & Glamour'
+      ? rawIlvlForMeta >= 690
+        ? 100
+        : rawIlvlForMeta >= 560
+        ? 90
+        : rawIlvlForMeta >= 430
+        ? 80
+        : rawIlvlForMeta >= 290
+        ? 70
+        : rawIlvlForMeta >= 150
+        ? 60
+        : rawIlvlForMeta >= 50
+        ? 50
+        : 1
+      : 0;
+  const expAndPatch = getExpansionAndPatchForItem(cleanName, rawIlvlForMeta, defaultEquipLevel);
+  const isGearForIlvl = isActualEquippableGear(cleanName, category, defaultEquipLevel);
+  const defaultIlvl = isGearForIlvl ? rawIlvlForMeta : 0;
 
-  // Estimated fallback ilvl (will be enriched via live XIVAPI/GarlandTools in the background)
-  const defaultIlvl = fallbackIlvl && fallbackIlvl > 0 ? fallbackIlvl : category === 'Gear & Glamour' ? 400 : 1;
-  const defaultEquipLevel = category === 'Gear & Glamour' ? 70 : 0;
-  const expAndPatch = getExpansionAndPatchForItem(cleanName, defaultIlvl, defaultEquipLevel);
+  const nLower = cleanName.toLowerCase();
+  const hasUntradableKeyword =
+    nLower.includes('totem') ||
+    nLower.includes('feather') ||
+    nLower.includes('scrip') ||
+    nLower.includes('poetics') ||
+    nLower.includes('nuts') ||
+    nLower.includes('voucher') ||
+    nLower.includes('tomestone') ||
+    nLower.includes('potsherd') ||
+    nLower.includes('shield') ||
+    nLower.includes('armband') ||
+    nLower.includes('aetherpool') ||
+    nLower.includes('-trimmed sack') ||
+    nLower.includes('-haloed sack') ||
+    nLower.includes('field notes') ||
+    nLower.includes('crystal sand') ||
+    nLower.includes('raw emotion') ||
+    nLower.includes('singing cluster') ||
+    nLower.includes('meteorite') ||
+    nLower.includes('unidentified') ||
+    nLower.includes('manderville');
+
+  const cls = classifyFFXIVItem(
+    cleanName,
+    typeof fallbackCategory === 'string' ? fallbackCategory : category,
+    rawIlvlForMeta,
+    defaultEquipLevel,
+    !hasUntradableKeyword,
+    isHQ
+  );
+  const isTradable = !hasUntradableKeyword && !cls.isUntradable && !cls.relicInfo;
 
   let fallbackVerdict: any = 'raid_exchange';
   let fallbackVerdictLabel = 'In-game Item';
@@ -1089,10 +1337,18 @@ export function resolveItemSynchronous(
     fallbackVerdict = 'materia_meld';
     fallbackVerdictLabel = 'Materia / Melding';
     fallbackVerdictReason = 'Used for advanced gear melding and equipment stat customization.';
+  } else if (category === 'Music & Orchestrion') {
+    fallbackVerdict = 'collectible';
+    fallbackVerdictLabel = 'Orchestrion Music Roll';
+    fallbackVerdictReason = 'Use to add this track to your Orchestrion List, or sell duplicates on the Market Board.';
+  } else if (category === 'Housing & Furnishing') {
+    fallbackVerdict = 'furnish';
+    fallbackVerdictLabel = 'Housing & Furnishing';
+    fallbackVerdictReason = 'Place inside a private house, apartment, or Free Company estate.';
   } else if (category === 'Crafting Material') {
     fallbackVerdict = isTradable ? 'high_value_craft' : 'raid_exchange';
     fallbackVerdictLabel = isTradable ? 'Crafting / Market' : 'Untradable Material';
-    fallbackVerdictReason = isTradable ? 'Crafting ingredient active on the Market Board.' : 'Untradable crafting material.';
+    fallbackVerdictReason = isTradable ? 'Crafting ingredient used across Disciple of the Hand recipes.' : 'Untradable crafting material.';
   } else {
     fallbackVerdict = isTradable ? 'sell_market' : 'safe_vendor';
     fallbackVerdictLabel = isTradable ? 'Market Tradable' : 'Miscellany';
@@ -1106,16 +1362,20 @@ export function resolveItemSynchronous(
     fallbackVerdictReason = `${relicInfo.series} Relic Weapon (${relicInfo.expansion} Patch ${relicInfo.patchVersion}). Stage ${relicInfo.step}/${relicInfo.totalSteps}: ${relicInfo.stepName}.`;
   }
 
+  const isUniqueItem = isExplicitlyNonUniqueItem(cleanName, itemId)
+    ? false
+    : Boolean(cls.isUnique || relicInfo);
+
   const item: FFXIVItem = {
     id: itemId,
     name: cleanName,
     icon,
     itemLevel: defaultIlvl,
     equipLevel: defaultEquipLevel,
-    rarity: isHQ ? 'rare' : relicInfo ? 'relic' : 'common',
+    rarity: relicInfo ? 'relic' : 'common',
     category,
     description: relicInfo ? `${relicInfo.series} Relic Weapon (${relicInfo.stepName}) for ${relicInfo.baseJob}.` : `Tracked in-game item (ID: ${itemId}).`,
-    stackSize: category === 'Gear & Glamour' ? 1 : 999,
+    stackSize: category === 'Gear & Glamour' || isUniqueItem ? 1 : 999,
     canBeHQ: isHQ,
     utility: {
       expansion: expAndPatch.expansion,
@@ -1123,12 +1383,15 @@ export function resolveItemSynchronous(
       verdict: fallbackVerdict,
       verdictLabel: fallbackVerdictLabel,
       verdictReason: fallbackVerdictReason,
+      isUnique: isUniqueItem,
       isGlamourEligible: Boolean(relicInfo || category === 'Gear & Glamour'),
       isArmoireEligible: false,
+      isUntradable: !isTradable,
       marketBoard: {
         isTradable: relicInfo ? false : isTradable,
-        marketEstimateGil: relicInfo ? 0 : marketEstimateGil,
-        vendorSellPrice: 100,
+        marketEstimateGil: 0,
+        vendorSellPrice: 0,
+        isLiveUniversalis: false,
       },
     },
   };
@@ -1149,15 +1412,15 @@ export async function fetchLiveItemData(itemId: number, itemName?: string, dataC
     let canBeHq = false;
     let vendorPrice = 0;
 
-    // 1. Check if item exists in curated database with full accuracy
+    // 1. Check if item exists in curated database (preferring canonical itemId match first)
     const hasSpecificName = Boolean(itemName && itemName.trim() !== '' && !itemName.startsWith('Item #'));
-    const nameMatch = hasSpecificName ? FFXIV_DATABASE.find((i) => i.name.toLowerCase() === itemName!.toLowerCase()) : null;
-    if (nameMatch && nameMatch.icon) return nameMatch;
-
     const idMatch = itemId ? FFXIV_DATABASE.find((i) => i.id === itemId) : null;
-    if (idMatch && idMatch.icon && (!hasSpecificName || idMatch.name.toLowerCase() === itemName!.toLowerCase())) {
+    if (idMatch && idMatch.icon && !isGenericPlaceholderIcon(idMatch.icon) && (!hasSpecificName || idMatch.name.toLowerCase() === itemName!.toLowerCase())) {
       return idMatch;
     }
+
+    const nameMatch = hasSpecificName ? FFXIV_DATABASE.find((i) => i.name.toLowerCase() === itemName!.toLowerCase()) : null;
+    if (nameMatch && nameMatch.icon && !isGenericPlaceholderIcon(nameMatch.icon)) return nameMatch;
 
     // 2. Query GarlandTools Direct Item Doc or Search API (Fast, comprehensive, official CDN icons)
     let garlandFetched = false;
@@ -1175,8 +1438,16 @@ export async function fetchLiveItemData(itemId: number, itemName?: string, dataC
             if (typeof itemObj.ilvl === 'number') {
               resolvedIlvl = itemObj.ilvl;
             }
-            if (typeof itemObj.elvl === 'number') {
+            if (itemObj.category !== undefined) {
+              resolvedCategoryName = String(itemObj.category);
+            }
+            if (typeof itemObj.elvl === 'number' && Number(itemObj.slot) > 0) {
               resolvedEquipLevel = itemObj.elvl;
+            } else {
+              resolvedEquipLevel = 0;
+            }
+            if (typeof itemObj.description === 'string') {
+              resolvedDescription = itemObj.description;
             }
             garlandFetched = true;
           }
@@ -1192,7 +1463,17 @@ export async function fetchLiveItemData(itemId: number, itemName?: string, dataC
         if (gtSearchRes.ok) {
           const gtData = await gtSearchRes.json();
           if (Array.isArray(gtData) && gtData.length > 0) {
-            const first = gtData.find((x: any) => x.obj?.n?.toLowerCase() === itemName.toLowerCase()) || gtData[0];
+            const targetLower = itemName.toLowerCase();
+            const scoreGt = (x: any) => {
+              const xName = (x?.obj?.n || '').toLowerCase();
+              const xIlvl = Number(x?.obj?.l || 1);
+              let score = 0;
+              if (xName === targetLower) score += 100;
+              if (xIlvl > 1) score += 25;
+              if (!xName.includes('coffer') && !xName.includes('attire')) score += 10;
+              return score;
+            };
+            const first = [...gtData].sort((a, b) => scoreGt(b) - scoreGt(a))[0];
             const obj = first.obj || {};
             resolvedId = Number(first.id || obj.i) || resolvedId;
             resolvedName = first.value || obj.n || resolvedName;
@@ -1227,11 +1508,28 @@ export async function fetchLiveItemData(itemId: number, itemName?: string, dataC
         }
 
         if (!xivData && resolvedName && resolvedName.length > 2) {
-          const searchRes = await fetch(`https://xivapi.com/search?indexes=Item&string=${encodeURIComponent(resolvedName)}&limit=1`);
+          const searchRes = await fetch(`https://xivapi.com/search?indexes=Item&string=${encodeURIComponent(resolvedName)}&columns=ID,Name,Icon,LevelItem,LevelEquip,ItemUICategory.Name&limit=8`);
           if (searchRes.ok) {
             const searchJson = await searchRes.json();
-            if (searchJson.Results && searchJson.Results.length > 0) {
-              xivData = searchJson.Results[0];
+            if (Array.isArray(searchJson.Results) && searchJson.Results.length > 0) {
+              const targetLower = resolvedName.toLowerCase();
+              const scoreXiv = (r: any) => {
+                const rName = (r?.Name || '').toLowerCase();
+                const rUiCat = (r?.ItemUICategory?.Name || '').toLowerCase();
+                const rIlvl = Number(r?.LevelItem || 1);
+                let score = 0;
+                if (rName === targetLower) score += 100;
+                if (rUiCat !== 'outfits' && !rName.includes('coffer')) score += 40;
+                if (rIlvl > 1) score += 25;
+                return score;
+              };
+              const bestMatch = [...searchJson.Results].sort((a, b) => scoreXiv(b) - scoreXiv(a))[0];
+              if (bestMatch?.ID) {
+                const fullRes = await fetch(`https://xivapi.com/Item/${bestMatch.ID}?columns=ID,Name,Icon,LevelItem,LevelEquip,Rarity,ItemUICategory,PriceLow,PriceMid,CanBeHq,Description`, {
+                  headers: { Accept: 'application/json' },
+                });
+                xivData = fullRes.ok ? await fullRes.json() : bestMatch;
+              }
             }
           }
         }
@@ -1250,7 +1548,7 @@ export async function fetchLiveItemData(itemId: number, itemName?: string, dataC
             resolvedEquipLevel = xivData.LevelEquip;
           }
           resolvedCategoryName = xivData.ItemUICategory?.Name;
-          resolvedDescription = xivData.Description || '';
+          resolvedDescription = stripFFXIVDescriptionMarkup(xivData.Description || '');
           canBeHq = !!xivData.CanBeHq;
           vendorPrice = xivData.PriceLow || 0;
         }
@@ -1259,9 +1557,21 @@ export async function fetchLiveItemData(itemId: number, itemName?: string, dataC
       }
     }
 
-    // 4. Query Universalis for real live market prices (avoid querying for known untradable tokens/currencies)
+    const cleanedDescription = stripFFXIVDescriptionMarkup(resolvedDescription);
+    const crossRef = lookupCatalogCrossReference(resolvedId, resolvedName || itemName);
+    const category = mapItemUICategoryToAppCategory(resolvedCategoryName, resolvedName || itemName, cleanedDescription);
+    const rawFinalIlvl = resolvedIlvl !== null ? resolvedIlvl : 1;
+    const finalEquip = category === 'Gear & Glamour' ? (resolvedEquipLevel !== null ? resolvedEquipLevel : 1) : 0;
+    const finalIcon = resolvedIcon || getSmartIconFallback(resolvedName || itemName || '', resolvedId);
+    const expansion = crossRef?.expansion || getExpansionFromItemLevel(rawFinalIlvl);
+    const isGear = category === 'Gear & Glamour';
+    const isGearForIlvl = isActualEquippableGear(resolvedName || itemName, category, finalEquip, cleanedDescription);
+    const finalIlvl = isGearForIlvl ? rawFinalIlvl : 0;
+
+    // Query Universalis ONLY for tradable items (skip known untradable items)
     let marketPrice = 0;
     let isTradable = false;
+    let isLiveUniversalis = false;
 
     const n = (resolvedName || itemName || '').toLowerCase();
     const isUntradableKeyword =
@@ -1273,6 +1583,13 @@ export async function fetchLiveItemData(itemId: number, itemName?: string, dataC
       n.includes('voucher') ||
       n.includes('coin') ||
       n.includes('tomestone') ||
+      n.includes('potsherd') ||
+      n.includes('shield') ||
+      n.includes('armband') ||
+      n.includes('aetherpool') ||
+      n.includes('-trimmed sack') ||
+      n.includes('-haloed sack') ||
+      n.includes('field notes') ||
       n.includes('memory of') ||
       n.includes('soul of the') ||
       n.includes('crystal sand') ||
@@ -1285,14 +1602,30 @@ export async function fetchLiveItemData(itemId: number, itemName?: string, dataC
       n.includes('manderville') ||
       n.includes('dark matter');
 
-    if (!isUntradableKeyword && resolvedId && resolvedId > 100) {
+    const clsCheck = classifyFFXIVItem(
+      resolvedName || itemName || '',
+      resolvedCategoryName || category,
+      rawFinalIlvl,
+      finalEquip,
+      !isUntradableKeyword,
+      canBeHq,
+      true,
+      crossRef?.patchVersion,
+      cleanedDescription
+    );
+
+    if (!isUntradableKeyword && !clsCheck.isUntradable && resolvedId && resolvedId > 100) {
       try {
-        const proxyRes = await fetch(`/api/market/price?itemId=${resolvedId}&world=${encodeURIComponent(dataCenter)}`).catch(() => null);
+        const proxyRes = await apiFetch(`/api/market/price?itemId=${resolvedId}&world=${encodeURIComponent(dataCenter)}`).catch(() => null);
         if (proxyRes && proxyRes.ok) {
           const uniData = await proxyRes.json();
-          if (uniData && (uniData.minPrice || uniData.currentAveragePrice || uniData.averagePrice)) {
+          if (uniData && uniData.unavailableReason !== 'not_on_market' && uniData.isTradable !== false) {
+            const liveVal = Math.round(uniData.minPrice || uniData.currentAveragePrice || uniData.averagePrice || 0);
             isTradable = true;
-            marketPrice = Math.round(uniData.minPrice || uniData.currentAveragePrice || uniData.averagePrice || 0);
+            if (liveVal > 0) {
+              marketPrice = liveVal;
+              isLiveUniversalis = true;
+            }
           }
         }
       } catch (e) {
@@ -1300,12 +1633,9 @@ export async function fetchLiveItemData(itemId: number, itemName?: string, dataC
       }
     }
 
-    const category = mapItemUICategoryToAppCategory(resolvedCategoryName, resolvedName || itemName);
-    const finalIlvl = resolvedIlvl !== null ? resolvedIlvl : category === 'Gear & Glamour' ? 400 : 1;
-    const finalEquip = resolvedEquipLevel !== null ? resolvedEquipLevel : category === 'Gear & Glamour' ? 70 : 0;
-    const finalIcon = resolvedIcon || getSmartIconFallback(resolvedName || itemName || '', resolvedId);
-    const expansion = getExpansionFromItemLevel(finalIlvl);
-    const isGear = category === 'Gear & Glamour';
+    const isUniqueLive = isExplicitlyNonUniqueItem(resolvedName || itemName, resolvedId)
+      ? false
+      : Boolean(clsCheck.isUnique);
 
     const partialItem: Partial<FFXIVItem> = {
       id: resolvedId,
@@ -1313,28 +1643,57 @@ export async function fetchLiveItemData(itemId: number, itemName?: string, dataC
       icon: finalIcon,
       itemLevel: finalIlvl,
       equipLevel: finalEquip,
+      uiCategory: resolvedCategoryName || undefined,
       category,
+      stackSize: isGear || isUniqueLive ? 1 : 999,
       canBeHQ: canBeHq,
-      description: resolvedDescription || `Final Fantasy XIV item (${resolvedName || `ID ${resolvedId}`}).`,
+      description:
+        cleanedDescription ||
+        crossRef?.descriptionFallback ||
+        clsCheck.enhancedDescription ||
+        `${resolvedCategoryName || category} · ${expansion}`,
       utility: {
         expansion,
+        patchVersion: crossRef?.patchVersion || clsCheck.patchVersion,
+        tradeIns: crossRef?.tradeIns,
+        quests: crossRef?.quests,
         verdict: isGear ? 'gc_turnin' : (isTradable ? 'high_value_craft' : 'raid_exchange'),
-        verdictLabel: isGear
+        verdictLabel: crossRef
+          ? crossRef.sourceLabel
+          : isGear
           ? (isTradable ? 'Grand Company Supply / Market' : 'Expert Delivery / Glamour')
-          : (isUntradableKeyword
-            ? 'Untradable Token'
-            : (isTradable ? 'Market Tradable' : 'In-game Asset')),
-        verdictReason: isGear
-          ? (isTradable
-            ? `Active on Market Board (Est: ${marketPrice.toLocaleString()} Gil) & GC turn-in.`
+          : (clsCheck.isUntradable || isUntradableKeyword
+            ? (clsCheck.actionLabel || 'Untradable Token')
+            : (isTradable ? 'Market Tradable' : (clsCheck.actionLabel || 'In-game Asset'))),
+        verdictReason: crossRef
+          ? crossRef.utilityReason
+          : isGear
+          ? (isTradable && marketPrice > 0
+            ? `Active on Market Board (${marketPrice.toLocaleString()} Gil) & GC turn-in.`
+            : isTradable
+            ? 'Wearable equipment — tradable on Market Board or GC turn-in.'
             : 'Untradable gear — turn in for GC Seals, place in Glamour Dresser, or desynthesize.')
-          : (isTradable
-            ? `Active on Market Board (Est: ${marketPrice.toLocaleString()} Gil)`
-            : 'Untradable in-game currency, token, or quest asset.'),
+          : (isTradable && marketPrice > 0
+            ? `Active on Market Board (${marketPrice.toLocaleString()} Gil)`
+            : isTradable
+            ? 'Tradable item on the Market Board.'
+            : (clsCheck.actionDetail || `${resolvedCategoryName || category} · ${expansion}`)),
+        isUnique: isUniqueLive,
+        isUntradable: clsCheck.isUntradable || !isTradable,
         marketBoard: {
-          isTradable,
-          marketEstimateGil: marketPrice,
-          vendorSellPrice: vendorPrice || 120,
+          isTradable: !clsCheck.isUntradable && isTradable,
+          marketEstimateGil: isLiveUniversalis ? marketPrice : 0,
+          vendorSellPrice: isVendorUnsellableItem(
+            resolvedName || itemName,
+            category,
+            clsCheck.sourceCategory,
+            clsCheck.sourceBadge,
+            clsCheck.isUntradable || !isTradable,
+            cleanedDescription
+          )
+            ? 0
+            : (vendorPrice || 0),
+          isLiveUniversalis,
         },
       },
     };
@@ -1354,7 +1713,245 @@ export async function fetchLiveItemData(itemId: number, itemName?: string, dataC
   }
 }
 
-// Live Search: searches online XIVAPI + GarlandTools for any item in FFXIV
+const CRAFT_JOB_BY_ID: Record<number, string> = {
+  8: 'CRP',
+  9: 'BSM',
+  10: 'ARM',
+  11: 'GSM',
+  12: 'LTW',
+  13: 'WVR',
+  14: 'ALC',
+  15: 'CUL',
+  16: 'MIN',
+  17: 'BTN',
+  18: 'FSH',
+};
+
+interface GarlandItemAcquisitionMeta {
+  description: string;
+  patch?: number | string;
+  uiCategoryId?: number;
+  isUntradable?: boolean;
+  isUnique?: boolean;
+  canBeHQ?: boolean;
+  vendorSellPrice?: number;
+  actionLabel?: string;
+  sourceSummary?: string;
+  tradeIns?: FFXIVItem['utility']['tradeIns'];
+  quests?: FFXIVItem['utility']['quests'];
+}
+
+const garlandAcquisitionCache = new Map<number, GarlandItemAcquisitionMeta | null>();
+
+async function fetchGarlandItemAcquisition(itemId: number): Promise<GarlandItemAcquisitionMeta | null> {
+  if (!itemId || itemId <= 0) return null;
+  if (garlandAcquisitionCache.has(itemId)) {
+    return garlandAcquisitionCache.get(itemId) || null;
+  }
+
+  try {
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 2600);
+    const res = await fetch(`https://www.garlandtools.org/db/doc/item/en/3/${itemId}.json`, {
+      signal: controller.signal,
+    });
+    window.clearTimeout(timeout);
+    if (!res.ok) {
+      garlandAcquisitionCache.set(itemId, null);
+      return null;
+    }
+    const data = await res.json();
+    const it = data?.item;
+    if (!it || !it.name) {
+      garlandAcquisitionCache.set(itemId, null);
+      return null;
+    }
+
+    const partials: any[] = Array.isArray(data.partials) ? data.partials : [];
+    const npcById = new Map<string, string>();
+    const instanceNames: string[] = [];
+    const questEntries: { name: string; location?: string }[] = [];
+    const itemById = new Map<string, string>();
+
+    for (const p of partials) {
+      const pType = p?.type;
+      const pId = String(p?.id || p?.obj?.i || '');
+      const obj = p?.obj;
+      if (!obj) continue;
+      if (pType === 'npc' && pId && obj.n) {
+        npcById.set(pId, obj.n);
+      } else if (pType === 'instance' && obj.n && !instanceNames.includes(obj.n)) {
+        instanceNames.push(obj.n);
+      } else if (pType === 'quest' && obj.n) {
+        questEntries.push({ name: obj.n, location: obj.l });
+      } else if (pType === 'item' && pId && obj.n) {
+        itemById.set(pId, obj.n);
+      }
+    }
+
+    const tradeIns: NonNullable<FFXIVItem['utility']['tradeIns']> = [];
+    const tradeCurrencyShops: string[] = [];
+    if (Array.isArray(it.tradeCurrency)) {
+      for (const tc of it.tradeCurrency.slice(0, 3)) {
+        const shopName = tc?.shop || 'Token Exchange';
+        const npcIds: any[] = Array.isArray(tc?.npcs) ? tc.npcs : [];
+        const npcName = npcIds.map((nid) => npcById.get(String(nid))).find(Boolean) || '';
+        const firstListing = Array.isArray(tc?.listings) ? tc.listings[0] : null;
+        const rewardId = firstListing?.item?.[0]?.id ? String(firstListing.item[0].id) : '';
+        const rewardName = itemById.get(rewardId) || shopName;
+        const costAmt = Number(firstListing?.currency?.[0]?.amount || 1);
+        tradeCurrencyShops.push(npcName ? `${shopName} (${npcName})` : shopName);
+        tradeIns.push({
+          shopName,
+          npc: npcName || 'Exchange Vendor',
+          location: instanceNames[0] ? `From ${instanceNames[0]}` : 'Regional Token Vendor',
+          costsCount: costAmt,
+          rewardItem: rewardName,
+          category: 'Gear',
+        });
+      }
+    }
+
+    const tradeShopLabels: string[] = [];
+    if (Array.isArray(it.tradeShops)) {
+      for (const ts of it.tradeShops.slice(0, 3)) {
+        const shopName = ts?.shop || 'Vendor Exchange';
+        const npcIds: any[] = Array.isArray(ts?.npcs) ? ts.npcs : [];
+        const npcName = npcIds.map((nid) => npcById.get(String(nid))).find(Boolean) || '';
+        const firstListing = Array.isArray(ts?.listings) ? ts.listings[0] : null;
+        const currencyId = firstListing?.currency?.[0]?.id ? String(firstListing.currency[0].id) : '';
+        const currencyName = itemById.get(currencyId);
+        const costAmt = Number(firstListing?.currency?.[0]?.amount || 1);
+        const label = npcName ? `${shopName} (${npcName})` : shopName;
+        tradeShopLabels.push(currencyName ? `${label} · ${costAmt}x ${currencyName}` : label);
+        tradeIns.push({
+          shopName,
+          npc: npcName || 'Exchange Vendor',
+          location: currencyName ? `Costs ${costAmt}x ${currencyName}` : shopName,
+          costsCount: costAmt,
+          rewardItem: it.name,
+          category: 'Other',
+        });
+      }
+    }
+
+    const vendorNpcs: string[] = Array.isArray(it.vendors)
+      ? it.vendors.map((vid: any) => npcById.get(String(vid))).filter((v: any): v is string => Boolean(v))
+      : [];
+
+    const craftRecipes: string[] = Array.isArray(it.craft)
+      ? it.craft
+          .map((c: any) => {
+            const job = CRAFT_JOB_BY_ID[Number(c?.job)];
+            const lvl = c?.lvl;
+            return job ? `${job} Lv.${lvl || 1}` : null;
+          })
+          .filter((x: any): x is string => Boolean(x))
+      : [];
+
+    const ingredientOfCount =
+      it.ingredient_of && typeof it.ingredient_of === 'object'
+        ? Object.keys(it.ingredient_of).length
+        : 0;
+
+    const questList: NonNullable<FFXIVItem['utility']['quests']> = questEntries.slice(0, 4).map((q) => ({
+      questName: q.name,
+      type: 'SideQuest',
+      location: q.location,
+    }));
+
+    const parts: string[] = [];
+    let actionLabel: string | undefined;
+
+    if (tradeCurrencyShops.length > 0) {
+      actionLabel = 'Token Exchange';
+      parts.push(`Exchange at ${tradeCurrencyShops[0]}`);
+      if (instanceNames.length > 0) {
+        parts.push(`Drops in ${instanceNames.slice(0, 2).join(', ')}`);
+      }
+    } else {
+      if (instanceNames.length > 0) {
+        actionLabel = actionLabel || 'Duty / Trial Drop';
+        parts.push(`Drops in ${instanceNames.slice(0, 2).join(', ')}`);
+      }
+      if (tradeShopLabels.length > 0) {
+        actionLabel = actionLabel || 'Vendor Exchange';
+        parts.push(`Exchanged at ${tradeShopLabels[0]}`);
+      }
+    }
+
+    if (craftRecipes.length > 0) {
+      actionLabel = actionLabel || `Craft (${craftRecipes[0]})`;
+      parts.push(`Craftable (${craftRecipes.slice(0, 2).join(', ')})`);
+    }
+    if (Array.isArray(it.nodes) && it.nodes.length > 0) {
+      actionLabel = actionLabel || 'Gathering Node';
+      parts.push(`Gathered from ${it.nodes.length} field node${it.nodes.length > 1 ? 's' : ''}`);
+    }
+    if (vendorNpcs.length > 0) {
+      actionLabel = actionLabel || 'NPC Vendor';
+      parts.push(`Sold by ${vendorNpcs.slice(0, 2).join(', ')}`);
+    } else if (Array.isArray(it.vendors) && it.vendors.length > 0 && parts.length === 0) {
+      actionLabel = actionLabel || 'NPC Vendor';
+      parts.push(`Sold by ${it.vendors.length} NPC vendor${it.vendors.length > 1 ? 's' : ''}`);
+    }
+    if (ingredientOfCount > 0) {
+      if (!actionLabel) actionLabel = 'Crafting Ingredient';
+      parts.push(`Used in ${ingredientOfCount} recipe${ingredientOfCount > 1 ? 's' : ''}`);
+    }
+    if (questEntries.length > 0) {
+      if (!actionLabel) actionLabel = 'Quest Reward';
+      parts.push(`Quest: ${questEntries[0].name}${questEntries[0].location ? ` (${questEntries[0].location})` : ''}`);
+    }
+    if (parts.length === 0 && Array.isArray(it.ventures) && it.ventures.length > 0) {
+      actionLabel = 'Retainer Venture';
+      parts.push('Obtained via Retainer Ventures');
+    }
+    if (parts.length === 0 && it.desynth) {
+      actionLabel = 'Desynthesis';
+      parts.push('Eligible for Desynthesis');
+    }
+
+    const meta: GarlandItemAcquisitionMeta = {
+      description: stripFFXIVDescriptionMarkup(it.description || ''),
+      patch: it.patch,
+      uiCategoryId: typeof it.category === 'number' ? it.category : undefined,
+      isUntradable: it.unlistable === 1 || it.tradeable === 0,
+      isUnique: it.unique === 1,
+      canBeHQ: Boolean(it.hq),
+      vendorSellPrice: typeof it.sell_price === 'number' ? it.sell_price : 0,
+      actionLabel,
+      sourceSummary: parts.length > 0 ? parts.join(' · ') : undefined,
+      tradeIns: tradeIns.length > 0 ? tradeIns : undefined,
+      quests: questList.length > 0 ? questList : undefined,
+    };
+
+    garlandAcquisitionCache.set(itemId, meta);
+    return meta;
+  } catch {
+    return null;
+  }
+}
+
+interface RawSearchCandidate {
+  id: number;
+  name: string;
+  icon: string;
+  rawIlvl: number;
+  equipLevel: number;
+  hasEquipSlot: boolean;
+  uiCategory?: string;
+  classJobCategory?: string;
+  description: string;
+  patch?: string | number;
+  isUntradable?: boolean;
+  isUnique?: boolean;
+  canBeHQ?: boolean;
+  vendorSellPrice?: number;
+  rarity?: FFXIVItem['rarity'];
+}
+
+// Live Search: searches online XIVAPI v2 + GarlandTools with real descriptions & acquisition notes
 export async function searchFFXIVItemsOnline(query: string): Promise<FFXIVItem[]> {
   const trimmed = (query || '').trim();
   if (trimmed.length < 2) return [];
@@ -1362,133 +1959,307 @@ export async function searchFFXIVItemsOnline(query: string): Promise<FFXIVItem[]
   const results: FFXIVItem[] = [];
   const seenIds = new Set<number>();
 
-  // 1. First check local curated database
+  // 1. First check local curated database (enrich with cross-ref & clean markup if needed)
   const localMatches = FFXIV_DATABASE.filter(
     (i) => i.name.toLowerCase().includes(trimmed.toLowerCase()) || i.id.toString() === trimmed
   );
   for (const item of localMatches) {
-    results.push(item);
+    const crossRef = lookupCatalogCrossReference(item.id, item.name);
+    const cleanedDesc = stripFFXIVDescriptionMarkup(item.description);
+    results.push({
+      ...item,
+      description: cleanedDesc || crossRef?.descriptionFallback || item.description,
+      utility: {
+        ...item.utility,
+        tradeIns: item.utility.tradeIns || crossRef?.tradeIns,
+        quests: item.utility.quests || crossRef?.quests,
+        verdictReason:
+          item.utility.verdictReason &&
+          !item.utility.verdictReason.startsWith('Resolved from')
+            ? item.utility.verdictReason
+            : crossRef?.utilityReason || item.utility.verdictReason,
+      },
+    });
     seenIds.add(item.id);
   }
 
-  // 2. Query GarlandTools Search API
-  try {
-    const gtRes = await fetch(`https://www.garlandtools.org/api/search.php?text=${encodeURIComponent(trimmed)}&lang=en&type=item`);
-    if (gtRes.ok) {
+  // 2. Query XIVAPI v2 (includes Description, ItemUICategory.Name, Icon, IsUntradable, LevelItem)
+  //    and GarlandTools search (includes patch version and broad fuzzy matching) in parallel
+  const candidatesById = new Map<number, RawSearchCandidate>();
+  const escapedQuery = trimmed.replace(/"/g, '');
+
+  const xivV2Promise = (async () => {
+    try {
+      const controller = new AbortController();
+      const timeout = window.setTimeout(() => controller.abort(), 4500);
+      const v2Url = `https://v2.xivapi.com/api/search?sheets=Item&query=${encodeURIComponent(`Name~"${escapedQuery}"`)}&fields=Name,Icon,LevelItem.value,LevelEquip,EquipSlotCategory,Rarity,ItemUICategory.Name,Description,IsUntradable,IsUnique,PriceLow,CanBeHq,ClassJobCategory.Name&limit=15`;
+      const res = await fetch(v2Url, { signal: controller.signal });
+      window.clearTimeout(timeout);
+      if (!res.ok) return;
+      const json = await res.json();
+      const rows = Array.isArray(json?.results) ? json.results : [];
+      for (const row of rows) {
+        const id = Number(row?.row_id);
+        const f = row?.fields;
+        if (!id || seenIds.has(id) || !f?.Name) continue;
+        const iconPath = f.Icon?.path_hr1 || f.Icon?.path || '';
+        const icon = iconPath
+          ? `https://v2.xivapi.com/api/asset?path=${encodeURIComponent(iconPath)}&format=png`
+          : '';
+        const rawIlvl = typeof f.LevelItem?.value === 'number' ? f.LevelItem.value : 1;
+        const equipSlotId =
+          typeof f.EquipSlotCategory?.row_id === 'number'
+            ? f.EquipSlotCategory.row_id
+            : typeof f.EquipSlotCategory?.value === 'number'
+            ? f.EquipSlotCategory.value
+            : 0;
+        const rawEquip = typeof f.LevelEquip === 'number' ? f.LevelEquip : 0;
+        candidatesById.set(id, {
+          id,
+          name: f.Name,
+          icon,
+          rawIlvl,
+          equipLevel: equipSlotId > 0 ? rawEquip : 0,
+          hasEquipSlot: equipSlotId > 0,
+          uiCategory: f.ItemUICategory?.fields?.Name || undefined,
+          classJobCategory: f.ClassJobCategory?.fields?.Name || undefined,
+          description: stripFFXIVDescriptionMarkup(f.Description || ''),
+          isUntradable: Boolean(f.IsUntradable),
+          isUnique: Boolean(f.IsUnique),
+          canBeHQ: Boolean(f.CanBeHq),
+          vendorSellPrice: typeof f.PriceLow === 'number' ? f.PriceLow : 0,
+          rarity: f.Rarity === 7 ? 'relic' : f.Rarity >= 3 ? 'rare' : 'common',
+        });
+      }
+    } catch {
+      // Ignore XIVAPI v2 search errors
+    }
+  })();
+
+  const garlandSearchPromise = (async () => {
+    try {
+      const controller = new AbortController();
+      const timeout = window.setTimeout(() => controller.abort(), 4000);
+      const gtRes = await fetch(
+        `https://www.garlandtools.org/api/search.php?text=${encodeURIComponent(trimmed)}&lang=en&type=item`,
+        { signal: controller.signal }
+      );
+      window.clearTimeout(timeout);
+      if (!gtRes.ok) return;
       const gtData = await gtRes.json();
-      if (Array.isArray(gtData)) {
-        for (const entry of gtData.slice(0, 15)) {
-          const id = Number(entry.id || entry.obj?.i);
-          if (!id || seenIds.has(id)) continue;
-
-          const obj = entry.obj || {};
+      if (!Array.isArray(gtData)) return;
+      for (const entry of gtData.slice(0, 15)) {
+        const id = Number(entry.id || entry.obj?.i);
+        if (!id || seenIds.has(id)) continue;
+        const obj = entry.obj || {};
+        const existing = candidatesById.get(id);
+        const gtPatch = obj.patch || (typeof obj.p === 'number' ? obj.p : undefined);
+        if (existing) {
+          if (gtPatch !== undefined && existing.patch === undefined) {
+            existing.patch = gtPatch;
+          }
+          if (obj.unique === 1 && !existing.isUnique) {
+            existing.isUnique = true;
+          }
+        } else {
           const name = entry.value || obj.n || `Item #${id}`;
-          const ilvl = typeof obj.l === 'number' ? obj.l : 1;
-          const equipLevel = typeof obj.e === 'number' ? obj.e : 0;
-          const icon = obj.c ? `https://www.garlandtools.org/files/icons/item/${obj.c}.png` : getSmartIconFallback(name, id);
-          const category = mapItemUICategoryToAppCategory(undefined, name);
-          const expAndPatch = getExpansionAndPatchForItem(name, ilvl, equipLevel, obj.patch || (typeof obj.p === 'number' ? obj.p : undefined));
-          const relicInfo = identifyRelicWeapon(name);
-
-          const item: FFXIVItem = {
+          const icon = obj.c
+            ? `https://www.garlandtools.org/files/icons/item/${obj.c}.png`
+            : '';
+          candidatesById.set(id, {
             id,
             name,
             icon,
-            itemLevel: ilvl,
-            equipLevel,
-            rarity: relicInfo ? 'relic' : 'common',
+            rawIlvl: typeof obj.l === 'number' ? obj.l : 1,
+            equipLevel: typeof obj.e === 'number' ? obj.e : 0,
+            hasEquipSlot: typeof obj.e === 'number' && obj.e > 0,
+            description: '',
+            patch: gtPatch,
+            isUnique: obj.unique === 1,
+          });
+        }
+      }
+    } catch {
+      // Ignore GarlandTools search errors
+    }
+  })();
+
+  await Promise.all([xivV2Promise, garlandSearchPromise]);
+
+  // Sort candidates so exact/prefix matches appear first before enriching top results
+  const lowerQuery = trimmed.toLowerCase();
+  const candidates = Array.from(candidatesById.values())
+    .sort((a, b) => {
+      const aName = a.name.toLowerCase();
+      const bName = b.name.toLowerCase();
+      const aScore = (aName === lowerQuery ? 100 : aName.startsWith(lowerQuery) ? 50 : 0) + (a.description ? 10 : 0);
+      const bScore = (bName === lowerQuery ? 100 : bName.startsWith(lowerQuery) ? 50 : 0) + (b.description ? 10 : 0);
+      return bScore - aScore;
+    })
+    .slice(0, 15);
+
+  // 3. Enrich top 12 remote candidates with GarlandTools item docs (cached) for acquisition, vendor & patch details
+  const enrichmentIds = candidates.slice(0, 12).map((c) => c.id);
+  const garlandMetaMap = new Map<number, GarlandItemAcquisitionMeta | null>();
+  await Promise.all(
+    enrichmentIds.map(async (id) => {
+      const meta = await fetchGarlandItemAcquisition(id);
+      garlandMetaMap.set(id, meta);
+    })
+  );
+
+  for (const cand of candidates) {
+    if (seenIds.has(cand.id)) continue;
+    const crossRef = lookupCatalogCrossReference(cand.id, cand.name);
+    const garlandMeta = garlandMetaMap.get(cand.id) || null;
+
+    const effectiveUiCat = cand.uiCategory || garlandMeta?.uiCategoryId;
+    const rawDescription =
+      cand.description ||
+      garlandMeta?.description ||
+      crossRef?.descriptionFallback ||
+      '';
+    const cleanedDesc = stripFFXIVDescriptionMarkup(rawDescription);
+
+    const category = mapItemUICategoryToAppCategory(effectiveUiCat, cand.name, cleanedDesc);
+    const patchSource = garlandMeta?.patch ?? cand.patch ?? crossRef?.patchVersion;
+    const expAndPatch = getExpansionAndPatchForItem(
+      cand.name,
+      cand.rawIlvl,
+      cand.equipLevel,
+      patchSource
+    );
+    const effectiveExpansion = crossRef?.expansion || expAndPatch.expansion;
+    const effectivePatch = crossRef?.patchVersion || expAndPatch.patchVersion;
+
+    const relicInfo = identifyRelicWeapon(cand.name);
+    const isGearForIlvl = isActualEquippableGear(
+      cand.name,
+      typeof effectiveUiCat === 'string' ? effectiveUiCat : category,
+      cand.equipLevel,
+      cleanedDesc
+    );
+    const itemLevel = isGearForIlvl || cand.hasEquipSlot ? cand.rawIlvl : 0;
+
+    const effectiveUntradable =
+      cand.isUntradable !== undefined
+        ? cand.isUntradable
+        : garlandMeta?.isUntradable !== undefined
+        ? garlandMeta.isUntradable
+        : crossRef?.isUntradable;
+
+    const cls = classifyFFXIVItem(
+      cand.name,
+      typeof effectiveUiCat === 'string' ? effectiveUiCat : category,
+      cand.rawIlvl,
+      cand.equipLevel,
+      effectiveUntradable !== undefined ? !effectiveUntradable : !relicInfo,
+      cand.canBeHQ ?? garlandMeta?.canBeHQ ?? true,
+      true,
+      effectivePatch,
+      cleanedDesc
+    );
+
+    const isUniqueItem = isExplicitlyNonUniqueItem(cand.name, cand.id)
+      ? false
+      : Boolean(cand.isUnique || garlandMeta?.isUnique || cls.isUnique || relicInfo);
+    const isUntradableFinal = Boolean(relicInfo || effectiveUntradable || cls.isUntradable);
+
+    const uiCatLabel =
+      typeof effectiveUiCat === 'string' && effectiveUiCat.trim()
+        ? effectiveUiCat.trim()
+        : category;
+
+    // Build real tooltip description (never "Final Fantasy XIV item (...)")
+    const finalDescription =
+      cleanedDesc ||
+      cls.enhancedDescription ||
+      `${uiCatLabel} introduced in ${effectiveExpansion} (Patch ${effectivePatch}).`;
+
+    // Build meaningful acquisition & utility verdict (never "Resolved from FFXIV online catalog.")
+    const hasSpecificClassSource =
+      cls.sourceCategory !== 'miscellany' &&
+      cls.actionDetail &&
+      !cls.actionDetail.toLowerCase().startsWith('standard inventory item');
+
+    const verdictLabel = relicInfo
+      ? relicInfo.badgeLabel
+      : crossRef
+      ? crossRef.sourceLabel
+      : garlandMeta?.actionLabel
+      ? garlandMeta.actionLabel
+      : hasSpecificClassSource
+      ? cls.actionLabel
+      : uiCatLabel;
+
+    const verdictReason = relicInfo
+      ? `${relicInfo.series} Relic Weapon (${relicInfo.expansion} Patch ${relicInfo.patchVersion}). Stage ${relicInfo.step}/${relicInfo.totalSteps}: ${relicInfo.stepName}.`
+      : crossRef
+      ? crossRef.utilityReason
+      : garlandMeta?.sourceSummary
+      ? garlandMeta.sourceSummary
+      : hasSpecificClassSource
+      ? `${cls.sourceOrigin} — ${cls.actionDetail}`
+      : `${uiCatLabel} · ${effectiveExpansion} (Patch ${effectivePatch})`;
+
+    const item: FFXIVItem = {
+      id: cand.id,
+      name: cand.name,
+      icon: cand.icon || getSmartIconFallback(cand.name, cand.id),
+      itemLevel,
+      equipLevel: cand.equipLevel,
+      uiCategory: typeof effectiveUiCat === 'string' ? effectiveUiCat : undefined,
+      classJobCategory: cand.classJobCategory,
+      rarity: relicInfo ? 'relic' : cand.rarity || 'common',
+      category,
+      description: finalDescription,
+      stackSize: category === 'Gear & Glamour' || isUniqueItem ? 1 : 999,
+      canBeHQ: cand.canBeHQ ?? garlandMeta?.canBeHQ ?? true,
+      utility: {
+        expansion: effectiveExpansion,
+        patchVersion: effectivePatch,
+        sourceOrigin: crossRef?.sourceLabel || garlandMeta?.actionLabel || cls.sourceOrigin,
+        sourceBadge: cls.sourceBadge,
+        actionLabel: verdictLabel,
+        actionDetail: verdictReason,
+        tradeIns: crossRef?.tradeIns || garlandMeta?.tradeIns,
+        quests: crossRef?.quests || garlandMeta?.quests,
+        verdict: relicInfo
+          ? 'glamour_priority'
+          : isUntradableFinal
+          ? category === 'Gear & Glamour'
+            ? 'gc_turnin'
+            : 'raid_exchange'
+          : category === 'Gear & Glamour'
+          ? 'gc_turnin'
+          : 'high_value_craft',
+        verdictLabel,
+        verdictReason,
+        isUnique: isUniqueItem,
+        isGlamourEligible: Boolean(relicInfo || category === 'Gear & Glamour'),
+        isArmoireEligible: Boolean(cls.isArmoireEligible),
+        isUntradable: isUntradableFinal,
+        marketBoard: {
+          isTradable: !isUntradableFinal,
+          marketEstimateGil: 0,
+          vendorSellPrice: isVendorUnsellableItem(
+            cand.name,
             category,
-            description: relicInfo ? `${relicInfo.series} Relic Weapon (${relicInfo.stepName}) for ${relicInfo.baseJob}.` : `Final Fantasy XIV item (${name}).`,
-            stackSize: category === 'Gear & Glamour' ? 1 : 999,
-            canBeHQ: true,
-            utility: {
-              expansion: expAndPatch.expansion,
-              patchVersion: expAndPatch.patchVersion,
-              verdict: relicInfo ? 'glamour_priority' : (category === 'Gear & Glamour' ? 'gc_turnin' : 'high_value_craft'),
-              verdictLabel: relicInfo ? relicInfo.badgeLabel : (category === 'Gear & Glamour' ? 'Gear / Glamour' : 'Crafting / Materials'),
-              verdictReason: relicInfo
-                ? `${relicInfo.series} Relic Weapon (${relicInfo.expansion} Patch ${relicInfo.patchVersion}). Stage ${relicInfo.step}/${relicInfo.totalSteps}: ${relicInfo.stepName}.`
-                : `Resolved from FFXIV online catalog.`,
-              isGlamourEligible: Boolean(relicInfo || category === 'Gear & Glamour'),
-              isArmoireEligible: false,
-              marketBoard: {
-                isTradable: relicInfo ? false : true,
-                marketEstimateGil: relicInfo ? 0 : (category === 'Gear & Glamour' ? 25000 : 1500),
-                vendorSellPrice: 100,
-              },
-            },
-          };
+            cls.sourceCategory,
+            cls.sourceBadge,
+            isUntradableFinal,
+            finalDescription
+          )
+            ? 0
+            : cand.vendorSellPrice ?? garlandMeta?.vendorSellPrice ?? 0,
+          isLiveUniversalis: false,
+        },
+      },
+    };
 
-          results.push(item);
-          seenIds.add(id);
-        }
-      }
-    }
-  } catch (e) {
-    // Ignore GarlandTools errors
-  }
-
-  // 3. Query XIVAPI Search if we have fewer than 5 results
-  if (results.length < 5) {
-    try {
-      const xivRes = await fetch(`https://xivapi.com/search?indexes=Item&string=${encodeURIComponent(trimmed)}&limit=10`);
-      if (xivRes.ok) {
-        const xivJson = await xivRes.json();
-        if (Array.isArray(xivJson.Results)) {
-          for (const res of xivJson.Results) {
-            const id = Number(res.ID);
-            if (!id || seenIds.has(id)) continue;
-
-            const name = res.Name || `Item #${id}`;
-            const iconPath = res.Icon || '';
-            const icon = iconPath
-              ? iconPath.startsWith('http')
-                ? iconPath
-                : `https://xivapi.com${iconPath.startsWith('/') ? '' : '/'}${iconPath}`
-              : getSmartIconFallback(name, id);
-            const category = mapItemUICategoryToAppCategory(undefined, name);
-            const itemLevel = category === 'Gear & Glamour' ? 400 : 1;
-            const equipLevel = category === 'Gear & Glamour' ? 70 : 0;
-            const expAndPatch = getExpansionAndPatchForItem(name, itemLevel, equipLevel);
-            const relicInfo = identifyRelicWeapon(name);
-
-            const item: FFXIVItem = {
-              id,
-              name,
-              icon,
-              itemLevel,
-              equipLevel,
-              rarity: relicInfo ? 'relic' : 'common',
-              category,
-              description: relicInfo ? `${relicInfo.series} Relic Weapon (${relicInfo.stepName}) for ${relicInfo.baseJob}.` : `Final Fantasy XIV item (${name}).`,
-              stackSize: category === 'Gear & Glamour' ? 1 : 999,
-              canBeHQ: true,
-              utility: {
-                expansion: expAndPatch.expansion,
-                patchVersion: expAndPatch.patchVersion,
-                verdict: relicInfo ? 'glamour_priority' : (category === 'Gear & Glamour' ? 'gc_turnin' : 'high_value_craft'),
-                verdictLabel: relicInfo ? relicInfo.badgeLabel : 'In-Game Catalog',
-                verdictReason: relicInfo
-                  ? `${relicInfo.series} Relic Weapon (${relicInfo.expansion} Patch ${relicInfo.patchVersion}). Stage ${relicInfo.step}/${relicInfo.totalSteps}: ${relicInfo.stepName}.`
-                  : `Resolved from XIVAPI.`,
-                isGlamourEligible: Boolean(relicInfo || category === 'Gear & Glamour'),
-                isArmoireEligible: false,
-                marketBoard: {
-                  isTradable: relicInfo ? false : true,
-                  marketEstimateGil: relicInfo ? 0 : 2000,
-                  vendorSellPrice: 100,
-                },
-              },
-            };
-
-            results.push(item);
-            seenIds.add(id);
-          }
-        }
-      }
-    } catch (e) {
-      // Ignore XIVAPI search errors
-    }
+    results.push(item);
+    seenIds.add(cand.id);
+    saveToLocalCache(item);
   }
 
   return results;
@@ -1515,11 +2286,42 @@ export async function batchResolveItemsFromServer(itemIds: number[]): Promise<Re
           const id = Number(idStr);
           const name = rawItem.name || `Item #${id}`;
           if (name.startsWith('Item #')) return; // Do not accept unresolved names
-          const cat = mapItemUICategoryToAppCategory(rawItem.category, name);
+          if (Array.isArray(rawItem.sortTuple) && rawItem.sortTuple.length === 4) {
+            registerFfxivSortMeta(id, rawItem.sortTuple as [number, number, number, number]);
+            resolvedSortMetaIds.add(id);
+          }
+          const cleanedRawDesc = stripFFXIVDescriptionMarkup(rawItem.description);
+          const crossRef = lookupCatalogCrossReference(id, name);
+          const effectiveDesc = cleanedRawDesc || crossRef?.descriptionFallback || '';
+          const cat = mapItemUICategoryToAppCategory(
+            rawItem.uiCategory || rawItem.category,
+            name,
+            effectiveDesc
+          );
           const icon = rawItem.icon || getSmartIconFallback(name, id);
-          const ilvl = rawItem.itemLevel || 1;
-          const equipLevel = rawItem.equipLevel || 0;
-          const expAndPatch = getExpansionAndPatchForItem(name, ilvl, equipLevel, rawItem.patchVersion || rawItem.patch);
+          const rawIlvl = rawItem.itemLevel || (Array.isArray(rawItem.sortTuple) ? rawItem.sortTuple[3] : 0) || 1;
+          const equipLevel = cat === 'Gear & Glamour' ? (rawItem.equipLevel || 0) : 0;
+          const expAndPatch = getExpansionAndPatchForItem(name, rawIlvl, equipLevel, rawItem.patchVersion || rawItem.patch || crossRef?.patchVersion);
+          const isGearForIlvl = isActualEquippableGear(name, cat, equipLevel, effectiveDesc);
+          const ilvl = isGearForIlvl ? rawIlvl : 0;
+
+          const rawIsTradable =
+            rawItem.isUntradable !== undefined ? !Boolean(rawItem.isUntradable) : undefined;
+          const cls = classifyFFXIVItem(
+            name,
+            rawItem.uiCategory || cat,
+            rawIlvl,
+            equipLevel,
+            rawIsTradable,
+            rawItem.canBeHQ ?? true,
+            true,
+            rawItem.patchVersion || rawItem.patch || crossRef?.patchVersion,
+            effectiveDesc
+          );
+          const isUntradable = Boolean(rawItem.isUntradable || cls.isUntradable);
+          const isUniqueItem = isExplicitlyNonUniqueItem(name, id)
+            ? false
+            : Boolean(rawItem.isUnique || cls.isUnique);
 
           const itemObj: Partial<FFXIVItem> = {
             id,
@@ -1527,21 +2329,43 @@ export async function batchResolveItemsFromServer(itemIds: number[]): Promise<Re
             icon,
             itemLevel: ilvl,
             equipLevel,
+            uiCategory: rawItem.uiCategory,
+            classJobCategory: rawItem.classJobCategory,
+            dyeCount: typeof rawItem.dyeCount === 'number' ? rawItem.dyeCount : undefined,
             rarity: rawItem.rarity || 'common',
             category: cat,
-            description: rawItem.description || `Final Fantasy XIV item (${name}).`,
+            description:
+              effectiveDesc ||
+              cls.enhancedDescription ||
+              `${rawItem.uiCategory || cat} · ${expAndPatch.expansion} (Patch ${expAndPatch.patchVersion})`,
             canBeHQ: rawItem.canBeHQ ?? true,
-            stackSize: cat === 'Gear & Glamour' ? 1 : 999,
+            stackSize: cat === 'Gear & Glamour' || isUniqueItem ? 1 : 999,
             utility: {
-              expansion: expAndPatch.expansion,
-              patchVersion: expAndPatch.patchVersion,
-              verdict: cat === 'Gear & Glamour' ? 'gc_turnin' : 'high_value_craft',
-              verdictLabel: cat === 'Gear & Glamour' ? 'Gear / GC Seals' : 'Crafting / Market',
-              verdictReason: `Auto-cataloged item (${cat}).`,
+              expansion: crossRef?.expansion || expAndPatch.expansion,
+              patchVersion: crossRef?.patchVersion || expAndPatch.patchVersion,
+              tradeIns: crossRef?.tradeIns,
+              quests: crossRef?.quests,
+              verdict: cat === 'Gear & Glamour' ? 'gc_turnin' : (isUntradable ? 'raid_exchange' : 'high_value_craft'),
+              verdictLabel: crossRef ? crossRef.sourceLabel : cat === 'Gear & Glamour' ? 'Gear / GC Seals' : cls.actionLabel,
+              verdictReason: crossRef
+                ? crossRef.utilityReason
+                : `${cls.sourceOrigin} — ${cls.actionDetail}`,
+              isUnique: isUniqueItem,
+              isUntradable,
               marketBoard: {
-                isTradable: true,
-                marketEstimateGil: cat === 'Gear & Glamour' ? 35000 : 1200,
-                vendorSellPrice: rawItem.vendorSellPrice || 100,
+                isTradable: !isUntradable,
+                marketEstimateGil: 0,
+                vendorSellPrice: isVendorUnsellableItem(
+                  name,
+                  cat,
+                  cls.sourceCategory,
+                  cls.sourceBadge,
+                  isUntradable,
+                  effectiveDesc
+                )
+                  ? 0
+                  : (rawItem.vendorSellPrice || 0),
+                isLiveUniversalis: false,
               },
             },
           };
@@ -1568,10 +2392,21 @@ export async function batchResolveItemsFromServer(itemIds: number[]): Promise<Re
               const name = it.name;
               const iconNum = it.icon;
               const icon = iconNum ? `https://www.garlandtools.org/files/icons/item/${iconNum}.png` : getSmartIconFallback(name, id);
-              const ilvl = it.ilvl || 1;
-              const equipLevel = it.elvl || 0;
-              const cat = it.category || (ilvl > 1 || equipLevel > 0 ? 'Gear & Glamour' : 'Crafting Material');
-              const expAndPatch = getExpansionAndPatchForItem(name, ilvl, equipLevel, it.patch);
+              const rawIlvl = it.ilvl || 1;
+              const equipLevel = Number(it.slot) > 0 ? (it.elvl || 1) : 0;
+              const cleanedGtDesc = stripFFXIVDescriptionMarkup(it.description);
+              const crossRef = lookupCatalogCrossReference(id, name);
+              const effectiveDesc = cleanedGtDesc || crossRef?.descriptionFallback || '';
+              const cat = mapItemUICategoryToAppCategory(it.category ?? (Number(it.slot) > 0 ? 'Gear & Glamour' : undefined), name, effectiveDesc);
+              const expAndPatch = getExpansionAndPatchForItem(name, rawIlvl, equipLevel, it.patch || crossRef?.patchVersion);
+              const isGearForIlvl = isActualEquippableGear(name, cat, equipLevel, effectiveDesc);
+              const ilvl = isGearForIlvl ? rawIlvl : 0;
+              const gtUntradable = it.unlistable === 1 || it.tradeable === 0;
+              const cls = classifyFFXIVItem(name, it.category ?? cat, rawIlvl, equipLevel, !gtUntradable, Boolean(it.hq), true, it.patch || crossRef?.patchVersion, effectiveDesc);
+              const isUntradable = gtUntradable || cls.isUntradable;
+              const isUniqueItem = isExplicitlyNonUniqueItem(name, id)
+                ? false
+                : Boolean(it.unique === 1 || cls.isUnique);
 
               const itemObj: Partial<FFXIVItem> = {
                 id,
@@ -1580,20 +2415,39 @@ export async function batchResolveItemsFromServer(itemIds: number[]): Promise<Re
                 itemLevel: ilvl,
                 equipLevel,
                 rarity: it.rarity >= 3 ? 'rare' : 'common',
-                category: mapItemUICategoryToAppCategory(cat, name),
-                description: `Final Fantasy XIV item (${name}).`,
+                category: cat,
+                description:
+                  effectiveDesc ||
+                  cls.enhancedDescription ||
+                  `${cat} · ${expAndPatch.expansion} (Patch ${expAndPatch.patchVersion})`,
                 canBeHQ: Boolean(it.hq),
-                stackSize: cat === 'Gear & Glamour' ? 1 : 999,
+                stackSize: cat === 'Gear & Glamour' || isUniqueItem ? 1 : 999,
                 utility: {
-                  expansion: expAndPatch.expansion,
-                  patchVersion: expAndPatch.patchVersion,
-                  verdict: cat === 'Gear & Glamour' ? 'gc_turnin' : 'high_value_craft',
-                  verdictLabel: cat === 'Gear & Glamour' ? 'Gear / GC Seals' : 'Crafting / Market',
-                  verdictReason: `Auto-cataloged item (${cat}).`,
+                  expansion: crossRef?.expansion || expAndPatch.expansion,
+                  patchVersion: crossRef?.patchVersion || expAndPatch.patchVersion,
+                  tradeIns: crossRef?.tradeIns,
+                  quests: crossRef?.quests,
+                  verdict: cat === 'Gear & Glamour' ? 'gc_turnin' : (isUntradable ? 'raid_exchange' : 'high_value_craft'),
+                  verdictLabel: crossRef ? crossRef.sourceLabel : cat === 'Gear & Glamour' ? 'Gear / GC Seals' : cls.actionLabel,
+                  verdictReason: crossRef
+                    ? crossRef.utilityReason
+                    : `${cls.sourceOrigin} — ${cls.actionDetail}`,
+                  isUnique: isUniqueItem,
+                  isUntradable,
                   marketBoard: {
-                    isTradable: true,
-                    marketEstimateGil: cat === 'Gear & Glamour' ? 35000 : 1200,
-                    vendorSellPrice: it.price || 100,
+                    isTradable: !isUntradable,
+                    marketEstimateGil: 0,
+                    vendorSellPrice: isVendorUnsellableItem(
+                      name,
+                      cat,
+                      cls.sourceCategory,
+                      cls.sourceBadge,
+                      isUntradable,
+                      effectiveDesc
+                    )
+                      ? 0
+                      : (it.sell_price || 0),
+                    isLiveUniversalis: false,
                   },
                 },
               };
@@ -1613,6 +2467,33 @@ export async function batchResolveItemsFromServer(itemIds: number[]): Promise<Re
 
 // Background batch enrichment for inventory items with session deduplication
 const enrichedSlotIds = new Set<string>();
+const resolvedSortMetaIds = new Set<number>();
+const verifiedIlvlItemIds = new Set<number>();
+
+export function hasVerifiedItemLevel(itemId: number): boolean {
+  return verifiedIlvlItemIds.has(itemId);
+}
+
+export function isSuspectPoisonedIlvl400(itemLevel?: number | null, name?: string | null): boolean {
+  return (itemLevel || 0) === 400 && !/\b(scaevan|omega|fae|voeburtite)\b/i.test(name || '');
+}
+
+export function isSlotMissingCanonicalLevelItem(slot: InventorySlot): boolean {
+  if (!slot || !slot.item) return false;
+  const item = slot.item;
+  const isGlamOrGearContainer =
+    slot.location === 'armoire' ||
+    slot.location === 'glamour_dresser' ||
+    slot.location === 'armory_chest' ||
+    item.category === 'Gear & Glamour';
+  if (!isGlamOrGearContainer) return false;
+  if ((item.uiCategory || '').toLowerCase() === 'outfits') return false;
+  if (isSuspectPoisonedIlvl400(item.itemLevel, item.name)) {
+    return !verifiedIlvlItemIds.has(slot.itemId);
+  }
+  if ((item.itemLevel || 0) > 1) return false;
+  return !verifiedIlvlItemIds.has(slot.itemId);
+}
 
 export async function enrichInventoryItems(
   slots: InventorySlot[],
@@ -1621,11 +2502,19 @@ export async function enrichInventoryItems(
 ) {
   if (!slots || slots.length === 0) return;
 
-  // Filter slots that haven't been successfully enriched with real names
+  // Filter slots that haven't been successfully enriched with real names, canonical LevelItem, or sort metadata
   const uncheckedSlots = slots.filter((slot) => {
     if (!slot || !slot.id || !slot.item) return false;
-    // Always re-check slots that still have placeholder "Item #" names
+    // Always re-check slots that still have placeholder "Item #" names or missing icons
     if (!slot.item.name || slot.item.name.startsWith('Item #')) return true;
+    if (isGenericPlaceholderIcon(slot.item.icon)) return true;
+    if (isSlotMissingCanonicalLevelItem(slot)) return true;
+    if (
+      (slot.location === 'saddlebag' || slot.location.startsWith('retainer_') || slot.location === 'armory_chest') &&
+      !resolvedSortMetaIds.has(slot.itemId)
+    ) {
+      return true;
+    }
     return !enrichedSlotIds.has(slot.id);
   });
   if (uncheckedSlots.length === 0) return;
@@ -1643,42 +2532,72 @@ export async function enrichInventoryItems(
     const { item } = slot;
     const hasSpecificName = item.name && item.name.trim() !== '' && !item.name.startsWith('Item #');
 
-    // 1. Instant local database check by ID first
+    // 1. Instant local database / memory cache check by primary itemId FIRST
     let dbMatch: FFXIVItem | undefined = undefined;
     if (slot.itemId && slot.itemId > 0) {
-      dbMatch = ffxivDbById.get(slot.itemId);
+      dbMatch = ffxivDbById.get(slot.itemId) || itemMemoryCache.get(slot.itemId);
     }
-    // 2. Fallback to lookup by Name
+    // 2. Fallback to lookup by Name only when no canonical ID match exists
     if (!dbMatch && hasSpecificName) {
-      dbMatch = ffxivDbByName.get(item.name.toLowerCase().trim());
+      const nameCandidate = ffxivDbByName.get(item.name.toLowerCase().trim());
+      if (nameCandidate && (!slot.itemId || slot.itemId <= 0 || nameCandidate.id === slot.itemId || (nameCandidate.itemLevel || 0) > 1)) {
+        dbMatch = nameCandidate;
+      }
     }
 
     if (dbMatch) {
       const isPlaceholderName = !item.name || item.name.startsWith('Item #');
+      const hasValidExistingIcon = Boolean(item.icon && !isGenericPlaceholderIcon(item.icon));
+      const bestIcon = hasValidExistingIcon ? item.icon : (!isGenericPlaceholderIcon(dbMatch.icon) ? dbMatch.icon : '');
+      const realId = (slot.itemId && slot.itemId > 0) ? slot.itemId : dbMatch.id;
+      const itemHasPoisoned400 = isSuspectPoisonedIlvl400(item.itemLevel, item.name);
+      const bestIlvl =
+        !itemHasPoisoned400 && item.itemLevel && item.itemLevel > 1
+          ? item.itemLevel
+          : dbMatch.itemLevel;
+      if (bestIlvl > 1 && !isSuspectPoisonedIlvl400(bestIlvl, item.name)) {
+        verifiedIlvlItemIds.add(realId);
+      }
       const isMismatched =
         isPlaceholderName ||
-        slot.itemId !== dbMatch.id ||
-        item.id !== dbMatch.id ||
-        item.icon !== dbMatch.icon ||
+        item.icon !== bestIcon ||
         item.category !== dbMatch.category ||
-        (dbMatch.itemLevel && item.itemLevel !== dbMatch.itemLevel);
+        itemHasPoisoned400 ||
+        (bestIlvl > 1 && item.itemLevel !== bestIlvl);
 
       if (isMismatched) {
         hasImmediateFixes = true;
         return {
           ...slot,
-          itemId: dbMatch.id,
+          itemId: realId,
           item: {
             ...item,
             ...dbMatch,
+            id: realId,
+            icon: bestIcon,
+            itemLevel: bestIlvl,
+            equipLevel: Math.max(item.equipLevel || 0, dbMatch.equipLevel || 0),
+            uiCategory: dbMatch.uiCategory || item.uiCategory,
             canBeHQ: slot.isHQ ? true : dbMatch.canBeHQ,
             utility: {
               ...dbMatch.utility,
               ...item.utility,
-              marketBoard: {
-                ...dbMatch.utility.marketBoard,
-                ...(item.utility?.marketBoard || {}),
-              },
+              isUntradable: Boolean(dbMatch.utility?.isUntradable || item.utility?.isUntradable),
+              marketBoard: (() => {
+                const untradable = Boolean(
+                  dbMatch.utility?.isUntradable ||
+                  item.utility?.isUntradable ||
+                  dbMatch.utility?.marketBoard?.isTradable === false
+                );
+                const keepLive = !untradable && Boolean(item.utility?.marketBoard?.isLiveUniversalis);
+                return {
+                  ...dbMatch.utility.marketBoard,
+                  ...(item.utility?.marketBoard || {}),
+                  isTradable: untradable ? false : (dbMatch.utility.marketBoard?.isTradable ?? true),
+                  marketEstimateGil: keepLive ? (item.utility?.marketBoard?.marketEstimateGil || 0) : 0,
+                  isLiveUniversalis: keepLive,
+                };
+              })(),
             },
           },
         };
@@ -1693,45 +2612,106 @@ export async function enrichInventoryItems(
 
   const currentWorkingSlots = hasImmediateFixes ? immediateSlots : slots;
   
-  // Identify all slots that are missing names (Item #...) or missing icons
+  // Identify all slots that are missing names (Item #...), missing/placeholder icons, missing canonical LevelItem (e.g., cached ilvl 1 Armoire/Glamour items), missing uiCategory, or need container sortTuple resolution
   const slotsNeedingServerResolve = currentWorkingSlots.filter((slot) => {
     if (!slot || !slot.item) return false;
     const { item } = slot;
     const isUnnamed = !item.name || item.name.startsWith('Item #');
-    const isMissingIcon = !item.icon || item.icon.trim() === '' || item.icon.includes('020000/020001.png');
-    return isUnnamed || isMissingIcon;
+    const isMissingIcon = isGenericPlaceholderIcon(item.icon);
+    const needsCategoryVerify =
+      !item.uiCategory &&
+      (item.itemLevel <= 1 ||
+        item.category === 'Miscellany & Salvage' ||
+        (item.category === 'Gear & Glamour' && (item.equipLevel || 0) <= 1));
+    const needsIlvlBackfill = isSlotMissingCanonicalLevelItem(slot);
+    const needsSortMeta =
+      (slot.location === 'saddlebag' || slot.location.startsWith('retainer_') || slot.location === 'armory_chest') &&
+      !resolvedSortMetaIds.has(slot.itemId);
+    return isUnnamed || isMissingIcon || needsCategoryVerify || needsIlvlBackfill || needsSortMeta;
   });
 
   if (slotsNeedingServerResolve.length > 0) {
-    const idsToResolve = slotsNeedingServerResolve.map((s) => s.itemId);
-    const resolvedBatch = await batchResolveItemsFromServer(idsToResolve);
-    
-    if (Object.keys(resolvedBatch).length > 0) {
-      const updatedAfterBatch = currentWorkingSlots.map((slot) => {
-        const resolved = resolvedBatch[slot.itemId];
-        if (resolved && resolved.name && !resolved.name.startsWith('Item #')) {
-          return {
-            ...slot,
-            itemId: resolved.id || slot.itemId,
-            item: {
-              ...slot.item,
-              ...resolved,
-              utility: {
-                ...slot.item.utility,
-                ...(resolved.utility || {}),
-                marketBoard: {
-                  ...slot.item.utility?.marketBoard,
-                  ...(resolved.utility?.marketBoard || {}),
+    const uniqueIdsToResolve = Array.from(new Set(slotsNeedingServerResolve.map((s) => s.itemId)));
+    const CHUNK_SIZE = 100;
+    const accumulatedResolved: Record<number, Partial<FFXIVItem>> = {};
+
+    for (let i = 0; i < uniqueIdsToResolve.length; i += CHUNK_SIZE) {
+      const chunkIds = uniqueIdsToResolve.slice(i, i + CHUNK_SIZE);
+      const resolvedBatch = await batchResolveItemsFromServer(chunkIds);
+      Object.assign(accumulatedResolved, resolvedBatch);
+      chunkIds.forEach((id) => {
+        if (resolvedBatch[id]) {
+          verifiedIlvlItemIds.add(id);
+        }
+      });
+
+      if (Object.keys(resolvedBatch).length > 0) {
+        let batchMutatedFields = false;
+        const updatedAfterBatch = currentWorkingSlots.map((slot) => {
+          const resolved = accumulatedResolved[slot.itemId];
+          if (resolved && resolved.name && !resolved.name.startsWith('Item #')) {
+            const nextId = resolved.id || slot.itemId;
+            const nextName = resolved.name;
+            const nextIcon = resolved.icon || slot.item.icon;
+            const nextCategory = resolved.category || slot.item.category;
+            const nextUiCategory = resolved.uiCategory ?? slot.item.uiCategory;
+            const nextIlvl =
+              typeof resolved.itemLevel === 'number' && resolved.itemLevel > 0
+                ? resolved.itemLevel
+                : slot.item.itemLevel;
+            const nextEquip = resolved.equipLevel ?? slot.item.equipLevel;
+            const nextUntradable = Boolean(
+              resolved.utility?.isUntradable ||
+              resolved.utility?.marketBoard?.isTradable === false ||
+              slot.item.utility?.isUntradable
+            );
+            const prevUntradable = Boolean(slot.item.utility?.isUntradable);
+
+            if (
+              slot.itemId !== nextId ||
+              slot.item.name !== nextName ||
+              slot.item.icon !== nextIcon ||
+              slot.item.category !== nextCategory ||
+              slot.item.uiCategory !== nextUiCategory ||
+              slot.item.itemLevel !== nextIlvl ||
+              slot.item.equipLevel !== nextEquip ||
+              prevUntradable !== nextUntradable
+            ) {
+              batchMutatedFields = true;
+            }
+
+            return {
+              ...slot,
+              itemId: nextId,
+              item: {
+                ...slot.item,
+                ...resolved,
+                itemLevel: nextIlvl,
+                utility: {
+                  ...slot.item.utility,
+                  ...(resolved.utility || {}),
+                  marketBoard: (() => {
+                    const untradable = nextUntradable;
+                    const keepLive = !untradable && Boolean(slot.item.utility?.marketBoard?.isLiveUniversalis);
+                    return {
+                      ...slot.item.utility?.marketBoard,
+                      ...(resolved.utility?.marketBoard || {}),
+                      isTradable: untradable ? false : (resolved.utility?.marketBoard?.isTradable ?? true),
+                      marketEstimateGil: keepLive ? (slot.item.utility?.marketBoard?.marketEstimateGil || 0) : 0,
+                      isLiveUniversalis: keepLive,
+                    };
+                  })(),
                 },
               },
-            },
-          };
+            };
+          }
+          return slot;
+        });
+        if (batchMutatedFields) {
+          onUpdate(updatedAfterBatch);
         }
-        return slot;
-      });
-      onUpdate(updatedAfterBatch);
-      // Continue with updatedAfterBatch as working slots for any remaining thumbnails/market price fetches
-      currentWorkingSlots.splice(0, currentWorkingSlots.length, ...updatedAfterBatch);
+        currentWorkingSlots.splice(0, currentWorkingSlots.length, ...updatedAfterBatch);
+      }
     }
   }
 
@@ -1740,21 +2720,16 @@ export async function enrichInventoryItems(
     if (!slot || !slot.item) return false;
     const { item } = slot;
 
-    const dbMatch = FFXIV_DATABASE.find((dbItem) => dbItem.name.toLowerCase() === item.name.toLowerCase());
-    if (dbMatch && dbMatch.icon && !dbMatch.icon.includes('020000/020001.png')) return false;
-
-    const hasMissingIcon = !item.icon || item.icon.trim() === '' || item.icon.includes('020000/020001.png');
-    const isSuspectOreIcon =
-      Boolean(
-        item.icon &&
-        (item.icon.includes('21203') || item.icon.includes('021000/021203')) &&
-        item.category !== 'Crafting Material' &&
-        !item.name.toLowerCase().includes('ore')
-      );
+    const hasMissingIcon = isGenericPlaceholderIcon(item.icon);
     const isGear = item.category === 'Gear & Glamour';
-    const hasSuspectIlvl = isGear && (item.itemLevel === 1 || item.itemLevel === 400);
+    const hasSuspectIlvl =
+      isGear &&
+      ((isSuspectPoisonedIlvl400(item.itemLevel, item.name) && !verifiedIlvlItemIds.has(slot.itemId)) ||
+        (item.itemLevel <= 1 &&
+          (item.uiCategory || '').toLowerCase() !== 'outfits' &&
+          !verifiedIlvlItemIds.has(slot.itemId)));
 
-    return hasMissingIcon || isSuspectOreIcon || hasSuspectIlvl;
+    return hasMissingIcon || hasSuspectIlvl;
   });
 
   if (slotsToEnrich.length === 0) return;
@@ -1769,6 +2744,7 @@ export async function enrichInventoryItems(
         try {
           const liveData = await fetchLiveItemData(slot.itemId, slot.item.name, dataCenter);
           if (liveData) {
+            verifiedIlvlItemIds.add(liveData.id || slot.itemId);
             const enrichedSlot: InventorySlot = {
               ...slot,
               itemId: liveData.id || slot.itemId,
@@ -1778,10 +2754,26 @@ export async function enrichInventoryItems(
                 utility: {
                   ...slot.item.utility,
                   ...(liveData.utility || {}),
-                  marketBoard: {
-                    ...slot.item.utility?.marketBoard,
-                    ...(liveData.utility?.marketBoard || {}),
-                  },
+                  marketBoard: (() => {
+                    const untradable = Boolean(
+                      liveData.utility?.isUntradable ||
+                      liveData.utility?.marketBoard?.isTradable === false ||
+                      slot.item.utility?.isUntradable
+                    );
+                    const liveHasNewPrice = !untradable && Boolean(liveData.utility?.marketBoard?.isLiveUniversalis);
+                    const existingLivePrice = !untradable && Boolean(slot.item.utility?.marketBoard?.isLiveUniversalis);
+                    return {
+                      ...slot.item.utility?.marketBoard,
+                      ...(liveData.utility?.marketBoard || {}),
+                      isTradable: untradable ? false : (liveData.utility?.marketBoard?.isTradable ?? true),
+                      marketEstimateGil: liveHasNewPrice
+                        ? (liveData.utility?.marketBoard?.marketEstimateGil || 0)
+                        : existingLivePrice
+                          ? (slot.item.utility?.marketBoard?.marketEstimateGil || 0)
+                          : 0,
+                      isLiveUniversalis: liveHasNewPrice || existingLivePrice,
+                    };
+                  })(),
                 },
               },
             };
@@ -1811,7 +2803,7 @@ export function extractAllInventoryItems(payload: any): any[] {
     { keys: ['saddleBag', 'saddlebag', 'SaddleBag', 'Saddlebag', 'chocoboSaddleBag', 'chocoboSaddlebag', 'ChocoboSaddleBag', 'ChocoboSaddlebag', 'chocobo', 'Chocobo', 'csb', 'CSB', 'saddleBags', 'SaddleBags'], defaultLoc: 'saddlebag' },
     { keys: ['armouryChest', 'armoryChest', 'ArmouryChest', 'ArmoryChest', 'armoury', 'armory', 'Armoury', 'Armory', 'equipment', 'Equipment', 'gear', 'Gear'], defaultLoc: 'armory_chest' },
     { keys: ['freeCompany', 'FreeCompany', 'fcChest', 'FcChest', 'fcInventory', 'companyChest'], defaultLoc: 'fc_chest' },
-    { keys: ['glamourDresser', 'GlamourDresser', 'dresser', 'miragePrismBox', 'mirageBox'], defaultLoc: 'glamour_dresser' },
+    { keys: ['glamourDresser', 'GlamourDresser', 'glamour_dresser', 'glamour', 'Glamour', 'dresser', 'Dresser', 'miragePrismBox', 'mirageBox', 'prismBox', 'PrismBox'], defaultLoc: 'glamour_dresser' },
     { keys: ['armoire', 'Armoire', 'cabinet', 'Cabinet'], defaultLoc: 'armoire' },
     { keys: ['inventory', 'Inventory', 'mainInventory', 'MainInventory', 'bags', 'Bags', 'playerInventory', 'bagItems'], defaultLoc: 'inventory_1' },
     { keys: ['bag0', 'Bag0', 'inv0', 'Inv0', 'tab0', 'Tab0', 'page0', 'Page0'], defaultLoc: 'inventory_1' },
@@ -1823,7 +2815,13 @@ export function extractAllInventoryItems(payload: any): any[] {
     { keys: ['saddleBag1', 'SaddleBag1', 'saddlebag1', 'saddle1', 'Saddle1'], defaultLoc: 'saddlebag' },
   ];
 
-  const processedKeys = new Set(['character', 'Character', 'player', 'Player', 'playerName', 'PlayerName', 'world', 'World', 'server', 'Server', 'worldName', 'WorldName', 'timestamp', 'Timestamp', 'receivedAt', 'type', 'Type', 'channel', 'Channel']);
+  const processedKeys = new Set([
+    'character', 'Character', 'player', 'Player', 'playerName', 'PlayerName',
+    'world', 'World', 'server', 'Server', 'worldName', 'WorldName',
+    'timestamp', 'Timestamp', 'receivedAt', 'type', 'Type', 'channel', 'Channel',
+    'equipped', 'Equipped', 'equippedGear', 'EquippedGear',
+    'retainerNames', 'RetainerNames', 'data', 'payload'
+  ]);
 
   // 1. Process container sections
   for (const section of containerSections) {
@@ -1855,42 +2853,194 @@ export function extractAllInventoryItems(payload: any): any[] {
     }
   }
 
-  // 2. Process retainers
+  // 2. Process retainers (all 7 pages: 10000..10006 / RetainerPage1..7 -> slots 0..174)
   const retainerKeys = ['retainers', 'Retainers', 'retainerItems', 'RetainerItems', 'retainerInventory', 'RetainerInventory'];
+  const isRetainerPageOnlyLabel = (val: unknown): boolean => {
+    if (val === undefined || val === null || val === '') return false;
+    const s = String(val).trim().toLowerCase();
+    return /^retainer[\s_-]*page[\s_-]*[1-7]$/i.test(s) || (/^\d+$/.test(s) && Number(s) >= 10000 && Number(s) <= 10069);
+  };
+  const collectRetainerContainerItems = (retObj: any, defaultLoc: string, defaultName: string, defaultRetainerId?: string | number) => {
+    const parentRetId = retObj?.retainerId ?? retObj?.RetainerId ?? retObj?.retainer_id ?? retObj?.id ?? retObj?.Id ?? defaultRetainerId;
+    const directItems = Array.isArray(retObj)
+      ? retObj
+      : Array.isArray(retObj?.items)
+        ? retObj.items
+        : Array.isArray(retObj?.Items)
+          ? retObj.Items
+          : Array.isArray(retObj?.inventory)
+            ? retObj.inventory
+            : [];
+
+    for (const item of directItems) {
+      if (item && typeof item === 'object') {
+        const rawItemLoc = item.location || item.Location;
+        const resolvedItemLoc = !rawItemLoc || isRetainerPageOnlyLabel(rawItemLoc) ? defaultLoc : rawItemLoc;
+        const pageInfo = getRetainerPageInfo(
+          item.containerId ?? item.ContainerId ?? item.container_id ?? item.inventoryType ?? item.InventoryType,
+          rawItemLoc
+        );
+        collected.push({
+          ...item,
+          retainerId: item.retainerId ?? item.RetainerId ?? item.retainer_id ?? parentRetId,
+          retainerName: item.retainerName || item.RetainerName || defaultName,
+          location: resolvedItemLoc,
+          containerId: item.containerId ?? item.ContainerId ?? item.container_id ?? item.inventoryType ?? item.InventoryType ?? pageInfo?.containerId,
+          armorySlot: item.armorySlot || item.ArmorySlot || item.compartment || item.Compartment,
+        });
+      }
+    }
+
+    const retEquippedItems =
+      retObj?.equipped ||
+      retObj?.Equipped ||
+      retObj?.equippedGear ||
+      retObj?.EquippedGear ||
+      retObj?.retainerEquipped ||
+      retObj?.RetainerEquipped;
+    if (Array.isArray(retEquippedItems)) {
+      for (const eqItem of retEquippedItems) {
+        if (eqItem && typeof eqItem === 'object') {
+          const rName = eqItem.retainerName || eqItem.RetainerName || defaultName;
+          collected.push({
+            ...eqItem,
+            retainerId: eqItem.retainerId ?? eqItem.RetainerId ?? eqItem.retainer_id ?? parentRetId ?? defaultLoc,
+            retainerName: rName,
+            containerLabel: eqItem.containerLabel || eqItem.ContainerLabel || (rName ? `${rName} (Equipped)` : undefined),
+            location: 'retainer_equipped',
+            containerId: eqItem.containerId ?? eqItem.ContainerId ?? 10007,
+            armorySlot: eqItem.armorySlot || eqItem.ArmorySlot || eqItem.compartment || eqItem.Compartment,
+          });
+        }
+      }
+    }
+
+    const pages = retObj?.pages || retObj?.Pages;
+    if (Array.isArray(pages)) {
+      pages.forEach((pageData: any, pageIdx: number) => {
+        const pageItems = Array.isArray(pageData)
+          ? pageData
+          : Array.isArray(pageData?.items)
+            ? pageData.items
+            : Array.isArray(pageData?.Items)
+              ? pageData.Items
+              : [];
+        const pageCid = pageData?.containerId ?? pageData?.ContainerId ?? (pageIdx < 7 ? 10000 + pageIdx : undefined);
+        for (const item of pageItems) {
+          if (item && typeof item === 'object') {
+            const rawSlot = item.slot ?? item.Slot ?? item.slotIndex ?? item.SlotIndex;
+            const parsedSlot = typeof rawSlot === 'number' ? rawSlot : (rawSlot !== undefined && !isNaN(parseInt(String(rawSlot), 10))) ? parseInt(String(rawSlot), 10) : NaN;
+            const normalizedPageSlot = !isNaN(parsedSlot) && parsedSlot >= 0 && parsedSlot < 25 ? pageIdx * 25 + parsedSlot : rawSlot;
+            const rawItemLoc = item.location || item.Location;
+            const resolvedItemLoc = !rawItemLoc || isRetainerPageOnlyLabel(rawItemLoc) ? defaultLoc : rawItemLoc;
+            collected.push({
+              ...item,
+              slot: normalizedPageSlot ?? item.slot,
+              page: item.page ?? item.Page ?? pageIdx,
+              containerId: item.containerId ?? item.ContainerId ?? item.container_id ?? item.inventoryType ?? item.InventoryType ?? pageCid,
+              retainerId: item.retainerId ?? item.RetainerId ?? item.retainer_id ?? parentRetId,
+              retainerName: item.retainerName || item.RetainerName || defaultName,
+              location: resolvedItemLoc,
+              armorySlot: item.armorySlot || item.ArmorySlot || item.compartment || item.Compartment,
+            });
+          }
+        }
+      });
+    } else if (retObj && typeof retObj === 'object' && !Array.isArray(retObj)) {
+      // Support page1..page7, RetainerPage1..7, retainer_page_1..7, and container IDs 10000..10006
+      for (let pageIdx = 0; pageIdx < 7; pageIdx++) {
+        const pNum = pageIdx + 1;
+        const cidKey = String(10000 + pageIdx);
+        const pageVal =
+          retObj[`page${pNum}`] ||
+          retObj[`Page${pNum}`] ||
+          retObj[`retainerPage${pNum}`] ||
+          retObj[`RetainerPage${pNum}`] ||
+          retObj[`retainer_page_${pNum}`] ||
+          retObj[`Retainer_Page_${pNum}`] ||
+          retObj[cidKey] ||
+          pages?.[`page${pNum}`] ||
+          pages?.[`Page${pNum}`] ||
+          pages?.[`retainerPage${pNum}`] ||
+          pages?.[`RetainerPage${pNum}`] ||
+          pages?.[`retainer_page_${pNum}`] ||
+          pages?.[cidKey] ||
+          pages?.[String(pNum)] ||
+          pages?.[String(pageIdx)];
+        const pageItems = Array.isArray(pageVal)
+          ? pageVal
+          : Array.isArray(pageVal?.items)
+            ? pageVal.items
+            : Array.isArray(pageVal?.Items)
+              ? pageVal.Items
+              : [];
+        for (const item of pageItems) {
+          if (item && typeof item === 'object') {
+            const rawSlot = item.slot ?? item.Slot ?? item.slotIndex ?? item.SlotIndex;
+            const parsedSlot = typeof rawSlot === 'number' ? rawSlot : (rawSlot !== undefined && !isNaN(parseInt(String(rawSlot), 10))) ? parseInt(String(rawSlot), 10) : NaN;
+            const normalizedPageSlot = !isNaN(parsedSlot) && parsedSlot >= 0 && parsedSlot < 25 ? pageIdx * 25 + parsedSlot : rawSlot;
+            const rawItemLoc = item.location || item.Location;
+            const resolvedItemLoc = !rawItemLoc || isRetainerPageOnlyLabel(rawItemLoc) ? defaultLoc : rawItemLoc;
+            collected.push({
+              ...item,
+              slot: normalizedPageSlot ?? item.slot,
+              page: item.page ?? item.Page ?? pageIdx,
+              containerId: item.containerId ?? item.ContainerId ?? item.container_id ?? item.inventoryType ?? item.InventoryType ?? (10000 + pageIdx),
+              retainerId: item.retainerId ?? item.RetainerId ?? item.retainer_id ?? parentRetId,
+              retainerName: item.retainerName || item.RetainerName || defaultName,
+              location: resolvedItemLoc,
+              armorySlot: item.armorySlot || item.ArmorySlot || item.compartment || item.Compartment,
+            });
+          }
+        }
+      }
+    }
+  };
+
+  for (let p = 1; p <= 7; p++) {
+    const cidKey = String(10000 + (p - 1));
+    for (const k of [`retainerPage${p}`, `RetainerPage${p}`, `retainer_page_${p}`, `Retainer_Page_${p}`, cidKey]) {
+      if (Array.isArray(payload[k])) {
+        processedKeys.add(k);
+        for (const item of payload[k]) {
+          if (item && typeof item === 'object') {
+            const rawSlot = item.slot ?? item.Slot ?? item.slotIndex ?? item.SlotIndex;
+            const parsedSlot = typeof rawSlot === 'number' ? rawSlot : (rawSlot !== undefined && !isNaN(parseInt(String(rawSlot), 10))) ? parseInt(String(rawSlot), 10) : NaN;
+            const normalizedPageSlot = !isNaN(parsedSlot) && parsedSlot >= 0 && parsedSlot < 25 ? (p - 1) * 25 + parsedSlot : rawSlot;
+            collected.push({
+              ...item,
+              slot: normalizedPageSlot ?? item.slot,
+              page: item.page ?? item.Page ?? (p - 1),
+              containerId: item.containerId ?? item.ContainerId ?? item.container_id ?? item.inventoryType ?? item.InventoryType ?? (10000 + (p - 1)),
+              location: item.location || item.Location || 'retainer_1',
+              armorySlot: item.armorySlot || item.ArmorySlot || item.compartment || item.Compartment,
+            });
+          }
+        }
+      }
+    }
+  }
+
   for (const rKey of retainerKeys) {
     if (payload[rKey]) {
       processedKeys.add(rKey);
       if (Array.isArray(payload[rKey])) {
         payload[rKey].forEach((ret: any, rIdx: number) => {
           const retLoc = `retainer_${rIdx + 1}`;
-          const rName = ret.name || ret.Name || ret.retainerName || ret.RetainerName || `Retainer ${rIdx + 1}`;
-          const retItems = Array.isArray(ret.items) ? ret.items : Array.isArray(ret.Items) ? ret.Items : Array.isArray(ret.inventory) ? ret.inventory : Array.isArray(ret) ? ret : [];
-          for (const item of retItems) {
-            if (item && typeof item === 'object') {
-              collected.push({
-                ...item,
-                retainerName: item.retainerName || item.RetainerName || rName,
-                location: item.location || item.Location || retLoc,
-                armorySlot: item.armorySlot || item.ArmorySlot || item.compartment || item.Compartment,
-              });
-            }
-          }
+          const rName = ret?.name || ret?.Name || ret?.retainerName || ret?.RetainerName || `Retainer ${rIdx + 1}`;
+          const rId = ret?.retainerId ?? ret?.RetainerId ?? ret?.retainer_id ?? ret?.id ?? ret?.Id;
+          collectRetainerContainerItems(ret, retLoc, rName, rId);
         });
       } else if (typeof payload[rKey] === 'object') {
         Object.entries(payload[rKey]).forEach(([retName, retData]: [string, any], rIdx: number) => {
-          const retLoc = `retainer_${rIdx + 1}`;
-          const rName = (retData && typeof retData === 'object' && (retData.name || retData.Name || retData.retainerName || retData.RetainerName)) || retName || `Retainer ${rIdx + 1}`;
-          const retItems = Array.isArray(retData) ? retData : (retData && typeof retData === 'object' && Array.isArray(retData.items)) ? retData.items : [];
-          for (const item of retItems) {
-            if (item && typeof item === 'object') {
-              collected.push({
-                ...item,
-                retainerName: item.retainerName || item.RetainerName || rName,
-                location: item.location || item.Location || retLoc,
-                armorySlot: item.armorySlot || item.ArmorySlot || item.compartment || item.Compartment,
-              });
-            }
-          }
+          const explicitKeyMatch = retName.trim().toLowerCase().match(/^retainer[\s_-]*([1-9]|10)$/);
+          const retLoc = explicitKeyMatch ? `retainer_${explicitKeyMatch[1]}` : `retainer_${rIdx + 1}`;
+          const rName =
+            (retData && typeof retData === 'object' && (retData.name || retData.Name || retData.retainerName || retData.RetainerName)) ||
+            (explicitKeyMatch ? `Retainer ${explicitKeyMatch[1]}` : retName) ||
+            `Retainer ${rIdx + 1}`;
+          const rId = retData?.retainerId ?? retData?.RetainerId ?? retData?.retainer_id ?? retData?.id ?? retData?.Id;
+          collectRetainerContainerItems(retData, retLoc, rName, rId);
         });
       }
     }
@@ -1898,9 +3048,11 @@ export function extractAllInventoryItems(payload: any): any[] {
 
   // 3. Generic items / data.items / payload.items
   const genericListKeys = ['items', 'Items', 'slots', 'Slots'];
+  let foundDirectItemsList = false;
   for (const gKey of genericListKeys) {
     if (Array.isArray(payload[gKey])) {
       processedKeys.add(gKey);
+      foundDirectItemsList = true;
       for (const item of payload[gKey]) {
         if (item && typeof item === 'object') {
           const locStr = String(item.location ?? item.Location ?? '').toLowerCase();
@@ -1917,13 +3069,14 @@ export function extractAllInventoryItems(payload: any): any[] {
     }
   }
 
-  if (payload.data && typeof payload.data === 'object') {
-    const dataItems = extractAllInventoryItems(payload.data);
-    collected.push(...dataItems);
-  }
-  if (payload.payload && typeof payload.payload === 'object') {
-    const payloadItems = extractAllInventoryItems(payload.payload);
-    collected.push(...payloadItems);
+  if (!foundDirectItemsList) {
+    if (payload.data && typeof payload.data === 'object') {
+      const dataItems = extractAllInventoryItems(payload.data);
+      collected.push(...dataItems);
+    } else if (payload.payload && typeof payload.payload === 'object') {
+      const payloadItems = extractAllInventoryItems(payload.payload);
+      collected.push(...payloadItems);
+    }
   }
 
   // 4. Any remaining unhandled array properties that look like item arrays

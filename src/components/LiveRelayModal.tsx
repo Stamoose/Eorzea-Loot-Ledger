@@ -4,7 +4,6 @@ import {
   Radio,
   X,
   CheckCircle2,
-  Lock,
   Clock,
   Settings,
   Paperclip,
@@ -16,8 +15,25 @@ export interface LiveRelayModalProps {
   isOpen: boolean;
   onClose: () => void;
   isDarkMode: boolean;
+  appVersion?: string;
   status?: RelayConnectionStatus;
   isGameRunning?: boolean;
+  onScanWorkspace?: () => Promise<{
+    success: boolean;
+    found: boolean;
+    count: number;
+    character?: string;
+    world?: string;
+    file?: string;
+    message?: string;
+  }>;
+  onUploadJsonPayload?: (rawJson: string, fileName?: string) => Promise<{
+    success: boolean;
+    count: number;
+    character?: string;
+    world?: string;
+    error?: string;
+  }>;
 }
 
 export const LiveRelayModal: React.FC<LiveRelayModalProps> = ({
@@ -64,7 +80,7 @@ export const LiveRelayModal: React.FC<LiveRelayModalProps> = ({
             </div>
             <div>
               <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="text-base font-bold tracking-tight">Dalamud In-Game Sync</h2>
+                <h2 className="text-base font-bold tracking-tight">Dalamud Real-Time Sync</h2>
                 <span
                   className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
                     isConnected
@@ -79,11 +95,11 @@ export const LiveRelayModal: React.FC<LiveRelayModalProps> = ({
                         : 'bg-amber-400 animate-pulse ring-2 ring-amber-400/40'
                     }`}
                   />
-                  {isConnected ? 'Connected & Streaming' : 'Waiting for Game'}
+                  {isConnected ? 'Connected' : 'Listening'}
                 </span>
               </div>
               <p className={`text-xs ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                Continuous hands-free inventory sync between FFXIV and this ledger.
+                Local loopback relay (<code className="font-mono text-cyan-300">127.0.0.1:48921</code>) for the FFXIV Dalamud plugin.
               </p>
             </div>
           </div>
@@ -101,32 +117,20 @@ export const LiveRelayModal: React.FC<LiveRelayModalProps> = ({
 
         {/* Modal Body */}
         <div className="p-4 sm:p-6 space-y-4 overflow-y-auto flex-1 custom-scrollbar text-xs">
-          
           {/* Status banner */}
           {isConnected ? (
             <div className="p-3.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 flex items-center gap-3">
               <CheckCircle2 className="w-5 h-5 text-emerald-400 flex-shrink-0" />
-              <div>
-                <div className="font-bold text-emerald-300 text-sm">FFXIV Client Connected & Transmitting Live</div>
-                <p className="text-slate-300 text-xs mt-0.5">
-                  Your bags, retainer inventories, and chocobo saddlebag are synchronized. Looting or crafting in-game updates this ledger automatically.
-                </p>
-              </div>
+              <p className="text-xs text-slate-200 leading-relaxed">
+                <strong className="text-emerald-300">Connected &amp; Streaming</strong> — Syncing inventory, gear, retainers, glamour dresser, and armoire in real time.
+              </p>
             </div>
           ) : (
-            <div className="p-3.5 rounded-xl border border-amber-500/40 bg-amber-500/10 flex items-start justify-between gap-3">
-              <div className="flex items-start gap-3">
-                <Clock className="w-5 h-5 text-amber-400 flex-shrink-0 mt-0.5 animate-pulse" />
-                <div>
-                  <div className="font-bold text-amber-300 text-sm">Waiting for In-Game Plugin</div>
-                  <p className="text-slate-300 text-xs mt-0.5">
-                    Attach the companion plugin to your launcher or plugin manager to start streaming your live inventory.
-                  </p>
-                </div>
-              </div>
-              <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase bg-amber-500/20 text-amber-300 border border-amber-500/30 whitespace-nowrap">
-                Ready to link
-              </span>
+            <div className="p-3.5 rounded-xl border border-amber-500/40 bg-amber-500/10 flex items-center gap-3">
+              <Clock className="w-5 h-5 text-amber-400 flex-shrink-0 animate-pulse" />
+              <p className="text-xs text-slate-200 leading-relaxed">
+                <strong className="text-amber-300">Waiting for FFXIV</strong> — Enable the plugin in-game to start syncing.
+              </p>
             </div>
           )}
 
@@ -134,95 +138,54 @@ export const LiveRelayModal: React.FC<LiveRelayModalProps> = ({
           <div className="space-y-3">
             <div className="flex items-center gap-2 font-bold text-xs uppercase tracking-wider text-cyan-400">
               <Settings className="w-4 h-4" />
-              <span>Plugin Setup</span>
+              <span>One-Time Plugin Setup</span>
             </div>
 
-            {/* STEP 1: Link the .dll in Dalamud Experimental Tab */}
-            <div className="p-4 rounded-xl border bg-[#07090E]/80 border-cyan-950/80 space-y-3">
+            {/* STEP 1: Extract EorzeaLootLedger-Plugin.zip */}
+            <div className="p-4 rounded-xl border bg-[#07090E]/80 border-cyan-950/80">
               <div className="flex items-start gap-3">
                 <span className="w-6 h-6 rounded-lg bg-gradient-to-tr from-cyan-600 to-cyan-400 text-black font-extrabold flex items-center justify-center text-xs flex-shrink-0 shadow-md">
                   1
                 </span>
-                <div className="flex-1 min-w-0 space-y-2">
+                <div className="flex-1 min-w-0 space-y-1.5">
                   <div className="flex items-center justify-between gap-2 flex-wrap">
                     <h4 className="font-bold text-sm text-slate-100">
-                      Link .dll in Dalamud Experimental Tab
+                      Extract <span className="text-cyan-300 font-mono">EorzeaLootLedger-Plugin.zip</span>
                     </h4>
                     <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-950/80 text-amber-300 border border-amber-800/80 flex items-center gap-1">
                       <Paperclip className="w-3 h-3 text-amber-400" />
-                      Dalamud Settings &gt; Experimental
+                      No Build Required
                     </span>
                   </div>
-
                   <p className="text-xs text-slate-300 leading-relaxed">
-                    Open Dalamud&apos;s settings to register the compiled companion binary:
+                    Extract <code className="text-cyan-300 font-mono font-bold bg-cyan-950/60 px-1.5 py-0.5 rounded border border-cyan-800/50">EorzeaLootLedger-Plugin.zip</code> (from GitHub Releases) to a permanent folder on your PC, ensuring both <code className="text-amber-300 font-mono font-bold bg-amber-950/60 px-1.5 py-0.5 rounded border border-amber-800/50">EorzeaLootLedger.dll</code> and <code className="text-amber-300 font-mono font-bold bg-amber-950/60 px-1.5 py-0.5 rounded border border-amber-800/50">EorzeaLootLedger.json</code> are inside.
                   </p>
-
-                  <ol className="space-y-1.5 text-xs text-slate-300 list-decimal list-inside pl-1 leading-relaxed">
-                    <li>
-                      In-game, type <code className="text-cyan-300 font-mono font-bold bg-cyan-950/60 px-1.5 py-0.5 rounded border border-cyan-800/50">/xlsettings</code> in the chat box (or open settings via XIVLauncher).
-                    </li>
-                    <li>
-                      Click the <strong className="text-amber-300">Experimental</strong> tab at the top of the settings window.
-                    </li>
-                    <li>
-                      Scroll down to the <strong className="text-slate-100">Dev Plugin Locations</strong> section.
-                    </li>
-                    <li>
-                      Click the <strong className="text-cyan-300">+</strong> button, browse or enter the folder path containing <code className="text-amber-300 font-mono font-bold bg-amber-950/60 px-1.5 py-0.5 rounded border border-amber-800/50">EorzeaLootLedger.dll</code>, and click the Save/Checkmark button.
-                    </li>
-                  </ol>
                 </div>
               </div>
             </div>
 
-            {/* STEP 2: Enable & Turn On the Plugin */}
-            <div className="p-4 rounded-xl border bg-[#07090E]/80 border-cyan-950/80 space-y-3">
+            {/* STEP 2: Enable in Dalamud */}
+            <div className="p-4 rounded-xl border bg-[#07090E]/80 border-cyan-950/80">
               <div className="flex items-start gap-3">
                 <span className="w-6 h-6 rounded-lg bg-gradient-to-tr from-emerald-500 to-emerald-400 text-black font-extrabold flex items-center justify-center text-xs flex-shrink-0 shadow-md">
                   2
                 </span>
-                <div className="flex-1 min-w-0 space-y-2">
+                <div className="flex-1 min-w-0 space-y-1.5">
                   <div className="flex items-center justify-between gap-2 flex-wrap">
                     <h4 className="font-bold text-sm text-slate-100">
-                      Enable &amp; Turn On the Plugin
+                      Enable in Dalamud
                     </h4>
                     <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-950/80 text-emerald-300 border border-emerald-800/80 flex items-center gap-1">
                       <Sparkles className="w-3 h-3 text-emerald-400" />
-                      /xlplugins &gt; Dev Plugins
+                      /xlsettings &amp; /xlplugins
                     </span>
                   </div>
-
                   <p className="text-xs text-slate-300 leading-relaxed">
-                    Activate the plugin to begin streaming live inventory and retainer data:
+                    In FFXIV, add that folder under <code className="text-cyan-300 font-mono font-bold bg-cyan-950/60 px-1.5 py-0.5 rounded border border-cyan-800/50">/xlsettings</code> &rarr; <strong className="text-amber-300">Experimental</strong> &rarr; <strong className="text-slate-100">Dev Plugin Locations</strong>, click Save, then enable <strong className="text-emerald-300">Eorzea Loot Ledger Sync</strong> in <code className="text-cyan-300 font-mono font-bold bg-cyan-950/60 px-1.5 py-0.5 rounded border border-cyan-800/50">/xlplugins</code> &rarr; <strong className="text-slate-100">Dev Plugins</strong>.
                   </p>
-
-                  <ol className="space-y-1.5 text-xs text-slate-300 list-decimal list-inside pl-1 leading-relaxed">
-                    <li>
-                      In-game, type <code className="text-cyan-300 font-mono font-bold bg-cyan-950/60 px-1.5 py-0.5 rounded border border-cyan-800/50">/xlplugins</code> in chat to open the Dalamud Plugin Installer.
-                    </li>
-                    <li>
-                      Select the <strong className="text-slate-100">Dev Plugins</strong> tab on the left sidebar.
-                    </li>
-                    <li>
-                      Locate <strong className="text-emerald-300">Eorzea Loot Ledger</strong> in the list and toggle the switch to <strong className="text-emerald-400">Enabled / On</strong>.
-                    </li>
-                    <li>
-                      Type <code className="text-cyan-300 font-mono font-bold bg-cyan-950/60 px-1.5 py-0.5 rounded border border-cyan-800/50">/eloot</code> in chat to verify live sync status. Your bags, armory chest, saddlebag, and retainers will now automatically stream and stay synchronized!
-                    </li>
-                  </ol>
                 </div>
               </div>
             </div>
-
-          </div>
-
-          {/* Local & Private Guarantee */}
-          <div className="p-3.5 rounded-xl border border-emerald-950/80 bg-emerald-950/20 flex items-center gap-3">
-            <Lock className="w-4 h-4 text-emerald-400 flex-shrink-0" />
-            <p className="text-[11.5px] text-slate-300 leading-relaxed">
-              <strong>100% Local & Private:</strong> Data transfers strictly on your PC via local loopback. No accounts, API keys, or cloud transfers.
-            </p>
           </div>
         </div>
 
