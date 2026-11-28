@@ -540,7 +540,7 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
             <FFXIVItemIcon
               icon={item.icon}
               name={item.name}
-              itemId={slot.itemId}
+              itemId={slot.itemId || item.id}
               category={classification.authenticCategory}
               gearSlot={slot.armorySlot}
               isHQ={slot.isHQ}

@@ -21,6 +21,11 @@ import { FFXIVItemIcon } from './FFXIVItemIcon';
 import { checkItemSafeToDiscard } from '../utils/relicProgressManager';
 import { classifyFFXIVItem, isExplicitlyNonUniqueItem, isVendorUnsellableItem, shouldShowItemLevel } from '../utils/itemClassificationHelper';
 import { apiFetch } from '../services/apiConfig';
+import {
+  getCachedItemIconAndIdByName,
+  isGenericPlaceholderIcon,
+  resolveItemIconAndIdByName,
+} from '../services/ffxivApiService';
 import { ItemUsageIndicator, isValidMeldableMateria } from './ItemUsageIndicator';
 import {
   getMateriaStatProfile,
@@ -108,13 +113,30 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
   const [liveRecipes, setLiveRecipes] = useState<CraftingUtility[] | null>(null);
 
   useEffect(() => {
-    setDisplayItem(item);
+    if (!item) {
+      setDisplayItem(null);
+      return;
+    }
+    const needsIconOrId =
+      !item.id || item.id <= 0 || !item.icon || isGenericPlaceholderIcon(item.icon);
+    const cached = needsIconOrId && item.name ? getCachedItemIconAndIdByName(item.name) : null;
+    if (cached) {
+      setDisplayItem({
+        ...item,
+        id: item.id && item.id > 0 ? item.id : cached.itemId || 0,
+        icon: item.icon && !isGenericPlaceholderIcon(item.icon) ? item.icon : cached.iconUrl,
+      });
+    } else {
+      setDisplayItem(item);
+    }
   }, [item]);
 
-  // If item is showing placeholder name (e.g. Item #14436), resolve immediately via server API proxy
+  // If item has placeholder name (Item #...) or missing/zero id/icon (generated upgrade options), resolve via API
   useEffect(() => {
     let isMounted = true;
-    if (isOpen && item && item.id && (!item.name || item.name.startsWith('Item #'))) {
+    if (!isOpen || !item) return;
+
+    if (item.id && item.id > 0 && (!item.name || item.name.startsWith('Item #'))) {
       apiFetch(`/api/item/${item.id}`)
         .then((res) => {
           if (!res.ok) throw new Error(`Item resolve failed: ${res.status}`);
@@ -147,12 +169,32 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
         .catch((err) => {
           console.warn('[Item Modal] Failed to live resolve item name:', err);
         });
+    } else if (
+      (!item.id || item.id <= 0 || !item.icon || isGenericPlaceholderIcon(item.icon)) &&
+      item.name &&
+      !item.name.startsWith('Item #')
+    ) {
+      resolveItemIconAndIdByName(item.name)
+        .then((resolved) => {
+          if (!isMounted || !resolved) return;
+          setDisplayItem((prev) => {
+            const base = prev || item;
+            return {
+              ...base,
+              id: base.id && base.id > 0 ? base.id : resolved.itemId || 0,
+              icon: base.icon && !isGenericPlaceholderIcon(base.icon) ? base.icon : resolved.iconUrl,
+            };
+          });
+        })
+        .catch(() => {
+          // Ignore resolution failure
+        });
     }
 
     return () => {
       isMounted = false;
     };
-  }, [isOpen, item?.id, item?.name, inventorySlot?.id]);
+  }, [isOpen, item?.id, item?.name, item?.icon, inventorySlot?.id]);
 
   useEffect(() => {
     setActiveTab('utility');
@@ -187,7 +229,12 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
       activeItem.description
     );
 
-    if (activeClassification.isUntradable || activeItem.utility?.marketBoard?.isTradable === false) {
+    if (
+      activeClassification.isUntradable ||
+      activeItem.utility?.marketBoard?.isTradable === false ||
+      !activeItem.id ||
+      activeItem.id <= 0
+    ) {
       setMarketData(null);
       setIsMarketLoading(false);
       return;
@@ -487,6 +534,7 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
                 name={currentItem.name}
                 itemId={currentItem.id}
                 category={classification.authenticCategory}
+                gearSlot={inventorySlot?.armorySlot}
                 isHQ={isHQ}
                 sizeClassName="w-14 h-14"
               />

@@ -23,6 +23,9 @@ import {
   AppReleaseInfo,
   CURRENT_APP_VERSION,
   resolveAppVersion,
+  getLastUpdateCheckTimestamp,
+  UPDATE_CHECK_COOLDOWN_MS,
+  UPDATE_MIN_SPINNER_MS,
 } from './services/updateService';
 import { FFXIV_DATABASE } from './data/ffxivDatabase';
 import { inferGearItemLevel } from './data/gearDatabase';
@@ -483,17 +486,39 @@ export default function App() {
   // GitHub Release Update State (passive 5s-delayed startup + 45m periodic checks + manual trigger)
   const [releaseInfo, setReleaseInfo] = useState<AppReleaseInfo | null>(null);
   const [isCheckingUpdate, setIsCheckingUpdate] = useState<boolean>(false);
+  const [lastCheckedAt, setLastCheckedAt] = useState<number | null>(() =>
+    getLastUpdateCheckTimestamp()
+  );
+  const [cooldownUntil, setCooldownUntil] = useState<number>(0);
+  const isCheckingUpdateRef = useRef<boolean>(false);
+  const cooldownUntilRef = useRef<number>(0);
 
   const performUpdateCheck = useCallback(
     async (versionOverride?: string, options?: { silent?: boolean; force?: boolean }) => {
       const isSilent = Boolean(options?.silent);
+      if (isCheckingUpdateRef.current) return;
+      if (!isSilent && Date.now() < cooldownUntilRef.current) return;
+
+      isCheckingUpdateRef.current = true;
+      const startedAt = Date.now();
       if (!isSilent) {
         setIsCheckingUpdate(true);
       }
+
       try {
         const resolved = versionOverride || (await resolveAppVersion());
         setAppVersion((prev) => (prev === resolved ? prev : resolved));
         const latest = await checkGitHubForUpdates(resolved, { force: options?.force });
+
+        if (!isSilent) {
+          const elapsed = Date.now() - startedAt;
+          if (elapsed < UPDATE_MIN_SPINNER_MS) {
+            await new Promise<void>((resolve) =>
+              setTimeout(resolve, UPDATE_MIN_SPINNER_MS - elapsed)
+            );
+          }
+        }
+
         if (latest) {
           setReleaseInfo((prev) => {
             if (
@@ -507,9 +532,18 @@ export default function App() {
             return latest;
           });
         }
+
+        const persistedTimestamp = getLastUpdateCheckTimestamp();
+        if (persistedTimestamp) {
+          setLastCheckedAt(persistedTimestamp);
+        }
       } finally {
+        isCheckingUpdateRef.current = false;
         if (!isSilent) {
           setIsCheckingUpdate(false);
+          const nextCooldown = Date.now() + UPDATE_CHECK_COOLDOWN_MS;
+          cooldownUntilRef.current = nextCooldown;
+          setCooldownUntil(nextCooldown);
         }
       }
     },
@@ -3491,6 +3525,8 @@ export default function App() {
         releaseInfo={releaseInfo}
         appVersion={appVersion}
         isChecking={isCheckingUpdate}
+        lastCheckedAt={lastCheckedAt}
+        cooldownUntil={cooldownUntil}
         onManualCheck={() => performUpdateCheck(appVersion, { force: true })}
       />
 

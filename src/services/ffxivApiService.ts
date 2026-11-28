@@ -3091,3 +3091,278 @@ export function extractAllInventoryItems(payload: any): any[] {
 
   return collected;
 }
+
+export interface ResolvedItemIconAndId {
+  itemId: number;
+  iconUrl: string;
+  name?: string;
+}
+
+const ITEM_NAME_ICON_STORAGE_KEY = 'ffxiv_item_name_icon_cache_v1';
+const ITEM_NAME_ICON_CACHE_LIMIT = 400;
+const itemNameIconMemoryCache = new Map<string, ResolvedItemIconAndId>();
+const inflightItemNameIconLookups = new Map<string, Promise<ResolvedItemIconAndId | null>>();
+
+export function normalizeLookupItemName(rawName?: string | null): string {
+  return String(rawName || '')
+    .replace(/\s*\(HQ\)\s*$/i, '')
+    .replace(/\s*\((?:BiS|Savage|Normal)\)\s*$/i, '')
+    .trim();
+}
+
+function readPersistedNameIconCache(): Record<string, ResolvedItemIconAndId> {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return {};
+    const raw = window.localStorage.getItem(ITEM_NAME_ICON_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function writePersistedNameIconCache(cache: Record<string, ResolvedItemIconAndId>): void {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return;
+    const keys = Object.keys(cache);
+    if (keys.length > ITEM_NAME_ICON_CACHE_LIMIT) {
+      const trimmed: Record<string, ResolvedItemIconAndId> = {};
+      keys.slice(keys.length - ITEM_NAME_ICON_CACHE_LIMIT).forEach((k) => {
+        trimmed[k] = cache[k];
+      });
+      window.localStorage.setItem(ITEM_NAME_ICON_STORAGE_KEY, JSON.stringify(trimmed));
+      return;
+    }
+    window.localStorage.setItem(ITEM_NAME_ICON_STORAGE_KEY, JSON.stringify(cache));
+  } catch {
+    // Ignore quota or restricted storage errors
+  }
+}
+
+export function getCachedItemIconAndIdByName(rawName?: string | null): ResolvedItemIconAndId | null {
+  const cleanName = normalizeLookupItemName(rawName);
+  if (!cleanName || cleanName.startsWith('Item #')) return null;
+  const key = cleanName.toLowerCase();
+
+  const mem = itemNameIconMemoryCache.get(key);
+  if (mem && mem.iconUrl && !isGenericPlaceholderIcon(mem.iconUrl)) {
+    return mem;
+  }
+
+  const localDbMatch = ffxivDbByName.get(key);
+  if (localDbMatch && localDbMatch.icon && !isGenericPlaceholderIcon(localDbMatch.icon)) {
+    const entry: ResolvedItemIconAndId = {
+      itemId: Number(localDbMatch.id || 0),
+      iconUrl: localDbMatch.icon,
+      name: localDbMatch.name,
+    };
+    itemNameIconMemoryCache.set(key, entry);
+    return entry;
+  }
+
+  const persisted = readPersistedNameIconCache();
+  const stored = persisted[key];
+  if (stored && stored.iconUrl && !isGenericPlaceholderIcon(stored.iconUrl)) {
+    const entry: ResolvedItemIconAndId = {
+      itemId: Number(stored.itemId || 0),
+      iconUrl: stored.iconUrl,
+      name: stored.name || cleanName,
+    };
+    itemNameIconMemoryCache.set(key, entry);
+    return entry;
+  }
+
+  return null;
+}
+
+export function cacheResolvedItemIconAndId(
+  rawName: string,
+  resolved: ResolvedItemIconAndId
+): void {
+  const cleanName = normalizeLookupItemName(rawName);
+  if (!cleanName || !resolved?.iconUrl || isGenericPlaceholderIcon(resolved.iconUrl)) return;
+  const key = cleanName.toLowerCase();
+  const entry: ResolvedItemIconAndId = {
+    itemId: Number(resolved.itemId || 0),
+    iconUrl: resolved.iconUrl,
+    name: resolved.name || cleanName,
+  };
+  itemNameIconMemoryCache.set(key, entry);
+
+  const persisted = readPersistedNameIconCache();
+  persisted[key] = entry;
+  writePersistedNameIconCache(persisted);
+}
+
+export async function resolveItemIconAndIdByName(
+  rawName: string
+): Promise<ResolvedItemIconAndId | null> {
+  const cleanName = normalizeLookupItemName(rawName);
+  if (!cleanName || cleanName.length < 2 || cleanName.startsWith('Item #')) {
+    return null;
+  }
+
+  const cached = getCachedItemIconAndIdByName(cleanName);
+  if (cached) return cached;
+
+  const key = cleanName.toLowerCase();
+  const inflight = inflightItemNameIconLookups.get(key);
+  if (inflight) return inflight;
+
+  const promise = (async (): Promise<ResolvedItemIconAndId | null> => {
+    try {
+      // 1. Server-side /api/item-search proxy (checks server cache, XIVAPI v2, GarlandTools)
+      try {
+        const searchRes = await apiFetch(`/api/item-search?name=${encodeURIComponent(cleanName)}`);
+        if (searchRes.ok) {
+          const ct = searchRes.headers.get('content-type') || '';
+          if (ct.includes('application/json')) {
+            const payload = await searchRes.json();
+            const itemObj = payload?.item;
+            if (itemObj?.icon && !isGenericPlaceholderIcon(itemObj.icon)) {
+              const resolved: ResolvedItemIconAndId = {
+                itemId: Number(itemObj.id || 0),
+                iconUrl: itemObj.icon,
+                name: itemObj.name || cleanName,
+              };
+              cacheResolvedItemIconAndId(cleanName, resolved);
+              return resolved;
+            }
+          }
+        }
+      } catch {
+        // Continue to direct XIVAPI v2 / GarlandTools fallbacks
+      }
+
+      // 2. Direct XIVAPI v2 name search (crisp _hr1 icons, prefers equippable gear)
+      try {
+        const escaped = cleanName.replace(/"/g, '');
+        const controller = new AbortController();
+        const timeout = window.setTimeout(() => controller.abort(), 4500);
+        const v2Res = await fetch(
+          `https://v2.xivapi.com/api/search?sheets=Item&query=${encodeURIComponent(`Name~"${escaped}"`)}&fields=Name,Icon,EquipSlotCategory.row_id,LevelItem.value,ItemUICategory.Name&limit=8`,
+          { signal: controller.signal }
+        );
+        window.clearTimeout(timeout);
+        if (v2Res.ok) {
+          const v2Json = await v2Res.json();
+          const list = Array.isArray(v2Json?.results) ? v2Json.results : [];
+          if (list.length > 0) {
+            const scored = [...list].sort((a: any, b: any) => {
+              const scoreEntry = (r: any) => {
+                const rName = String(r?.fields?.Name || '').toLowerCase();
+                const rUiCat = String(r?.fields?.ItemUICategory?.fields?.Name || '').toLowerCase();
+                const rSlot = Number(r?.fields?.EquipSlotCategory?.row_id || r?.fields?.EquipSlotCategory?.value || 0);
+                const rIlvl = Number(r?.fields?.LevelItem?.value || 1);
+                let s = 0;
+                if (rName === key) s += 100;
+                if (rSlot > 0 && rUiCat !== 'outfits') s += 50;
+                if (rIlvl > 1) s += 25;
+                if (rUiCat !== 'outfits' && !rName.includes('coffer')) s += 10;
+                return s;
+              };
+              return scoreEntry(b) - scoreEntry(a);
+            });
+            const found = scored[0];
+            const iconPath = found?.fields?.Icon?.path_hr1 || found?.fields?.Icon?.path || '';
+            if (iconPath) {
+              const iconUrl = `https://v2.xivapi.com/api/asset?path=${encodeURIComponent(iconPath)}&format=png`;
+              if (!isGenericPlaceholderIcon(iconUrl)) {
+                const resolved: ResolvedItemIconAndId = {
+                  itemId: Number(found?.row_id || 0),
+                  iconUrl,
+                  name: found?.fields?.Name || cleanName,
+                };
+                cacheResolvedItemIconAndId(cleanName, resolved);
+                return resolved;
+              }
+            }
+          }
+        }
+      } catch {
+        // Continue to GarlandTools fallback
+      }
+
+      // 3. GarlandTools text search fallback (rendered via XIVAPI v2 _hr1 asset URL)
+      try {
+        const controller = new AbortController();
+        const timeout = window.setTimeout(() => controller.abort(), 4500);
+        const gtRes = await fetch(
+          `https://www.garlandtools.org/api/search.php?text=${encodeURIComponent(cleanName)}&lang=en&type=item`,
+          { signal: controller.signal }
+        );
+        window.clearTimeout(timeout);
+        if (gtRes.ok) {
+          const list = await gtRes.json();
+          if (Array.isArray(list) && list.length > 0) {
+            const scored = [...list].sort((a: any, b: any) => {
+              const scoreGt = (x: any) => {
+                const n = String(x?.obj?.n || x?.value || '').toLowerCase();
+                const equipLv = Number(x?.obj?.e || 0);
+                const ilvl = Number(x?.obj?.l || 1);
+                let s = 0;
+                if (n === key) s += 100;
+                if (equipLv > 0) s += 50;
+                if (ilvl > 1) s += 25;
+                if (!n.includes('coffer')) s += 10;
+                return s;
+              };
+              return scoreGt(b) - scoreGt(a);
+            });
+            const found = scored[0];
+            const iconNum = Number(found?.obj?.c || 0);
+            if (iconNum > 0) {
+              const folder = String(Math.floor(iconNum / 1000) * 1000).padStart(6, '0');
+              const padded = String(iconNum).padStart(6, '0');
+              const iconUrl = `https://v2.xivapi.com/api/asset?path=${encodeURIComponent(`ui/icon/${folder}/${padded}_hr1.tex`)}&format=png`;
+              const resolved: ResolvedItemIconAndId = {
+                itemId: Number(found?.id || found?.obj?.i || 0),
+                iconUrl,
+                name: found?.obj?.n || found?.value || cleanName,
+              };
+              cacheResolvedItemIconAndId(cleanName, resolved);
+              return resolved;
+            }
+          }
+        }
+      } catch {
+        // Ignore
+      }
+
+      return null;
+    } finally {
+      inflightItemNameIconLookups.delete(key);
+    }
+  })();
+
+  inflightItemNameIconLookups.set(key, promise);
+  return promise;
+}
+
+export async function batchResolveItemIconsAndIdsByName(
+  rawNames: string[]
+): Promise<Record<string, ResolvedItemIconAndId>> {
+  const uniqueNames = new Map<string, string>();
+  for (const raw of rawNames) {
+    const clean = normalizeLookupItemName(raw);
+    if (!clean || clean.length < 2 || clean.startsWith('Item #')) continue;
+    const key = clean.toLowerCase();
+    if (!uniqueNames.has(key)) {
+      uniqueNames.set(key, clean);
+    }
+  }
+
+  const results: Record<string, ResolvedItemIconAndId> = {};
+  const entries = Array.from(uniqueNames.entries());
+  await Promise.all(
+    entries.map(async ([key, clean]) => {
+      const resolved = await resolveItemIconAndIdByName(clean);
+      if (resolved) {
+        results[key] = resolved;
+      }
+    })
+  );
+
+  return results;
+}

@@ -23,6 +23,13 @@ import {
 } from 'lucide-react';
 import { FFXIVItem, ItemCategory } from '../types/ffxiv';
 import { FFXIV_DATABASE } from '../data/ffxivDatabase';
+import { apiFetch, getApiUrl } from '../services/apiConfig';
+import {
+  normalizeLookupItemName,
+  getCachedItemIconAndIdByName,
+  cacheResolvedItemIconAndId,
+  resolveItemIconAndIdByName,
+} from '../services/ffxivApiService';
 
 const FFXIV_DB_BY_ID = new Map<number, FFXIVItem>();
 const FFXIV_DB_BY_NAME = new Map<string, FFXIVItem>();
@@ -85,7 +92,7 @@ function buildFallbackChain(url: string): string[] {
 
   const candidates = [
     `https://v2.xivapi.com/api/asset?path=${encodeURIComponent(`ui/icon/${folder}/${padded}_hr1.tex`)}&format=png`,
-    `/api/icon?id=${iconNum}`,
+    getApiUrl(`/api/icon?id=${iconNum}`),
     `https://v2.xivapi.com/api/asset?path=${encodeURIComponent(`ui/icon/${folder}/${padded}.tex`)}&format=png`,
     `https://xivapi.com/i/${folder}/${padded}.png`,
     `https://www.garlandtools.org/files/icons/item/${iconNum}.png`,
@@ -112,10 +119,11 @@ export const FFXIVItemIcon: React.FC<FFXIVItemIconProps> = React.memo(({
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const [dynamicIcon, setDynamicIcon] = useState<string | null>(null);
 
-  // 1. Check if item exists in curated database - prioritize exact itemId match, then exact name match
-  const hasSpecificName = name && name.trim() !== '' && !name.startsWith('Item #');
-  const dbMatch = (itemId ? FFXIV_DB_BY_ID.get(itemId) : undefined)
-    || (hasSpecificName ? FFXIV_DB_BY_NAME.get(name.trim().toLowerCase()) : undefined)
+  // 1. Check if item exists in curated database - prioritize exact itemId match, then normalized name match (stripping trailing (HQ) / (BiS))
+  const cleanLookupName = normalizeLookupItemName(name);
+  const hasSpecificName = cleanLookupName !== '' && !cleanLookupName.startsWith('Item #');
+  const dbMatch = (itemId && itemId > 0 ? FFXIV_DB_BY_ID.get(itemId) : undefined)
+    || (hasSpecificName ? FFXIV_DB_BY_NAME.get(cleanLookupName.toLowerCase()) : undefined)
     || null;
 
   // Detect corrupted, generic UI icons (060000-064000 are UI/crafting actions), or known legacy placeholder icons
@@ -152,9 +160,14 @@ export const FFXIVItemIcon: React.FC<FFXIVItemIconProps> = React.memo(({
     !dbMatch.icon.includes('files/icons/item/26880.png')
   );
 
-  const cacheKey = `${itemId || ''}_${(name || '').toLowerCase()}`;
-  const nameCacheKey = (name || '').toLowerCase();
-  const cachedUrl = dynamicIconCache.get(cacheKey) || dynamicIconCache.get(nameCacheKey) || null;
+  const cacheKey = `${itemId && itemId > 0 ? itemId : ''}_${cleanLookupName.toLowerCase()}`;
+  const nameCacheKey = cleanLookupName.toLowerCase();
+  const persistedCached = getCachedItemIconAndIdByName(cleanLookupName);
+  const cachedUrl =
+    dynamicIconCache.get(cacheKey) ||
+    dynamicIconCache.get(nameCacheKey) ||
+    persistedCached?.iconUrl ||
+    null;
 
   const validPropIcon = icon && icon.trim() !== '' && !icon.includes('020000/020001.png') && !isSuspectIcon && !permanentlyFailedIconUrls.has(icon) ? icon : null;
   const initialUrl = validPropIcon || (isDbIconValid ? dbMatch!.icon : null) || (cachedUrl && !permanentlyFailedIconUrls.has(cachedUrl) ? cachedUrl : null);
@@ -183,11 +196,11 @@ export const FFXIVItemIcon: React.FC<FFXIVItemIconProps> = React.memo(({
     }
   }, [icon, itemId, name, isSuspectIcon, isDbIconValid, dbMatch, cacheKey, cachedUrl, activeUrl]);
 
-  // Background resolution for custom items without icons or with invalid icons
+  // Background resolution for custom items without icons or with invalid/zero itemIds
   useEffect(() => {
     if (deferSelfLookup) return;
     if (activeUrl && !permanentlyFailedIconUrls.has(activeUrl)) return;
-    if ((!name || name.length < 2) && (!itemId || itemId <= 0)) return;
+    if ((!cleanLookupName || cleanLookupName.length < 2) && (!itemId || itemId <= 0)) return;
 
     if (dynamicIconCache.has(cacheKey) && !permanentlyFailedIconUrls.has(dynamicIconCache.get(cacheKey)!)) {
       const cached = dynamicIconCache.get(cacheKey)!;
@@ -199,6 +212,14 @@ export const FFXIVItemIcon: React.FC<FFXIVItemIconProps> = React.memo(({
       const cached = dynamicIconCache.get(nameCacheKey)!;
       setDynamicIcon(cached);
       setActiveUrl(cached);
+      return;
+    }
+    const storedEntry = getCachedItemIconAndIdByName(cleanLookupName);
+    if (storedEntry?.iconUrl && !permanentlyFailedIconUrls.has(storedEntry.iconUrl)) {
+      dynamicIconCache.set(cacheKey, storedEntry.iconUrl);
+      dynamicIconCache.set(nameCacheKey, storedEntry.iconUrl);
+      setDynamicIcon(storedEntry.iconUrl);
+      setActiveUrl(storedEntry.iconUrl);
       return;
     }
 
@@ -224,82 +245,32 @@ export const FFXIVItemIcon: React.FC<FFXIVItemIconProps> = React.memo(({
         // 1. If itemId is provided, resolve directly via server cache / GarlandTools / XIVAPI
         if (itemId && itemId > 0) {
           try {
-            const apiRes = await fetch(`/api/item/${itemId}`);
+            const apiRes = await apiFetch(`/api/item/${itemId}`);
             if (apiRes.ok) {
               const itemObj = await apiRes.json();
               if (itemObj && itemObj.icon && !permanentlyFailedIconUrls.has(itemObj.icon)) {
                 dynamicIconCache.set(cacheKey, itemObj.icon);
                 dynamicIconCache.set(nameCacheKey, itemObj.icon);
+                if (cleanLookupName || itemObj.name) {
+                  cacheResolvedItemIconAndId(cleanLookupName || itemObj.name, {
+                    itemId,
+                    iconUrl: itemObj.icon,
+                    name: itemObj.name || cleanLookupName,
+                  });
+                }
                 return itemObj.icon;
               }
             }
           } catch {}
         }
 
-        // 2. Try server-side name search endpoint
-        if (name && !name.startsWith('Item #')) {
-          try {
-            const searchApiRes = await fetch(`/api/item-search?name=${encodeURIComponent(name)}`);
-            if (searchApiRes.ok) {
-              const searchObj = await searchApiRes.json();
-              if (searchObj && searchObj.item && searchObj.item.icon && !permanentlyFailedIconUrls.has(searchObj.item.icon)) {
-                dynamicIconCache.set(cacheKey, searchObj.item.icon);
-                dynamicIconCache.set(nameCacheKey, searchObj.item.icon);
-                return searchObj.item.icon;
-              }
-            }
-          } catch {}
-        }
-
-        // 3. Direct XIVAPI v2 name search fallback (crisp _hr1 icons)
-        if (name && !name.startsWith('Item #')) {
-          try {
-            const cleanQ = name.replace(/"/g, '');
-            const v2Res = await fetch(
-              `https://v2.xivapi.com/api/search?sheets=Item&query=${encodeURIComponent(`Name~"${cleanQ}"`)}&fields=Name,Icon,EquipSlotCategory.row_id&limit=6`
-            );
-            if (v2Res.ok) {
-              const v2Json = await v2Res.json();
-              const list = Array.isArray(v2Json?.results) ? v2Json.results : [];
-              if (list.length > 0) {
-                const lower = name.trim().toLowerCase();
-                const found =
-                  list.find((r: any) => String(r?.fields?.Name || '').toLowerCase() === lower && Number(r?.fields?.EquipSlotCategory?.row_id || 0) > 0) ||
-                  list.find((r: any) => String(r?.fields?.Name || '').toLowerCase() === lower) ||
-                  list[0];
-                const iconPath = found?.fields?.Icon?.path_hr1 || found?.fields?.Icon?.path || '';
-                if (iconPath) {
-                  const fetchedIcon = `https://v2.xivapi.com/api/asset?path=${encodeURIComponent(iconPath)}&format=png`;
-                  if (!permanentlyFailedIconUrls.has(fetchedIcon)) {
-                    dynamicIconCache.set(cacheKey, fetchedIcon);
-                    dynamicIconCache.set(nameCacheKey, fetchedIcon);
-                    return fetchedIcon;
-                  }
-                }
-              }
-            }
-          } catch {}
-        }
-
-        // 4. GarlandTools client-side text search fallback (rendered via XIVAPI v2 _hr1 asset URL)
-        if (name && !name.startsWith('Item #')) {
-          const res = await fetch(`https://www.garlandtools.org/api/search.php?text=${encodeURIComponent(name)}&lang=en&type=item`);
-          if (res.ok) {
-            const list = await res.json();
-            if (Array.isArray(list) && list.length > 0) {
-              const found = list.find((x: any) => x.obj?.n?.toLowerCase() === name.toLowerCase()) || list[0];
-              if (found && found.obj && found.obj.c) {
-                const iconNum = Number(found.obj.c);
-                const folder = String(Math.floor(iconNum / 1000) * 1000).padStart(6, '0');
-                const padded = String(iconNum).padStart(6, '0');
-                const fetchedIcon = `https://v2.xivapi.com/api/asset?path=${encodeURIComponent(`ui/icon/${folder}/${padded}_hr1.tex`)}&format=png`;
-                if (!permanentlyFailedIconUrls.has(fetchedIcon)) {
-                  dynamicIconCache.set(cacheKey, fetchedIcon);
-                  dynamicIconCache.set(nameCacheKey, fetchedIcon);
-                  return fetchedIcon;
-                }
-              }
-            }
+        // 2. Shared name-based XIVAPI v2 / GarlandTools resolver (strips (HQ) & caches itemId + iconUrl in memory + localStorage)
+        if (hasSpecificName) {
+          const resolved = await resolveItemIconAndIdByName(cleanLookupName);
+          if (resolved?.iconUrl && !permanentlyFailedIconUrls.has(resolved.iconUrl)) {
+            dynamicIconCache.set(cacheKey, resolved.iconUrl);
+            dynamicIconCache.set(nameCacheKey, resolved.iconUrl);
+            return resolved.iconUrl;
           }
         }
         return null;
@@ -324,7 +295,7 @@ export const FFXIVItemIcon: React.FC<FFXIVItemIconProps> = React.memo(({
     return () => {
       isMounted = false;
     };
-  }, [activeUrl, name, itemId, cacheKey, nameCacheKey, deferSelfLookup]);
+  }, [activeUrl, cleanLookupName, hasSpecificName, itemId, cacheKey, nameCacheKey, deferSelfLookup]);
 
   const handleImageError = () => {
     const failingUrl = activeUrl || dynamicIcon;

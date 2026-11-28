@@ -34,7 +34,14 @@ import { ItemHoverTooltip } from './ItemHoverTooltip';
 import { formatJobName, resolveJobProfile } from '../utils/jobHelper';
 import { resolveMateriaInfo } from '../utils/materiaHelper';
 import { getItemLocations } from '../utils/locationHelper';
-import { batchResolveItemsFromServer } from '../services/ffxivApiService';
+import {
+  batchResolveItemsFromServer,
+  batchResolveItemIconsAndIdsByName,
+  getCachedItemIconAndIdByName,
+  isGenericPlaceholderIcon,
+  normalizeLookupItemName,
+  ResolvedItemIconAndId,
+} from '../services/ffxivApiService';
 import { safeSetItem } from '../services/storageService';
 import { StatVisualizer } from './StatVisualizer';
 import { PortraitAuraCanvas } from './PortraitAuraCanvas';
@@ -101,9 +108,9 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
 
   const getUpgradeOwnershipLabel = useMemo(() => {
     return (targetItemName: string): string | null => {
-      const normalized = (targetItemName || '').trim().toLowerCase();
+      const normalized = normalizeLookupItemName(targetItemName).toLowerCase();
       if (!normalized) return null;
-      const locs = getItemLocations(inventory, 0, targetItemName);
+      const locs = getItemLocations(inventory, 0, normalizeLookupItemName(targetItemName));
       if (locs.length > 0) {
         return locs.length > 1 ? `${locs[0].label} +${locs.length - 1}` : locs[0].label;
       }
@@ -179,6 +186,7 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
   const [pinnedSlotKey, setPinnedSlotKey] = useState<GearSlotKey | null>('body');
   const [isUpgradeModalOpen, setIsUpgradeModalOpen] = useState<boolean>(false);
   const [hoveredStatKey, setHoveredStatKey] = useState<string | null>(null);
+  const [resolvedUpgradeMeta, setResolvedUpgradeMeta] = useState<Record<string, ResolvedItemIconAndId>>({});
 
   // Reset UI selection, portrait fallback, and tooltips cleanly whenever active character changes
   useEffect(() => {
@@ -260,10 +268,21 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
   };
 
   const buildUpgradeInspectPayload = (upgrade: GearUpgradeOption, slotKey: GearSlotKey): { item: FFXIVItem; slot: InventorySlot } => {
-    const targetLower = (upgrade.targetItemName || '').trim().toLowerCase();
+    const targetNorm = normalizeLookupItemName(upgrade.targetItemName).toLowerCase();
     const invMatch = inventory.find(
-      (s) => (s.item?.name || '').trim().toLowerCase() === targetLower
+      (s) => normalizeLookupItemName(s.item?.name || '').toLowerCase() === targetNorm
     );
+    const cachedOrBatchMeta =
+      resolvedUpgradeMeta[targetNorm] || getCachedItemIconAndIdByName(upgrade.targetItemName);
+
+    const tierLower = (upgrade.tierCategory || '').toLowerCase();
+    const isCraftedUpgrade =
+      tierLower.includes('crafted') ||
+      /\(hq\)\s*$/i.test(upgrade.targetItemName || '') ||
+      Boolean(upgrade.whereToGet.marketCost);
+    const isTomestoneOrRaidUpgrade = !isCraftedUpgrade;
+    const isHQUpgrade = Boolean(/\s*\(hq\)\s*$/i.test(upgrade.targetItemName || '') || isCraftedUpgrade);
+
     const statSummary = upgrade.statGains.map((sg) => `+${sg.gain} ${sg.statName}`).join(', ');
     const whereSummary = [
       upgrade.whereToGet.method,
@@ -273,32 +292,66 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
       .filter(Boolean)
       .join(' • ');
 
-    const ffxivItem: FFXIVItem = invMatch?.item
+    const upgradeSourceOrigin = upgrade.whereToGet.npcName
+      ? `${upgrade.whereToGet.npcName} — ${upgrade.whereToGet.location}`
+      : upgrade.whereToGet.location;
+    const upgradeDescription = `${upgrade.tierCategory} upgrade (${statSummary || `ilvl ${upgrade.targetItemLevel}`}). ${whereSummary}`.trim();
+
+    const baseItem = invMatch?.item;
+    const resolvedId =
+      (baseItem?.id && baseItem.id > 0
+        ? baseItem.id
+        : invMatch?.itemId && invMatch.itemId > 0
+        ? invMatch.itemId
+        : 0) ||
+      cachedOrBatchMeta?.itemId ||
+      0;
+    const resolvedIcon =
+      (baseItem?.icon && !isGenericPlaceholderIcon(baseItem.icon) ? baseItem.icon : '') ||
+      cachedOrBatchMeta?.iconUrl ||
+      '';
+
+    const ffxivItem: FFXIVItem = baseItem
       ? {
-          ...invMatch.item,
-          itemLevel: upgrade.targetItemLevel || invMatch.item.itemLevel,
+          ...baseItem,
+          id: resolvedId,
+          icon: resolvedIcon,
+          itemLevel: upgrade.targetItemLevel || baseItem.itemLevel,
+          canBeHQ: isCraftedUpgrade || baseItem.canBeHQ,
+          description: baseItem.description || upgradeDescription,
+          utility: {
+            ...baseItem.utility,
+            verdict: 'bis_gear',
+            verdictLabel: upgrade.tierCategory,
+            verdictReason: whereSummary || baseItem.utility?.verdictReason || upgrade.tierCategory,
+            sourceOrigin: upgradeSourceOrigin || baseItem.utility?.sourceOrigin,
+            isUntradable: isTomestoneOrRaidUpgrade,
+            expansion: baseItem.utility?.expansion || 'Dawntrail',
+            marketBoard: {
+              ...baseItem.utility?.marketBoard,
+              isTradable: isCraftedUpgrade,
+            },
+          },
         }
       : {
-          id: invMatch?.itemId || 0,
+          id: resolvedId,
           name: upgrade.targetItemName,
-          icon: '',
+          icon: resolvedIcon,
           itemLevel: upgrade.targetItemLevel || 1,
           equipLevel: activeJobLevel || 100,
-          rarity: upgrade.tierCategory.toLowerCase().includes('relic') ? 'relic' : 'rare',
+          rarity: tierLower.includes('relic') ? 'relic' : 'rare',
           category: 'Gear & Glamour',
-          description: `${upgrade.tierCategory} upgrade (${statSummary || `ilvl ${upgrade.targetItemLevel}`}). ${whereSummary}`.trim(),
+          description: upgradeDescription,
           stackSize: 1,
-          canBeHQ: upgrade.tierCategory.toLowerCase().includes('crafted'),
+          canBeHQ: isCraftedUpgrade,
           utility: {
             verdict: 'bis_gear',
             verdictLabel: upgrade.tierCategory,
             verdictReason: whereSummary || upgrade.tierCategory,
-            sourceOrigin: upgrade.whereToGet.npcName
-              ? `${upgrade.whereToGet.npcName} — ${upgrade.whereToGet.location}`
-              : upgrade.whereToGet.location,
-            isUntradable: !upgrade.tierCategory.toLowerCase().includes('crafted'),
+            sourceOrigin: upgradeSourceOrigin,
+            isUntradable: isTomestoneOrRaidUpgrade,
             expansion: 'Dawntrail',
-            marketBoard: { isTradable: upgrade.tierCategory.toLowerCase().includes('crafted') },
+            marketBoard: { isTradable: isCraftedUpgrade },
           },
         };
     const invSlot: InventorySlot = {
@@ -308,7 +361,7 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
       item: ffxivItem,
       quantity: invMatch?.quantity || 0,
       armorySlot: slotKey,
-      isHQ: Boolean(ffxivItem.canBeHQ),
+      isHQ: invMatch ? Boolean(invMatch.isHQ || isHQUpgrade) : isHQUpgrade,
       purposeNote: `${upgrade.tierCategory} • ${whereSummary}`,
       lastUpdated: new Date().toISOString(),
     };
@@ -318,6 +371,38 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
   // Currently focused item
   const focusedSlot = pinnedSlotKey || activeSlotKey;
   const currentItem: GearItem | null = activeGearSet.slots[focusedSlot] || Object.values(activeGearSet.slots)[0] || null;
+
+  // Batch pre-resolve icons and item IDs for the active gear slot's upgrade suggestions
+  useEffect(() => {
+    const upgrades = currentItem?.upgrades || [];
+    if (upgrades.length === 0) return;
+
+    const namesToResolve = upgrades
+      .map((u) => u.targetItemName)
+      .filter((n): n is string => Boolean(n && n.trim()));
+    if (namesToResolve.length === 0) return;
+
+    const immediate: Record<string, ResolvedItemIconAndId> = {};
+    for (const rawName of namesToResolve) {
+      const cached = getCachedItemIconAndIdByName(rawName);
+      if (cached) {
+        immediate[normalizeLookupItemName(rawName).toLowerCase()] = cached;
+      }
+    }
+    if (Object.keys(immediate).length > 0) {
+      setResolvedUpgradeMeta((prev) => ({ ...prev, ...immediate }));
+    }
+
+    let active = true;
+    batchResolveItemIconsAndIdsByName(namesToResolve).then((resolvedMap) => {
+      if (!active || !resolvedMap || Object.keys(resolvedMap).length === 0) return;
+      setResolvedUpgradeMeta((prev) => ({ ...prev, ...resolvedMap }));
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [currentItem?.id, currentItem?.slot, currentItem?.upgrades]);
 
   const handleSlotHover = (slotKey: GearSlotKey, gear: GearItem, rect?: DOMRect) => {
     setActiveSlotKey(slotKey);

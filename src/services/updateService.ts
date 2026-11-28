@@ -9,6 +9,57 @@ const RAW_ENV_VERSION =
 
 export const CURRENT_APP_VERSION = RAW_ENV_VERSION.replace(/^v/i, '').trim() || '1.3.2';
 export const GITHUB_REPO = 'Stamoose/Eorzea-Loot-Ledger';
+export const UPDATE_LAST_CHECKED_STORAGE_KEY = 'eorzea_loot_ledger_last_update_check';
+export const UPDATE_CHECK_COOLDOWN_MS = 5000;
+export const UPDATE_MIN_SPINNER_MS = 600;
+
+export function getLastUpdateCheckTimestamp(): number | null {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return null;
+    const raw = window.localStorage.getItem(UPDATE_LAST_CHECKED_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveLastUpdateCheckTimestamp(timestamp: number = Date.now()): number {
+  const safeTimestamp = Number.isFinite(timestamp) && timestamp > 0 ? timestamp : Date.now();
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.setItem(UPDATE_LAST_CHECKED_STORAGE_KEY, String(safeTimestamp));
+    }
+  } catch {
+    // Ignore storage quota / restricted environment errors
+  }
+  return safeTimestamp;
+}
+
+export function formatLastCheckedLabel(timestamp: number | null, now: number = Date.now()): string {
+  if (!timestamp || !Number.isFinite(timestamp) || timestamp <= 0) {
+    return 'Last checked: Never';
+  }
+  const elapsedMs = now - timestamp;
+  if (elapsedMs >= 0 && elapsedMs < 30_000) {
+    return 'Last checked: Just now';
+  }
+
+  const dateObj = new Date(timestamp);
+  const datePart = new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  }).format(dateObj);
+  const timePart = new Intl.DateTimeFormat('en-US', {
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+  }).format(dateObj);
+
+  return `Last checked: ${datePart} • ${timePart}`;
+}
 
 export interface AppReleaseInfo {
   version: string;
@@ -136,6 +187,7 @@ export async function checkGitHubForUpdates(
     const fallbackUrl = payload?.htmlUrl || `https://github.com/${GITHUB_REPO}/releases`;
 
     if (payload?.unpublished) {
+      saveLastUpdateCheckTimestamp();
       return {
         version: installedVersion,
         hasUpdate: false,
@@ -155,6 +207,8 @@ export async function checkGitHubForUpdates(
     const release = payload.release;
     const version = String(release.version || '').trim();
     const hasUpdate = isNewerVersion(version, installedVersion);
+
+    saveLastUpdateCheckTimestamp();
 
     return {
       version: version || installedVersion,

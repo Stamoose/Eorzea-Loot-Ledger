@@ -195,13 +195,16 @@ export const LiveRelayModal: React.FC<LiveRelayModalProps> = ({
             </h4>
             <ul className="space-y-1.5 text-xs text-slate-300 leading-relaxed list-disc list-inside">
               <li>
-                <strong className="text-slate-100">Equipped Gear, Bags, Armoury Chest &amp; Saddlebag:</strong> Sync automatically as soon as you log in or zone.
+                <strong className="text-slate-100">Equipped Gear, Bags &amp; Armoury Chest:</strong> Sync automatically upon login or zoning.
               </li>
               <li>
-                <strong className="text-slate-100">Retainers &amp; Retainer Gear:</strong> Sync automatically across all retainers when you open any <strong className="text-cyan-300">Summoning Bell</strong>.
+                <strong className="text-slate-100">Chocobo Saddlebag:</strong> Open your <strong className="text-cyan-300">Chocobo Saddlebag</strong> once in-game so FFXIV loads its contents into client memory.
               </li>
               <li>
-                <strong className="text-slate-100">Glamour Dresser &amp; Armoire:</strong> Open each once at an <strong className="text-cyan-300">Inn Room</strong> or <strong className="text-cyan-300">Squadron Barracks</strong> so FFXIV loads them into memory.
+                <strong className="text-slate-100">Retainers &amp; Retainer-Equipped Gear:</strong> Interact with any <strong className="text-cyan-300">Summoning Bell</strong> and select each retainer to sync (you do not need to open their individual inventory screens).
+              </li>
+              <li>
+                <strong className="text-slate-100">Glamour Dresser &amp; Armoire:</strong> Open them once at an <strong className="text-cyan-300">Inn Room</strong> or <strong className="text-cyan-300">Squadron Barracks</strong> so FFXIV loads their contents into client memory.
               </li>
             </ul>
           </div>

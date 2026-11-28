@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import {
-  Sparkles,
+  RefreshCw,
   ArrowUpCircle,
   ExternalLink,
   Download,
@@ -10,7 +10,11 @@ import {
   Tag,
   ShieldCheck,
 } from 'lucide-react';
-import { AppReleaseInfo, CURRENT_APP_VERSION } from '../services/updateService';
+import {
+  AppReleaseInfo,
+  CURRENT_APP_VERSION,
+  formatLastCheckedLabel,
+} from '../services/updateService';
 
 interface UpdateNotificationModalProps {
   isOpen: boolean;
@@ -18,6 +22,8 @@ interface UpdateNotificationModalProps {
   releaseInfo: AppReleaseInfo | null;
   appVersion?: string;
   isChecking: boolean;
+  lastCheckedAt: number | null;
+  cooldownUntil: number;
   onManualCheck: () => void;
 }
 
@@ -27,12 +33,29 @@ export function UpdateNotificationModal({
   releaseInfo,
   appVersion = CURRENT_APP_VERSION,
   isChecking,
+  lastCheckedAt,
+  cooldownUntil,
   onManualCheck,
 }: UpdateNotificationModalProps) {
+  const [now, setNow] = useState<number>(() => Date.now());
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setNow(Date.now());
+    const timer = window.setInterval(() => {
+      setNow(Date.now());
+    }, 500);
+    return () => window.clearInterval(timer);
+  }, [isOpen, lastCheckedAt, cooldownUntil, isChecking]);
+
   if (!isOpen) return null;
 
   const displayVersion = (appVersion || CURRENT_APP_VERSION).replace(/^v/i, '').trim();
   const hasUpdate = releaseInfo?.hasUpdate;
+  const cooldownRemainingMs = Math.max(0, cooldownUntil - now);
+  const cooldownSeconds = Math.ceil(cooldownRemainingMs / 1000);
+  const isButtonDisabled = isChecking || cooldownRemainingMs > 0;
+  const lastCheckedLabel = formatLastCheckedLabel(lastCheckedAt, now);
 
   return (
     <div
@@ -156,16 +179,26 @@ export function UpdateNotificationModal({
                 </p>
               </div>
 
-              <div className="pt-2">
+              <div className="pt-2 flex flex-col items-center gap-2">
                 <button
                   id="update-modal-manual-recheck"
                   onClick={onManualCheck}
-                  disabled={isChecking}
-                  className="inline-flex items-center justify-center gap-2 py-2 px-4 rounded-xl border border-slate-700 bg-slate-800/70 hover:bg-slate-700 text-xs font-medium text-slate-300 transition disabled:opacity-50 cursor-pointer"
+                  disabled={isButtonDisabled}
+                  className="inline-flex items-center justify-center gap-2 py-2 px-4 rounded-xl border border-slate-700 bg-slate-800/70 hover:bg-slate-700 disabled:hover:bg-slate-800/70 text-xs font-medium text-slate-300 transition disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                 >
-                  <Sparkles className={`w-3.5 h-3.5 text-cyan-400 ${isChecking ? 'animate-spin' : ''}`} />
-                  {isChecking ? 'Checking GitHub...' : 'Check for Updates Now'}
+                  <RefreshCw className={`w-3.5 h-3.5 text-cyan-400 ${isChecking ? 'animate-spin' : ''}`} />
+                  {isChecking
+                    ? 'Checking GitHub Releases...'
+                    : cooldownSeconds > 0
+                    ? `Check for Updates Now (${cooldownSeconds}s)`
+                    : 'Check for Updates Now'}
                 </button>
+                <p
+                  id="update-modal-last-checked"
+                  className="text-[11px] text-slate-400"
+                >
+                  {lastCheckedLabel}
+                </p>
               </div>
             </div>
           )}
