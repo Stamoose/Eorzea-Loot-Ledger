@@ -13,12 +13,13 @@
 
 ## 📦 Quick Start / Installation
 
-1. Grab the latest release from the [Releases](https://github.com/Stamoose/Eorzea-Loot-Ledger/releases) tab:
-   *  Choose one below:
-   * `Eorzea-Loot-Ledger-Setup-x.x.x.exe`: Standard Windows installer (creates Desktop & Start Menu shortcuts).
-   * `Eorzea-Loot-Ledger-Portable-x.x.x.exe`: Standalone portable `.exe` (runs anywhere with no installation).
-   *  Also download below:
-   * `EorzeaLootLedger-Plugin.zip`: Pre-compiled Dalamud plugin (`EorzeaLootLedger.dll` & `EorzeaLootLedger.json`).
+1. Go to the [Latest Release](https://github.com/Stamoose/Eorzea-Loot-Ledger/releases/latest) and download **two** files under **Assets**:
+   * **Desktop App (pick one):**
+     * `Eorzea-Loot-Ledger-SETUP-Installer-1.3.0.exe` — Standard Windows installer (adds Start Menu & Desktop shortcuts + automatic background updates).
+     * `Eorzea-Loot-Ledger-PORTABLE-Standalone-1.3.0.exe` — Single-file portable app (no installation required).
+   * **Dalamud Sync Plugin (required for live sync):**
+     * `EorzeaLootLedger-Plugin.zip` — Pre-compiled Dalamud plugin (`EorzeaLootLedger.dll` & `EorzeaLootLedger.json`).
+   * *(You can ignore `latest.yml`, `builder-debug.yml`, and the `Source code` archives—those are only used by the built-in auto-updater.)*
 2. **Enable the Dalamud Plugin (One-Time Setup):**
    * Extract `EorzeaLootLedger-Plugin.zip` to a permanent folder on your PC (e.g., `C:\DalamudPlugins\EorzeaLootLedger`).
    * In FFXIV, open `/xlsettings` → **Experimental** → **Enable Developer Mode** → **Dev Plugin Locations**, locate EorzeaLootLedger.dll, and click **Save**.
