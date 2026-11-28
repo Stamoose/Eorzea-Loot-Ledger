@@ -7,3 +7,4 @@ coverage/
 .vs/
 .env*
 !.env.example
+.cache/
