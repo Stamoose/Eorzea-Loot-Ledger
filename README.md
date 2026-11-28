@@ -1,24 +1,27 @@
 ## 🛡️ About Eorzea Loot Ledger
 
-**Eorzea Loot Ledger** is a companion utility for *Final Fantasy XIV* (Dawntrail 7.1+) built to take the headache out of inventory management, gear progression, and relic farming.
+**Eorzea Loot Ledger** is a desktop companion utility for *Final Fantasy XIV* (Dawntrail 7.5+) built to take the headache out of multi-retainer inventory management, gear progression, currency exchanges, and relic farming.
 
-### 🌟 Key Highlights
-- **🎒 Unified Bag & Retainer Inspector**: Search, sort, and organize items across your Player Inventory, Chocobo Saddlebag, Retainers, and Armory Chest in one clean view.
-- **⚔️ Gear Upgrade Matrix**: Compare your active equipped gear against Tomestone, Crafted (HQ), Savage Raid, and Alliance Raid tiers with instant stat deltas.
-- **🔮 Relic & Quest Goal Planner**: Real-time progress trackers for Dawntrail Extreme Mounts (Valigarmanda & Zoraal Ja totems), Manderville Relics, Resistance Relics, and Custom Deliveries.
-- **📈 Universalis Market Board Integration**: Real-time pricing, sales velocity, and vendor value checks to help you decide whether to sell, desynth, or turn in for Grand Company seals.
-- **⚡ Live Dalamud Relay**: Built-in local WebSocket relay hook (`localhost:3000`) for automatic real-time sync with in-game drops and inventory changes.
-- **🤖 Tataru AI Loot Advisor**: Get quick contextual recommendations on what to keep, vendor, or craft.
+## 🌟 Key Highlights
 
----
+* **🎒 Unified Bag, Armoury & Retainer Inspector:** Search, sort, and filter across your Player Bags, Chocobo Saddlebag, Armoury Chest, Glamour Dresser, Armoire, and up to 9 Retainers (including retainer-equipped gear) with Compact, Grid, and Card views.
+* **⚔️ Gear Upgrade Matrix & Raid Token Tracker:** Compare equipped gear against Tomestone, Crafted (HQ), Savage Raid, and Alliance Raid tiers with instant stat deltas and token buyout tracking.
+* **🔮 Relic Weapon & Tool Planner:** Real-time material and step progress trackers across major FFXIV relic weapon and crafting/gathering tool lines.
+* **🪙 Currency Exchange & Duty Loot Checklists:** Track Tomestones of Poetics, Allied Society currencies, Scrips, and duty collectibles with live ownership checks across all storage locations.
+* **📈 Universalis Market Board Integration:** Real-time world and data center pricing, vendor comparisons, and safe-to-discard indicators to help you decide what to sell, desynth, or turn in for Grand Company seals.
+* **⚡ Zero-Command Live Dalamud Sync:** Hands-free local loopback sync (`127.0.0.1:48921`) via the companion Dalamud plugin—no slash commands or manual exports required.
 
-### 📦 Quick Start / Installation
+## 📦 Quick Start / Installation
 
-1. Grab the latest release from the **[Releases](../../releases)** tab:
-   - **`Eorzea-Loot-Ledger-Setup-x.x.x.exe`**: Standard Windows installer (creates Desktop & Start Menu shortcuts).
-   - **`Eorzea-Loot-Ledger-Portable-x.x.x.exe`**: Standalone portable `.exe` (runs anywhere with no installation).
-2. Launch the app and sync your character using your **Lodestone Character URL** or the **Live Relay**.
-3. All data is cached locally on your machine for instant offline lookup.
+1. Grab the latest release from the [Releases](https://github.com/Stamoose/Eorzea-Loot-Ledger/releases) tab:
+   * `Eorzea-Loot-Ledger-Setup-x.x.x.exe`: Standard Windows installer (creates Desktop & Start Menu shortcuts).
+   * `Eorzea-Loot-Ledger-Portable-x.x.x.exe`: Standalone portable `.exe` (runs anywhere with no installation).
+   * `EorzeaLootLedger-Plugin.zip`: Pre-compiled Dalamud plugin (`EorzeaLootLedger.dll` & `EorzeaLootLedger.json`).
+2. **Enable the Dalamud Plugin (One-Time Setup):**
+   * Extract `EorzeaLootLedger-Plugin.zip` to a permanent folder on your PC (e.g., `C:\DalamudPlugins\EorzeaLootLedger`).
+   * In FFXIV, open `/xlsettings` → **Experimental** → **Dev Plugin Locations**, add that folder, and click **Save**.
+   * Open `/xlplugins` → **Dev Plugins** and enable **Eorzea Loot Ledger Sync**.
+3. Launch **Eorzea Loot Ledger**—your inventory, armoury chest, saddlebag, retainers, glamour dresser, and armoire sync automatically over local loopback (`127.0.0.1:48921`).
 
 ---
 
