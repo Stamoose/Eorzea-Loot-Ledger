@@ -19,7 +19,7 @@
    * `EorzeaLootLedger-Plugin.zip`: Pre-compiled Dalamud plugin (`EorzeaLootLedger.dll` & `EorzeaLootLedger.json`).
 2. **Enable the Dalamud Plugin (One-Time Setup):**
    * Extract `EorzeaLootLedger-Plugin.zip` to a permanent folder on your PC (e.g., `C:\DalamudPlugins\EorzeaLootLedger`).
-   * In FFXIV, open `/xlsettings` → **Experimental** → **Dev Plugin Locations**, add that folder, and click **Save**.
+   * In FFXIV, open `/xlsettings` → **Experimental** → **Enable Developer Mode** → **Dev Plugin Locations**, add that folder, and click **Save**.
    * Open `/xlplugins` → **Dev Plugins** and enable **Eorzea Loot Ledger Sync**.
 3. Launch **Eorzea Loot Ledger**—your inventory, armoury chest, saddlebag, retainers, glamour dresser, and armoire sync automatically over local loopback (`127.0.0.1:48921`).
 
