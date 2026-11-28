@@ -30,9 +30,10 @@
 
 Because FFXIV loads storage containers on demand in client memory, here is what triggers each container to sync:
 
-* **Equipped Gear, Bags, Armoury Chest & Chocobo Saddlebag:** Sync automatically upon login or zoning.
-* **Retainers & Retainer-Equipped Gear:** Interact with any **Summoning Bell** and select each retainer to sync (you do not need to open their individual inventory screens).
-* **Glamour Dresser & Armoire:** Open them once at an **Inn Room** or **Squadron Barracks** so FFXIV loads their contents into client memory.
+- **Equipped Gear, Bags & Armoury Chest:** Sync automatically upon login or zoning.
+- **Chocobo Saddlebag:** Open your **Chocobo Saddlebag** once in-game so FFXIV loads its contents into client memory.
+- **Retainers & Retainer-Equipped Gear:** Interact with any **Summoning Bell** and select each retainer to sync (you do not need to open their individual inventory screens).
+- **Glamour Dresser & Armoire:** Open them once at an **Inn Room** or **Squadron Barracks** so FFXIV loads their contents into client memory.
 
 ---
 
