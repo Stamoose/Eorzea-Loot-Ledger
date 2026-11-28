@@ -6,6 +6,18 @@ contextBridge.exposeInMainWorld('electronAPI', {
   closeWindow: () => ipcRenderer.send('window-close'),
   isMaximized: () => ipcRenderer.invoke('window-is-maximized'),
   getVersion: () => ipcRenderer.invoke('app-get-version'),
+  isPortable: () => ipcRenderer.invoke('app-is-portable'),
+  getPluginSyncInfo: () => ipcRenderer.invoke('plugin-get-sync-info'),
+  selectPluginFolder: () => ipcRenderer.invoke('plugin-select-folder'),
+  setPluginFolder: (dir) => ipcRenderer.invoke('plugin-set-folder', dir),
+  clearPluginFolder: () => ipcRenderer.invoke('plugin-clear-folder'),
+  syncPluginNow: (dir) => ipcRenderer.invoke('plugin-sync-now', dir),
+  onPluginAutoSynced: (callback) => {
+    if (typeof callback !== 'function') return () => {};
+    const handler = (_event, data) => callback(data);
+    ipcRenderer.on('plugin-auto-synced', handler);
+    return () => ipcRenderer.removeListener('plugin-auto-synced', handler);
+  },
   checkForUpdates: () => ipcRenderer.invoke('updater-check'),
   downloadUpdate: () => ipcRenderer.invoke('updater-download'),
   quitAndInstall: () => ipcRenderer.invoke('updater-install'),

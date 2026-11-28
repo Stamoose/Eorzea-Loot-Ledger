@@ -21,6 +21,7 @@ import { ItemLookupModal } from './components/ItemLookupModal';
 import { ViewDensityProvider } from './contexts/ViewDensityContext';
 import {
   checkGitHubForUpdates,
+  compareSemVer,
   AppReleaseInfo,
   CURRENT_APP_VERSION,
   resolveAppVersion,
@@ -498,6 +499,8 @@ export default function App() {
 
   // Resolved Application Version (Vite package.json define + Electron app.getVersion() IPC bridge)
   const [appVersion, setAppVersion] = useState<string>(CURRENT_APP_VERSION);
+  const [isPortable, setIsPortable] = useState<boolean>(false);
+  const [connectedPluginVersion, setConnectedPluginVersion] = useState<string>('');
 
   // GitHub Release Update State (passive 5s-delayed startup + 45m periodic checks + manual trigger)
   const [releaseInfo, setReleaseInfo] = useState<AppReleaseInfo | null>(null);
@@ -581,6 +584,25 @@ export default function App() {
       if (!active) return;
       setAppVersion(resolved);
     });
+    if (typeof window !== 'undefined' && window.electronAPI?.isPortable) {
+      window.electronAPI
+        .isPortable()
+        .then((portable) => {
+          if (active) setIsPortable(Boolean(portable));
+        })
+        .catch(() => {});
+    }
+    const savedPluginDir = safeGetItem('ffxiv_dalamud_plugin_dir');
+    if (savedPluginDir && typeof window !== 'undefined' && window.electronAPI?.getPluginSyncInfo) {
+      window.electronAPI
+        .getPluginSyncInfo()
+        .then((info) => {
+          if (active && info && !info.linkedDir && window.electronAPI?.setPluginFolder) {
+            window.electronAPI.setPluginFolder(savedPluginDir).catch(() => {});
+          }
+        })
+        .catch(() => {});
+    }
 
     const startupTimer = setTimeout(() => {
       if (active) {
@@ -1142,6 +1164,10 @@ export default function App() {
 
   const applyFullInventorySnapshot = (payloadData: any, sourceLabel: string = 'Live In-Game Sync') => {
     if (!payloadData) return false;
+    const rawPluginVer = String(payloadData.pluginVersion || payloadData.PluginVersion || '').trim();
+    if (rawPluginVer) {
+      setConnectedPluginVersion((prev) => (prev === rawPluginVer ? prev : rawPluginVer));
+    }
     applyIncomingCurrencySnapshot(payloadData);
     applyIncomingUnlockSnapshot(payloadData);
     const packetTime = Math.max(Number(payloadData.timestamp || 0), Number(payloadData.receivedAt || 0));
@@ -3124,6 +3150,10 @@ export default function App() {
       if (res.ok) {
         const data = await res.json();
         if (data) {
+          const bridgePluginVer = String(data.pluginVersion || data.PluginVersion || '').trim();
+          if (bridgePluginVer) {
+            setConnectedPluginVersion((prev) => (prev === bridgePluginVer ? prev : bridgePluginVer));
+          }
           applyIncomingCurrencySnapshot(data);
           applyIncomingUnlockSnapshot(data);
         }
@@ -3365,6 +3395,11 @@ export default function App() {
     updateConnectionTelemetry('in_game_active', true);
   };
 
+  const isPluginOutdated = Boolean(
+    connectedPluginVersion &&
+      compareSemVer(connectedPluginVersion, appVersion) < 0
+  );
+
   return (
     <ViewDensityProvider>
     <div
@@ -3387,6 +3422,8 @@ export default function App() {
         isGameRunning={isGameRunning}
         releaseInfo={releaseInfo}
         onOpenUpdateModal={handleOpenUpdateModal}
+        isPluginOutdated={isPluginOutdated}
+        connectedPluginVersion={connectedPluginVersion}
       />
 
       {/* Left Sidebar Navigation + Fluid Main Workspace */}
@@ -3604,6 +3641,9 @@ export default function App() {
         onClose={() => setIsLiveRelayOpen(false)}
         isDarkMode={isDarkMode}
         appVersion={appVersion}
+        isPortable={isPortable}
+        pluginVersion={connectedPluginVersion}
+        isPluginOutdated={isPluginOutdated}
         status={relayStatus}
         isGameRunning={isGameRunning}
         onScanWorkspace={handleScanWorkspace}
@@ -3678,6 +3718,7 @@ export default function App() {
         onClose={() => setIsUpdateModalOpen(false)}
         releaseInfo={releaseInfo}
         appVersion={appVersion}
+        isPortable={isPortable}
         isChecking={isCheckingUpdate}
         lastCheckedAt={lastCheckedAt}
         cooldownUntil={cooldownUntil}

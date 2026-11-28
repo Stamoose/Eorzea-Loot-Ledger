@@ -1994,6 +1994,15 @@ function extractAllInventoryItems(payload: any): any[] {
       Number.isFinite(rawJobLevel) && rawJobLevel > 0
         ? Math.floor(rawJobLevel)
         : sameCharPrevLevel;
+    const rawPluginVersion = String(body.pluginVersion || body.PluginVersion || '').trim();
+    const sameCharPrevPluginVersion =
+      latestGlobalSnapshot &&
+      latestGlobalSnapshot.character === charName &&
+      latestGlobalSnapshot.world === worldName &&
+      latestGlobalSnapshot.pluginVersion
+        ? String(latestGlobalSnapshot.pluginVersion).trim()
+        : undefined;
+    const pluginVersion = rawPluginVersion || sameCharPrevPluginVersion;
     const packetType = body.type || body.Type || (itemsCount > 0 ? 'FULL_SYNC' : 'TELEMETRY');
 
     // Extract equipped gear list
@@ -2078,6 +2087,7 @@ function extractAllInventoryItems(payload: any): any[] {
       job: jobName,
       jobAbbr,
       level: jobLevel,
+      ...(pluginVersion ? { pluginVersion } : {}),
       hp: body.hp,
       maxHp: body.maxHp,
       mp: body.mp,
@@ -2577,6 +2587,7 @@ function extractAllInventoryItems(payload: any): any[] {
       snapshotCharacter: latestGlobalSnapshot?.character || null,
       snapshotWorld: latestGlobalSnapshot?.world || null,
       snapshotTime: latestGlobalSnapshot?.receivedAt || null,
+      pluginVersion: latestGlobalSnapshot?.pluginVersion || null,
       channelCount: channelHistory.size,
       uptimeSeconds: Math.floor(process.uptime()),
     });

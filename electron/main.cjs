@@ -1,4 +1,4 @@
-const { app, BrowserWindow, shell, ipcMain } = require('electron');
+const { app, BrowserWindow, shell, ipcMain, dialog } = require('electron');
 const path = require('path');
 const http = require('http');
 const fs = require('fs');
@@ -18,6 +18,7 @@ try {
 
 const SNAPSHOT_CACHE_FILE = path.join(cacheDir, 'snapshot_cache.json');
 const ITEM_METADATA_CACHE_FILE = path.join(cacheDir, 'item_metadata_cache.json');
+const DESKTOP_CONFIG_FILE = path.join(userDataPath, 'desktop_config.json');
 
 // In-memory relay state for desktop
 let latestGlobalSnapshot = null;
@@ -882,6 +883,8 @@ function startEmbeddedRelayServer() {
           const jobName = body.job || body.Job || body.jobName || '';
           const jobAbbr = body.jobAbbr || body.JobAbbr || '';
           const jobLevel = Number(body.level || body.Level) || undefined;
+          const rawPluginVersion = String(body.pluginVersion || body.PluginVersion || '').trim();
+          const pluginVersion = rawPluginVersion || (latestGlobalSnapshot?.character === charName ? latestGlobalSnapshot?.pluginVersion : undefined);
           const packetType = body.type || body.Type || (itemsCount > 0 ? 'FULL_SYNC' : 'TELEMETRY');
 
           const rawEquipped = Array.isArray(body.equipped)
@@ -935,6 +938,7 @@ function startEmbeddedRelayServer() {
             job: jobName,
             jobAbbr,
             level: jobLevel,
+            ...(pluginVersion ? { pluginVersion } : {}),
             retainerNames: body.retainerNames || body.RetainerNames || latestGlobalSnapshot?.retainerNames || {},
             equipped,
             items,
@@ -1038,6 +1042,7 @@ function startEmbeddedRelayServer() {
         snapshotCharacter: latestGlobalSnapshot?.character || null,
         snapshotWorld: latestGlobalSnapshot?.world || null,
         snapshotTime: latestGlobalSnapshot?.receivedAt || null,
+        pluginVersion: latestGlobalSnapshot?.pluginVersion || null,
       }));
       return;
     }
@@ -2047,6 +2052,131 @@ function getAppVersion() {
   return app.getVersion();
 }
 
+function isPortableBuild() {
+  return Boolean(process.env.PORTABLE_EXECUTABLE_DIR);
+}
+
+function loadDesktopConfig() {
+  try {
+    if (fs.existsSync(DESKTOP_CONFIG_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(DESKTOP_CONFIG_FILE, 'utf-8'));
+      if (parsed && typeof parsed === 'object') return parsed;
+    }
+  } catch {}
+  return {};
+}
+
+function saveDesktopConfig(nextConfig) {
+  try {
+    fs.writeFileSync(DESKTOP_CONFIG_FILE, JSON.stringify(nextConfig, null, 2), 'utf-8');
+  } catch {}
+}
+
+function getBundledPluginStatus() {
+  const candidates = [];
+  if (process.resourcesPath) {
+    candidates.push(path.join(process.resourcesPath, 'dalamud-plugin'));
+  }
+  candidates.push(path.join(__dirname, '..', 'dist-plugin'));
+
+  for (const dir of candidates) {
+    try {
+      const dllPath = path.join(dir, 'EorzeaLootLedger.dll');
+      const jsonPath = path.join(dir, 'EorzeaLootLedger.json');
+      if (fs.existsSync(dllPath) && fs.existsSync(jsonPath)) {
+        return { available: true, dir, dllPath, jsonPath };
+      }
+    } catch {}
+  }
+
+  return {
+    available: false,
+    dir: candidates[0] || '',
+    dllPath: '',
+    jsonPath: '',
+  };
+}
+
+function syncBundledPluginToFolder(targetDir) {
+  const cleanDir = typeof targetDir === 'string' ? targetDir.trim() : '';
+  if (!cleanDir) {
+    return { success: false, error: 'No Dalamud plugin folder is linked.' };
+  }
+
+  const bundled = getBundledPluginStatus();
+  if (!bundled.available) {
+    return {
+      success: false,
+      targetDir: cleanDir,
+      error: 'Bundled plugin files were not found in this build. Download EorzeaLootLedger-Plugin.zip from GitHub Releases.',
+    };
+  }
+
+  try {
+    if (!fs.existsSync(cleanDir)) {
+      fs.mkdirSync(cleanDir, { recursive: true });
+    }
+
+    const copiedFiles = [];
+    const destDll = path.join(cleanDir, 'EorzeaLootLedger.dll');
+    const destJson = path.join(cleanDir, 'EorzeaLootLedger.json');
+
+    fs.copyFileSync(bundled.dllPath, destDll);
+    copiedFiles.push('EorzeaLootLedger.dll');
+    fs.copyFileSync(bundled.jsonPath, destJson);
+    copiedFiles.push('EorzeaLootLedger.json');
+
+    const bundledIcon = path.join(bundled.dir, 'images', 'icon.png');
+    if (fs.existsSync(bundledIcon)) {
+      const destImagesDir = path.join(cleanDir, 'images');
+      if (!fs.existsSync(destImagesDir)) {
+        fs.mkdirSync(destImagesDir, { recursive: true });
+      }
+      fs.copyFileSync(bundledIcon, path.join(destImagesDir, 'icon.png'));
+      copiedFiles.push('images/icon.png');
+    }
+
+    const appVersion = getAppVersion();
+    const cfg = loadDesktopConfig();
+    saveDesktopConfig({
+      ...cfg,
+      dalamudPluginDir: cleanDir,
+      lastSyncedAppVersion: appVersion,
+      lastPluginSyncAt: Date.now(),
+    });
+
+    return {
+      success: true,
+      targetDir: cleanDir,
+      copiedFiles,
+      appVersion,
+    };
+  } catch (err) {
+    const code = err && err.code ? ` (${err.code})` : '';
+    const isLocked = err && (err.code === 'EBUSY' || err.code === 'EPERM' || err.code === 'EACCES');
+    return {
+      success: false,
+      targetDir: cleanDir,
+      error: isLocked
+        ? `Could not overwrite EorzeaLootLedger.dll${code} because FFXIV/Dalamud may currently have it open. Close FFXIV or disable the plugin in /xlplugins and retry.`
+        : `Failed to copy plugin files${code}: ${err?.message || 'Unknown error'}`,
+    };
+  }
+}
+
+function getPluginSyncInfo() {
+  const cfg = loadDesktopConfig();
+  const bundled = getBundledPluginStatus();
+  return {
+    isPortable: isPortableBuild(),
+    linkedDir: typeof cfg.dalamudPluginDir === 'string' ? cfg.dalamudPluginDir : '',
+    bundledAvailable: bundled.available,
+    bundledDir: bundled.dir,
+    lastSyncedAppVersion: cfg.lastSyncedAppVersion || '',
+    lastPluginSyncAt: cfg.lastPluginSyncAt || 0,
+  };
+}
+
 function sendUpdaterStatus(payload) {
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send('updater-status', payload);
@@ -2160,6 +2290,62 @@ ipcMain.handle('app-get-version', () => {
   return getAppVersion();
 });
 
+ipcMain.handle('app-is-portable', () => {
+  return isPortableBuild();
+});
+
+ipcMain.handle('plugin-get-sync-info', () => {
+  return getPluginSyncInfo();
+});
+
+ipcMain.handle('plugin-select-folder', async () => {
+  const cfg = loadDesktopConfig();
+  const defaultPath = cfg.dalamudPluginDir && fs.existsSync(cfg.dalamudPluginDir)
+    ? cfg.dalamudPluginDir
+    : undefined;
+
+  const result = await dialog.showOpenDialog(mainWindow || undefined, {
+    title: 'Select Dalamud Dev Plugin Folder (EorzeaLootLedger)',
+    ...(defaultPath ? { defaultPath } : {}),
+    properties: ['openDirectory', 'createDirectory'],
+  });
+
+  if (result.canceled || !Array.isArray(result.filePaths) || result.filePaths.length === 0) {
+    return { canceled: true };
+  }
+
+  const chosenDir = result.filePaths[0];
+  const nextCfg = { ...cfg, dalamudPluginDir: chosenDir };
+  saveDesktopConfig(nextCfg);
+
+  const syncResult = syncBundledPluginToFolder(chosenDir);
+  return {
+    canceled: false,
+    dir: chosenDir,
+    syncResult,
+  };
+});
+
+ipcMain.handle('plugin-set-folder', (_event, dir) => {
+  const cleanDir = typeof dir === 'string' ? dir.trim() : '';
+  const cfg = loadDesktopConfig();
+  saveDesktopConfig({ ...cfg, dalamudPluginDir: cleanDir });
+  return getPluginSyncInfo();
+});
+
+ipcMain.handle('plugin-clear-folder', () => {
+  const cfg = loadDesktopConfig();
+  delete cfg.dalamudPluginDir;
+  saveDesktopConfig(cfg);
+  return getPluginSyncInfo();
+});
+
+ipcMain.handle('plugin-sync-now', (_event, dir) => {
+  const cfg = loadDesktopConfig();
+  const targetDir = (typeof dir === 'string' && dir.trim()) ? dir.trim() : cfg.dalamudPluginDir;
+  return syncBundledPluginToFolder(targetDir);
+});
+
 if (autoUpdater) {
   autoUpdater.autoDownload = false;
   autoUpdater.autoInstallOnAppQuit = true;
@@ -2215,6 +2401,21 @@ app.whenReady().then(async () => {
   }
   startEmbeddedRelayServer();
   await createWindow();
+
+  // Automatically keep linked Dalamud dev-plugin folder updated on startup for installed desktop builds
+  if (!isPortableBuild()) {
+    const cfg = loadDesktopConfig();
+    if (cfg.dalamudPluginDir && getBundledPluginStatus().available) {
+      const startupSyncResult = syncBundledPluginToFolder(cfg.dalamudPluginDir);
+      if (startupSyncResult.success && mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.once('did-finish-load', () => {
+          if (mainWindow && !mainWindow.isDestroyed()) {
+            mainWindow.webContents.send('plugin-auto-synced', startupSyncResult);
+          }
+        });
+      }
+    }
+  }
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {

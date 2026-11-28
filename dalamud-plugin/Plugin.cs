@@ -261,7 +261,7 @@ namespace EorzeaLootLedger
                 bridge = $"127.0.0.1:{LocalBridgePort}",
                 isLoggedIn = ClientState.IsLoggedIn,
                 itemCount = lastItemCount,
-                pluginVersion = typeof(Plugin).Assembly.GetName().Version?.ToString(3) ?? "1.3.2",
+                pluginVersion = typeof(Plugin).Assembly.GetName().Version?.ToString(3) ?? "1.3.3",
                 timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
             });
         }
@@ -481,7 +481,7 @@ namespace EorzeaLootLedger
             if (!Configuration.AutoSyncOnInventoryChange || !ClientState.IsLoggedIn)
                 return;
 
-            var player = ClientState.LocalPlayer ?? ObjectTable.LocalPlayer;
+            var player = ObjectTable.LocalPlayer;
             if (player == null) return;
 
             lastHashCheckTime = now;
@@ -495,9 +495,7 @@ namespace EorzeaLootLedger
                 if (invManager == null) return;
 
                 // Salt with Job and Level only (never HP/MP so combat never triggers syncs)
-                int checksumLevel = (ClientState.LocalPlayer?.Level ?? 0) > 0
-                    ? (int)ClientState.LocalPlayer!.Level
-                    : (int)player.Level;
+                int checksumLevel = (int)player.Level;
                 currentChecksum ^= ((ulong)player.ClassJob.RowId << 8) ^ ((ulong)checksumLevel << 16);
                 currentChecksum *= 1099511628211UL;
 
@@ -807,7 +805,7 @@ namespace EorzeaLootLedger
 
         private object? CollectInventoryPayload()
         {
-            var player = ClientState.LocalPlayer ?? ObjectTable.LocalPlayer;
+            var player = ObjectTable.LocalPlayer;
             if (!ClientState.IsLoggedIn || player == null) return null;
 
             unsafe
@@ -1377,7 +1375,7 @@ namespace EorzeaLootLedger
                 }
                 catch { }
 
-                var activePlayer = ClientState.LocalPlayer ?? player;
+                var activePlayer = ObjectTable.LocalPlayer ?? player;
                 string companyTag = activePlayer.CompanyTag.ToString() ?? string.Empty;
                 string rawJobName = activePlayer.ClassJob.Value.Name.ToString() ?? "Adventurer";
                 string jobName = !string.IsNullOrEmpty(rawJobName)
@@ -1386,9 +1384,7 @@ namespace EorzeaLootLedger
                 string jobAbbr = activePlayer.ClassJob.Value.Abbreviation.ToString() ?? "ADV";
                 string worldName = activePlayer.HomeWorld.Value.Name.ToString() ?? "Eorzea";
                 string dcName = activePlayer.HomeWorld.Value.DataCenter.Value.Name.ToString() ?? "Aether";
-                int playerLevel = (ClientState.LocalPlayer?.Level ?? 0) > 0
-                    ? (int)ClientState.LocalPlayer!.Level
-                    : (int)(ObjectTable.LocalPlayer?.Level ?? activePlayer.Level);
+                int playerLevel = (int)(ObjectTable.LocalPlayer?.Level ?? activePlayer.Level);
 
                 var (unlockedItemIds, unlockedItemNames) = CollectCharacterUnlocks();
 
@@ -1410,7 +1406,7 @@ namespace EorzeaLootLedger
                     maxMp = (int)activePlayer.MaxMp,
                     timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
                     source = "Dalamud_EorzeaLootLedger",
-                    pluginVersion = typeof(Plugin).Assembly.GetName().Version?.ToString(3) ?? "1.3.2",
+                    pluginVersion = typeof(Plugin).Assembly.GetName().Version?.ToString(3) ?? "1.3.3",
                     bagSortMode = usedVisualBagSort ? "visual_odr" : "physical",
                     saddleBagSortMode = "physical",
                     retainerSortMode = "physical",
@@ -1440,7 +1436,7 @@ namespace EorzeaLootLedger
             {
                 payloadObj = await Framework.RunOnFrameworkThread(() =>
                 {
-                    var activePlayer = ClientState.LocalPlayer ?? ObjectTable.LocalPlayer;
+                    var activePlayer = ObjectTable.LocalPlayer;
                     if (!ClientState.IsLoggedIn || activePlayer == null)
                         return null;
 

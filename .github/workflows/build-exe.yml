@@ -88,6 +88,16 @@ jobs:
       - name: Build Web & Backend Bundle
         run: npm run build
 
+      - name: Verify Bundled Dalamud Plugin Resources
+        shell: pwsh
+        run: |
+          if ((Test-Path "dist-plugin/EorzeaLootLedger.dll") -and (Test-Path "dist-plugin/EorzeaLootLedger.json")) {
+            Write-Host "Bundling Dalamud plugin into resources/dalamud-plugin/:"
+            Get-ChildItem -Path "dist-plugin" | Select-Object Name, Length
+          } else {
+            Write-Warning "dist-plugin/EorzeaLootLedger.dll or .json missing; desktop build will fall back to ZIP download links."
+          }
+
       - name: Package Windows Installer & Portable .EXE
         run: npx electron-builder --win --publish never
 

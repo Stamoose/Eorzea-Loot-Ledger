@@ -21,6 +21,7 @@ interface UpdateNotificationModalProps {
   onClose: () => void;
   releaseInfo: AppReleaseInfo | null;
   appVersion?: string;
+  isPortable?: boolean;
   isChecking: boolean;
   lastCheckedAt: number | null;
   cooldownUntil: number;
@@ -32,6 +33,7 @@ export function UpdateNotificationModal({
   onClose,
   releaseInfo,
   appVersion = CURRENT_APP_VERSION,
+  isPortable = false,
   isChecking,
   lastCheckedAt,
   cooldownUntil,
@@ -56,6 +58,10 @@ export function UpdateNotificationModal({
   const cooldownSeconds = Math.ceil(cooldownRemainingMs / 1000);
   const isButtonDisabled = isChecking || cooldownRemainingMs > 0;
   const lastCheckedLabel = formatLastCheckedLabel(lastCheckedAt, now);
+  const isElectron =
+    typeof window !== 'undefined' && Boolean(window.electronAPI?.isElectron);
+  const githubReleasesUrl =
+    releaseInfo?.htmlUrl || 'https://github.com/Stamoose/Eorzea-Loot-Ledger/releases';
 
   return (
     <div
@@ -112,6 +118,40 @@ export function UpdateNotificationModal({
               <X className="w-5 h-5" />
             </button>
           </div>
+
+          {isElectron && (
+            <div
+              id="update-modal-edition-banner"
+              className={`rounded-xl border px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs ${
+                isPortable
+                  ? 'border-amber-500/35 bg-amber-950/25 text-amber-200'
+                  : 'border-emerald-500/35 bg-emerald-950/20 text-emerald-200'
+              }`}
+            >
+              <div className="min-w-0">
+                <span className="font-bold">
+                  {isPortable ? 'Portable Edition:' : 'Installed Edition:'}
+                </span>{' '}
+                <span className={isPortable ? 'text-amber-100/90' : 'text-emerald-100/90'}>
+                  {isPortable
+                    ? 'Portable standalone build — visit GitHub Releases to download updates manually'
+                    : 'Automatic in-app updates enabled'}
+                </span>
+              </div>
+              {isPortable && (
+                <a
+                  id="update-modal-open-releases-btn"
+                  href={githubReleasesUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/50 text-amber-100 font-semibold whitespace-nowrap shrink-0 transition"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  Open GitHub Releases
+                </a>
+              )}
+            </div>
+          )}
 
           {hasUpdate && releaseInfo ? (
             <div className="space-y-4">

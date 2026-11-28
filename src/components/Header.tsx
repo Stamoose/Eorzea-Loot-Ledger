@@ -24,6 +24,8 @@ interface HeaderProps {
   isGameRunning?: boolean;
   releaseInfo?: AppReleaseInfo | null;
   onOpenUpdateModal?: () => void;
+  isPluginOutdated?: boolean;
+  connectedPluginVersion?: string;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -35,6 +37,8 @@ export const Header: React.FC<HeaderProps> = ({
   isGameRunning = false,
   releaseInfo,
   onOpenUpdateModal,
+  isPluginOutdated = false,
+  connectedPluginVersion = '',
 }) => {
 
   const [isMaximized, setIsMaximized] = useState(false);
@@ -228,7 +232,9 @@ export const Header: React.FC<HeaderProps> = ({
                 }`}
                 style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
                 title={
-                  isRelayGreen
+                  isPluginOutdated
+                    ? `Dalamud plugin v${connectedPluginVersion} is older than Eorzea Loot Ledger. Click to update your plugin.`
+                    : isRelayGreen
                     ? 'Dalamud Live Relay: Connected & streaming live from FFXIV.'
                     : 'Dalamud Live Relay: Game offline / waiting for FFXIV connection.'
                 }
@@ -259,6 +265,15 @@ export const Header: React.FC<HeaderProps> = ({
                 >
                   {isRelayGreen ? 'Live' : 'Offline'}
                 </span>
+
+                {isPluginOutdated && (
+                  <span
+                    id="header-plugin-update-badge"
+                    className="text-[10px] px-1.5 py-0.5 rounded font-semibold bg-amber-500/25 text-amber-200 border border-amber-400/60 shadow-[0_0_8px_rgba(251,191,36,0.3)] whitespace-nowrap shrink-0"
+                  >
+                    Plugin Update Available
+                  </span>
+                )}
 
                 <ChevronRight className="w-3 h-3 opacity-60 group-hover:translate-x-0.5 group-hover:opacity-100 transition-all text-current shrink-0 hidden sm:inline" />
               </button>

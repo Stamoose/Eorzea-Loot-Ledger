@@ -6,6 +6,10 @@ const buildDir = path.join(__dirname, '..', 'build');
 if (!fs.existsSync(buildDir)) {
   fs.mkdirSync(buildDir, { recursive: true });
 }
+const distPluginDir = path.join(__dirname, '..', 'dist-plugin');
+if (!fs.existsSync(distPluginDir)) {
+  fs.mkdirSync(distPluginDir, { recursive: true });
+}
 
 // 24-bit BMP generator without external dependencies
 function createBmpBuffer(width, height, drawFn) {
