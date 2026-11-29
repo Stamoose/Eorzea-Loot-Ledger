@@ -32,6 +32,36 @@ interface PluginSyncResult {
   error?: string;
 }
 
+interface InstallerInitInfo {
+  appVersion: string;
+  sourceDir: string;
+  currentUserDir: string;
+  allUsersDir: string;
+  isWindows: boolean;
+  isPackaged: boolean;
+}
+
+interface InstallerProgressPayload {
+  percent: number;
+  stage: string;
+  detail?: string;
+}
+
+interface InstallerRunOptions {
+  scope: 'current_user' | 'all_users';
+  installDir?: string;
+  createDesktopShortcut: boolean;
+  launchOnStartup: boolean;
+}
+
+interface InstallerRunResult {
+  success: boolean;
+  canceled?: boolean;
+  installDir?: string;
+  exePath?: string;
+  error?: string;
+}
+
 interface ElectronAPI {
   isElectron: boolean;
   minimizeWindow: () => void;
@@ -50,6 +80,11 @@ interface ElectronAPI {
   downloadUpdate?: () => Promise<boolean>;
   quitAndInstall?: () => Promise<void>;
   onUpdateStatus?: (callback: (payload: ElectronUpdaterStatus) => void) => () => void;
+  getInstallerInfo?: () => Promise<InstallerInitInfo>;
+  selectInstallDir?: (defaultPath?: string) => Promise<{ canceled: boolean; dir?: string }>;
+  runInstaller?: (options: InstallerRunOptions) => Promise<InstallerRunResult>;
+  launchInstalledApp?: (exePath: string) => Promise<boolean>;
+  onInstallerProgress?: (callback: (payload: InstallerProgressPayload) => void) => () => void;
 }
 
 interface Window {

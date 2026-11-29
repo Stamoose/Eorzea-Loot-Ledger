@@ -584,6 +584,7 @@ fs.writeFileSync(path.join(buildDir, 'icon.png'), png256);
 fs.writeFileSync(path.join(electronDir, 'icon.ico'), icoBuffer);
 fs.writeFileSync(path.join(electronDir, 'icon.png'), png256);
 fs.writeFileSync(path.join(publicDir, 'icon.ico'), icoBuffer);
+fs.writeFileSync(path.join(publicDir, 'favicon.ico'), icoBuffer);
 fs.writeFileSync(path.join(publicDir, 'icon.png'), png256);
 
 // Generate Custom NSIS Script

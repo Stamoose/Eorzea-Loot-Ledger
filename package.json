@@ -1,7 +1,7 @@
 {
   "name": "eorzea-loot-ledger",
   "private": true,
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "FFXIV Loot, Raid & Market Ledger Companion with Live Dalamud Plugin Sync",
   "author": "Stamoose",
   "main": "electron/main.cjs",
@@ -12,7 +12,8 @@
     "start": "node dist/server.cjs",
     "lint": "tsc --noEmit",
     "electron:dev": "cross-env NODE_ENV=development electron electron/main.cjs",
-    "package:win": "npm run build && electron-builder --win",
+    "build:installer": "node scripts/build-custom-installer.cjs",
+    "package:win": "npm run build && electron-builder --win portable dir --publish never && node scripts/build-custom-installer.cjs",
     "package:dir": "npm run build && electron-builder --dir",
     "package": "npm run package:win"
   },
@@ -42,13 +43,13 @@
       "icon": "electron/icon.ico",
       "target": [
         {
-          "target": "nsis",
+          "target": "portable",
           "arch": [
             "x64"
           ]
         },
         {
-          "target": "portable",
+          "target": "dir",
           "arch": [
             "x64"
           ]

@@ -5,9 +5,9 @@ import { apiFetch } from './apiConfig';
 const RAW_ENV_VERSION =
   typeof import.meta !== 'undefined' && import.meta.env?.VITE_APP_VERSION
     ? String(import.meta.env.VITE_APP_VERSION)
-    : '1.4.0';
+    : '1.4.1';
 
-export const CURRENT_APP_VERSION = RAW_ENV_VERSION.replace(/^v/i, '').trim() || '1.4.0';
+export const CURRENT_APP_VERSION = RAW_ENV_VERSION.replace(/^v/i, '').trim() || '1.4.1';
 export const GITHUB_REPO = 'Stamoose/Eorzea-Loot-Ledger';
 export const UPDATE_LAST_CHECKED_STORAGE_KEY = 'eorzea_loot_ledger_last_update_check';
 export const UPDATE_CHECK_COOLDOWN_MS = 5000;

@@ -27,5 +27,15 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('updater-status', handler);
     return () => ipcRenderer.removeListener('updater-status', handler);
   },
+  getInstallerInfo: () => ipcRenderer.invoke('installer-get-info'),
+  selectInstallDir: (defaultPath) => ipcRenderer.invoke('installer-select-dir', defaultPath),
+  runInstaller: (options) => ipcRenderer.invoke('installer-run', options),
+  launchInstalledApp: (exePath) => ipcRenderer.invoke('installer-launch-app', exePath),
+  onInstallerProgress: (callback) => {
+    if (typeof callback !== 'function') return () => {};
+    const handler = (_event, data) => callback(data);
+    ipcRenderer.on('installer-progress', handler);
+    return () => ipcRenderer.removeListener('installer-progress', handler);
+  },
   isElectron: true,
 });

@@ -2,10 +2,22 @@ const { app, BrowserWindow, shell, ipcMain, dialog } = require('electron');
 const path = require('path');
 const http = require('http');
 const fs = require('fs');
+const os = require('os');
+const { execFile, spawn } = require('child_process');
 
 let mainWindow = null;
 const PORT = 3000;
 const isDev = process.env.NODE_ENV === 'development' && process.env.VITE_DEV_SERVER_URL;
+
+function getCliArgValue(prefix) {
+  const match = process.argv.find((arg) => typeof arg === 'string' && arg.startsWith(prefix));
+  return match ? match.slice(prefix.length) : '';
+}
+
+const isInstallerMode = process.argv.includes('--installer');
+const isUninstallMode = process.argv.includes('--uninstall');
+const elevatedInstallConfigPath = getCliArgValue('--elevated-install=');
+const isElevatedWorkerMode = Boolean(elevatedInstallConfigPath);
 
 // Set up local cache directory for relay snapshots in desktop mode
 const userDataPath = app.getPath('userData');
@@ -2254,6 +2266,538 @@ function sendUpdaterStatus(payload) {
   }
 }
 
+function sendInstallerProgress(payload) {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('installer-progress', payload);
+  }
+}
+
+function getDefaultInstallPaths() {
+  const sourceArg = getCliArgValue('--installer-source=').replace(/^"(.*)"$/, '$1').trim();
+  const devUnpacked = path.join(__dirname, '..', 'release', 'win-unpacked');
+  const defaultSourceDir = sourceArg && fs.existsSync(sourceArg)
+    ? sourceArg
+    : app.isPackaged
+      ? path.dirname(process.execPath)
+      : fs.existsSync(devUnpacked)
+        ? devUnpacked
+        : path.join(__dirname, '..');
+
+  const localAppData = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
+  const programFiles = process.env.ProgramFiles || 'C:\\Program Files';
+  return {
+    sourceDir: defaultSourceDir,
+    currentUserDir: process.platform === 'win32'
+      ? path.join(localAppData, 'Programs', 'Eorzea Loot Ledger')
+      : path.join(os.homedir(), 'Applications', 'Eorzea Loot Ledger'),
+    allUsersDir: process.platform === 'win32'
+      ? path.join(programFiles, 'Eorzea Loot Ledger')
+      : '/opt/eorzea-loot-ledger',
+  };
+}
+
+function execFileAsync(cmd, args, opts = {}) {
+  return new Promise((resolve, reject) => {
+    execFile(cmd, args, { windowsHide: true, ...opts }, (err, stdout, stderr) => {
+      if (err) {
+        reject(new Error(stderr?.trim() || stdout?.trim() || err.message));
+      } else {
+        resolve({ stdout: stdout || '', stderr: stderr || '' });
+      }
+    });
+  });
+}
+
+async function isWindowsElevated() {
+  if (process.platform !== 'win32') return false;
+  try {
+    await execFileAsync('net', ['session']);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function collectFilesRecursively(rootDir) {
+  const files = [];
+  let totalBytes = 0;
+
+  function walk(currentDir, relPrefix) {
+    const entries = fs.readdirSync(currentDir, { withFileTypes: true });
+    for (const entry of entries) {
+      if (entry.name === 'node_modules' && !app.isPackaged && !getCliArgValue('--installer-source=')) {
+        // Avoid copying massive dev workspace node_modules during non-packaged UI preview
+        continue;
+      }
+      const fullPath = path.join(currentDir, entry.name);
+      const relPath = relPrefix ? path.join(relPrefix, entry.name) : entry.name;
+      if (entry.isDirectory()) {
+        walk(fullPath, relPath);
+      } else if (entry.isFile()) {
+        const stat = fs.statSync(fullPath);
+        totalBytes += stat.size;
+        files.push({ fullPath, relPath, size: stat.size });
+      }
+    }
+  }
+
+  walk(rootDir, '');
+  return { files, totalBytes };
+}
+
+function escapeRegValue(val) {
+  return String(val || '').replace(/"/g, '\\"');
+}
+
+function escapePsSingleQuote(val) {
+  return String(val || '').replace(/'/g, "''");
+}
+
+async function stopRunningInstanceAt(targetDir) {
+  if (process.platform !== 'win32') return;
+  const exePath = path.join(targetDir, 'Eorzea Loot Ledger.exe');
+  if (!fs.existsSync(exePath)) return;
+  try {
+    const psCmd = `Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq '${escapePsSingleQuote(exePath)}' -and $_.Id -ne ${process.pid} } | Stop-Process -Force -ErrorAction SilentlyContinue`;
+    await execFileAsync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psCmd]);
+    await new Promise((r) => setTimeout(r, 450));
+  } catch {}
+}
+
+async function performInstallCore(options, reportProgress) {
+  const { sourceDir } = getDefaultInstallPaths();
+  const effectiveSource = options.sourceDir && fs.existsSync(options.sourceDir) ? options.sourceDir : sourceDir;
+  const scope = options.scope === 'all_users' ? 'all_users' : 'current_user';
+  const defaults = getDefaultInstallPaths();
+  const targetDir = path.resolve(
+    (typeof options.installDir === 'string' && options.installDir.trim())
+      ? options.installDir.trim()
+      : (scope === 'all_users' ? defaults.allUsersDir : defaults.currentUserDir)
+  );
+  const appVersion = getAppVersion();
+
+  reportProgress({ percent: 3, stage: 'Preparing installation environment...', detail: targetDir });
+
+  if (!fs.existsSync(effectiveSource)) {
+    throw new Error(`Installer payload source not found: ${effectiveSource}`);
+  }
+
+  if (process.platform !== 'win32') {
+    // Graceful non-Windows simulation preview for testing in Linux/macOS dev environments
+    const steps = [
+      { percent: 18, stage: 'Extracting core modules...', detail: 'resources/app.asar' },
+      { percent: 45, stage: 'Extracting core modules...', detail: 'resources/dalamud-plugin/EorzeaLootLedger.dll' },
+      { percent: 72, stage: 'Extracting core modules...', detail: 'Eorzea Loot Ledger.exe' },
+      { percent: 86, stage: 'Writing uninstaller...', detail: 'Registering Windows Uninstall metadata' },
+      { percent: 94, stage: 'Registering shortcuts...', detail: options.createDesktopShortcut ? 'Start Menu & Desktop shortcuts' : 'Start Menu shortcut' },
+      { percent: 100, stage: 'Installation complete', detail: targetDir },
+    ];
+    for (const s of steps) {
+      reportProgress(s);
+      await new Promise((r) => setTimeout(r, 320));
+    }
+    return {
+      success: true,
+      installDir: targetDir,
+      exePath: path.join(targetDir, 'Eorzea Loot Ledger.exe'),
+    };
+  }
+
+  await stopRunningInstanceAt(targetDir);
+  fs.mkdirSync(targetDir, { recursive: true });
+
+  reportProgress({ percent: 6, stage: 'Indexing application modules...', detail: effectiveSource });
+  const { files, totalBytes } = collectFilesRecursively(effectiveSource);
+  if (files.length === 0) {
+    throw new Error('No application files were found in installer package.');
+  }
+
+  let copiedBytes = 0;
+  let lastEmitAt = 0;
+  for (let i = 0; i < files.length; i++) {
+    const file = files[i];
+    const destPath = path.join(targetDir, file.relPath);
+    fs.mkdirSync(path.dirname(destPath), { recursive: true });
+    fs.copyFileSync(file.fullPath, destPath);
+    copiedBytes += file.size;
+
+    const now = Date.now();
+    if (now - lastEmitAt >= 45 || i === files.length - 1) {
+      lastEmitAt = now;
+      const ratio = totalBytes > 0 ? copiedBytes / totalBytes : (i + 1) / files.length;
+      const percent = Math.min(82, Math.max(8, Math.round(8 + ratio * 74)));
+      reportProgress({
+        percent,
+        stage: 'Extracting core modules...',
+        detail: file.relPath,
+      });
+    }
+  }
+
+  const installedExe = path.join(targetDir, 'Eorzea Loot Ledger.exe');
+  if (!fs.existsSync(installedExe)) {
+    throw new Error('Eorzea Loot Ledger.exe was not found after extraction.');
+  }
+
+  reportProgress({ percent: 85, stage: 'Writing uninstaller...', detail: 'Configuring updater & Add/Remove Programs' });
+
+  const resourcesDir = path.join(targetDir, 'resources');
+  fs.mkdirSync(resourcesDir, { recursive: true });
+  const appUpdateYml = [
+    'provider: github',
+    'owner: Stamoose',
+    'repo: Eorzea-Loot-Ledger',
+    'updaterCacheDirName: eorzea-loot-ledger-updater',
+    '',
+  ].join('\n');
+  fs.writeFileSync(path.join(resourcesDir, 'app-update.yml'), appUpdateYml, 'utf-8');
+
+  reportProgress({ percent: 90, stage: 'Registering shortcuts...', detail: 'Creating Start Menu & Desktop shortcuts' });
+
+  const shortcutDescription = 'FFXIV Loot, Raid & Market Ledger Companion with Live Dalamud Plugin Sync';
+  const startMenuBase = scope === 'all_users'
+    ? path.join(process.env.ProgramData || 'C:\\ProgramData', 'Microsoft', 'Windows', 'Start Menu', 'Programs')
+    : path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs');
+  fs.mkdirSync(startMenuBase, { recursive: true });
+
+  const startMenuShortcut = path.join(startMenuBase, 'Eorzea Loot Ledger.lnk');
+  shell.writeShortcutLink(startMenuShortcut, 'create', {
+    target: installedExe,
+    cwd: targetDir,
+    icon: installedExe,
+    iconIndex: 0,
+    description: shortcutDescription,
+    appUserModelId: 'com.eorzealootledger.app',
+  });
+
+  if (options.createDesktopShortcut) {
+    const desktopBase = scope === 'all_users'
+      ? path.join(process.env.PUBLIC || 'C:\\Users\\Public', 'Desktop')
+      : app.getPath('desktop');
+    fs.mkdirSync(desktopBase, { recursive: true });
+    const desktopShortcut = path.join(desktopBase, 'Eorzea Loot Ledger.lnk');
+    shell.writeShortcutLink(desktopShortcut, 'create', {
+      target: installedExe,
+      cwd: targetDir,
+      icon: installedExe,
+      iconIndex: 0,
+      description: shortcutDescription,
+      appUserModelId: 'com.eorzealootledger.app',
+    });
+  }
+
+  if (options.launchOnStartup) {
+    reportProgress({ percent: 93, stage: 'Registering shortcuts...', detail: 'Configuring Windows Startup entry' });
+    await execFileAsync('reg.exe', [
+      'add',
+      'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run',
+      '/v',
+      'Eorzea Loot Ledger',
+      '/t',
+      'REG_SZ',
+      '/d',
+      `"${installedExe}"`,
+      '/f',
+    ]);
+  }
+
+  reportProgress({ percent: 96, stage: 'Writing uninstaller...', detail: 'Registering Windows Add/Remove Programs' });
+
+  const regHive = scope === 'all_users' ? 'HKLM' : 'HKCU';
+  const uninstallRegKey = `${regHive}\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\EorzeaLootLedger`;
+  const estimatedSizeKb = Math.max(1024, Math.round(totalBytes / 1024));
+  const uninstallCmd = `"${installedExe}" --uninstall --uninstall-dir="${targetDir}" --uninstall-scope="${scope}"`;
+
+  const regEntries = [
+    ['DisplayName', 'REG_SZ', 'Eorzea Loot Ledger'],
+    ['DisplayVersion', 'REG_SZ', appVersion],
+    ['Publisher', 'REG_SZ', 'Stamoose'],
+    ['InstallLocation', 'REG_SZ', targetDir],
+    ['DisplayIcon', 'REG_SZ', `${installedExe},0`],
+    ['UninstallString', 'REG_SZ', uninstallCmd],
+    ['QuietUninstallString', 'REG_SZ', `${uninstallCmd} --silent`],
+    ['EstimatedSize', 'REG_DWORD', String(estimatedSizeKb)],
+    ['NoModify', 'REG_DWORD', '1'],
+    ['NoRepair', 'REG_DWORD', '1'],
+  ];
+
+  for (const [valName, valType, valData] of regEntries) {
+    await execFileAsync('reg.exe', [
+      'add',
+      uninstallRegKey,
+      '/v',
+      valName,
+      '/t',
+      valType,
+      '/d',
+      valData,
+      '/f',
+    ]);
+  }
+
+  reportProgress({ percent: 100, stage: 'Installation complete', detail: targetDir });
+  return {
+    success: true,
+    installDir: targetDir,
+    exePath: installedExe,
+  };
+}
+
+async function runInstallerWithElevationIfNeeded(options) {
+  const scope = options?.scope === 'all_users' ? 'all_users' : 'current_user';
+  const defaults = getDefaultInstallPaths();
+  const targetDir = path.resolve(
+    (typeof options?.installDir === 'string' && options.installDir.trim())
+      ? options.installDir.trim()
+      : (scope === 'all_users' ? defaults.allUsersDir : defaults.currentUserDir)
+  );
+
+  const needsElevation =
+    process.platform === 'win32' &&
+    (scope === 'all_users' || targetDir.toLowerCase().startsWith((process.env.ProgramFiles || 'C:\\Program Files').toLowerCase())) &&
+    !(await isWindowsElevated());
+
+  if (!needsElevation) {
+    return performInstallCore({ ...options, installDir: targetDir, sourceDir: defaults.sourceDir }, sendInstallerProgress);
+  }
+
+  sendInstallerProgress({
+    percent: 2,
+    stage: 'Requesting administrator permission...',
+    detail: 'Approve the Windows UAC prompt to install for All Users',
+  });
+
+  const jobId = `ell_install_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const configPath = path.join(os.tmpdir(), `${jobId}_cfg.json`);
+  const statusPath = path.join(os.tmpdir(), `${jobId}_status.json`);
+
+  fs.writeFileSync(
+    configPath,
+    JSON.stringify({
+      ...options,
+      scope,
+      installDir: targetDir,
+      sourceDir: defaults.sourceDir,
+      statusPath,
+    }),
+    'utf-8'
+  );
+
+  let poller = setInterval(() => {
+    try {
+      if (fs.existsSync(statusPath)) {
+        const parsed = JSON.parse(fs.readFileSync(statusPath, 'utf-8'));
+        if (parsed?.progress) {
+          sendInstallerProgress(parsed.progress);
+        }
+      }
+    } catch {}
+  }, 150);
+
+  try {
+    const argItems = app.isPackaged
+      ? [`--elevated-install=${configPath}`]
+      : [app.getAppPath(), `--elevated-install=${configPath}`];
+    const psArgsArray = argItems.map((a) => `'${escapePsSingleQuote(a)}'`).join(', ');
+    const psScript = `Start-Process -FilePath '${escapePsSingleQuote(process.execPath)}' -ArgumentList @(${psArgsArray}) -Verb RunAs -Wait`;
+    await execFileAsync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psScript]);
+
+    if (!fs.existsSync(statusPath)) {
+      return { success: false, canceled: true, error: 'Administrator elevation was canceled.' };
+    }
+    const finalStatus = JSON.parse(fs.readFileSync(statusPath, 'utf-8'));
+    if (finalStatus?.result) {
+      return finalStatus.result;
+    }
+    throw new Error(finalStatus?.error || 'Elevated installation did not report completion.');
+  } catch (err) {
+    const msg = err?.message || 'Administrator elevation failed or was canceled.';
+    if (/canceled|cancelled|1223/i.test(msg)) {
+      return { success: false, canceled: true, error: 'Administrator permission was canceled.' };
+    }
+    return { success: false, error: msg };
+  } finally {
+    if (poller) clearInterval(poller);
+    try { if (fs.existsSync(configPath)) fs.unlinkSync(configPath); } catch {}
+    try { if (fs.existsSync(statusPath)) fs.unlinkSync(statusPath); } catch {}
+  }
+}
+
+async function handleElevatedWorkerStartup() {
+  let statusPath = '';
+  try {
+    const raw = fs.readFileSync(elevatedInstallConfigPath, 'utf-8');
+    const cfg = JSON.parse(raw);
+    statusPath = cfg.statusPath || '';
+    const writeStatus = (payload) => {
+      if (!statusPath) return;
+      try {
+        fs.writeFileSync(statusPath, JSON.stringify(payload), 'utf-8');
+      } catch {}
+    };
+    const result = await performInstallCore(cfg, (progress) => {
+      writeStatus({ progress });
+    });
+    writeStatus({ progress: { percent: 100, stage: 'Installation complete', detail: result.installDir }, result });
+  } catch (err) {
+    if (statusPath) {
+      try {
+        fs.writeFileSync(
+          statusPath,
+          JSON.stringify({ result: { success: false, error: err?.message || 'Elevated install failed' } }),
+          'utf-8'
+        );
+      } catch {}
+    }
+  } finally {
+    app.quit();
+  }
+}
+
+async function handleUninstallStartup() {
+  const silent = process.argv.includes('--silent');
+  const uninstallDirArg = getCliArgValue('--uninstall-dir=').replace(/^"(.*)"$/, '$1').trim();
+  const uninstallScopeArg = getCliArgValue('--uninstall-scope=').trim() === 'all_users' ? 'all_users' : 'current_user';
+  const targetDir = uninstallDirArg || path.dirname(process.execPath);
+
+  if (process.platform === 'win32' && uninstallScopeArg === 'all_users' && !(await isWindowsElevated())) {
+    try {
+      const forwardArgs = process.argv.slice(app.isPackaged ? 1 : 2).map((a) => `'${escapePsSingleQuote(a)}'`).join(', ');
+      const psCmd = `Start-Process -FilePath '${escapePsSingleQuote(process.execPath)}' -ArgumentList @(${forwardArgs}) -Verb RunAs`;
+      await execFileAsync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psCmd]);
+    } catch {}
+    app.quit();
+    return;
+  }
+
+  if (!silent) {
+    const choice = dialog.showMessageBoxSync({
+      type: 'question',
+      buttons: ['Uninstall', 'Cancel'],
+      defaultId: 1,
+      cancelId: 1,
+      title: 'Uninstall Eorzea Loot Ledger',
+      message: 'Remove Eorzea Loot Ledger from this computer?',
+      detail: `Installation folder:\n${targetDir}\n\nYour cached local ledger settings in AppData will be preserved.`,
+    });
+    if (choice !== 0) {
+      app.quit();
+      return;
+    }
+  }
+
+  await stopRunningInstanceAt(targetDir);
+
+  if (process.platform === 'win32') {
+    const shortcutTargets = [
+      path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Eorzea Loot Ledger.lnk'),
+      path.join(process.env.ProgramData || 'C:\\ProgramData', 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Eorzea Loot Ledger.lnk'),
+      path.join(app.getPath('desktop'), 'Eorzea Loot Ledger.lnk'),
+      path.join(process.env.PUBLIC || 'C:\\Users\\Public', 'Desktop', 'Eorzea Loot Ledger.lnk'),
+    ];
+    for (const lnk of shortcutTargets) {
+      try { if (fs.existsSync(lnk)) fs.unlinkSync(lnk); } catch {}
+    }
+
+    try {
+      await execFileAsync('reg.exe', ['delete', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run', '/v', 'Eorzea Loot Ledger', '/f']);
+    } catch {}
+    try {
+      const regHive = uninstallScopeArg === 'all_users' ? 'HKLM' : 'HKCU';
+      await execFileAsync('reg.exe', ['delete', `${regHive}\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\EorzeaLootLedger`, '/f']);
+    } catch {}
+
+    // Schedule clean folder removal after this uninstaller process exits
+    if (fs.existsSync(targetDir)) {
+      const cleanupCmd = `ping 127.0.0.1 -n 3 > nul & rmdir /s /q "${targetDir}"`;
+      const child = spawn('cmd.exe', ['/c', cleanupCmd], {
+        detached: true,
+        stdio: 'ignore',
+        windowsHide: true,
+        cwd: os.tmpdir(),
+      });
+      child.unref();
+    }
+  }
+
+  if (!silent) {
+    dialog.showMessageBoxSync({
+      type: 'info',
+      buttons: ['OK'],
+      title: 'Eorzea Loot Ledger Uninstalled',
+      message: 'Eorzea Loot Ledger has been uninstalled.',
+    });
+  }
+  app.quit();
+}
+
+async function createInstallerWindow() {
+  const appVersion = getAppVersion();
+  const iconCandidates =
+    process.platform === 'win32'
+      ? [
+          path.join(__dirname, 'icon.ico'),
+          path.join(__dirname, '..', 'build', 'icon.ico'),
+          path.join(__dirname, 'icon.png'),
+          path.join(__dirname, '..', 'public', 'icon.ico'),
+        ]
+      : [
+          path.join(__dirname, 'icon.png'),
+          path.join(__dirname, '..', 'build', 'icon.png'),
+          path.join(__dirname, '..', 'public', 'icon.png'),
+        ];
+  const windowIcon = iconCandidates.find((p) => {
+    try {
+      return fs.existsSync(p);
+    } catch {
+      return false;
+    }
+  });
+
+  mainWindow = new BrowserWindow({
+    width: 680,
+    height: 460,
+    resizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    backgroundColor: '#0c1118',
+    title: `Eorzea Loot Ledger Setup v${appVersion}`,
+    ...(windowIcon ? { icon: windowIcon } : {}),
+    frame: false,
+    transparent: false,
+    titleBarStyle: 'hidden',
+    autoHideMenuBar: true,
+    show: false,
+    webPreferences: {
+      nodeIntegration: false,
+      contextIsolation: true,
+      preload: path.join(__dirname, 'preload.cjs'),
+      webSecurity: false,
+    },
+  });
+
+  mainWindow.setMenu(null);
+
+  if (isDev && process.env.VITE_DEV_SERVER_URL) {
+    const baseUrl = process.env.VITE_DEV_SERVER_URL;
+    const sep = baseUrl.includes('?') ? '&' : '?';
+    await mainWindow.loadURL(`${baseUrl}${sep}mode=installer`);
+  } else {
+    const indexPath = path.join(__dirname, '..', 'dist', 'index.html');
+    await mainWindow.loadFile(indexPath, { query: { mode: 'installer' } });
+  }
+
+  mainWindow.once('ready-to-show', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.show();
+    }
+  });
+
+  mainWindow.on('closed', () => {
+    mainWindow = null;
+  });
+}
+
 async function createWindow() {
   const appVersion = getAppVersion();
   const iconCandidates =
@@ -2365,6 +2909,58 @@ ipcMain.handle('app-is-portable', () => {
   return isPortableBuild();
 });
 
+ipcMain.handle('installer-get-info', () => {
+  const defaults = getDefaultInstallPaths();
+  return {
+    appVersion: getAppVersion(),
+    sourceDir: defaults.sourceDir,
+    currentUserDir: defaults.currentUserDir,
+    allUsersDir: defaults.allUsersDir,
+    isWindows: process.platform === 'win32',
+    isPackaged: app.isPackaged,
+  };
+});
+
+ipcMain.handle('installer-select-dir', async (_event, defaultPath) => {
+  const result = await dialog.showOpenDialog(mainWindow || undefined, {
+    title: 'Choose Eorzea Loot Ledger Installation Folder',
+    ...(defaultPath ? { defaultPath } : {}),
+    properties: ['openDirectory', 'createDirectory'],
+  });
+  if (result.canceled || !Array.isArray(result.filePaths) || result.filePaths.length === 0) {
+    return { canceled: true };
+  }
+  const chosen = result.filePaths[0];
+  const folderName = path.basename(chosen).toLowerCase() === 'eorzea loot ledger'
+    ? chosen
+    : path.join(chosen, 'Eorzea Loot Ledger');
+  return { canceled: false, dir: folderName };
+});
+
+ipcMain.handle('installer-run', async (_event, options) => {
+  try {
+    return await runInstallerWithElevationIfNeeded(options || {});
+  } catch (err) {
+    return {
+      success: false,
+      error: err?.message || 'Installation failed unexpectedly.',
+    };
+  }
+});
+
+ipcMain.handle('installer-launch-app', async (_event, exePath) => {
+  if (typeof exePath === 'string' && exePath && fs.existsSync(exePath)) {
+    const child = spawn(exePath, [], {
+      cwd: path.dirname(exePath),
+      detached: true,
+      stdio: 'ignore',
+    });
+    child.unref();
+  }
+  setTimeout(() => app.quit(), 120);
+  return true;
+});
+
 ipcMain.handle('plugin-get-sync-info', () => {
   return getPluginSyncInfo();
 });
@@ -2470,6 +3066,22 @@ app.whenReady().then(async () => {
   if (process.platform === 'win32') {
     app.setAppUserModelId('com.eorzealootledger.app');
   }
+
+  if (isElevatedWorkerMode) {
+    await handleElevatedWorkerStartup();
+    return;
+  }
+
+  if (isUninstallMode) {
+    await handleUninstallStartup();
+    return;
+  }
+
+  if (isInstallerMode) {
+    await createInstallerWindow();
+    return;
+  }
+
   startEmbeddedRelayServer();
   await createWindow();
 
@@ -2490,7 +3102,11 @@ app.whenReady().then(async () => {
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
-      createWindow();
+      if (isInstallerMode) {
+        createInstallerWindow();
+      } else {
+        createWindow();
+      }
     }
   });
 });

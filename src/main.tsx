@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
+import { InstallerWizard } from './components/InstallerWizard.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import './index.css';
 
@@ -10,10 +11,14 @@ window.addEventListener('unhandledrejection', (event) => {
   event.preventDefault();
 });
 
+const isInstallerMode =
+  typeof window !== 'undefined' &&
+  new URLSearchParams(window.location.search).get('mode') === 'installer';
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary>
-      <App />
+      {isInstallerMode ? <InstallerWizard /> : <App />}
     </ErrorBoundary>
   </StrictMode>,
 );
