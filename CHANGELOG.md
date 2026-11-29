@@ -22,7 +22,7 @@
 
 **Full Changelog**: https://github.com/Stamoose/Eorzea-Loot-Ledger/compare/v1.3.4...v1.4
 
-##v1.3.4
+## v1.3.4
 ### Dalamud Plugin Auto-Sync & Version Mismatch Alerts
 - **Plugin Mismatch Detection:** Added a live `Plugin Update Available` indicator on the **Dalamud Relay** pill whenever the loaded `.dll` lags behind the desktop app version.
 - **Bundled Plugin Auto-Sync (Installed Edition):** Bundled `EorzeaLootLedger.dll` and `EorzeaLootLedger.json` inside the Windows installer so linked Dalamud dev-plugin folders stay updated automatically alongside desktop updates.
