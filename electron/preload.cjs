@@ -37,5 +37,14 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('installer-progress', handler);
     return () => ipcRenderer.removeListener('installer-progress', handler);
   },
+  getUninstallerInfo: () => ipcRenderer.invoke('uninstaller-get-info'),
+  runUninstaller: (options) => ipcRenderer.invoke('uninstaller-run', options),
+  finalizeUninstall: () => ipcRenderer.invoke('uninstaller-finalize'),
+  onUninstallerProgress: (callback) => {
+    if (typeof callback !== 'function') return () => {};
+    const handler = (_event, data) => callback(data);
+    ipcRenderer.on('uninstaller-progress', handler);
+    return () => ipcRenderer.removeListener('uninstaller-progress', handler);
+  },
   isElectron: true,
 });

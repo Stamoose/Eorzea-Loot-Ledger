@@ -47,6 +47,7 @@ export const InstallerWizard: React.FC = () => {
   const [installedExePath, setInstalledExePath] = useState<string>('');
   const [installedDirPath, setInstalledDirPath] = useState<string>('');
   const [isLaunching, setIsLaunching] = useState<boolean>(false);
+  const [autoElevatedHint, setAutoElevatedHint] = useState<boolean>(false);
 
   const effectiveInstallDir = useMemo(() => {
     if (customDir.trim()) return customDir.trim();
@@ -106,6 +107,7 @@ export const InstallerWizard: React.FC = () => {
   const handleSelectScope = useCallback((nextScope: InstallScope) => {
     setScope(nextScope);
     setCustomDir('');
+    setAutoElevatedHint(false);
   }, []);
 
   const handleBrowseFolder = useCallback(async () => {
@@ -114,6 +116,15 @@ export const InstallerWizard: React.FC = () => {
     const res = await api.selectInstallDir(effectiveInstallDir);
     if (res && !res.canceled && res.dir) {
       setCustomDir(res.dir);
+      const isProtectedPath =
+        Boolean(res.isProtected) ||
+        /\\(program files( \(x86\))?|programdata|windows)(\\|$)/i.test(res.dir);
+      if (isProtectedPath) {
+        setScope('all_users');
+        setAutoElevatedHint(true);
+      } else {
+        setAutoElevatedHint(false);
+      }
     }
   }, [effectiveInstallDir]);
 
@@ -426,8 +437,15 @@ export const InstallerWizard: React.FC = () => {
               {/* Destination Path Bar */}
               <div className="rounded-lg bg-[#090d14]/95 border border-slate-800/90 px-3 py-2 flex items-center justify-between gap-2">
                 <div className="min-w-0 flex-1">
-                  <div className="text-[9.5px] uppercase tracking-wider text-slate-500 font-semibold">
-                    Install Location
+                  <div className="flex items-center gap-2">
+                    <span className="text-[9.5px] uppercase tracking-wider text-slate-500 font-semibold">
+                      Install Location
+                    </span>
+                    {autoElevatedHint && (
+                      <span className="text-[9.5px] font-medium text-cyan-300">
+                        Protected folder &bull; switched to All Users (UAC)
+                      </span>
+                    )}
                   </div>
                   <div className="text-[11px] font-mono text-slate-300 truncate" title={effectiveInstallDir}>
                     {effectiveInstallDir}

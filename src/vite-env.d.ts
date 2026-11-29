@@ -62,6 +62,29 @@ interface InstallerRunResult {
   error?: string;
 }
 
+interface UninstallerInitInfo {
+  appVersion: string;
+  installDir: string;
+  scope: 'current_user' | 'all_users';
+  appDataDir: string;
+  isWindows: boolean;
+}
+
+interface UninstallerRunOptions {
+  installDir?: string;
+  scope?: 'current_user' | 'all_users';
+  removeAppData: boolean;
+}
+
+interface UninstallerRunResult {
+  success: boolean;
+  canceled?: boolean;
+  installDir?: string;
+  removedAppData?: boolean;
+  elevatedCleanupScheduled?: boolean;
+  error?: string;
+}
+
 interface ElectronAPI {
   isElectron: boolean;
   minimizeWindow: () => void;
@@ -81,10 +104,14 @@ interface ElectronAPI {
   quitAndInstall?: () => Promise<void>;
   onUpdateStatus?: (callback: (payload: ElectronUpdaterStatus) => void) => () => void;
   getInstallerInfo?: () => Promise<InstallerInitInfo>;
-  selectInstallDir?: (defaultPath?: string) => Promise<{ canceled: boolean; dir?: string }>;
+  selectInstallDir?: (defaultPath?: string) => Promise<{ canceled: boolean; dir?: string; isProtected?: boolean }>;
   runInstaller?: (options: InstallerRunOptions) => Promise<InstallerRunResult>;
   launchInstalledApp?: (exePath: string) => Promise<boolean>;
   onInstallerProgress?: (callback: (payload: InstallerProgressPayload) => void) => () => void;
+  getUninstallerInfo?: () => Promise<UninstallerInitInfo>;
+  runUninstaller?: (options: UninstallerRunOptions) => Promise<UninstallerRunResult>;
+  finalizeUninstall?: () => Promise<void>;
+  onUninstallerProgress?: (callback: (payload: InstallerProgressPayload) => void) => () => void;
 }
 
 interface Window {

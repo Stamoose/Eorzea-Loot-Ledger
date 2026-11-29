@@ -161,7 +161,47 @@ async function main() {
 
   const nsisEscape = (p) => String(p).replace(/"/g, '$\\"');
   const fourPartVersion = toWinFourPartVersion(appVersion);
+  const isCmd = resolved.bin.toLowerCase().endsWith('.cmd') || resolved.bin.toLowerCase().endsWith('.bat');
+  const execEnv = {
+    ...process.env,
+    ...(resolved.env || {}),
+  };
 
+  // 1. Build lightweight branded Uninstall Eorzea Loot Ledger.exe inside win-unpacked
+  const uninstallerExePath = path.join(winUnpackedDir, 'Uninstall Eorzea Loot Ledger.exe');
+  const uninstallerNsiPath = path.join(rootDir, 'build', 'custom-uninstaller-stub.nsi');
+  const uninstallerNsiScript = `; Branded uninstaller launcher invoking custom borderless Electron Uninstaller UI
+Unicode True
+Name "Uninstall Eorzea Loot Ledger"
+OutFile "${nsisEscape(uninstallerExePath)}"
+Icon "${nsisEscape(iconPath)}"
+SilentInstall silent
+RequestExecutionLevel user
+ShowInstDetails nevershow
+AutoCloseWindow true
+
+VIProductVersion "${fourPartVersion}"
+VIAddVersionKey "ProductName" "Eorzea Loot Ledger"
+VIAddVersionKey "CompanyName" "Stamoose"
+VIAddVersionKey "FileDescription" "Uninstall Eorzea Loot Ledger"
+VIAddVersionKey "FileVersion" "${appVersion}"
+VIAddVersionKey "ProductVersion" "${appVersion}"
+
+Section "Uninstall"
+  Exec '"$EXEDIR\\Eorzea Loot Ledger.exe" --uninstall --install-dir="$EXEDIR"'
+SectionEnd
+`;
+
+  fs.mkdirSync(path.dirname(nsiOutPath), { recursive: true });
+  fs.writeFileSync(uninstallerNsiPath, uninstallerNsiScript, 'utf-8');
+  console.log(`Building branded uninstaller launcher using makensis: ${resolved.bin}`);
+  execFileSync(resolved.bin, [uninstallerNsiPath], {
+    stdio: 'inherit',
+    shell: isCmd,
+    env: execEnv,
+  });
+
+  // 2. Build headless SFX bootstrapper launching the custom borderless Electron Installer UI
   const nsiScript = `; Headless SFX bootstrapper launching the borderless Electron Installer UI
 Unicode True
 Name "Eorzea Loot Ledger Setup"
@@ -188,18 +228,13 @@ Section "Install"
 SectionEnd
 `;
 
-  fs.mkdirSync(path.dirname(nsiOutPath), { recursive: true });
   fs.writeFileSync(nsiOutPath, nsiScript, 'utf-8');
 
   console.log(`Building custom borderless installer using makensis: ${resolved.bin}`);
-  const isCmd = resolved.bin.toLowerCase().endsWith('.cmd') || resolved.bin.toLowerCase().endsWith('.bat');
   execFileSync(resolved.bin, [nsiOutPath], {
     stdio: 'inherit',
     shell: isCmd,
-    env: {
-      ...process.env,
-      ...(resolved.env || {}),
-    },
+    env: execEnv,
   });
 
   if (!fs.existsSync(installerOutPath)) {
