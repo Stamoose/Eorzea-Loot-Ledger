@@ -2,6 +2,11 @@
 
 **Eorzea Loot Ledger** is a desktop companion utility for *Final Fantasy XIV* (Dawntrail 7.5+) built to take the headache out of multi-retainer inventory management, gear progression, currency exchanges, and relic farming.
 
+## ⚠️ Prerequisites
+
+* **Windows PC with [XIVLauncher](https://goatcorp.github.io/) & Dalamud Enabled:** Live inventory, retainer, glamour dresser, and gear syncing requires running *Final Fantasy XIV* through XIVLauncher with Dalamud active.
+* **Platform Compatibility:** Not compatible with the default Square Enix launcher, macOS, or PlayStation/Xbox consoles (Lodestone character lookup works standalone, while live bag and retainer tracking requires Dalamud).
+
 ## 🌟 Key Highlights
 
 * **🎒 Unified Bag, Armoury & Retainer Inspector:** Search, sort, and filter across your Player Bags, Chocobo Saddlebag, Armoury Chest, Glamour Dresser, Armoire, and up to 9 Retainers (including retainer-equipped gear) with Compact, Grid, and Card views.
