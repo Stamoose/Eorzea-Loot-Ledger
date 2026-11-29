@@ -18,10 +18,10 @@
 
 ## 📦 Quick Start / Installation
 
-1. Go to the [Latest Release](https://github.com/Stamoose/Eorzea-Loot-Ledger/releases/latest) and download **two** files under **Assets**:
+1. Go to the [Latest Release](https://github.com/Stamoose/Eorzea-Loot-Ledger/releases/latest) (see [CHANGELOG.md](./CHANGELOG.md) for release notes) and download **two** files under **Assets**:
    * **Desktop App (pick one):**
-     * `Eorzea-Loot-Ledger-SETUP-Installer-1.3.4.exe` — **Recommended** — includes automatic in-app updates & bundled Dalamud plugin.
-     * `Eorzea-Loot-Ledger-PORTABLE-Standalone-1.3.4.exe` — Single-file portable app (manual updates via GitHub Releases).
+     * `Eorzea-Loot-Ledger-SETUP-Installer-<version>.exe` — **Recommended** — includes automatic in-app updates & bundled Dalamud plugin.
+     * `Eorzea-Loot-Ledger-PORTABLE-Standalone-<version>.exe` — Single-file portable app (manual updates via GitHub Releases).
    * **Dalamud Sync Plugin (required for live sync):**
      * `EorzeaLootLedger-Plugin.zip` — Pre-compiled Dalamud plugin (`EorzeaLootLedger.dll` & `EorzeaLootLedger.json`).
    * *(You can ignore `latest.yml`, `builder-debug.yml`, and the `Source code` archives—those are only used by the built-in auto-updater.)*

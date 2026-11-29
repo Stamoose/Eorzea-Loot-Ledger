@@ -15,7 +15,8 @@
     "build:installer": "node scripts/build-custom-installer.cjs",
     "package:win": "npm run build && electron-builder --win portable dir --publish never && node scripts/build-custom-installer.cjs",
     "package:dir": "npm run build && electron-builder --dir",
-    "package": "npm run package:win"
+    "package": "npm run package:win",
+    "bump": "node scripts/bump-version.cjs"
   },
   "build": {
     "appId": "com.eorzealootledger.app",

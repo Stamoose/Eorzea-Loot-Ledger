@@ -117,6 +117,22 @@ jobs:
       - name: Package Windows Portable .EXE & Unpacked App
         run: npx electron-builder --win portable dir --publish never
 
+      - name: Ensure NSIS (makensis) is Available
+        shell: pwsh
+        run: |
+          $nsisBinDir = "C:\Program Files (x86)\NSIS"
+          if (-not (Get-Command makensis -ErrorAction SilentlyContinue) -and -not (Test-Path "$nsisBinDir\makensis.exe")) {
+            Write-Host "Installing NSIS via Chocolatey..."
+            choco install nsis -y --no-progress
+          }
+          if (Test-Path "$nsisBinDir\makensis.exe") {
+            $nsisBinDir | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          }
+          $chocoBin = "C:\ProgramData\chocolatey\bin"
+          if (Test-Path "$chocoBin\makensis.exe") {
+            $chocoBin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          }
+
       - name: Build Custom Borderless Setup Installer .EXE
         run: node scripts/build-custom-installer.cjs
 
