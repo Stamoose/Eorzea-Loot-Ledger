@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import ReactMarkdown from 'react-markdown';
 import {
   RefreshCw,
   ArrowUpCircle,
@@ -40,14 +41,31 @@ export function UpdateNotificationModal({
   onManualCheck,
 }: UpdateNotificationModalProps) {
   const [now, setNow] = useState<number>(() => Date.now());
+  const [detectedPortable, setDetectedPortable] = useState<boolean>(isPortable);
+
+  useEffect(() => {
+    setDetectedPortable(isPortable);
+  }, [isPortable]);
 
   useEffect(() => {
     if (!isOpen) return;
+    let active = true;
+    if (typeof window !== 'undefined' && window.electronAPI?.isPortable) {
+      window.electronAPI
+        .isPortable()
+        .then((portable) => {
+          if (active) setDetectedPortable(Boolean(portable));
+        })
+        .catch(() => {});
+    }
     setNow(Date.now());
     const timer = window.setInterval(() => {
       setNow(Date.now());
     }, 500);
-    return () => window.clearInterval(timer);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
   }, [isOpen, lastCheckedAt, cooldownUntil, isChecking]);
 
   if (!isOpen) return null;
@@ -60,6 +78,7 @@ export function UpdateNotificationModal({
   const lastCheckedLabel = formatLastCheckedLabel(lastCheckedAt, now);
   const isElectron =
     typeof window !== 'undefined' && Boolean(window.electronAPI?.isElectron);
+  const effectiveIsPortable = isPortable || detectedPortable;
   const githubReleasesUrl =
     releaseInfo?.htmlUrl || 'https://github.com/Stamoose/Eorzea-Loot-Ledger/releases';
 
@@ -123,22 +142,22 @@ export function UpdateNotificationModal({
             <div
               id="update-modal-edition-banner"
               className={`rounded-xl border px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs ${
-                isPortable
+                effectiveIsPortable
                   ? 'border-amber-500/35 bg-amber-950/25 text-amber-200'
                   : 'border-emerald-500/35 bg-emerald-950/20 text-emerald-200'
               }`}
             >
               <div className="min-w-0">
                 <span className="font-bold">
-                  {isPortable ? 'Portable Edition:' : 'Installed Edition:'}
+                  {effectiveIsPortable ? 'Portable Edition:' : 'Installed Edition:'}
                 </span>{' '}
-                <span className={isPortable ? 'text-amber-100/90' : 'text-emerald-100/90'}>
-                  {isPortable
+                <span className={effectiveIsPortable ? 'text-amber-100/90' : 'text-emerald-100/90'}>
+                  {effectiveIsPortable
                     ? 'Portable standalone build — visit GitHub Releases to download updates manually'
                     : 'Automatic in-app updates enabled'}
                 </span>
               </div>
-              {isPortable && (
+              {effectiveIsPortable && (
                 <a
                   id="update-modal-open-releases-btn"
                   href={githubReleasesUrl}
@@ -173,8 +192,89 @@ export function UpdateNotificationModal({
                   <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
                     Release Notes & Highlights
                   </h4>
-                  <div className="max-h-44 overflow-y-auto pr-1 text-xs text-slate-300 leading-relaxed space-y-1 font-sans whitespace-pre-wrap bg-[#06080E]/70 p-3 rounded-lg border border-slate-800/60">
-                    {releaseInfo.releaseNotes || 'No specific release notes provided for this update.'}
+                  <div className="max-h-52 overflow-y-auto pr-2 text-xs text-slate-300 leading-relaxed font-sans bg-[#06080E]/70 p-3.5 rounded-lg border border-slate-800/60 custom-scrollbar">
+                    {releaseInfo.releaseNotes ? (
+                      <ReactMarkdown
+                        components={{
+                          h1: ({ children }) => (
+                            <h5 className="text-sm font-bold text-white mt-2.5 first:mt-0 mb-1.5">
+                              {children}
+                            </h5>
+                          ),
+                          h2: ({ children }) => (
+                            <h5 className="text-[13px] font-bold text-cyan-300 mt-2.5 first:mt-0 mb-1">
+                              {children}
+                            </h5>
+                          ),
+                          h3: ({ children }) => (
+                            <h6 className="text-xs font-bold text-amber-300 mt-2 first:mt-0 mb-1">
+                              {children}
+                            </h6>
+                          ),
+                          h4: ({ children }) => (
+                            <h6 className="text-xs font-semibold text-slate-200 mt-1.5 first:mt-0 mb-1">
+                              {children}
+                            </h6>
+                          ),
+                          p: ({ children }) => (
+                            <p className="text-xs text-slate-300 leading-relaxed mb-2 last:mb-0">
+                              {children}
+                            </p>
+                          ),
+                          strong: ({ children }) => (
+                            <strong className="font-semibold text-white">{children}</strong>
+                          ),
+                          em: ({ children }) => (
+                            <em className="italic text-slate-200">{children}</em>
+                          ),
+                          code: ({ children }) => (
+                            <code className="font-mono text-[11px] px-1.5 py-0.5 rounded bg-cyan-950/70 text-cyan-300 border border-cyan-800/40">
+                              {children}
+                            </code>
+                          ),
+                          pre: ({ children }) => (
+                            <pre className="font-mono text-[11px] bg-[#0B101B] border border-slate-800 rounded-lg p-2.5 overflow-x-auto my-2 text-cyan-200">
+                              {children}
+                            </pre>
+                          ),
+                          ul: ({ children }) => (
+                            <ul className="list-disc pl-4 space-y-1 my-1.5 text-slate-300">
+                              {children}
+                            </ul>
+                          ),
+                          ol: ({ children }) => (
+                            <ol className="list-decimal pl-4 space-y-1 my-1.5 text-slate-300">
+                              {children}
+                            </ol>
+                          ),
+                          li: ({ children }) => (
+                            <li className="leading-relaxed marker:text-cyan-400">{children}</li>
+                          ),
+                          a: ({ href, children }) => (
+                            <a
+                              href={href}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-cyan-400 hover:text-cyan-300 underline underline-offset-2"
+                            >
+                              {children}
+                            </a>
+                          ),
+                          blockquote: ({ children }) => (
+                            <blockquote className="border-l-2 border-cyan-500/50 pl-3 text-slate-400 italic my-2">
+                              {children}
+                            </blockquote>
+                          ),
+                          hr: () => <hr className="border-slate-800 my-2.5" />,
+                        }}
+                      >
+                        {releaseInfo.releaseNotes.replace(/\r\n/g, '\n').trim()}
+                      </ReactMarkdown>
+                    ) : (
+                      <p className="text-slate-400">
+                        No specific release notes provided for this update.
+                      </p>
+                    )}
                   </div>
                 </div>
               </div>

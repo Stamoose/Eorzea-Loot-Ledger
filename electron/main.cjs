@@ -2053,7 +2053,43 @@ function getAppVersion() {
 }
 
 function isPortableBuild() {
-  return Boolean(process.env.PORTABLE_EXECUTABLE_DIR);
+  if (process.env.PORTABLE_EXECUTABLE_DIR || process.env.PORTABLE_EXECUTABLE_FILE) {
+    return true;
+  }
+  if (!app.isPackaged) {
+    return false;
+  }
+  try {
+    const execDir = path.dirname(process.execPath);
+    const execDirLower = execDir.toLowerCase();
+    const exeNameLower = path.basename(process.execPath).toLowerCase();
+    const tempDirLower = app.getPath('temp').toLowerCase();
+
+    if (
+      exeNameLower.includes('portable') ||
+      (tempDirLower && execDirLower.startsWith(tempDirLower))
+    ) {
+      return true;
+    }
+
+    const hasAppUpdateYml = fs.existsSync(
+      path.join(process.resourcesPath || execDir, 'app-update.yml')
+    );
+    const hasUninstaller = fs.existsSync(
+      path.join(execDir, 'Uninstall Eorzea Loot Ledger.exe')
+    );
+    if (hasAppUpdateYml || hasUninstaller) {
+      return false;
+    }
+
+    const isStandardInstallPath =
+      execDirLower.includes('\\program files') ||
+      execDirLower.includes('\\appdata\\local\\programs');
+    if (!isStandardInstallPath) {
+      return true;
+    }
+  } catch {}
+  return false;
 }
 
 function loadDesktopConfig() {

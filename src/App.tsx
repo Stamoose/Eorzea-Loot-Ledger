@@ -3486,7 +3486,10 @@ export default function App() {
                         Quick Setup
                       </h2>
                       <p className="text-xs text-slate-300 mt-0.5 leading-relaxed">
-                        Connect live in-game inventory sync or link your Lodestone profile to populate your bags, retainers, and equipped gear.
+                        Connect live in-game inventory sync or link your Lodestone profile to populate your bags, retainers, and equipped gear.{' '}
+                        <span className="text-cyan-300 font-medium">
+                          Requires FFXIV running via XIVLauncher with Dalamud enabled.
+                        </span>
                       </p>
                     </div>
                   </div>

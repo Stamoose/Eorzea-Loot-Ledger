@@ -259,6 +259,21 @@ export const LiveRelayModal: React.FC<LiveRelayModalProps> = ({
 
         {/* Modal Body */}
         <div className="p-4 sm:p-6 space-y-4 overflow-y-auto flex-1 custom-scrollbar text-xs">
+          <div
+            id="relay-dalamud-prerequisite-note"
+            className={`px-3.5 py-2.5 rounded-xl border flex items-center gap-2.5 ${
+              isDarkMode
+                ? 'bg-cyan-950/30 border-cyan-500/30 text-cyan-100'
+                : 'bg-cyan-50 border-cyan-200 text-cyan-950'
+            }`}
+          >
+            <AlertTriangle className={`w-4 h-4 shrink-0 ${isDarkMode ? 'text-cyan-400' : 'text-cyan-600'}`} />
+            <p className="text-xs leading-relaxed">
+              <strong className={isDarkMode ? 'text-cyan-300' : 'text-cyan-800'}>Prerequisite:</strong>{' '}
+              Requires FFXIV running via <strong className={isDarkMode ? 'text-white' : 'text-slate-900'}>XIVLauncher</strong> with <strong className={isDarkMode ? 'text-white' : 'text-slate-900'}>Dalamud</strong> enabled.
+            </p>
+          </div>
+
           {/* Outdated Plugin Warning Banner */}
           {isPluginOutdated && (
             <div

@@ -16,6 +16,11 @@
 * **📈 Universalis Market Board Integration:** Real-time world and data center pricing, vendor comparisons, and safe-to-discard indicators to help you decide what to sell, desynth, or turn in for Grand Company seals.
 * **⚡ Zero-Command Live Dalamud Sync:** Hands-free local loopback sync (`127.0.0.1:48921`) via the companion Dalamud plugin—no slash commands or manual exports required.
 
+## ⚠️ Prerequisites
+
+* **Windows PC with [XIVLauncher](https://goatcorp.github.io/) & Dalamud enabled** is required to read live inventory, armoury chest, saddlebag, retainer, glamour dresser, and armoire data.
+* **Not compatible with the default Square Enix FFXIV launcher, macOS, or PlayStation/Xbox consoles** (Lodestone character lookup works standalone, but live bag and retainer tracking requires Dalamud).
+
 ## 📦 Quick Start / Installation
 
 1. Go to the [Latest Release](https://github.com/Stamoose/Eorzea-Loot-Ledger/releases/latest) and download **two** files under **Assets**:
