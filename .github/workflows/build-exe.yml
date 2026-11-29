@@ -62,23 +62,39 @@ jobs:
         continue-on-error: true
         shell: pwsh
         run: |
+          if (Test-Path "dist-plugin") { Remove-Item -Path "dist-plugin" -Recurse -Force }
           New-Item -ItemType Directory -Force -Path release | Out-Null
           New-Item -ItemType Directory -Force -Path dist-plugin | Out-Null
           New-Item -ItemType Directory -Force -Path public | Out-Null
           try {
             dotnet restore dalamud-plugin/EorzeaLootLedger.csproj
             dotnet build dalamud-plugin/EorzeaLootLedger.csproj --configuration Release --no-restore
-            if (Test-Path "dalamud-plugin/bin/x64/Release") {
-              Copy-Item -Path "dalamud-plugin/bin/x64/Release/*" -Destination "dist-plugin/" -Recurse -Force -Exclude "*.pdb"
+            $buildOut = if (Test-Path "dalamud-plugin/bin/x64/Release") {
+              "dalamud-plugin/bin/x64/Release"
             } elseif (Test-Path "dalamud-plugin/bin/Release") {
-              Copy-Item -Path "dalamud-plugin/bin/Release/*" -Destination "dist-plugin/" -Recurse -Force -Exclude "*.pdb"
+              "dalamud-plugin/bin/Release"
+            } else {
+              throw "Dalamud plugin build output directory not found."
+            }
+            foreach ($fileName in @("EorzeaLootLedger.dll", "EorzeaLootLedger.deps.json")) {
+              $src = Join-Path $buildOut $fileName
+              if (Test-Path $src) {
+                Copy-Item -Path $src -Destination "dist-plugin/" -Force
+              }
             }
             Copy-Item -Path "dalamud-plugin/EorzeaLootLedger.json" -Destination "dist-plugin/" -Force
-            Compress-Archive -Path "dist-plugin/*" -DestinationPath "release/EorzeaLootLedger-Plugin.zip" -Force
+            $zipFiles = Get-ChildItem -Path "dist-plugin" -File | Where-Object {
+              $_.Name -in @("EorzeaLootLedger.dll", "EorzeaLootLedger.json", "EorzeaLootLedger.deps.json")
+            } | Select-Object -ExpandProperty FullName
+            if (-not $zipFiles) {
+              throw "No root plugin files found to package."
+            }
+            Compress-Archive -Path $zipFiles -DestinationPath "release/EorzeaLootLedger-Plugin.zip" -Force
             Copy-Item -Path "release/EorzeaLootLedger-Plugin.zip" -Destination "public/EorzeaLootLedger-Plugin.zip" -Force
-            Write-Host "Pre-compiled Dalamud plugin packaged successfully into release/ and public/."
+            Write-Host "Pre-compiled Dalamud plugin packaged successfully into release/ and public/:"
+            Get-ChildItem -Path "dist-plugin" -File | Select-Object Name, Length
           } catch {
-            Write-Warning "Dalamud plugin build bypassed."
+            Write-Warning "Dalamud plugin build bypassed: $_"
           }
           exit 0
 

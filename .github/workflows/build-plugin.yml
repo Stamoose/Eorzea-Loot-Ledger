@@ -57,14 +57,29 @@ jobs:
       - name: Package Artifacts
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path dist
-          if (Test-Path "dalamud-plugin/bin/x64/Release") {
-            Copy-Item -Path "dalamud-plugin/bin/x64/Release/*" -Destination "dist/" -Recurse -Force -Exclude "*.pdb"
+          if (Test-Path "dist") { Remove-Item -Path "dist" -Recurse -Force }
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          $buildOut = if (Test-Path "dalamud-plugin/bin/x64/Release") {
+            "dalamud-plugin/bin/x64/Release"
           } elseif (Test-Path "dalamud-plugin/bin/Release") {
-            Copy-Item -Path "dalamud-plugin/bin/Release/*" -Destination "dist/" -Recurse -Force -Exclude "*.pdb"
+            "dalamud-plugin/bin/Release"
+          } else {
+            throw "Dalamud plugin build output directory not found."
+          }
+          foreach ($fileName in @("EorzeaLootLedger.dll", "EorzeaLootLedger.deps.json")) {
+            $src = Join-Path $buildOut $fileName
+            if (Test-Path $src) {
+              Copy-Item -Path $src -Destination "dist/" -Force
+            }
           }
           Copy-Item -Path "dalamud-plugin/EorzeaLootLedger.json" -Destination "dist/" -Force
-          Compress-Archive -Path "dist/*" -DestinationPath "EorzeaLootLedger-Plugin.zip" -Force
+          $zipFiles = Get-ChildItem -Path "dist" -File | Where-Object {
+            $_.Name -in @("EorzeaLootLedger.dll", "EorzeaLootLedger.json", "EorzeaLootLedger.deps.json")
+          } | Select-Object -ExpandProperty FullName
+          if (-not $zipFiles) {
+            throw "No root plugin files found to package."
+          }
+          Compress-Archive -Path $zipFiles -DestinationPath "EorzeaLootLedger-Plugin.zip" -Force
 
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
