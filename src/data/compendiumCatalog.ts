@@ -622,8 +622,7 @@ export const COMPENDIUM_DUTIES: CompendiumDutySummary[] = [
     itemLevel: 615,
     summaryKeys: [
       { name: 'Sponge Silkie', itemId: 38451, kind: 'rare', isConsumable: true },
-      { name: 'Silkie Whistle', kind: 'rare', isConsumable: true },
-      { name: 'Rose-colored Glasses', kind: 'rare', isConsumable: true },
+      { name: 'Silkie Whistle', itemId: 38462, kind: 'rare', isConsumable: true },
     ],
   },
   {
@@ -635,7 +634,8 @@ export const COMPENDIUM_DUTIES: CompendiumDutySummary[] = [
     patch: '6.45',
     itemLevel: 645,
     summaryKeys: [
-      { name: 'Shishioji Whistle', kind: 'rare', isConsumable: true },
+      { name: 'Rose-colored Glasses', itemId: 40364, kind: 'rare', isConsumable: true },
+      { name: 'Shishioji Whistle', itemId: 40388, kind: 'rare', isConsumable: true },
       { name: "Mount Rokkon Framer's Kit", itemId: 40509, kind: 'rare', isConsumable: true },
     ],
   },
@@ -648,8 +648,8 @@ export const COMPENDIUM_DUTIES: CompendiumDutySummary[] = [
     patch: '6.51',
     itemLevel: 655,
     summaryKeys: [
-      { name: 'Black-bordered Spectacles', kind: 'rare', isConsumable: true },
-      { name: 'Quetzalcoatl Whistle', kind: 'rare', isConsumable: true },
+      { name: 'Black-bordered Spectacles', itemId: 37487, kind: 'rare', isConsumable: true },
+      { name: 'Quetzalcoatl Whistle', itemId: 41495, kind: 'rare', isConsumable: true },
     ],
   },
 

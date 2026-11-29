@@ -217,6 +217,7 @@ export interface LodestoneCharacter {
     iconCode?: string;
   };
   title?: string;
+  activeTitleId?: number;
   freeCompany?: string;
   companyTag?: string;
   grandCompany?: string;

@@ -227,11 +227,14 @@ function computeSnapshotPayloadFingerprint(payloadData: any): string {
 
   const rawUnlockIds = payloadData.unlockedItemIds || payloadData.UnlockedItemIds;
   const rawMountIds = payloadData.unlockedMountIds || payloadData.unlockedMounts || payloadData.UnlockedMounts;
+  const rawTitleIds = payloadData.unlockedTitleIds || payloadData.UnlockedTitleIds || payloadData.data?.unlockedTitleIds;
+  const rawActiveTitleId = payloadData.activeTitleId ?? payloadData.ActiveTitleId ?? payloadData.data?.activeTitleId ?? '';
   const unlockCount =
     (Array.isArray(rawUnlockIds) ? rawUnlockIds.length : 0) +
-    (Array.isArray(rawMountIds) ? rawMountIds.length : 0);
+    (Array.isArray(rawMountIds) ? rawMountIds.length : 0) +
+    (Array.isArray(rawTitleIds) ? rawTitleIds.length : 0);
 
-  return `${items.length}:${eqCount}:${unlockCount}:${h1.toString(16)}:${h2.toString(16)}`;
+  return `${items.length}:${eqCount}:${unlockCount}:${rawActiveTitleId}:${h1.toString(16)}:${h2.toString(16)}`;
 }
 
 function areEquippedGearMapsEquivalent(
@@ -304,6 +307,10 @@ export default function App() {
             unlockedMountIds: Array.isArray(parsed.unlockedMountIds)
               ? parsed.unlockedMountIds.map(Number).filter((n: number) => Number.isFinite(n) && n > 0)
               : [],
+            unlockedTitleIds: Array.isArray(parsed.unlockedTitleIds)
+              ? parsed.unlockedTitleIds.map(Number).filter((n: number) => Number.isFinite(n) && n > 0)
+              : [],
+            activeTitleId: typeof parsed.activeTitleId === 'number' ? parsed.activeTitleId : undefined,
             characterName: typeof parsed.characterName === 'string' ? parsed.characterName : undefined,
             world: typeof parsed.world === 'string' ? parsed.world : undefined,
             updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : undefined,
@@ -311,7 +318,7 @@ export default function App() {
         }
       }
     } catch {}
-    return { unlockedItemIds: [], unlockedItemNames: [], unlockedMountIds: [] };
+    return { unlockedItemIds: [], unlockedItemNames: [], unlockedMountIds: [], unlockedTitleIds: [] };
   });
 
   const applyIncomingUnlockSnapshot = useCallback((payloadData: any) => {
@@ -330,7 +337,30 @@ export default function App() {
       payloadData.UnlockedMounts ||
       payloadData.data?.unlockedMountIds ||
       payloadData.data?.unlockedMounts;
-    if (!Array.isArray(rawIds) && !Array.isArray(rawNames) && !Array.isArray(rawMountIds)) return;
+    const rawTitleIds =
+      payloadData.unlockedTitleIds ||
+      payloadData.UnlockedTitleIds ||
+      payloadData.data?.unlockedTitleIds;
+    const rawActiveTitleId =
+      payloadData.activeTitleId ??
+      payloadData.ActiveTitleId ??
+      payloadData.data?.activeTitleId;
+
+    const hasIncomingActiveTitle =
+      rawActiveTitleId !== undefined &&
+      rawActiveTitleId !== null &&
+      Number.isFinite(Number(rawActiveTitleId)) &&
+      Number(rawActiveTitleId) >= 0;
+
+    if (
+      !Array.isArray(rawIds) &&
+      !Array.isArray(rawNames) &&
+      !Array.isArray(rawMountIds) &&
+      !Array.isArray(rawTitleIds) &&
+      !hasIncomingActiveTitle
+    ) {
+      return;
+    }
 
     const incomingIds = Array.isArray(rawIds)
       ? Array.from(new Set(rawIds.map((id: any) => Number(id)).filter((id: number) => Number.isFinite(id) && id > 0)))
@@ -341,8 +371,20 @@ export default function App() {
     const incomingMountIds = Array.isArray(rawMountIds)
       ? Array.from(new Set(rawMountIds.map((id: any) => Number(id)).filter((id: number) => Number.isFinite(id) && id > 0)))
       : [];
+    const incomingTitleIds = Array.isArray(rawTitleIds)
+      ? Array.from(new Set(rawTitleIds.map((id: any) => Number(id)).filter((id: number) => Number.isFinite(id) && id > 0)))
+      : [];
+    const incomingActiveTitleId = hasIncomingActiveTitle ? Math.floor(Number(rawActiveTitleId)) : undefined;
 
-    if (incomingIds.length === 0 && incomingNames.length === 0 && incomingMountIds.length === 0) return;
+    if (
+      incomingIds.length === 0 &&
+      incomingNames.length === 0 &&
+      incomingMountIds.length === 0 &&
+      incomingTitleIds.length === 0 &&
+      incomingActiveTitleId === undefined
+    ) {
+      return;
+    }
 
     const charName = typeof (payloadData.character || payloadData.Character) === 'string'
       ? String(payloadData.character || payloadData.Character).trim()
@@ -365,13 +407,26 @@ export default function App() {
       const nextMountIds = sameChar
         ? Array.from(new Set([...prevMountIds, ...incomingMountIds])).sort((a, b) => a - b)
         : incomingMountIds.sort((a, b) => a - b);
+      const prevTitleIds = prev.unlockedTitleIds || [];
+      const nextTitleIds = sameChar
+        ? Array.from(new Set([...prevTitleIds, ...incomingTitleIds])).sort((a, b) => a - b)
+        : incomingTitleIds.sort((a, b) => a - b);
+      const nextActiveTitleId =
+        incomingActiveTitleId !== undefined
+          ? incomingActiveTitleId
+          : sameChar
+          ? prev.activeTitleId
+          : undefined;
 
       if (
         nextIds.length === prev.unlockedItemIds.length &&
         nextNames.length === prev.unlockedItemNames.length &&
         nextMountIds.length === prevMountIds.length &&
+        nextTitleIds.length === prevTitleIds.length &&
+        nextActiveTitleId === prev.activeTitleId &&
         nextIds.every((id, idx) => prev.unlockedItemIds[idx] === id) &&
-        nextMountIds.every((id, idx) => prevMountIds[idx] === id)
+        nextMountIds.every((id, idx) => prevMountIds[idx] === id) &&
+        nextTitleIds.every((id, idx) => prevTitleIds[idx] === id)
       ) {
         return prev;
       }
@@ -380,6 +435,8 @@ export default function App() {
         unlockedItemIds: nextIds,
         unlockedItemNames: nextNames,
         unlockedMountIds: nextMountIds,
+        unlockedTitleIds: nextTitleIds,
+        activeTitleId: nextActiveTitleId,
         characterName: charName || prev.characterName,
         world: worldName || prev.world,
         updatedAt: Date.now(),
@@ -414,10 +471,18 @@ export default function App() {
           parsed.freeCompany = '';
         }
         if (
+          parsed.activeTitleId === 0 ||
           parsed.title === 'Lodestone Verified Adventurer' ||
           parsed.title === 'Lodestone verified adventurer' ||
           parsed.title === 'Eorzean Adventurer' ||
-          parsed.title === 'The Final Witness'
+          parsed.title === 'The Final Witness' ||
+          (parsed.title &&
+            ((parsed.freeCompany &&
+              String(parsed.title).trim().toLowerCase() ===
+                String(parsed.freeCompany).trim().toLowerCase()) ||
+              (parsed.companyTag &&
+                String(parsed.title).trim().toLowerCase() ===
+                  String(parsed.companyTag).trim().toLowerCase())))
         ) {
           parsed.title = '';
         }
@@ -1217,6 +1282,15 @@ export default function App() {
     const worldName = payloadData.world || payloadData.World || payloadData.server || payloadData.Server || payloadData.worldName || payloadData.WorldName;
     const dcName = payloadData.datacenter || payloadData.Datacenter || payloadData.dc || payloadData.DC;
     const titleName = payloadData.title || payloadData.Title || payloadData.titleName;
+    const rawIncomingActiveTitleId =
+      payloadData.activeTitleId ?? payloadData.ActiveTitleId ?? payloadData.data?.activeTitleId;
+    const incomingActiveTitleId =
+      rawIncomingActiveTitleId !== undefined &&
+      rawIncomingActiveTitleId !== null &&
+      Number.isFinite(Number(rawIncomingActiveTitleId)) &&
+      Number(rawIncomingActiveTitleId) >= 0
+        ? Math.floor(Number(rawIncomingActiveTitleId))
+        : undefined;
     const fcName = payloadData.freeCompany || payloadData.FreeCompany || payloadData.fc || payloadData.guild;
     const companyTag = payloadData.companyTag || payloadData.CompanyTag || payloadData.freeCompanyTag;
     const jobName = payloadData.job || payloadData.Job || payloadData.jobName;
@@ -1826,7 +1900,27 @@ export default function App() {
         );
         const resolvedServer = nextServer || (isDifferentCharacter ? '' : prev.server);
         const nextDc = dcName || (isDifferentCharacter ? '' : prev.datacenter);
-        const nextTitle = titleName !== undefined ? String(titleName || '').trim() : (isDifferentCharacter ? '' : prev.title);
+        const rawIncomingTitle = typeof titleName === 'string' ? titleName.trim() : '';
+        const trimmedIncomingTitle =
+          rawIncomingTitle &&
+          (!cleanFcName || rawIncomingTitle.toLowerCase() !== cleanFcName.toLowerCase()) &&
+          (!cleanCompanyTag || rawIncomingTitle.toLowerCase() !== cleanCompanyTag.toLowerCase())
+            ? rawIncomingTitle
+            : '';
+        const nextTitle =
+          incomingActiveTitleId === 0
+            ? ''
+            : trimmedIncomingTitle
+            ? trimmedIncomingTitle
+            : isDifferentCharacter
+            ? ''
+            : prev.title;
+        const nextActiveTitleId =
+          incomingActiveTitleId !== undefined
+            ? incomingActiveTitleId
+            : isDifferentCharacter
+            ? undefined
+            : prev.activeTitleId;
         const nextFc = cleanFcName ?? (isDifferentCharacter ? '' : prev.freeCompany);
         const nextTag = cleanCompanyTag ?? cleanFcName ?? (isDifferentCharacter ? '' : prev.companyTag);
         const rawJobCandidate = (!isStaleSolarPayload && jobName) ? jobName : (isDifferentCharacter ? '' : (prev.activeJob?.name || ''));
@@ -1847,6 +1941,7 @@ export default function App() {
           prev.server === resolvedServer &&
           prev.datacenter === nextDc &&
           prev.title === nextTitle &&
+          prev.activeTitleId === nextActiveTitleId &&
           prev.freeCompany === nextFc &&
           prev.companyTag === nextTag &&
           prev.activeJob?.name === nextJobName &&
@@ -1865,6 +1960,7 @@ export default function App() {
           avatar: isDifferentCharacter ? '' : prev.avatar,
           portrait: isDifferentCharacter ? '' : prev.portrait,
           title: nextTitle,
+          activeTitleId: nextActiveTitleId,
           freeCompany: nextFc,
           companyTag: nextTag,
           grandCompany: isDifferentCharacter ? '' : prev.grandCompany,
@@ -3407,11 +3503,6 @@ export default function App() {
         isDarkMode ? 'bg-[#06080E] text-slate-100' : 'bg-[#F8FAFC] text-slate-900'
       }`}
     >
-      {/* Dynamic Thematic FFXIV Atmospheric Backdrop in Dark Mode (Custom Art per Page) */}
-      {activeTab !== 'gear' && (
-        <AtmosphericBackdrop activeTab={activeTab} isDarkMode={isDarkMode} opacity={40} />
-      )}
-
       {/* Unified Static Application Header, Character Status & Window Controls */}
       <Header
         character={character}
@@ -3436,199 +3527,210 @@ export default function App() {
           onSelectLocation={setSelectedLocation}
           onQuickJumpSlot={handleQuickJumpSlot}
           onSelectItem={handleSelectInspectItem}
-          appVersion={appVersion}
         />
 
-        {/* Main Container Body */}
+        {/* Main Container Body (strictly right of SideNav; backgrounds center within this pane) */}
         <main
-          className={
-            activeTab === 'gear'
-              ? 'flex-1 min-w-0 relative z-10 pb-12'
-              : 'flex-1 min-w-0 w-full max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-7 py-5 pb-14 relative z-10'
-          }
+          className={`flex-1 min-w-0 relative z-10 overflow-x-clip ${
+            isDarkMode && (activeTab === 'gear' || activeTab === 'compendium')
+              ? 'bg-[#0c1118]'
+              : ''
+          }`}
         >
-        {activeTab === 'gear' && (
-          <AtmosphericBackdrop activeTab="gear" isDarkMode={isDarkMode} opacity={40} scoped />
-        )}
+          {/* Dynamic Thematic FFXIV Atmospheric Backdrop scoped strictly to <main> */}
+          {activeTab !== 'gear' && (
+            <AtmosphericBackdrop activeTab={activeTab} isDarkMode={isDarkMode} opacity={40} scoped />
+          )}
 
-        {(() => {
-          const hasSyncedItems = inventory.length > 0;
-          const hasLinkedCharacter = Boolean(
-            (character?.id && character.id.trim()) ||
-              (character?.name && character.name.trim())
-          );
-          if (isQuickSetupDismissed || hasSyncedItems || hasLinkedCharacter) {
-            return null;
-          }
+          {(() => {
+            const hasSyncedItems = inventory.length > 0;
+            const hasLinkedCharacter = Boolean(
+              (character?.id && character.id.trim()) ||
+                (character?.name && character.name.trim())
+            );
+            const showQuickSetup = !(isQuickSetupDismissed || hasSyncedItems || hasLinkedCharacter);
 
-          const handleDismissQuickSetup = () => {
-            setIsQuickSetupDismissed(true);
-            safeSetItem('ffxiv_quick_setup_dismissed', '1');
-          };
+            const handleDismissQuickSetup = () => {
+              setIsQuickSetupDismissed(true);
+              safeSetItem('ffxiv_quick_setup_dismissed', '1');
+            };
 
-          return (
-            <div
-              id="quick-setup-onboarding-banner"
-              className={
-                activeTab === 'gear'
-                  ? 'max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-7 pt-5 pb-2 relative z-10'
-                  : 'mb-5 relative z-10'
-              }
-            >
-              <div className="relative rounded-2xl border border-cyan-500/35 bg-gradient-to-r from-[#0B1220]/95 via-[#0B101D]/95 to-[#141722]/95 px-4 py-3.5 sm:px-5 sm:py-4 shadow-[0_10px_30px_rgba(0,0,0,0.45)] backdrop-blur-md">
-                <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3.5 pr-8 lg:pr-0">
-                  <div className="flex items-start sm:items-center gap-3 min-w-0">
-                    <div className="w-9 h-9 rounded-xl bg-cyan-500/15 border border-cyan-400/40 flex items-center justify-center shrink-0 text-cyan-300 shadow-[0_0_12px_rgba(34,211,238,0.2)]">
-                      <Sparkles className="w-4 h-4" />
+            const quickSetupBanner = showQuickSetup ? (
+              <div
+                id="quick-setup-onboarding-banner"
+                className={
+                  activeTab === 'gear'
+                    ? 'max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-7 pt-5 pb-2 relative z-20'
+                    : 'mb-5 relative z-10'
+                }
+              >
+                <div className="relative rounded-2xl border border-cyan-500/35 bg-gradient-to-r from-[#0B1220]/95 via-[#0B101D]/95 to-[#141722]/95 px-4 py-3.5 sm:px-5 sm:py-4 shadow-[0_10px_30px_rgba(0,0,0,0.45)] backdrop-blur-md">
+                  <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3.5 pr-8 lg:pr-0">
+                    <div className="flex items-start sm:items-center gap-3 min-w-0">
+                      <div className="w-9 h-9 rounded-xl bg-cyan-500/15 border border-cyan-400/40 flex items-center justify-center shrink-0 text-cyan-300 shadow-[0_0_12px_rgba(34,211,238,0.2)]">
+                        <Sparkles className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <h2 className="text-sm font-bold text-white tracking-wide">
+                          Quick Setup
+                        </h2>
+                        <p className="text-xs text-slate-300 mt-0.5 leading-relaxed">
+                          Connect live in-game inventory sync or link your Lodestone profile to populate your bags, retainers, and equipped gear.{' '}
+                          <span className="text-cyan-300 font-medium">
+                            Requires FFXIV running via XIVLauncher with Dalamud enabled.
+                          </span>
+                        </p>
+                      </div>
                     </div>
-                    <div className="min-w-0">
-                      <h2 className="text-sm font-bold text-white tracking-wide">
-                        Quick Setup
-                      </h2>
-                      <p className="text-xs text-slate-300 mt-0.5 leading-relaxed">
-                        Connect live in-game inventory sync or link your Lodestone profile to populate your bags, retainers, and equipped gear.{' '}
-                        <span className="text-cyan-300 font-medium">
-                          Requires FFXIV running via XIVLauncher with Dalamud enabled.
-                        </span>
-                      </p>
+
+                    <div className="flex flex-wrap items-center gap-2.5 shrink-0 lg:mr-7">
+                      <button
+                        id="quick-setup-relay-btn"
+                        type="button"
+                        onClick={() => setIsLiveRelayOpen(true)}
+                        className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-200 border border-cyan-400/50 hover:border-cyan-300 transition-all shadow-[0_0_14px_rgba(34,211,238,0.18)] cursor-pointer"
+                      >
+                        <Radio className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
+                        <span>Step 1: Connect Dalamud Relay</span>
+                      </button>
+                      <button
+                        id="quick-setup-lodestone-btn"
+                        type="button"
+                        onClick={() => setIsSyncModalOpen(true)}
+                        className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold bg-amber-500/15 hover:bg-amber-500/25 text-amber-200 border border-amber-400/50 hover:border-amber-300 transition-all shadow-[0_0_14px_rgba(245,158,11,0.16)] cursor-pointer"
+                      >
+                        <UserCheck className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                        <span>Step 2: Link Lodestone Character</span>
+                      </button>
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2.5 shrink-0 lg:mr-7">
-                    <button
-                      id="quick-setup-relay-btn"
-                      type="button"
-                      onClick={() => setIsLiveRelayOpen(true)}
-                      className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-200 border border-cyan-400/50 hover:border-cyan-300 transition-all shadow-[0_0_14px_rgba(34,211,238,0.18)] cursor-pointer"
-                    >
-                      <Radio className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
-                      <span>Step 1: Connect Dalamud Relay</span>
-                    </button>
-                    <button
-                      id="quick-setup-lodestone-btn"
-                      type="button"
-                      onClick={() => setIsSyncModalOpen(true)}
-                      className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold bg-amber-500/15 hover:bg-amber-500/25 text-amber-200 border border-amber-400/50 hover:border-amber-300 transition-all shadow-[0_0_14px_rgba(245,158,11,0.16)] cursor-pointer"
-                    >
-                      <UserCheck className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-                      <span>Step 2: Link Lodestone Character</span>
-                    </button>
-                  </div>
+                  <button
+                    id="quick-setup-dismiss-btn"
+                    type="button"
+                    onClick={handleDismissQuickSetup}
+                    aria-label="Dismiss Quick Setup banner"
+                    title="Dismiss Quick Setup"
+                    className="absolute top-3 right-3 p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            ) : null;
+
+            return (
+              <>
+                {activeTab === 'gear' && quickSetupBanner}
+
+                <div className={activeTab === 'gear' ? 'block relative z-10' : 'hidden'}>
+                  <CharacterGearView
+                    character={character}
+                    inventory={inventory}
+                    isDarkMode={isDarkMode}
+                    isActive={activeTab === 'gear'}
+                    onUpdateCharacter={setCharacter}
+                    onSelectItem={handleSelectInspectItem}
+                    onNavigateToTab={(tab) => setActiveTab(tab)}
+                    onOpenLodestoneSyncModal={() => setIsSyncModalOpen(true)}
+                  />
                 </div>
 
-                <button
-                  id="quick-setup-dismiss-btn"
-                  type="button"
-                  onClick={handleDismissQuickSetup}
-                  aria-label="Dismiss Quick Setup banner"
-                  title="Dismiss Quick Setup"
-                  className="absolute top-3 right-3 p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-          );
-        })()}
+                {activeTab !== 'gear' && (
+                  <div className="relative z-10 w-full max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-7 py-5 pb-14">
+                    {quickSetupBanner}
 
-        {activeTab === 'inventory' && (
-          <InventoryView
-            inventory={inventory}
-            selectedLocation={selectedLocation}
-            onSelectLocation={setSelectedLocation}
-            quickJumpRequest={quickJumpRequest}
-            onSelectItem={handleSelectInspectItem}
-            onUpdateSlotQuantity={handleUpdateSlotQuantity}
-            onSetSlotQuantity={handleSetSlotQuantity}
-            onMoveLocation={handleMoveLocation}
-            onDeleteSlot={handleDeleteSlot}
-            onOpenLiveRelay={handleOpenLiveRelay}
-            onForcePullSnapshot={fetchLatestServerSnapshot}
-            onEnrichAndFixAll={handleEnrichAndFixAll}
-            onPasteClipboard={handlePasteFromClipboardStable}
-            onImportRawText={handleImportRawInventoryStable}
-            onApplyMarketPrices={handleApplyMarketPrices}
-            worldName={character.server || ''}
-            relayStatus={relayStatus}
-            isDarkMode={isDarkMode}
-          />
-        )}
+                    {activeTab === 'inventory' && (
+                      <InventoryView
+                        inventory={inventory}
+                        selectedLocation={selectedLocation}
+                        onSelectLocation={setSelectedLocation}
+                        quickJumpRequest={quickJumpRequest}
+                        onSelectItem={handleSelectInspectItem}
+                        onUpdateSlotQuantity={handleUpdateSlotQuantity}
+                        onSetSlotQuantity={handleSetSlotQuantity}
+                        onMoveLocation={handleMoveLocation}
+                        onDeleteSlot={handleDeleteSlot}
+                        onOpenLiveRelay={handleOpenLiveRelay}
+                        onForcePullSnapshot={fetchLatestServerSnapshot}
+                        onEnrichAndFixAll={handleEnrichAndFixAll}
+                        onPasteClipboard={handlePasteFromClipboardStable}
+                        onImportRawText={handleImportRawInventoryStable}
+                        onApplyMarketPrices={handleApplyMarketPrices}
+                        worldName={character.server || ''}
+                        relayStatus={relayStatus}
+                        isDarkMode={isDarkMode}
+                      />
+                    )}
 
-        <div className={activeTab === 'gear' ? 'block relative z-10' : 'hidden'}>
-          <CharacterGearView
-            character={character}
-            inventory={inventory}
-            isDarkMode={isDarkMode}
-            isActive={activeTab === 'gear'}
-            onUpdateCharacter={setCharacter}
-            onSelectItem={handleSelectInspectItem}
-            onNavigateToTab={(tab) => setActiveTab(tab)}
-            onOpenLodestoneSyncModal={() => setIsSyncModalOpen(true)}
-          />
-        </div>
+                    {activeTab === 'relic_planner' && (
+                      <RelicAndQuestPlanner
+                        inventory={inventory}
+                        onSelectItem={(item, slot) => setSelectedInspectItem({ item, slot: slot || null })}
+                        isDarkMode={isDarkMode}
+                      />
+                    )}
 
-        {activeTab === 'relic_planner' && (
-          <RelicAndQuestPlanner
-            inventory={inventory}
-            onSelectItem={(item, slot) => setSelectedInspectItem({ item, slot: slot || null })}
-            isDarkMode={isDarkMode}
-          />
-        )}
+                    {activeTab === 'raid_gear' && (
+                      <RaidGearTracker
+                        inventory={inventory}
+                        equippedItems={Object.values(character.equippedGear || {})}
+                        onSelectItem={(item, slot) => setSelectedInspectItem({ item, slot: slot || null })}
+                        isDarkMode={isDarkMode}
+                      />
+                    )}
 
-        {activeTab === 'raid_gear' && (
-          <RaidGearTracker
-            inventory={inventory}
-            equippedItems={Object.values(character.equippedGear || {})}
-            onSelectItem={(item, slot) => setSelectedInspectItem({ item, slot: slot || null })}
-            isDarkMode={isDarkMode}
-          />
-        )}
+                    {activeTab === 'encyclopedia' && (
+                      <EncyclopediaView
+                        inventory={inventory}
+                        equippedItems={Object.values(character.equippedGear || {})}
+                        syncedCurrencies={syncedCurrencies}
+                        syncedUnlocks={syncedUnlocks}
+                        onSelectItem={(item, slot) => setSelectedInspectItem({ item, slot: slot || null })}
+                        isDarkMode={isDarkMode}
+                      />
+                    )}
 
-        {activeTab === 'encyclopedia' && (
-          <EncyclopediaView
-            inventory={inventory}
-            equippedItems={Object.values(character.equippedGear || {})}
-            syncedCurrencies={syncedCurrencies}
-            syncedUnlocks={syncedUnlocks}
-            onSelectItem={(item, slot) => setSelectedInspectItem({ item, slot: slot || null })}
-            isDarkMode={isDarkMode}
-          />
-        )}
+                    {activeTab === 'compendium' && (
+                      <CompendiumView
+                        inventory={inventory}
+                        character={character}
+                        syncedUnlocks={syncedUnlocks}
+                        onSelectItem={(item, slot) => setSelectedInspectItem({ item, slot: slot || null })}
+                        isDarkMode={isDarkMode}
+                      />
+                    )}
 
-        {activeTab === 'compendium' && (
-          <CompendiumView
-            inventory={inventory}
-            syncedUnlocks={syncedUnlocks}
-            onSelectItem={(item, slot) => setSelectedInspectItem({ item, slot: slot || null })}
-            isDarkMode={isDarkMode}
-          />
-        )}
+                    {activeTab === 'glamour' && (
+                      <GlamourView
+                        inventory={inventory}
+                        onSelectItem={(item, slot) => setSelectedInspectItem({ item, slot })}
+                        onUpdateInventorySlot={handleUpdateInventorySlot}
+                        onUploadJsonPayload={handleUploadJsonPayload}
+                        isDarkMode={isDarkMode}
+                      />
+                    )}
 
-        {activeTab === 'glamour' && (
-          <GlamourView
-            inventory={inventory}
-            onSelectItem={(item, slot) => setSelectedInspectItem({ item, slot })}
-            onUpdateInventorySlot={handleUpdateInventorySlot}
-            onUploadJsonPayload={handleUploadJsonPayload}
-            isDarkMode={isDarkMode}
-          />
-        )}
-
-        {activeTab === 'analytics' && (
-          <StorageAnalytics
-            inventory={inventory}
-            recentLoot={recentLootHistory}
-            onClearRecentLoot={() => {
-              clearRecentLootHistory();
-              setRecentLootHistory([]);
-            }}
-            onSelectItem={(item) => setSelectedInspectItem({ item, slot: null })}
-            onApplyMarketPrices={handleApplyMarketPrices}
-            worldName={character.server || ''}
-            isDarkMode={isDarkMode}
-          />
-        )}
-      </main>
+                    {activeTab === 'analytics' && (
+                      <StorageAnalytics
+                        inventory={inventory}
+                        recentLoot={recentLootHistory}
+                        onClearRecentLoot={() => {
+                          clearRecentLootHistory();
+                          setRecentLootHistory([]);
+                        }}
+                        onSelectItem={(item) => setSelectedInspectItem({ item, slot: null })}
+                        onApplyMarketPrices={handleApplyMarketPrices}
+                        worldName={character.server || ''}
+                        isDarkMode={isDarkMode}
+                      />
+                    )}
+                  </div>
+                )}
+              </>
+            );
+          })()}
+        </main>
       </div>
 
       {/* Real-time In-Game Loot Toast Notifications */}

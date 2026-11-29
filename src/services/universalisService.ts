@@ -26,6 +26,7 @@ export interface EffectiveMarketPriceInfo {
 export type MarketPriceScope = 'home' | 'all_na';
 
 const UNIVERSALIS_CACHE_KEY = 'ffxiv_universalis_price_cache_v2';
+const UNIVERSALIS_LAST_REFRESH_KEY = 'ffxiv_universalis_last_refreshed_at_v1';
 export const UNIVERSALIS_CACHE_TTL_MS = 15 * 60 * 1000; // 15 minutes
 export const DEFAULT_UNIVERSALIS_WORLD = 'North-America';
 export const UNIVERSALIS_NA_REGION = 'North-America';
@@ -34,6 +35,69 @@ const UNIVERSALIS_BATCH_CHUNK_SIZE = 100;
 const memoryPriceCache = new Map<string, UniversalisPriceEntry>();
 const inflightItemRequests = new Map<string, Promise<UniversalisPriceEntry | null>>();
 let cacheHydratedFromStorage = false;
+let lastRefreshedAtMemory: number | null = null;
+const lastRefreshedListeners = new Set<(ts: number | null) => void>();
+
+export function getLastUniversalisRefreshAt(): number | null {
+  if (lastRefreshedAtMemory && lastRefreshedAtMemory > 0) {
+    return lastRefreshedAtMemory;
+  }
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      const raw = window.localStorage.getItem(UNIVERSALIS_LAST_REFRESH_KEY);
+      if (raw) {
+        const parsed = Number(raw);
+        if (Number.isFinite(parsed) && parsed > 0) {
+          lastRefreshedAtMemory = parsed;
+          return parsed;
+        }
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }
+  hydrateCacheFromStorage();
+  let newestCachedTs = 0;
+  memoryPriceCache.forEach((entry) => {
+    if (entry.fetchedAt > newestCachedTs) {
+      newestCachedTs = entry.fetchedAt;
+    }
+  });
+  if (newestCachedTs > 0) {
+    lastRefreshedAtMemory = newestCachedTs;
+    return newestCachedTs;
+  }
+  return null;
+}
+
+export function recordUniversalisRefreshAt(timestamp: number = Date.now()): number {
+  const validTs = Number.isFinite(timestamp) && timestamp > 0 ? timestamp : Date.now();
+  lastRefreshedAtMemory = validTs;
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      window.localStorage.setItem(UNIVERSALIS_LAST_REFRESH_KEY, String(validTs));
+    } catch {
+      // Ignore storage errors
+    }
+  }
+  lastRefreshedListeners.forEach((listener) => {
+    try {
+      listener(validTs);
+    } catch {
+      // Ignore listener errors
+    }
+  });
+  return validTs;
+}
+
+export function subscribeUniversalisRefreshAt(
+  listener: (ts: number | null) => void
+): () => void {
+  lastRefreshedListeners.add(listener);
+  return () => {
+    lastRefreshedListeners.delete(listener);
+  };
+}
 
 function buildCacheKey(itemId: number, scopeTarget: string): string {
   return `${(scopeTarget || UNIVERSALIS_NA_REGION).trim().toLowerCase()}:${itemId}`;
@@ -392,6 +456,7 @@ export async function fetchUniversalisBatchPrices(
             results[chunk[0]] = untradableEntry;
             resolvers.get(chunk[0])?.(untradableEntry);
             persistCacheToStorage();
+            recordUniversalisRefreshAt(fetchedAt);
             return;
           }
 
@@ -448,6 +513,7 @@ export async function fetchUniversalisBatchPrices(
           }
 
           persistCacheToStorage();
+          recordUniversalisRefreshAt(fetchedAt);
         } catch {
           chunk.forEach((id) => resolvers.get(id)?.(null));
         } finally {

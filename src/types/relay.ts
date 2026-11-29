@@ -52,6 +52,8 @@ export interface SyncedCharacterUnlocks {
   unlockedItemIds: number[];
   unlockedItemNames: string[];
   unlockedMountIds?: number[];
+  unlockedTitleIds?: number[];
+  activeTitleId?: number;
   characterName?: string;
   world?: string;
   updatedAt?: number;
@@ -70,6 +72,8 @@ export interface RelayPacket {
     retainers?: RelayRetainerSummary[];
     unlockedItemIds?: number[];
     unlockedItemNames?: string[];
+    unlockedTitleIds?: number[];
+    activeTitleId?: number;
     unlockedMounts?: number[];
     unlockedMinions?: number[];
     unlockedOrchestrion?: number[];

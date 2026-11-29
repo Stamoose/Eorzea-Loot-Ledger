@@ -128,20 +128,28 @@ export const LodestoneSyncModal: React.FC<LodestoneSyncModalProps> = ({
       }
 
       if (data && data.Results && data.Results.length > 0) {
-        const mapped: LodestoneCharacter[] = data.Results.map((r: any) => ({
-          id: String(r.ID),
-          name: r.Name,
-          server: r.Server || selectedServer.trim(),
-          datacenter: r.DC || '',
-          avatar: r.Avatar || `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(r.Name)}`,
-          portrait: r.Portrait || r.Avatar || `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(r.Name)}`,
-          title: r.Title?.Name || r.Rank || '',
-          freeCompany: r.FreeCompanyName || r.FreeCompany || '',
-          companyTag: r.FreeCompanyName || r.FreeCompany || '',
-          grandCompany: r.GrandCompanyName || '',
-          activeJob: r.ActiveJob || { name: '', level: 0, role: 'melee' },
-          lastSynced: new Date().toISOString(),
-        }));
+        const mapped: LodestoneCharacter[] = data.Results.map((r: any) => {
+          const fc = r.FreeCompanyName || r.FreeCompany || '';
+          const rawTitle = r.Title?.Name || '';
+          const cleanTitle =
+            rawTitle && fc && rawTitle.trim().toLowerCase() === fc.trim().toLowerCase()
+              ? ''
+              : rawTitle;
+          return {
+            id: String(r.ID),
+            name: r.Name,
+            server: r.Server || selectedServer.trim(),
+            datacenter: r.DC || '',
+            avatar: r.Avatar || `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(r.Name)}`,
+            portrait: r.Portrait || r.Avatar || `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(r.Name)}`,
+            title: cleanTitle,
+            freeCompany: fc,
+            companyTag: fc,
+            grandCompany: r.GrandCompanyName || '',
+            activeJob: r.ActiveJob || { name: '', level: 0, role: 'melee' },
+            lastSynced: new Date().toISOString(),
+          };
+        });
         setSearchResults(mapped);
         setSearchStatus({
           type: 'success',
@@ -212,6 +220,13 @@ export const LodestoneSyncModal: React.FC<LodestoneSyncModalProps> = ({
         const syncedRawEquipped = char.RawEquipped || (isSameChar ? currentCharacter.rawEquipped : undefined);
         const gearSlotCount = Object.keys(syncedGear).length;
 
+        const fcName = char.FreeCompanyName || '';
+        const rawTitleName = char.Title?.Name || '';
+        const safeTitleName =
+          rawTitleName && fcName && rawTitleName.trim().toLowerCase() === fcName.trim().toLowerCase()
+            ? ''
+            : rawTitleName;
+
         const syncedChar: LodestoneCharacter = {
           id: String(char.ID || charId),
           name: char.Name || searchName.trim(),
@@ -219,9 +234,9 @@ export const LodestoneSyncModal: React.FC<LodestoneSyncModalProps> = ({
           datacenter: char.DC || '',
           avatar: char.Avatar || '',
           portrait: char.Portrait || char.Avatar || '',
-          title: char.Title?.Name || '',
-          freeCompany: char.FreeCompanyName || '',
-          companyTag: char.FreeCompanyName || '',
+          title: safeTitleName,
+          freeCompany: fcName,
+          companyTag: fcName,
           grandCompany: char.GrandCompanyName || '',
           activeJob: {
             name: cleanJobName,
@@ -266,6 +281,12 @@ export const LodestoneSyncModal: React.FC<LodestoneSyncModalProps> = ({
         if (detail) {
           const detailJobName = detail.ActiveClassJob?.UnlockedState?.Name || detail.ActiveClassJob?.Name || char.activeJob?.name || '';
           const formattedJob = detailJobName ? formatJobName(detailJobName) : '';
+          const detailFcName = detail.FreeCompanyName ?? char.freeCompany ?? '';
+          const candidateTitle = detail.Title?.Name ?? char.title ?? '';
+          const safeDetailTitle =
+            candidateTitle && detailFcName && candidateTitle.trim().toLowerCase() === detailFcName.trim().toLowerCase()
+              ? ''
+              : candidateTitle;
           onSelectCharacter({
             ...char,
             id: String(detail.ID || char.id),
@@ -274,8 +295,8 @@ export const LodestoneSyncModal: React.FC<LodestoneSyncModalProps> = ({
             datacenter: detail.DC || char.datacenter,
             avatar: detail.Avatar || char.avatar,
             portrait: detail.Portrait || detail.Avatar || char.portrait,
-            title: detail.Title?.Name ?? char.title ?? '',
-            freeCompany: detail.FreeCompanyName ?? char.freeCompany ?? '',
+            title: safeDetailTitle,
+            freeCompany: detailFcName,
             companyTag: detail.FreeCompanyName ?? char.companyTag ?? '',
             grandCompany: detail.GrandCompanyName ?? char.grandCompany ?? '',
             activeJob: {

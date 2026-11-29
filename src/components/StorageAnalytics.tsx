@@ -34,6 +34,8 @@ import {
   getAllFreshCachedPrices,
   getEffectiveMarketPrice,
   fetchUniversalisBatchPrices,
+  getLastUniversalisRefreshAt,
+  subscribeUniversalisRefreshAt,
 } from '../services/universalisService';
 import { classifyFFXIVItem, shouldShowItemLevel } from '../utils/itemClassificationHelper';
 import { cleanRetainerDisplayName } from '../utils/locationHelper';
@@ -137,6 +139,10 @@ export const StorageAnalytics: React.FC<StorageAnalyticsProps> = ({
   const [hideEmptyRetainers, setHideEmptyRetainers] = useState(false);
   const [isRefreshingPrices, setIsRefreshingPrices] = useState(false);
   const [priceRevision, setPriceRevision] = useState(0);
+  const [lastRefreshedAt, setLastRefreshedAt] = useState<number | null>(() =>
+    getLastUniversalisRefreshAt()
+  );
+  const [nowTick, setNowTick] = useState<number>(() => Date.now());
   const isMountedRef = useRef(true);
 
   useEffect(() => {
@@ -145,6 +151,26 @@ export const StorageAnalytics: React.FC<StorageAnalyticsProps> = ({
       isMountedRef.current = false;
     };
   }, []);
+
+  useEffect(() => {
+    setLastRefreshedAt(getLastUniversalisRefreshAt());
+    return subscribeUniversalisRefreshAt((ts) => {
+      if (isMountedRef.current) {
+        setLastRefreshedAt(ts);
+        setNowTick(Date.now());
+      }
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!lastRefreshedAt || nowTick - lastRefreshedAt >= 60_000) return;
+    const timer = window.setInterval(() => {
+      if (isMountedRef.current) {
+        setNowTick(Date.now());
+      }
+    }, 30_000);
+    return () => window.clearInterval(timer);
+  }, [lastRefreshedAt, nowTick]);
 
   const getTargetMarketScope = useCallback((): string => {
     try {
@@ -543,7 +569,7 @@ export const StorageAnalytics: React.FC<StorageAnalyticsProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex flex-col items-end gap-1 shrink-0 self-start lg:self-auto">
             <button
               type="button"
               onClick={handleRefreshUniversalisPrices}
@@ -562,6 +588,28 @@ export const StorageAnalytics: React.FC<StorageAnalyticsProps> = ({
               <RefreshCw className={`w-4 h-4 text-emerald-400 shrink-0 ${isRefreshingPrices ? 'animate-spin' : ''}`} />
               <span>{isRefreshingPrices ? 'Refreshing Prices...' : 'Refresh Universalis Prices'}</span>
             </button>
+            <span
+              title={
+                lastRefreshedAt
+                  ? new Date(lastRefreshedAt).toLocaleString()
+                  : 'No Universalis price fetch recorded yet'
+              }
+              className={`text-[11px] font-medium tabular-nums text-right ${
+                isDarkMode ? 'text-slate-400/80' : 'text-slate-500'
+              }`}
+            >
+              Last refreshed:{' '}
+              {!lastRefreshedAt
+                ? 'Never'
+                : nowTick - lastRefreshedAt < 60_000
+                ? 'Just now'
+                : new Date(lastRefreshedAt).toLocaleString(undefined, {
+                    month: 'short',
+                    day: 'numeric',
+                    hour: 'numeric',
+                    minute: '2-digit',
+                  })}
+            </span>
           </div>
         </div>
       </div>

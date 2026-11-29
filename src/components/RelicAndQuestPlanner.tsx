@@ -56,7 +56,6 @@ import {
   getEffectiveDohDolStep,
   getOwnedInfoForDohDolReq,
   loadCompletionistProgress,
-  saveCompletionistProgress,
 } from '../utils/completionistProgressManager';
 
 interface RelicAndQuestPlannerProps {
@@ -80,7 +79,7 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
   const [relicProgress, setRelicProgress] = useState<RelicSeriesProgressState>(() =>
     loadRelicSeriesProgress()
   );
-  const [completionistProgress, setCompletionistProgress] = useState<CompletionistProgressState>(() =>
+  const [completionistProgress] = useState<CompletionistProgressState>(() =>
     loadCompletionistProgress()
   );
 
@@ -121,26 +120,6 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
     setExpandedReqKeys((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
-  const handleSetJobStep = (series: RelicSeriesDefinition, jobCode: string, targetStep: number) => {
-    setRelicProgress((prev) => {
-      const currentManual = prev.jobSteps[series.id]?.[jobCode] || 0;
-      const nextStep = currentManual === targetStep ? Math.max(0, targetStep - 1) : targetStep;
-      const nextSeriesMap = {
-        ...(prev.jobSteps[series.id] || {}),
-        [jobCode]: nextStep,
-      };
-      const next: RelicSeriesProgressState = {
-        ...prev,
-        jobSteps: {
-          ...prev.jobSteps,
-          [series.id]: nextSeriesMap,
-        },
-      };
-      saveRelicSeriesProgress(next);
-      return next;
-    });
-  };
-
   const handleToggleOneTimePrereq = (prereqId: string, legacyProjectId: string) => {
     setRelicProgress((prev) => {
       const exists = prev.completedOneTimePrereqs.includes(prereqId);
@@ -166,29 +145,6 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
         next = [...prev, legacyProjectId];
       }
       if (next !== prev) saveCompletedProjectIds(next);
-      return next;
-    });
-  };
-
-  const handleSetDohDolJobStep = (
-    series: DohDolRelicSeriesDefinition,
-    jobCode: string,
-    targetStep: number
-  ) => {
-    setCompletionistProgress((prev) => {
-      const currentManual = prev.dohDolToolSteps[series.id]?.[jobCode] || 0;
-      const nextStep = currentManual === targetStep ? Math.max(0, targetStep - 1) : targetStep;
-      const next: CompletionistProgressState = {
-        ...prev,
-        dohDolToolSteps: {
-          ...prev.dohDolToolSteps,
-          [series.id]: {
-            ...(prev.dohDolToolSteps[series.id] || {}),
-            [jobCode]: nextStep,
-          },
-        },
-      };
-      saveCompletionistProgress(next);
       return next;
     });
   };
@@ -1969,7 +1925,7 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                             Per-Job Relic Progress ({series.jobs.length} Jobs)
                           </strong>
                           <span className={`text-[11px] ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
-                            · Click step numbers 1–{series.totalSteps} for each job, or auto-detected from your storage
+                            · Auto-detected from weapons and tools in your storage
                           </span>
                         </div>
                         <span className={`text-[11px] font-mono tabular-nums ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
@@ -2071,18 +2027,16 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                                 </div>
                               </div>
 
-                              {/* Interactive Step Checkpoints 1..N */}
-                              <div className="flex items-center gap-1">
+                              {/* Read-Only Step Checkpoints 1..N (Auto-detected from storage) */}
+                              <div className="flex items-center gap-1 select-none">
                                 {series.steps.map((s) => {
                                   const isReached = effectiveStep >= s.stepNumber;
                                   const isAutoLocked = detectedStep >= s.stepNumber;
                                   return (
-                                    <button
-                                      type="button"
+                                    <div
                                       key={s.stepNumber}
-                                      onClick={() => handleSetJobStep(series, job.code, s.stepNumber)}
-                                      title={`Mark ${job.name} Step ${s.stepNumber}: ${s.shortTitle}${isAutoLocked ? ' (Detected in storage)' : ''}`}
-                                      className={`flex-1 py-1 rounded text-[10px] font-mono tabular-nums font-bold transition-colors border ${
+                                      title={`${job.name} Step ${s.stepNumber}: ${s.shortTitle}${isAutoLocked ? ' (Detected in storage)' : ''}`}
+                                      className={`flex-1 py-1 rounded text-[10px] font-mono tabular-nums font-bold text-center border ${
                                         isJobFinished && isReached
                                           ? isDarkMode
                                             ? 'bg-emerald-600/35 border-emerald-500/60 text-emerald-200'
@@ -2092,12 +2046,12 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                                             ? 'bg-purple-600/35 border-purple-500/60 text-purple-200'
                                             : 'bg-purple-600 border-purple-600 text-white'
                                           : isDarkMode
-                                          ? 'bg-slate-900 border-slate-800 text-slate-500 hover:border-purple-500/50 hover:text-slate-200'
-                                          : 'bg-white border-slate-200 text-slate-500 hover:border-purple-400 hover:text-slate-900'
+                                          ? 'bg-slate-900 border-slate-800 text-slate-500'
+                                          : 'bg-white border-slate-200 text-slate-500'
                                       }`}
                                     >
                                       {s.stepNumber}
-                                    </button>
+                                    </div>
                                   );
                                 })}
                               </div>
@@ -2660,7 +2614,7 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                                 Per-Job Tool Progress ({DOH_DOL_JOBS.length} DoH/DoL Jobs)
                               </strong>
                               <span className={`text-[11px] ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
-                                · Click step numbers 1–{series.totalSteps} or auto-detected from your storage
+                                · Auto-detected from weapons and tools in your storage
                               </span>
                             </div>
                             <span className={`text-[11px] font-mono tabular-nums ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
@@ -2765,17 +2719,15 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                                     </div>
                                   </div>
 
-                                  <div className="flex items-center gap-1">
+                                  <div className="flex items-center gap-1 select-none">
                                     {series.steps.map((s) => {
                                       const isReached = effectiveStep >= s.stepNumber;
                                       const isAutoLocked = detectedStep >= s.stepNumber;
                                       return (
-                                        <button
-                                          type="button"
+                                        <div
                                           key={s.stepNumber}
-                                          onClick={() => handleSetDohDolJobStep(series, job.code, s.stepNumber)}
-                                          title={`Mark ${job.name} Step ${s.stepNumber}: ${s.shortTitle}${isAutoLocked ? ' (Detected in storage)' : ''}`}
-                                          className={`flex-1 py-1 rounded text-[10px] font-mono tabular-nums font-bold transition-colors border ${
+                                          title={`${job.name} Step ${s.stepNumber}: ${s.shortTitle}${isAutoLocked ? ' (Detected in storage)' : ''}`}
+                                          className={`flex-1 py-1 rounded text-[10px] font-mono tabular-nums font-bold text-center border ${
                                             isJobFinished && isReached
                                               ? isDarkMode
                                                 ? 'bg-emerald-600/35 border-emerald-500/60 text-emerald-200'
@@ -2785,12 +2737,12 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                                                 ? 'bg-purple-600/35 border-purple-500/60 text-purple-200'
                                                 : 'bg-purple-600 border-purple-600 text-white'
                                               : isDarkMode
-                                              ? 'bg-slate-900 border-slate-800 text-slate-500 hover:border-purple-500/50 hover:text-slate-200'
-                                              : 'bg-white border-slate-200 text-slate-500 hover:border-purple-400 hover:text-slate-900'
+                                              ? 'bg-slate-900 border-slate-800 text-slate-500'
+                                              : 'bg-white border-slate-200 text-slate-500'
                                           }`}
                                         >
                                           {s.stepNumber}
-                                        </button>
+                                        </div>
                                       );
                                     })}
                                   </div>

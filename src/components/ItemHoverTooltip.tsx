@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Hammer,
@@ -27,6 +27,12 @@ import {
   getGearStatProfile,
   getConsumableBuffProfile,
 } from '../utils/ffxivStatCalculator';
+import {
+  getCachedItemIconAndIdByName,
+  isGenericPlaceholderIcon,
+  resolveItemIconAndIdByName,
+  ResolvedItemIconAndId,
+} from '../services/ffxivApiService';
 
 interface ItemHoverTooltipProps {
   slot: InventorySlot;
@@ -311,6 +317,55 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
   });
 
   const item = slot.item;
+  const rawItemId = slot.itemId || item.id || 0;
+  const needsIconOrId =
+    !rawItemId || rawItemId <= 0 || !item.icon || isGenericPlaceholderIcon(item.icon);
+
+  const [resolvedMeta, setResolvedMeta] = useState<ResolvedItemIconAndId | null>(() =>
+    needsIconOrId && item.name ? getCachedItemIconAndIdByName(item.name) : null
+  );
+
+  useEffect(() => {
+    const curId = slot.itemId || item.id || 0;
+    const missing =
+      !curId || curId <= 0 || !item.icon || isGenericPlaceholderIcon(item.icon);
+    if (!missing || !item.name || item.name.startsWith('Item #')) {
+      setResolvedMeta(null);
+      return;
+    }
+
+    const cached = getCachedItemIconAndIdByName(item.name);
+    if (cached) {
+      setResolvedMeta(cached);
+      return;
+    }
+
+    setResolvedMeta(null);
+    let active = true;
+    resolveItemIconAndIdByName(item.name)
+      .then((resolved) => {
+        if (active && resolved) {
+          setResolvedMeta(resolved);
+        }
+      })
+      .catch(() => {
+        // Ignore lookup error and allow FFXIVItemIcon slot fallback
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [item.name, item.id, item.icon, slot.itemId]);
+
+  const effectiveIcon =
+    (item.icon && !isGenericPlaceholderIcon(item.icon) ? item.icon : '') ||
+    resolvedMeta?.iconUrl ||
+    item.icon;
+  const effectiveItemId =
+    (rawItemId > 0 ? rawItemId : 0) ||
+    resolvedMeta?.itemId ||
+    0;
+
   const classification = classifyFFXIVItem(
     item.name,
     item.uiCategory || item.category,
@@ -325,7 +380,7 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
 
   const rarityInfo = deriveAuthenticRarity(slot, classification, isDarkMode);
   const craftingSources = getSynthesizedCraftingSources(slot, classification);
-  const safeDiscard = checkItemSafeToDiscard(slot.itemId);
+  const safeDiscard = checkItemSafeToDiscard(effectiveItemId);
   const materiaProfile = getMateriaStatProfile(item.name);
   const classifiedItem =
     item.category !== classification.authenticCategory
@@ -526,10 +581,24 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
             isDarkMode ? 'text-slate-400' : 'text-slate-500'
           }`}
         >
-          {classification.expansion || item.utility?.expansion || 'FFXIV'}
-          {(classification.patchVersion || item.utility?.patchVersion)
-            ? ` • ${classification.patchVersion || item.utility?.patchVersion}`
-            : ''}
+          {(() => {
+            const isArrFallbackWithoutPatch =
+              !item.utility?.patchVersion &&
+              Boolean(item.utility?.expansion && item.utility.expansion !== 'A Realm Reborn') &&
+              classification.expansion === 'A Realm Reborn';
+            const displayExpansion = isArrFallbackWithoutPatch
+              ? item.utility!.expansion!
+              : classification.expansion || item.utility?.expansion || 'FFXIV';
+            const displayPatch = isArrFallbackWithoutPatch
+              ? undefined
+              : classification.patchVersion || item.utility?.patchVersion;
+            return (
+              <>
+                {displayExpansion}
+                {displayPatch ? ` • ${displayPatch}` : ''}
+              </>
+            );
+          })()}
         </span>
       </div>
 
@@ -538,9 +607,9 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
         <div className="flex items-start gap-3">
           <div className="flex flex-col items-center gap-1 flex-shrink-0">
             <FFXIVItemIcon
-              icon={item.icon}
+              icon={effectiveIcon}
               name={item.name}
-              itemId={slot.itemId || item.id}
+              itemId={effectiveItemId}
               category={classification.authenticCategory}
               gearSlot={slot.armorySlot}
               isHQ={slot.isHQ}

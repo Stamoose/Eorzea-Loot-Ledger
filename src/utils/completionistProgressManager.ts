@@ -36,28 +36,14 @@ export interface CompletionistProgressState {
 }
 
 export function loadCompletionistProgress(): CompletionistProgressState {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY_COMPLETIONIST);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      return {
-        dohDolToolSteps:
-          parsed?.dohDolToolSteps && typeof parsed.dohDolToolSteps === 'object'
-            ? parsed.dohDolToolSteps
-            : {},
-      };
-    }
-  } catch {
-    // fallback
-  }
   return {
     dohDolToolSteps: {},
   };
 }
 
-export function saveCompletionistProgress(state: CompletionistProgressState): void {
+export function saveCompletionistProgress(_state: CompletionistProgressState): void {
   try {
-    localStorage.setItem(STORAGE_KEY_COMPLETIONIST, JSON.stringify(state));
+    localStorage.setItem(STORAGE_KEY_COMPLETIONIST, JSON.stringify({ dohDolToolSteps: {} }));
   } catch (e) {
     console.error('Failed to save completionist matrix progress:', e);
   }
@@ -470,7 +456,7 @@ export function detectDohDolRelicTools(
 export function getEffectiveDohDolStep(
   series: DohDolRelicSeriesDefinition,
   jobCode: string,
-  manualSteps: Record<string, Record<string, number>>,
+  _manualSteps: Record<string, Record<string, number>>,
   detectedBySeries: Record<string, Record<string, DetectedDohDolTool[]>>
 ): {
   effectiveStep: number;
@@ -478,12 +464,11 @@ export function getEffectiveDohDolStep(
   detectedStep: number;
   detectedTools: DetectedDohDolTool[];
 } {
-  const manualStep = manualSteps[series.id]?.[jobCode] || 0;
   const detectedTools = detectedBySeries[series.id]?.[jobCode] || [];
   const detectedStep = detectedTools.reduce((max, t) => Math.max(max, t.step), 0);
   return {
-    effectiveStep: Math.min(series.totalSteps, Math.max(manualStep, detectedStep)),
-    manualStep,
+    effectiveStep: Math.min(series.totalSteps, detectedStep),
+    manualStep: 0,
     detectedStep,
     detectedTools,
   };

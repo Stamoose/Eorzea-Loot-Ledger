@@ -293,10 +293,10 @@ export const RELIC_SERIES_CATALOG: RelicSeriesDefinition[] = [
       {
         id: 'shb-resistance-step6a-zadnor-prereq',
         projectId: 'shb-resistance-step6a-zadnor-prereq',
-        title: 'One-Time Unlock (Step 6): Zadnor Spare Parts & A Fond Memory',
+        title: 'One-Time Unlock (Step 6): Zadnor Spare Parts',
         unlocksStep: 6,
         description:
-          'Completed once per character (30 Compact Axles, 30 Compact Springs, 30 Bleak & 30 Lurid Memories) to unlock Blade\'s Final upgrades for all 17 jobs.',
+          'Completed once per character (30 Compact Axles & 30 Compact Springs) to unlock Blade\'s Final upgrades for all 17 jobs.',
         requirements: reqFromProject('shb-resistance-step6a-zadnor-prereq'),
       },
     ],
@@ -342,7 +342,7 @@ export const RELIC_SERIES_CATALOG: RelicSeriesDefinition[] = [
         ilvl: 'ilvl 510',
         npc: 'Zlatan',
         location: 'Gangos (X: 6.1, Y: 4.9)',
-        description: 'Quest: "Change of Arms" • Law\'s Order weapon upgrade',
+        description: 'Quest: "Change of Arms" / "The Will to Resist" • Law\'s Order weapon upgrade',
         requirements: reqFromProject('shb-resistance-step4-laws-order'),
       },
       {

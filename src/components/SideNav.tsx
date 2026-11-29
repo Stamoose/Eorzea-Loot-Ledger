@@ -20,7 +20,6 @@ import {
 } from 'lucide-react';
 import { FFXIVItem, InventorySlot, StorageLocation } from '../types/ffxiv';
 import { getStorageContainersMeta, loadRetainerNames } from '../services/storageService';
-import { CURRENT_APP_VERSION } from '../services/updateService';
 import { FFXIVItemIcon } from './FFXIVItemIcon';
 
 export type AppTabId =
@@ -41,7 +40,6 @@ interface SideNavProps {
   onSelectLocation: (loc: StorageLocation) => void;
   onQuickJumpSlot?: (slot: InventorySlot) => void;
   onSelectItem?: (item: FFXIVItem, slot: InventorySlot) => void;
-  appVersion?: string;
 }
 
 interface NavTabItem {
@@ -94,9 +92,7 @@ const SideNavComponent: React.FC<SideNavProps> = ({
   onSelectLocation,
   onQuickJumpSlot,
   onSelectItem,
-  appVersion = CURRENT_APP_VERSION,
 }) => {
-  const displayVersion = (appVersion || CURRENT_APP_VERSION).replace(/^v/i, '').trim();
   const totalItemsCount = inventory.reduce((acc, curr) => acc + curr.quantity, 0);
   const [quickSearch, setQuickSearch] = useState('');
   const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -433,7 +429,7 @@ const SideNavComponent: React.FC<SideNavProps> = ({
       <aside
         id="app-side-nav"
         aria-label="Primary Navigation"
-        className="hidden lg:flex lg:flex-col w-[268px] xl:w-[276px] shrink-0 sticky top-14 h-[calc(100vh-3.5rem)] pb-11 border-r border-cyan-950/70 bg-[#07090E]/85 backdrop-blur-xl select-none z-30"
+        className="hidden lg:flex lg:flex-col w-[268px] xl:w-[276px] shrink-0 sticky top-14 h-[calc(100vh-3.5rem)] pb-11 border-r border-cyan-950/70 bg-[#07090E] select-none z-30"
       >
         {/* Global Quick-Find Search Bar Above Navigation */}
         <div ref={searchBoxRef} className="px-2.5 pt-3 pb-1.5 relative shrink-0">
@@ -849,15 +845,11 @@ const SideNavComponent: React.FC<SideNavProps> = ({
             <span className="font-sans text-slate-400">Total Items</span>
             <strong className="text-slate-300">{totalItemsCount.toLocaleString()}</strong>
           </div>
-          <div className="flex items-center justify-between text-[10px] pt-1 border-t border-slate-800/80 text-slate-500">
-            <span className="font-sans">App Version</span>
-            <span className="font-mono text-cyan-300/90 font-semibold">v{displayVersion}</span>
-          </div>
         </div>
       </aside>
 
       {/* Tablet / Mobile Horizontal Fallback Navigation */}
-      <div className="flex lg:hidden flex-wrap items-center gap-1.5 px-3 py-2 border-b border-cyan-950/60 bg-[#07090E]/90 backdrop-blur-xl sticky top-13 sm:top-14 z-30">
+      <div className="flex lg:hidden flex-wrap items-center gap-1.5 px-3 py-2 border-b border-cyan-950/60 bg-[#07090E] sticky top-13 sm:top-14 z-30">
         {mobileNavItems.map((item) => {
           const Icon = item.icon;
           const isActive = activeTab === item.id;

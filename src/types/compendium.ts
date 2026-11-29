@@ -70,6 +70,7 @@ export interface CompendiumRareDrop {
   dropSource: string;
   dropRateNote?: string;
   expansion: CompendiumExpansion;
+  patch?: string;
   dutyId: string;
   dutyName: string;
   dutyType: CompendiumDutyType;

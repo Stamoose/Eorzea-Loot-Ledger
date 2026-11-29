@@ -129,7 +129,7 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
     } else {
       setDisplayItem(item);
     }
-  }, [item]);
+  }, [item, isOpen]);
 
   // If item has placeholder name (Item #...) or missing/zero id/icon (generated upgrade options), resolve via API
   useEffect(() => {
@@ -557,8 +557,18 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
                   classification.sourceBadge === 'Materia' && !isValidMeldableMateria(currentItem.name)
                     ? 'Crafting Material'
                     : classification.sourceBadge;
-                const shortExp = formatShortExpansion(classification.expansion || currentItem.utility.expansion);
-                const patchVer = classification.patchVersion || currentItem.utility.patchVersion;
+                const isArrFallbackWithoutPatch =
+                  !currentItem.utility?.patchVersion &&
+                  Boolean(currentItem.utility?.expansion && currentItem.utility.expansion !== 'A Realm Reborn') &&
+                  classification.expansion === 'A Realm Reborn';
+                const shortExp = formatShortExpansion(
+                  isArrFallbackWithoutPatch
+                    ? currentItem.utility.expansion
+                    : classification.expansion || currentItem.utility.expansion
+                );
+                const patchVer = isArrFallbackWithoutPatch
+                  ? undefined
+                  : classification.patchVersion || currentItem.utility.patchVersion;
                 const expSegment = [shortExp, patchVer].filter(Boolean).join(' ');
                 const headerMetaParts = [
                   classification.authenticCategory,

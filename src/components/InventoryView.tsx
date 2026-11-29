@@ -1994,47 +1994,53 @@ const InventoryViewComponent: React.FC<InventoryViewProps> = ({
 
           {/* Far Right: Market Scope Toggle, Sort Dropdown & View Mode Switcher */}
           <div className="flex flex-wrap items-center justify-end gap-2 ml-auto min-w-0 max-w-full">
-            <div
-              role="group"
-              aria-label="Market Board price scope"
-              className={`inline-flex items-center h-9 p-0.5 rounded-xl border text-[11px] font-semibold shrink-0 ${
-                isDarkMode
-                  ? 'bg-[#07090E] border-cyan-950/80'
-                  : 'bg-slate-100 border-slate-200'
-              }`}
-              title={`Switch between ${activeWorld} (home world convenience) and All NA (lowest cross-DC North America listing)`}
-            >
-              <button
-                type="button"
-                onClick={() => setMarketScope('home')}
-                className={`h-full px-2.5 rounded-lg transition-all whitespace-nowrap cursor-pointer ${
-                  marketScope === 'home'
-                    ? isDarkMode
-                      ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 shadow-[0_0_8px_rgba(16,185,129,0.2)]'
-                      : 'bg-white text-emerald-700 border border-emerald-300 shadow-sm'
-                    : isDarkMode
-                    ? 'text-slate-400 hover:text-slate-200 border border-transparent'
-                    : 'text-slate-600 hover:text-slate-900 border border-transparent'
+            <div className="flex items-center gap-1.5 h-9 text-xs shrink-0">
+              <span className={`${isDarkMode ? 'text-slate-400' : 'text-slate-500'} hidden sm:inline`}>
+                MB Prices:
+              </span>
+              <div
+                role="group"
+                aria-label="Market Board price scope"
+                className={`inline-flex items-center h-9 p-0.5 rounded-xl border text-[11px] font-semibold shrink-0 ${
+                  isDarkMode
+                    ? 'bg-[#07090E] border-cyan-950/80'
+                    : 'bg-slate-100 border-slate-200'
                 }`}
               >
-                {activeWorld}
-              </button>
-              <button
-                type="button"
-                onClick={() => setMarketScope('all_na')}
-                className={`h-full px-2.5 rounded-lg transition-all whitespace-nowrap cursor-pointer flex items-center gap-1 ${
-                  marketScope === 'all_na'
-                    ? isDarkMode
-                      ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 shadow-[0_0_8px_rgba(6,182,212,0.2)]'
-                      : 'bg-white text-sky-700 border border-sky-300 shadow-sm'
-                    : isDarkMode
-                    ? 'text-slate-400 hover:text-slate-200 border border-transparent'
-                    : 'text-slate-600 hover:text-slate-900 border border-transparent'
-                }`}
-              >
-                <Globe className="w-3 h-3 shrink-0" />
-                <span>All NA</span>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => setMarketScope('home')}
+                  title={`Show Market Board prices on ${activeWorld}`}
+                  className={`h-full px-2.5 rounded-lg transition-all whitespace-nowrap cursor-pointer ${
+                    marketScope === 'home'
+                      ? isDarkMode
+                        ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 shadow-[0_0_8px_rgba(16,185,129,0.2)]'
+                        : 'bg-white text-emerald-700 border border-emerald-300 shadow-sm'
+                      : isDarkMode
+                      ? 'text-slate-400 hover:text-slate-200 border border-transparent'
+                      : 'text-slate-600 hover:text-slate-900 border border-transparent'
+                  }`}
+                >
+                  {activeWorld}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMarketScope('all_na')}
+                  title="Show lowest Market Board prices across all NA Data Centers"
+                  className={`h-full px-2.5 rounded-lg transition-all whitespace-nowrap cursor-pointer flex items-center gap-1 ${
+                    marketScope === 'all_na'
+                      ? isDarkMode
+                        ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 shadow-[0_0_8px_rgba(6,182,212,0.2)]'
+                        : 'bg-white text-sky-700 border border-sky-300 shadow-sm'
+                      : isDarkMode
+                      ? 'text-slate-400 hover:text-slate-200 border border-transparent'
+                      : 'text-slate-600 hover:text-slate-900 border border-transparent'
+                  }`}
+                >
+                  <Globe className="w-3 h-3 shrink-0" />
+                  <span>All NA</span>
+                </button>
+              </div>
             </div>
 
             <div className="flex items-center gap-1.5 h-9 text-xs min-w-0 max-w-full shrink-0">

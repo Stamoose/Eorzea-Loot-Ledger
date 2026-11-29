@@ -19,6 +19,10 @@ const ROLES: CompendiumGearRole[] = [
   'Healing',
 ];
 
+function xivapiIcon(folder: string, file: string): string {
+  return `https://v2.xivapi.com/api/asset?path=${encodeURIComponent(`ui/icon/${folder}/${file}_hr1.tex`)}&format=png`;
+}
+
 function makeRare(
   dutyId: string,
   dutyName: string,
@@ -27,19 +31,24 @@ function makeRare(
   entries: Array<{
     name: string;
     itemId?: number;
+    icon?: string;
     category: CompendiumCollectibleCategory;
     dropSource: string;
     dropRateNote?: string;
-  }>
+    patch?: string;
+  }>,
+  defaultPatch?: string
 ): CompendiumRareDrop[] {
   return entries.map((e, idx) => ({
     id: `${dutyId}-rare-${idx}`,
     itemId: e.itemId,
+    icon: e.icon,
     name: e.name,
     category: e.category,
     dropSource: e.dropSource,
     dropRateNote: e.dropRateNote,
     expansion,
+    patch: e.patch ?? defaultPatch,
     dutyId,
     dutyName,
     dutyType,
@@ -685,25 +694,25 @@ const LOOT_TABLE_MAP: Record<string, CompendiumDutyLootTable> = {
     dutyId: 'ew-sildihn-subterrane',
     rareDrops: makeRare('ew-sildihn-subterrane', "The Sil'dihn Subterrane & Criterion", 'Endwalker', 'field_operations', [
       { name: 'Sponge Silkie', itemId: 38451, category: 'Minions', dropSource: 'Silkie Variant Chest' },
-      { name: 'Silkie Whistle', category: 'Mounts', dropSource: 'Trisassant Exchange / Criterion' },
-      { name: 'Rose-colored Glasses', category: 'Fashion Accessories', dropSource: "Sil'dihn Potsherd Exchange" },
-    ]),
+      { name: 'Silkie Whistle', itemId: 38462, icon: xivapiIcon('026000', '026039'), category: 'Mounts', dropSource: 'Trisassant Exchange / Criterion' },
+    ], '6.25'),
     gearDrops: [],
   },
   'ew-mount-rokkon': {
     dutyId: 'ew-mount-rokkon',
     rareDrops: makeRare('ew-mount-rokkon', 'Mount Rokkon (Variant & Criterion)', 'Endwalker', 'field_operations', [
-      { name: 'Shishioji Whistle', category: 'Mounts', dropSource: 'Criterion Clear / Potsherd Exchange' },
-      { name: "Mount Rokkon Framer's Kit", itemId: 40509, category: 'Fashion Accessories', dropSource: 'Variant Dungeon Reward' },
-    ]),
+      { name: 'Rose-colored Glasses', itemId: 40364, icon: xivapiIcon('058000', '058033'), category: 'Fashion Accessories', dropSource: 'Rokkon Potsherd Exchange' },
+      { name: 'Shishioji Whistle', itemId: 40388, icon: xivapiIcon('026000', '026039'), category: 'Mounts', dropSource: 'Criterion Clear / Potsherd Exchange' },
+      { name: "Mount Rokkon Framer's Kit", itemId: 40509, icon: xivapiIcon('026000', '026625'), category: 'Fashion Accessories', dropSource: 'Variant Dungeon Reward' },
+    ], '6.45'),
     gearDrops: [],
   },
   'ew-aloalo-island': {
     dutyId: 'ew-aloalo-island',
     rareDrops: makeRare('ew-aloalo-island', 'Aloalo Island (Variant & Criterion)', 'Endwalker', 'field_operations', [
-      { name: 'Black-bordered Spectacles', category: 'Fashion Accessories', dropSource: 'Aloalo Potsherd Exchange' },
-      { name: 'Quetzalcoatl Whistle', category: 'Mounts', dropSource: 'Aloalo Criterion Drop' },
-    ]),
+      { name: 'Black-bordered Spectacles', itemId: 37487, icon: xivapiIcon('058000', '058026'), category: 'Fashion Accessories', dropSource: 'Aloalo Potsherd Exchange' },
+      { name: 'Quetzalcoatl Whistle', itemId: 41495, icon: xivapiIcon('026000', '026039'), category: 'Mounts', dropSource: 'Aloalo Criterion Drop' },
+    ], '6.51'),
     gearDrops: [],
   },
 

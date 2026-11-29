@@ -3106,8 +3106,22 @@ const inflightItemNameIconLookups = new Map<string, Promise<ResolvedItemIconAndI
 export function normalizeLookupItemName(rawName?: string | null): string {
   return String(rawName || '')
     .replace(/\s*\(HQ\)\s*$/i, '')
-    .replace(/\s*\((?:BiS|Savage|Normal)\)\s*$/i, '')
+    .replace(/\s*\((?:BiS|Savage|Normal|N|S)\)\s*$/i, '')
     .trim();
+}
+
+function inferEquipSlotCategoryForLookup(pieceToken: string): number | null {
+  const p = pieceToken.toLowerCase();
+  if (/\b(helm|helmet|hat|cap|hairpin|hood|headgear|goggles|calot|mask|circlet|temple chain|beret|crown)\b/i.test(p)) return 3;
+  if (/\b(cuirass|coat|jacket|surcoat|shirt|bliaud|cloak|jerkin|longcoat|robe|tunic|doublet|vest|mail|hauberk|armor)\b/i.test(p)) return 4;
+  if (/\b(gauntlets|gloves|clawtips|armguards|halfgloves|mitts|bracers|vambraces|wristguards|cuffs)\b/i.test(p)) return 5;
+  if (/\b(breeches|brais|trousers|hose|gaskins|halfslops|pantaloons|bottoms|tights|slacks|skirt|chausses)\b/i.test(p)) return 7;
+  if (/\b(sabatons|boots|shoes|greaves|sollerets|caligae|slippers|sandals|clogs)\b/i.test(p)) return 8;
+  if (/\b(earrings?|ear cuff|earring)\b/i.test(p)) return 9;
+  if (/\b(choker|neckband|necklace|ribbon)\b/i.test(p)) return 10;
+  if (/\b(wristlet|bracelets?|bangle)\b/i.test(p)) return 11;
+  if (/\bring\b/i.test(p)) return 12;
+  return null;
 }
 
 function readPersistedNameIconCache(): Record<string, ResolvedItemIconAndId> {
@@ -3276,6 +3290,63 @@ export async function resolveItemIconAndIdByName(
                 };
                 cacheResolvedItemIconAndId(cleanName, resolved);
                 return resolved;
+              }
+            }
+          }
+        }
+      } catch {
+        // Continue to slot-aware XIVAPI v2 / GarlandTools fallback
+      }
+
+      // 2b. Slot-aware XIVAPI v2 fallback for set pieces whose noun differs across roles
+      try {
+        const setRoleMatch = cleanName.match(/^(.+?)\s+([A-Za-z][A-Za-z'\s-]+?)\s+of\s+(Fending|Maiming|Striking|Aiming|Scouting|Healing|Casting|Slaying)$/i);
+        if (setRoleMatch) {
+          const prefixTokens = setRoleMatch[1].trim();
+          const pieceToken = setRoleMatch[2].trim();
+          const roleToken = setRoleMatch[3].trim();
+          const slotCat = inferEquipSlotCategoryForLookup(`${prefixTokens} ${pieceToken}`);
+          const words = cleanName.replace(/\bof\s+\w+$/i, '').trim().split(/\s+/);
+          const candidatePrefix = words.length >= 2 ? words.slice(0, Math.min(2, words.length - 1)).join(' ').replace(/"/g, '') : prefixTokens.replace(/"/g, '');
+          if (slotCat && candidatePrefix.length >= 3) {
+            const wantsAugmented = /^augmented\b/i.test(cleanName);
+            const fallbackQuery = `Name~"${candidatePrefix}" +Name~"of ${roleToken}" +EquipSlotCategory=${slotCat}`;
+            const controller = new AbortController();
+            const timeout = window.setTimeout(() => controller.abort(), 4500);
+            const slotRes = await fetch(
+              `https://v2.xivapi.com/api/search?sheets=Item&query=${encodeURIComponent(fallbackQuery)}&fields=Name,Icon,EquipSlotCategory.row_id,LevelItem.value,ItemUICategory.Name&limit=8`,
+              { signal: controller.signal }
+            );
+            window.clearTimeout(timeout);
+            if (slotRes.ok) {
+              const slotJson = await slotRes.json();
+              const list = Array.isArray(slotJson?.results) ? slotJson.results : [];
+              if (list.length > 0) {
+                const scored = [...list].sort((a: any, b: any) => {
+                  const scoreSlotEntry = (r: any) => {
+                    const rName = String(r?.fields?.Name || '').toLowerCase();
+                    const isAug = rName.startsWith('augmented ');
+                    let s = Number(r?.fields?.LevelItem?.value || 1);
+                    if (wantsAugmented === isAug) s += 1000;
+                    if (!rName.includes('ornate ')) s += 500;
+                    return s;
+                  };
+                  return scoreSlotEntry(b) - scoreSlotEntry(a);
+                });
+                const found = scored[0];
+                const iconPath = found?.fields?.Icon?.path_hr1 || found?.fields?.Icon?.path || '';
+                if (iconPath) {
+                  const iconUrl = `https://v2.xivapi.com/api/asset?path=${encodeURIComponent(iconPath)}&format=png`;
+                  if (!isGenericPlaceholderIcon(iconUrl)) {
+                    const resolved: ResolvedItemIconAndId = {
+                      itemId: Number(found?.row_id || 0),
+                      iconUrl,
+                      name: found?.fields?.Name || cleanName,
+                    };
+                    cacheResolvedItemIconAndId(cleanName, resolved);
+                    return resolved;
+                  }
+                }
               }
             }
           }

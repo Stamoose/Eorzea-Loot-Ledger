@@ -2093,7 +2093,9 @@ export function inferGearSourceSummary(itemName: string, itemLevel: number, slot
   if (lower.includes("courtly lover")) return 'Master Crafted (ilvl 770) / Market Board';
   if (lower.includes('augmented bygone brass')) return 'Augmented Tomestone Exchange — Solution Nine (ilvl 790)';
   if (lower.includes('bygone brass')) return 'Tomestone Exchange — Solution Nine (ilvl 780)';
-  if (lower.includes('heavyweight')) return `AAC Heavyweight Savage Raid (${slotKey === 'main_hand' ? 'ilvl 795' : 'ilvl 790'} BiS)`;
+  if (lower.includes('grand champion') || lower.includes('heavyweight')) {
+    return `AAC Heavyweight Savage Raid (${slotKey === 'main_hand' || slotKey === 'off_hand' ? 'ilvl 795' : 'ilvl 790'} BiS)`;
+  }
   if (lower.includes('augmented historia')) return 'Augmented Historia Exchange — Solution Nine (ilvl 760)';
   if (lower.includes('historia')) return 'Tomestone Exchange — Solution Nine (ilvl 750)';
   if (lower.includes('cruiserweight')) return 'AAC Cruiserweight Savage Raid';
@@ -2103,6 +2105,36 @@ export function inferGearSourceSummary(itemName: string, itemLevel: number, slot
   if (itemLevel === 770) return 'Master Crafted (HQ) / Market Board';
   return 'Solution Nine Endgame Vendor / Duty';
 }
+
+const COURTLY_LOVER_PIECES: Record<string, Partial<Record<GearSlotKey, string>>> = {
+  Fending: { head: 'Hairpin', body: 'Surcoat', hands: 'Gauntlets', legs: 'Breeches', feet: 'Boots' },
+  Maiming: { head: 'Hairpin', body: 'Surcoat', hands: 'Gauntlets', legs: 'Breeches', feet: 'Boots' },
+  Striking: { head: 'Temple Chain', body: 'Cloak', hands: 'Armguards', legs: 'Brais', feet: 'Boots' },
+  Scouting: { head: 'Hairpin', body: 'Shirt', hands: 'Halfgloves', legs: 'Trousers', feet: 'Shoes' },
+  Aiming: { head: 'Hairpin', body: 'Shirt', hands: 'Halfgloves', legs: 'Trousers', feet: 'Shoes' },
+  Healing: { head: 'Hood', body: 'Longcoat', hands: 'Gloves', legs: 'Pantaloons', feet: 'Shoes' },
+  Casting: { head: 'Hood', body: 'Longcoat', hands: 'Gloves', legs: 'Pantaloons', feet: 'Shoes' },
+};
+
+const BYGONE_BRASS_PIECES: Record<string, Partial<Record<GearSlotKey, string>>> = {
+  Fending: { head: 'Cap', body: 'Coat', hands: 'Gloves', legs: 'Brais', feet: 'Greaves' },
+  Maiming: { head: 'Cap', body: 'Coat', hands: 'Gloves', legs: 'Brais', feet: 'Greaves' },
+  Striking: { head: 'Cap', body: 'Jacket', hands: 'Clawtips', legs: 'Brais', feet: 'Sabatons' },
+  Scouting: { head: 'Cap', body: 'Jacket', hands: 'Clawtips', legs: 'Brais', feet: 'Sabatons' },
+  Aiming: { head: 'Top Hat', body: 'Jerkin', hands: 'Gloves', legs: 'Gaskins', feet: 'Boots' },
+  Healing: { head: 'Calot', body: 'Shirt', hands: 'Gloves', legs: 'Halfslops', feet: 'Boots' },
+  Casting: { head: 'Calot', body: 'Shirt', hands: 'Gloves', legs: 'Halfslops', feet: 'Boots' },
+};
+
+const GRAND_CHAMPION_PIECES: Record<string, Partial<Record<GearSlotKey, string>>> = {
+  Fending: { head: 'Headgear', body: 'Jacket', hands: 'Gloves', legs: 'Breeches', feet: 'Boots' },
+  Maiming: { head: 'Headgear', body: 'Jacket', hands: 'Gloves', legs: 'Breeches', feet: 'Boots' },
+  Striking: { head: 'Goggles', body: 'Coat', hands: 'Gloves', legs: 'Hose', feet: 'Sabatons' },
+  Scouting: { head: 'Goggles', body: 'Coat', hands: 'Gloves', legs: 'Hose', feet: 'Sabatons' },
+  Aiming: { head: 'Goggles', body: 'Coat', hands: 'Gloves', legs: 'Hose', feet: 'Boots' },
+  Healing: { head: 'Headgear', body: 'Bliaud', hands: 'Gloves', legs: 'Breeches', feet: 'Sabatons' },
+  Casting: { head: 'Headgear', body: 'Coat', hands: 'Gloves', legs: 'Breeches', feet: 'Sabatons' },
+};
 
 export function generateDynamicUpgradesForGear(
   slotKey: GearSlotKey,
@@ -2120,97 +2152,224 @@ export function generateDynamicUpgradesForGear(
   const jobLower = (jobName || 'Viper').toLowerCase();
   const isWeapon = slotKey === 'main_hand' || slotKey === 'off_hand';
 
-  // Determine Primary Stat & Role Suffixes for Armor vs Accessories
+  // Determine Primary Stat, Role Suffixes, and exact XIVAPI Patch 7.4 Weapon Names
   let primaryStat = 'Strength';
   let armorRole = 'Maiming';
   let accessoryRole = 'Slaying';
-  let weaponType = 'Blade';
+  let courtlyWeapon = "Courtly Lover's Blade";
+  let bygoneWeapon = 'Bygone Brass Blade';
+  let savageWeapon = "Grand Champion's Blade";
 
-  if (jobLower.includes('viper') || jobLower.includes('ninja') || jobLower === 'vpr' || jobLower === 'nin') {
+  if (jobLower.includes('viper') || jobLower === 'vpr') {
     primaryStat = 'Dexterity';
     armorRole = 'Scouting';
     accessoryRole = 'Aiming';
-    weaponType = jobLower.includes('ninja') || jobLower === 'nin' ? 'Daggers' : 'Twinfangs';
-  } else if (jobLower.includes('bard') || jobLower.includes('machinist') || jobLower.includes('dancer') || jobLower === 'brd' || jobLower === 'mch' || jobLower === 'dnc') {
+    courtlyWeapon = "Courtly Lover's Twinfangs";
+    bygoneWeapon = 'Bygone Brass Twinfangs';
+    savageWeapon = "Grand Champion's Twinfangs";
+  } else if (jobLower.includes('ninja') || jobLower === 'nin') {
+    primaryStat = 'Dexterity';
+    armorRole = 'Scouting';
+    accessoryRole = 'Aiming';
+    courtlyWeapon = "Courtly Lover's Daggers";
+    bygoneWeapon = 'Bygone Brass Cleavers';
+    savageWeapon = "Grand Champion's Knives";
+  } else if (jobLower.includes('bard') || jobLower === 'brd') {
     primaryStat = 'Dexterity';
     armorRole = 'Aiming';
     accessoryRole = 'Aiming';
-    weaponType = jobLower.includes('bard') ? 'Cavalry Bow' : jobLower.includes('machinist') ? ' Pistol' : 'Chakrams';
-  } else if (jobLower.includes('paladin') || jobLower.includes('warrior') || jobLower.includes('dark') || jobLower.includes('gunbreaker')) {
+    courtlyWeapon = "Courtly Lover's Longbow";
+    bygoneWeapon = 'Bygone Brass Bow';
+    savageWeapon = "Grand Champion's Longbow";
+  } else if (jobLower.includes('machinist') || jobLower === 'mch') {
+    primaryStat = 'Dexterity';
+    armorRole = 'Aiming';
+    accessoryRole = 'Aiming';
+    courtlyWeapon = "Courtly Lover's Pistol";
+    bygoneWeapon = 'Bygone Brass Pistol';
+    savageWeapon = "Grand Champion's Pistol";
+  } else if (jobLower.includes('dancer') || jobLower === 'dnc') {
+    primaryStat = 'Dexterity';
+    armorRole = 'Aiming';
+    accessoryRole = 'Aiming';
+    courtlyWeapon = "Courtly Lover's War Quoits";
+    bygoneWeapon = 'Bygone Brass War Quoits';
+    savageWeapon = "Grand Champion's War Quoits";
+  } else if (jobLower.includes('paladin') || jobLower === 'pld') {
     primaryStat = 'Strength';
     armorRole = 'Fending';
     accessoryRole = 'Fending';
-    weaponType = jobLower.includes('paladin')
-      ? (slotKey === 'off_hand' ? 'Kite Shield' : 'Bastard Sword')
-      : jobLower.includes('warrior')
-      ? 'Labrys'
-      : jobLower.includes('dark')
-      ? 'Greatsword'
-      : 'Gunblade';
-  } else if (jobLower.includes('white') || jobLower.includes('scholar') || jobLower.includes('astrologian') || jobLower.includes('sage')) {
+    if (slotKey === 'off_hand') {
+      courtlyWeapon = "Courtly Lover's Shield";
+      bygoneWeapon = 'Bygone Brass Shield';
+      savageWeapon = "Grand Champion's Kite Shield";
+    } else {
+      courtlyWeapon = "Courtly Lover's Sword";
+      bygoneWeapon = 'Bygone Brass Sword';
+      savageWeapon = "Grand Champion's Falchion";
+    }
+  } else if (jobLower.includes('warrior') || jobLower === 'war') {
+    primaryStat = 'Strength';
+    armorRole = 'Fending';
+    accessoryRole = 'Fending';
+    courtlyWeapon = "Courtly Lover's Labrys";
+    bygoneWeapon = 'Bygone Brass Battleaxe';
+    savageWeapon = "Grand Champion's War Axe";
+  } else if (jobLower.includes('dark') || jobLower === 'drk') {
+    primaryStat = 'Strength';
+    armorRole = 'Fending';
+    accessoryRole = 'Fending';
+    courtlyWeapon = "Courtly Lover's Greatsword";
+    bygoneWeapon = 'Bygone Brass Claymore';
+    savageWeapon = "Grand Champion's Guillotine";
+  } else if (jobLower.includes('gunbreaker') || jobLower === 'gnb') {
+    primaryStat = 'Strength';
+    armorRole = 'Fending';
+    accessoryRole = 'Fending';
+    courtlyWeapon = "Courtly Lover's Gunblade";
+    bygoneWeapon = 'Bygone Brass Gunblade';
+    savageWeapon = "Grand Champion's Sawback";
+  } else if (jobLower.includes('white') || jobLower === 'whm') {
     primaryStat = 'Mind';
     armorRole = 'Healing';
     accessoryRole = 'Healing';
-    weaponType = jobLower.includes('white')
-      ? 'Cane'
-      : jobLower.includes('scholar')
-      ? 'Codex'
-      : jobLower.includes('astrologian')
-      ? 'Planisphere'
-      : 'Milpreves';
-  } else if (jobLower.includes('black') || jobLower.includes('summoner') || jobLower.includes('red') || jobLower.includes('picto')) {
+    courtlyWeapon = "Courtly Lover's Cane";
+    bygoneWeapon = 'Bygone Brass Cane';
+    savageWeapon = "Grand Champion's Cane";
+  } else if (jobLower.includes('scholar') || jobLower === 'sch') {
+    primaryStat = 'Mind';
+    armorRole = 'Healing';
+    accessoryRole = 'Healing';
+    courtlyWeapon = "Courtly Lover's Codex";
+    bygoneWeapon = 'Bygone Brass Codex';
+    savageWeapon = "Grand Champion's Codex";
+  } else if (jobLower.includes('astrologian') || jobLower === 'ast') {
+    primaryStat = 'Mind';
+    armorRole = 'Healing';
+    accessoryRole = 'Healing';
+    courtlyWeapon = "Courtly Lover's Astrometer";
+    bygoneWeapon = 'Bygone Brass Star Globe';
+    savageWeapon = "Grand Champion's Astrometer";
+  } else if (jobLower.includes('sage') || jobLower === 'sge') {
+    primaryStat = 'Mind';
+    armorRole = 'Healing';
+    accessoryRole = 'Healing';
+    courtlyWeapon = "Courtly Lover's Pendulums";
+    bygoneWeapon = 'Bygone Brass Pendulums';
+    savageWeapon = "Grand Champion's Syrinxi";
+  } else if (jobLower.includes('picto') || jobLower === 'pct') {
     primaryStat = 'Intelligence';
     armorRole = 'Casting';
     accessoryRole = 'Casting';
-    weaponType = jobLower.includes('picto')
-      ? 'Roundbrush'
-      : jobLower.includes('red')
-      ? 'Rapier'
-      : jobLower.includes('summoner')
-      ? 'Index'
-      : 'Rod';
-  } else if (jobLower.includes('monk') || jobLower.includes('samurai') || jobLower === 'mnk' || jobLower === 'sam') {
+    courtlyWeapon = "Courtly Lover's Filbert Brush";
+    bygoneWeapon = 'Bygone Brass Filbert Brush';
+    savageWeapon = "Grand Champion's Flat Brush";
+  } else if (jobLower.includes('red') || jobLower === 'rdm') {
+    primaryStat = 'Intelligence';
+    armorRole = 'Casting';
+    accessoryRole = 'Casting';
+    courtlyWeapon = "Courtly Lover's Rapier";
+    bygoneWeapon = 'Bygone Brass Rapier';
+    savageWeapon = "Grand Champion's Foil";
+  } else if (jobLower.includes('summoner') || jobLower === 'smn') {
+    primaryStat = 'Intelligence';
+    armorRole = 'Casting';
+    accessoryRole = 'Casting';
+    courtlyWeapon = "Courtly Lover's Index";
+    bygoneWeapon = 'Bygone Brass Index';
+    savageWeapon = "Grand Champion's Index";
+  } else if (jobLower.includes('black') || jobLower === 'blm') {
+    primaryStat = 'Intelligence';
+    armorRole = 'Casting';
+    accessoryRole = 'Casting';
+    courtlyWeapon = "Courtly Lover's Scepter";
+    bygoneWeapon = 'Bygone Brass Staff';
+    savageWeapon = "Grand Champion's Rod";
+  } else if (jobLower.includes('samurai') || jobLower === 'sam') {
     primaryStat = 'Strength';
     armorRole = 'Striking';
     accessoryRole = 'Slaying';
-    weaponType = jobLower.includes('samurai') ? 'Tachi' : 'Cesti';
-  } else {
-    // Dragoon / Reaper
+    courtlyWeapon = "Courtly Lover's Blade";
+    bygoneWeapon = 'Bygone Brass Blade';
+    savageWeapon = "Grand Champion's Blade";
+  } else if (jobLower.includes('monk') || jobLower === 'mnk') {
+    primaryStat = 'Strength';
+    armorRole = 'Striking';
+    accessoryRole = 'Slaying';
+    courtlyWeapon = "Courtly Lover's Baghnakhs";
+    bygoneWeapon = 'Bygone Brass Sainti';
+    savageWeapon = "Grand Champion's Baghnakhs";
+  } else if (jobLower.includes('reaper') || jobLower === 'rpr') {
     primaryStat = 'Strength';
     armorRole = 'Maiming';
     accessoryRole = 'Slaying';
-    weaponType = jobLower.includes('reaper') ? 'War Scythe' : 'Spear';
+    courtlyWeapon = "Courtly Lover's War Scythe";
+    bygoneWeapon = 'Bygone Brass Sickle';
+    savageWeapon = "Grand Champion's War Scythe";
+  } else {
+    // Dragoon (DRG) & default melee fallback
+    primaryStat = 'Strength';
+    armorRole = 'Maiming';
+    accessoryRole = 'Slaying';
+    courtlyWeapon = "Courtly Lover's Partisan";
+    bygoneWeapon = 'Bygone Brass Lance';
+    savageWeapon = "Grand Champion's Spear";
   }
 
   // Extract exact role suffix from current item name if present (e.g. "of Scouting", "of Aiming", "of Fending")
   const roleMatch = (currentItemName || '').match(/of\s+(Fending|Maiming|Striking|Aiming|Scouting|Healing|Casting|Slaying)/i);
   const isAccessory = ['ears', 'neck', 'wrists', 'right_ring', 'left_ring'].includes(slotKey);
-  const effectiveRoleSuffix = roleMatch ? roleMatch[1] : (isAccessory ? accessoryRole : armorRole);
+  const rawRoleMatch = roleMatch ? roleMatch[1] : '';
+  const normalizedRoleMatch = rawRoleMatch
+    ? rawRoleMatch.charAt(0).toUpperCase() + rawRoleMatch.slice(1).toLowerCase()
+    : '';
+  const effectiveRoleSuffix = normalizedRoleMatch || (isAccessory ? accessoryRole : armorRole);
 
-  const pieceMap: Record<GearSlotKey, string> = {
-    main_hand: weaponType,
-    off_hand: 'Kite Shield',
-    head: effectiveRoleSuffix === 'Scouting' || effectiveRoleSuffix === 'Aiming' ? 'Cap' : 'Helm',
-    body: effectiveRoleSuffix === 'Scouting' || effectiveRoleSuffix === 'Striking' ? 'Jacket' : 'Cuirass',
-    hands: effectiveRoleSuffix === 'Scouting' ? 'Clawtips' : 'Gauntlets',
-    legs: effectiveRoleSuffix === 'Scouting' ? 'Brais' : 'Breeches',
-    feet: 'Sabatons',
-    soul_crystal: 'Soul Crystal',
+  const courtlyAccessoryPiece: Record<string, string> = {
     ears: 'Earrings',
     neck: 'Choker',
     wrists: 'Wristlet',
     right_ring: 'Ring',
     left_ring: 'Ring',
   };
+  const bygoneAccessoryPiece: Record<string, string> = {
+    ears: 'Earrings',
+    neck: 'Choker',
+    wrists: 'Bracelet',
+    right_ring: 'Ring',
+    left_ring: 'Ring',
+  };
+  const savageAccessoryPiece: Record<string, string> = {
+    ears: 'Ear Cuff',
+    neck: 'Neckband',
+    wrists: 'Bracelets',
+    right_ring: 'Ring',
+    left_ring: 'Ring',
+  };
 
-  const pieceName = pieceMap[slotKey] || 'Gear';
+  const courtlyPiece =
+    courtlyAccessoryPiece[slotKey] ||
+    COURTLY_LOVER_PIECES[effectiveRoleSuffix]?.[slotKey] ||
+    COURTLY_LOVER_PIECES[armorRole]?.[slotKey] ||
+    'Boots';
+  const bygonePiece =
+    bygoneAccessoryPiece[slotKey] ||
+    BYGONE_BRASS_PIECES[effectiveRoleSuffix]?.[slotKey] ||
+    BYGONE_BRASS_PIECES[armorRole]?.[slotKey] ||
+    'Greaves';
+  const savagePiece =
+    savageAccessoryPiece[slotKey] ||
+    GRAND_CHAMPION_PIECES[effectiveRoleSuffix]?.[slotKey] ||
+    GRAND_CHAMPION_PIECES[armorRole]?.[slotKey] ||
+    'Boots';
+
   const upgrades: GearUpgradeOption[] = [];
 
   if (isWeapon) {
     // Weapon Progression -> Max ilvl 795
     if (currentIlvl < 770) {
       upgrades.push({
-        targetItemName: `Courtly Lover's ${weaponType} (HQ)`,
+        targetItemName: `${courtlyWeapon} (HQ)`,
         targetItemLevel: 770,
         targetRarity: 'rare',
         tierCategory: 'Master Crafted',
@@ -2230,7 +2389,7 @@ export function generateDynamicUpgradesForGear(
 
     if (currentIlvl < 780) {
       upgrades.push({
-        targetItemName: `Bygone Brass ${weaponType}`,
+        targetItemName: bygoneWeapon,
         targetItemLevel: 780,
         targetRarity: 'rare',
         tierCategory: 'Tomestone Exchange',
@@ -2252,7 +2411,7 @@ export function generateDynamicUpgradesForGear(
     if (currentIlvl < 790) {
       const baseWeaponName = currentItemName.toLowerCase().includes('bygone brass')
         ? currentItemName.replace(/^Augmented\s+/i, '')
-        : `Bygone Brass ${weaponType}`;
+        : bygoneWeapon;
       upgrades.push({
         targetItemName: `Augmented ${baseWeaponName}`,
         targetItemLevel: 790,
@@ -2276,7 +2435,7 @@ export function generateDynamicUpgradesForGear(
     // Weapon BiS Cap: ilvl 795
     if (currentIlvl < 795) {
       upgrades.push({
-        targetItemName: `AAC Heavyweight ${weaponType} (BiS)`,
+        targetItemName: `${savageWeapon} (BiS)`,
         targetItemLevel: 795,
         targetRarity: 'relic',
         tierCategory: 'Savage Raid BiS',
@@ -2316,7 +2475,7 @@ export function generateDynamicUpgradesForGear(
 
   if (currentIlvl < 770) {
     upgrades.push({
-      targetItemName: `Courtly Lover's ${pieceName} of ${effectiveRoleSuffix} (HQ)`,
+      targetItemName: `Courtly Lover's ${courtlyPiece} of ${effectiveRoleSuffix} (HQ)`,
       targetItemLevel: 770,
       targetRarity: 'rare',
       tierCategory: 'Master Crafted',
@@ -2336,7 +2495,7 @@ export function generateDynamicUpgradesForGear(
 
   if (currentIlvl < 780) {
     upgrades.push({
-      targetItemName: `Bygone Brass ${pieceName} of ${effectiveRoleSuffix}`,
+      targetItemName: `Bygone Brass ${bygonePiece} of ${effectiveRoleSuffix}`,
       targetItemLevel: 780,
       targetRarity: 'rare',
       tierCategory: 'Tomestone Exchange',
@@ -2359,7 +2518,7 @@ export function generateDynamicUpgradesForGear(
     const isCurrentBygone = (currentItemName || '').toLowerCase().includes('bygone brass');
     const baseTomeName = isCurrentBygone
       ? currentItemName.replace(/^Augmented\s+/i, '')
-      : `Bygone Brass ${pieceName} of ${effectiveRoleSuffix}`;
+      : `Bygone Brass ${bygonePiece} of ${effectiveRoleSuffix}`;
 
     upgrades.push({
       targetItemName: `Augmented ${baseTomeName}`,
@@ -2376,12 +2535,12 @@ export function generateDynamicUpgradesForGear(
         npcName: 'Thelen',
         location: 'Solution Nine - Nexus Arcade (X:8.6, Y:13.4)',
         currencyCost: `1x ${baseTomeName} + 1x ${augmentCatalyst}`,
-        notes: 'Peak ilvl 790 Augmented Tomestone gear; pairs with AAC Heavyweight Savage pieces for BiS.',
+        notes: "Peak ilvl 790 Augmented Tomestone gear; pairs with Grand Champion's Savage pieces for BiS.",
       },
     });
 
     upgrades.push({
-      targetItemName: `AAC Heavyweight ${pieceName} of ${effectiveRoleSuffix} (BiS)`,
+      targetItemName: `Grand Champion's ${savagePiece} of ${effectiveRoleSuffix} (BiS)`,
       targetItemLevel: 790,
       targetRarity: 'rare',
       tierCategory: 'Savage Raid BiS',

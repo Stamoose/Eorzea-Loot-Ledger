@@ -880,6 +880,26 @@ function startEmbeddedRelayServer() {
           const dcName = body.datacenter || body.Datacenter || body.DC || body.dc || 'Aether';
           const fcName = body.freeCompany || body.FreeCompany || body.companyTag || body.CompanyTag || body.fc || body.guild || '';
           const titleName = body.title || body.Title || body.titleName || '';
+          const rawActiveTitleId = body.activeTitleId ?? body.ActiveTitleId ?? body.data?.activeTitleId;
+          const rawTitleIds = body.unlockedTitleIds || body.UnlockedTitleIds || body.data?.unlockedTitleIds;
+          const samePrevChar = Boolean(
+            latestGlobalSnapshot &&
+            latestGlobalSnapshot.character === charName &&
+            latestGlobalSnapshot.world === worldName
+          );
+          let normalizedTitleIds = Array.isArray(rawTitleIds)
+            ? Array.from(new Set(rawTitleIds.map((id) => Number(id)).filter((id) => Number.isFinite(id) && id > 0)))
+            : [];
+          if (normalizedTitleIds.length === 0 && samePrevChar && Array.isArray(latestGlobalSnapshot.unlockedTitleIds)) {
+            normalizedTitleIds = latestGlobalSnapshot.unlockedTitleIds;
+          }
+          let normalizedActiveTitleId =
+            rawActiveTitleId !== undefined && rawActiveTitleId !== null && Number.isFinite(Number(rawActiveTitleId)) && Number(rawActiveTitleId) >= 0
+              ? Math.floor(Number(rawActiveTitleId))
+              : undefined;
+          if (normalizedActiveTitleId === undefined && samePrevChar && typeof latestGlobalSnapshot.activeTitleId === 'number') {
+            normalizedActiveTitleId = latestGlobalSnapshot.activeTitleId;
+          }
           const jobName = body.job || body.Job || body.jobName || '';
           const jobAbbr = body.jobAbbr || body.JobAbbr || '';
           const jobLevel = Number(body.level || body.Level) || undefined;
@@ -934,7 +954,13 @@ function startEmbeddedRelayServer() {
             datacenter: dcName,
             freeCompany: fcName,
             companyTag: fcName,
-            title: titleName,
+            title:
+              normalizedActiveTitleId === 0 ||
+              (titleName && fcName && String(titleName).trim().toLowerCase() === fcName.toLowerCase())
+                ? ''
+                : titleName,
+            ...(normalizedActiveTitleId !== undefined ? { activeTitleId: normalizedActiveTitleId } : {}),
+            unlockedTitleIds: normalizedTitleIds,
             job: jobName,
             jobAbbr,
             level: jobLevel,
@@ -1341,6 +1367,15 @@ function startEmbeddedRelayServer() {
             }
 
             if (nameMatch) {
+              const fcName = fcAnchorMatch ? decodeHtmlEntities(fcAnchorMatch[1].replace(/<[^>]+>/g, '')) : '';
+              const gcName = grandCompanyMatch ? decodeHtmlEntities(grandCompanyMatch[1]) : '';
+              const rawScrapedTitle = titleMatch ? decodeHtmlEntities(titleMatch[1]) : '';
+              const cleanScrapedTitle =
+                rawScrapedTitle &&
+                (!fcName || rawScrapedTitle.toLowerCase() !== fcName.toLowerCase()) &&
+                (!gcName || rawScrapedTitle.toLowerCase() !== gcName.toLowerCase())
+                  ? rawScrapedTitle
+                  : '';
               const charData = {
                 ID: charId,
                 Name: decodeHtmlEntities(nameMatch[1]),
@@ -1348,9 +1383,9 @@ function startEmbeddedRelayServer() {
                 DC: dc,
                 Avatar: avatarMatch ? avatarMatch[1] : '',
                 Portrait: portraitMatch ? portraitMatch[1] : (avatarMatch ? avatarMatch[1].replace(/fc0\.jpg/, 'fl0.jpg') : ''),
-                Title: { Name: titleMatch ? decodeHtmlEntities(titleMatch[1]) : '' },
-                FreeCompanyName: fcAnchorMatch ? decodeHtmlEntities(fcAnchorMatch[1].replace(/<[^>]+>/g, '')) : '',
-                GrandCompanyName: grandCompanyMatch ? decodeHtmlEntities(grandCompanyMatch[1]) : '',
+                Title: { Name: cleanScrapedTitle },
+                FreeCompanyName: fcName,
+                GrandCompanyName: gcName,
                 ActiveClassJob: {
                   Level: levelMatch ? parseInt(levelMatch[1], 10) : 0,
                   UnlockedState: { Name: jobName || '' },

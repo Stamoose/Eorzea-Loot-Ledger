@@ -20,8 +20,9 @@ import {
   ChevronUp,
   ChevronRight,
   ChevronsUpDown,
+  Crown,
 } from 'lucide-react';
-import { FFXIVItem, InventorySlot, ItemCategory } from '../types/ffxiv';
+import { FFXIVItem, InventorySlot, ItemCategory, LodestoneCharacter } from '../types/ffxiv';
 import { SyncedCharacterUnlocks } from '../types/relay';
 import {
   CompendiumCollectibleCategory,
@@ -55,15 +56,18 @@ import { useViewDensity, ViewDensityMode } from '../contexts/ViewDensityContext'
 import { ViewDensitySwitcher } from './ViewDensitySwitcher';
 import { scanExTrialTotems, ScannedExTrialTotem } from '../utils/completionistProgressManager';
 import { getLocationBadgeStyle } from '../utils/locationHelper';
+import { TitleTrackerView } from './TitleTrackerView';
+import { resolveItemIconAndIdByName } from '../services/ffxivApiService';
 
 interface CompendiumViewProps {
   inventory?: InventorySlot[];
+  character?: LodestoneCharacter;
   syncedUnlocks?: SyncedCharacterUnlocks;
   onSelectItem: (item: FFXIVItem, slot?: InventorySlot | null) => void;
   isDarkMode: boolean;
 }
 
-type CompendiumSubTab = 'by_duty' | 'by_category';
+type CompendiumSubTab = 'by_duty' | 'by_category' | 'titles';
 
 const EXPANSION_ORDER: CompendiumExpansion[] = [
   'Dawntrail',
@@ -151,8 +155,27 @@ function mapCollectibleToItemCategory(category?: CompendiumCollectibleCategory):
   return 'Gear & Glamour';
 }
 
+function getDefaultPatchForExpansion(expansion: CompendiumExpansion): string {
+  switch (expansion) {
+    case 'Dawntrail':
+      return '7.0';
+    case 'Endwalker':
+      return '6.0';
+    case 'Shadowbringers':
+      return '5.0';
+    case 'Stormblood':
+      return '4.0';
+    case 'Heavensward':
+      return '3.0';
+    case 'A Realm Reborn':
+    default:
+      return '2.0';
+  }
+}
+
 const COMPENDIUM_ICON_CACHE_KEY = 'ffxiv_compendium_xivapi_icons_v1';
 const MAX_CACHED_ICON_ENTRIES = 1200;
+const COLLECTIBLES_BATCH_SIZE = 60;
 
 interface ResolvedIconEntry {
   id?: number;
@@ -220,17 +243,25 @@ function saveCompendiumIconCache(cache: Record<string, ResolvedIconEntry>): void
   }
 }
 
+const COLLECTIBLE_NAME_ALIASES: Record<string, string[]> = {
+  'rose-colored glasses': ['Rose-colored Spectacles', 'The Faces We Wear - Rose-colored Spectacles'],
+  'shishioji whistle': ['Shishioji Flute'],
+  'black-bordered spectacles': ['False Classic Spectacles', 'False Oval Spectacles'],
+  'quetzalcoatl whistle': ['Spectral Statice Whistle', 'Quaqua Horn'],
+};
+
 function buildLookupCandidates(name: string, slot?: string): string[] {
   const clean = name.trim();
   if (!clean) return [];
+  const aliases = COLLECTIBLE_NAME_ALIASES[clean.toLowerCase()] || [];
   if (slot !== 'Coffer' && !/\bcoffer\b/i.test(clean)) {
-    return [clean];
+    return Array.from(new Set([clean, ...aliases]));
   }
   // Strip role suffix like "(Fending)" because XIVAPI coffer items use "(IL xxx)"
   const withoutRole = clean
     .replace(/\s*\((Fending|Maiming|Striking|Scouting|Aiming|Casting|Healing)\)\s*$/i, '')
     .trim();
-  const candidates = [withoutRole];
+  const candidates = [withoutRole, ...aliases];
   if (/accessory coffer/i.test(withoutRole)) {
     const prefix = withoutRole.replace(/\s*accessory coffer/i, '').trim();
     candidates.push(`${prefix} Ring Coffer`, `${prefix} Earring Coffer`, `${prefix} Ring of Fending`);
@@ -417,6 +448,7 @@ interface CompendiumDropRowProps {
   collectibleCategory?: CompendiumCollectibleCategory;
   gearSlot?: string;
   expansion: CompendiumExpansion;
+  patch?: string;
   isConsumable: boolean;
   ownedLocation: OwnedItemLocation | null;
   isUnlocked: boolean;
@@ -431,7 +463,8 @@ interface CompendiumDropRowProps {
     itemLevel: number | undefined,
     collectibleCategory: CompendiumCollectibleCategory | undefined,
     resolvedMeta: ResolvedIconEntry | undefined,
-    ownedLocation: OwnedItemLocation | null
+    ownedLocation: OwnedItemLocation | null,
+    patch?: string
   ) => void;
   onHoverDrop: (
     name: string,
@@ -444,7 +477,8 @@ interface CompendiumDropRowProps {
     ownedLocation: OwnedItemLocation | null,
     isUnlocked: boolean,
     rect: DOMRect,
-    gearSlot?: string
+    gearSlot?: string,
+    patch?: string
   ) => void;
   onLeaveDrop: () => void;
 }
@@ -461,6 +495,7 @@ const CompendiumDropRow = React.memo<CompendiumDropRowProps>(
     collectibleCategory,
     gearSlot,
     expansion,
+    patch,
     isConsumable,
     ownedLocation,
     isUnlocked,
@@ -493,7 +528,8 @@ const CompendiumDropRow = React.memo<CompendiumDropRowProps>(
               itemLevel,
               collectibleCategory,
               effectiveMeta,
-              ownedLocation
+              ownedLocation,
+              patch
             );
           }}
           onMouseEnter={(e) =>
@@ -508,7 +544,8 @@ const CompendiumDropRow = React.memo<CompendiumDropRowProps>(
               ownedLocation,
               isUnlocked,
               e.currentTarget.getBoundingClientRect(),
-              gearSlot
+              gearSlot,
+              patch
             )
           }
           onMouseLeave={onLeaveDrop}
@@ -564,7 +601,8 @@ const CompendiumDropRow = React.memo<CompendiumDropRowProps>(
               itemLevel,
               collectibleCategory,
               effectiveMeta,
-              ownedLocation
+              ownedLocation,
+              patch
             );
           }}
           onMouseEnter={(e) =>
@@ -579,7 +617,8 @@ const CompendiumDropRow = React.memo<CompendiumDropRowProps>(
               ownedLocation,
               isUnlocked,
               e.currentTarget.getBoundingClientRect(),
-              gearSlot
+              gearSlot,
+              patch
             )
           }
           onMouseLeave={onLeaveDrop}
@@ -679,7 +718,8 @@ const CompendiumDropRow = React.memo<CompendiumDropRowProps>(
               itemLevel,
               collectibleCategory,
               effectiveMeta,
-              ownedLocation
+              ownedLocation,
+              patch
             );
           }}
           onMouseEnter={(e) =>
@@ -694,7 +734,8 @@ const CompendiumDropRow = React.memo<CompendiumDropRowProps>(
               ownedLocation,
               isUnlocked,
               e.currentTarget.getBoundingClientRect(),
-              gearSlot
+              gearSlot,
+              patch
             )
           }
           onMouseLeave={onLeaveDrop}
@@ -813,6 +854,7 @@ CompendiumDropRow.displayName = 'CompendiumDropRow';
 
 export const CompendiumView: React.FC<CompendiumViewProps> = ({
   inventory = [],
+  character,
   syncedUnlocks,
   onSelectItem,
   isDarkMode,
@@ -839,6 +881,7 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
       window.removeEventListener('resize', handleScrollOrResize);
     };
   }, [hoveredSlotState]);
+  const [isExRadarExpanded, setIsExRadarExpanded] = useState<boolean>(false);
   const [showAllExTrials, setShowAllExTrials] = useState<boolean>(false);
   const [expandedExpansions, setExpandedExpansions] = useState<
     Partial<Record<CompendiumExpansion, boolean>>
@@ -890,6 +933,9 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
     null
   );
   const [isLoadingCategories, setIsLoadingCategories] = useState<boolean>(false);
+  const [visibleCollectiblesCount, setVisibleCollectiblesCount] = useState<number>(
+    COLLECTIBLES_BATCH_SIZE
+  );
 
   // Auto-resolved character unlocks from live Dalamud sync (Minions, Mounts, Cards, Orchestrions, Fashion)
   const unlockedSet = useMemo(
@@ -1141,8 +1187,10 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
 
   // Batch XIVAPI icon/ID resolution helper (fallback for items missing direct XIVAPI v2 icon URLs)
   const resolveMissingDropIcons = useCallback(
-    async (items: Array<{ name: string; slot?: string; icon?: string }>) => {
+    async (items: Array<{ name: string; itemId?: number; slot?: string; icon?: string }>) => {
       const candidateToTargetKeys = new Map<string, { rawCandidate: string; targetKeys: string[] }>();
+      const targetKeyToCandidates = new Map<string, string[]>();
+      const knownIdsByCandidateLower: Record<string, number> = {};
       const batchTargetKeys: string[] = [];
 
       for (const it of items) {
@@ -1155,8 +1203,12 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
         batchTargetKeys.push(lower);
 
         const candidates = buildLookupCandidates(it.name, it.slot);
+        targetKeyToCandidates.set(lower, candidates);
         for (const cand of candidates) {
           const candLower = cand.toLowerCase();
+          if (typeof it.itemId === 'number' && it.itemId > 0 && !knownIdsByCandidateLower[candLower]) {
+            knownIdsByCandidateLower[candLower] = it.itemId;
+          }
           const existing = candidateToTargetKeys.get(candLower);
           if (existing) {
             if (!existing.targetKeys.includes(lower)) existing.targetKeys.push(lower);
@@ -1176,15 +1228,26 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
 
       const queryNames = Array.from(candidateToTargetKeys.values()).map((v) => v.rawCandidate);
       const CHUNK_SIZE = 35;
+      const resolvedTargets = new Set<string>();
 
       try {
         for (let i = 0; i < queryNames.length; i += CHUNK_SIZE) {
           const chunk = queryNames.slice(i, i + CHUNK_SIZE);
+          const chunkKnownIds: Record<string, number> = {};
+          for (const cand of chunk) {
+            const candLower = cand.toLowerCase();
+            if (knownIdsByCandidateLower[candLower]) {
+              chunkKnownIds[candLower] = knownIdsByCandidateLower[candLower];
+            }
+          }
           try {
             const res = await fetch('/api/items/resolve-names', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ names: chunk }),
+              body: JSON.stringify({
+                names: chunk,
+                ...(Object.keys(chunkKnownIds).length > 0 ? { knownIds: chunkKnownIds } : {}),
+              }),
             });
             if (!res.ok) continue;
             const data = await res.json();
@@ -1207,6 +1270,7 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
                         icon: val.icon!,
                         ts: now,
                       };
+                      resolvedTargets.add(targetKey);
                     }
                   }
                 }
@@ -1221,7 +1285,47 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
               });
             }
           } catch {
-            // Allow FFXIVItemIcon client-side lookup fallback to handle any unresolved items
+            // Fall through to client-side name lookup fallback below
+          }
+        }
+
+        // Client-side XIVAPI/GarlandTools fallback for any items still unresolved
+        const missingTargetKeys = batchTargetKeys.filter((k) => !resolvedTargets.has(k));
+        const FALLBACK_CONCURRENCY = 4;
+        for (let i = 0; i < missingTargetKeys.length; i += FALLBACK_CONCURRENCY) {
+          if (!isMountedRef.current) break;
+          const slice = missingTargetKeys.slice(i, i + FALLBACK_CONCURRENCY);
+          const fallbackUpdates: Record<string, ResolvedIconEntry> = {};
+          const now = Date.now();
+
+          await Promise.all(
+            slice.map(async (targetKey) => {
+              const candidates = targetKeyToCandidates.get(targetKey) || [targetKey];
+              for (const cand of candidates) {
+                try {
+                  const res = await resolveItemIconAndIdByName(cand);
+                  if (res?.iconUrl && isUsableXivapiIconUrl(res.iconUrl)) {
+                    fallbackUpdates[targetKey] = {
+                      id: typeof res.itemId === 'number' && res.itemId > 0 ? res.itemId : undefined,
+                      icon: res.iconUrl,
+                      ts: now,
+                    };
+                    resolvedTargets.add(targetKey);
+                    break;
+                  }
+                } catch {
+                  // Try next candidate
+                }
+              }
+            })
+          );
+
+          if (isMountedRef.current && Object.keys(fallbackUpdates).length > 0) {
+            setResolvedIcons((prev) => {
+              const next = { ...prev, ...fallbackUpdates };
+              saveCompendiumIconCache(next);
+              return next;
+            });
           }
         }
       } finally {
@@ -1513,13 +1617,9 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
     catalogUpdatedAt,
   ]);
 
-  // Lazy-load category collectibles & merge dynamically resolved collectibles
+  // Lazy-load category collectibles
   useEffect(() => {
-    if (subTab !== 'by_category') return;
-    if (categoryCollectibles) {
-      resolveMissingDropIcons(categoryCollectibles);
-      return;
-    }
+    if (subTab !== 'by_category' || categoryCollectibles) return;
 
     let cancelled = false;
     setIsLoadingCategories(true);
@@ -1527,19 +1627,7 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
       .then((mod) => {
         if (cancelled || !isMountedRef.current) return;
         const baseList = mod.getAllCategoryCollectibles();
-        const seen = new Set(baseList.map((i) => i.name.trim().toLowerCase()));
-        const merged = [...baseList];
-        for (const table of Object.values(loadedLootTables)) {
-          for (const rare of table.rareDrops || []) {
-            const k = rare.name.trim().toLowerCase();
-            if (!seen.has(k)) {
-              seen.add(k);
-              merged.push(rare);
-            }
-          }
-        }
-        setCategoryCollectibles(merged);
-        resolveMissingDropIcons(merged);
+        setCategoryCollectibles(baseList);
       })
       .finally(() => {
         if (!cancelled && isMountedRef.current) {
@@ -1550,7 +1638,7 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [subTab, categoryCollectibles, loadedLootTables, resolveMissingDropIcons]);
+  }, [subTab, categoryCollectibles]);
 
   const activeDutyLoot: CompendiumDutyLootTable | null = activeDuty
     ? loadedLootTables[activeDuty.id] || null
@@ -1613,6 +1701,11 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
     return combined;
   }, [categoryCollectibles, loadedLootTables]);
 
+  useEffect(() => {
+    if (subTab !== 'by_category' || !mergedCategoryCollectibles) return;
+    resolveMissingDropIcons(mergedCategoryCollectibles);
+  }, [subTab, mergedCategoryCollectibles, resolveMissingDropIcons]);
+
   // Filtered Category collectibles & completion counts
   const { filteredCategoryItems, categoryStats } = useMemo(() => {
     if (!mergedCategoryCollectibles) {
@@ -1664,6 +1757,25 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
     resolvedIcons,
   ]);
 
+  useEffect(() => {
+    setVisibleCollectiblesCount(COLLECTIBLES_BATCH_SIZE);
+  }, [searchQuery, selectedExpansion, selectedCategory, viewDensity]);
+
+  const visibleCategoryItems = useMemo(
+    () => filteredCategoryItems.slice(0, visibleCollectiblesCount),
+    [filteredCategoryItems, visibleCollectiblesCount]
+  );
+
+  const hasMoreCollectibles = visibleCategoryItems.length < filteredCategoryItems.length;
+
+  const dutyPatchById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const d of catalogDuties) {
+      if (d.patch) map.set(d.id, d.patch);
+    }
+    return map;
+  }, [catalogDuties]);
+
   const handleInspectDrop = useCallback(
     (
       name: string,
@@ -1673,7 +1785,8 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
       itemLevel: number | undefined,
       collectibleCategory: CompendiumCollectibleCategory | undefined,
       resolvedMeta: ResolvedIconEntry | undefined,
-      ownedLocation: OwnedItemLocation | null
+      ownedLocation: OwnedItemLocation | null,
+      patch?: string
     ) => {
       if (ownedLocation?.slot?.item) {
         onSelectItem(ownedLocation.slot.item, ownedLocation.slot);
@@ -1696,6 +1809,7 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
           verdictReason: subtitle,
           sourceOrigin: subtitle,
           expansion,
+          patchVersion: patch || getDefaultPatchForExpansion(expansion),
         },
       };
       onSelectItem(syntheticItem);
@@ -1715,7 +1829,8 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
       ownedLocation: OwnedItemLocation | null,
       isUnlocked: boolean,
       rect: DOMRect,
-      gearSlot?: string
+      gearSlot?: string,
+      patch?: string
     ) => {
       if (ownedLocation?.slot) {
         setHoveredSlotState({ slot: ownedLocation.slot, rect });
@@ -1738,6 +1853,7 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
           verdictReason: subtitle,
           sourceOrigin: subtitle,
           expansion,
+          patchVersion: patch || getDefaultPatchForExpansion(expansion),
         },
       };
       const syntheticSlot: InventorySlot = {
@@ -1771,9 +1887,7 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
     if (selectedExpansion !== 'All') {
       list = list.filter((t) => t.expansion === selectedExpansion);
     } else if (!showAllExTrials && !searchQuery.trim()) {
-      list = list.filter(
-        (t) => t.ownedCount > 0 || t.isMountObtained || t.expansion === 'Dawntrail'
-      );
+      list = list.filter((t) => !t.isMountObtained || t.ownedCount > 0);
     }
 
     if (searchQuery.trim()) {
@@ -1935,11 +2049,25 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
               >
                 Collectibles
               </button>
+              <button
+                id="compendium-tab-titles"
+                type="button"
+                onClick={() => setSubTab('titles')}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                  subTab === 'titles'
+                    ? 'bg-amber-500/20 text-amber-200 border border-amber-400/50 shadow-[0_0_10px_rgba(251,191,36,0.2)]'
+                    : 'text-slate-400 hover:text-amber-200 border border-transparent'
+                }`}
+              >
+                <Crown className="w-3.5 h-3.5 text-amber-300" />
+                <span>Title Tracker</span>
+              </button>
             </div>
           </div>
         </div>
 
-        {/* Filter Bar */}
+        {/* Filter Bar (shown for By Duty & Collectibles tabs) */}
+        {subTab !== 'titles' && (
         <div className="mt-4 pt-4 border-t border-slate-800/80 flex flex-wrap items-center gap-x-2.5 gap-y-2">
           {/* Search Input */}
           <div className="relative flex-1 min-w-[200px] max-w-sm">
@@ -2030,6 +2158,7 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
             <ViewDensitySwitcher isDarkMode={isDarkMode} accent="cyan" />
           </div>
         </div>
+        )}
       </section>
 
       {/* SUB-TAB 1: BY DUTY (3-Column Grid Always Visible + Inline col-span-full Expansion Drawer) */}
@@ -2373,6 +2502,7 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
                                                   badgeClassName="bg-amber-500/15 text-amber-200 border-amber-500/35"
                                                   collectibleCategory={drop.category}
                                                   expansion={activeDuty.expansion}
+                                                  patch={drop.patch || activeDuty.patch}
                                                   isConsumable={true}
                                                   ownedLocation={ownedLoc}
                                                   isUnlocked={isAutoUnlocked}
@@ -2479,6 +2609,7 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
                                                     itemLevel={gear.itemLevel}
                                                     gearSlot={gear.slot}
                                                     expansion={activeDuty.expansion}
+                                                    patch={activeDuty.patch}
                                                     isConsumable={false}
                                                     ownedLocation={ownedLoc}
                                                     isUnlocked={false}
@@ -2531,13 +2662,20 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
           {/* EXTREME TRIAL MOUNT PITY RADAR (Moved from Relic Planner, shown for All or Mounts) */}
           {(selectedCategory === 'All' || selectedCategory === 'Mounts') &&
             (displayedExTotems.length > 0 || (selectedExpansion === 'All' && !searchQuery.trim())) && (
-              <section className="rounded-2xl border border-slate-800/80 bg-[#0B101B]/90 backdrop-blur-xl p-5 space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-slate-800/80">
-                  <div className="flex items-center gap-2.5">
+              <section className="rounded-2xl border border-slate-800/80 bg-[#0B101B]/90 backdrop-blur-xl overflow-hidden">
+                <button
+                  type="button"
+                  aria-expanded={isExRadarExpanded}
+                  onClick={() => setIsExRadarExpanded((v) => !v)}
+                  className={`w-full p-5 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer hover:bg-slate-900/40 ${
+                    isExRadarExpanded ? 'border-b border-slate-800/80' : ''
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
                     <div className="p-2 rounded-xl bg-cyan-500/12 border border-cyan-500/30 text-cyan-300 shrink-0">
                       <Footprints className="w-4 h-4" />
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <h2 className="text-sm font-bold text-slate-100 uppercase tracking-wider">
                           Extreme Trial Mount Pity Radar
@@ -2557,164 +2695,186 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
                     </div>
                   </div>
 
-                  {selectedExpansion === 'All' && !searchQuery.trim() && (
-                    <button
-                      type="button"
-                      onClick={() => setShowAllExTrials((v) => !v)}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                        showAllExTrials
-                          ? 'bg-cyan-500/20 border-cyan-400/55 text-cyan-200'
-                          : 'bg-[#070A12] border-slate-800 text-slate-300 hover:border-cyan-500/50'
-                      }`}
-                    >
-                      {showAllExTrials
-                        ? 'Showing All EX Trials'
-                        : `Show All ${scannedExTotems.length} EX Trials`}
-                    </button>
-                  )}
-                </div>
+                  <ChevronDown
+                    className={`w-4 h-4 shrink-0 transition-transform duration-200 ${
+                      isExRadarExpanded ? 'rotate-180 text-cyan-300' : 'text-slate-400'
+                    }`}
+                  />
+                </button>
 
-                {displayedExTotems.length === 0 ? (
-                  <div className="py-8 text-center text-xs text-slate-500">
-                    No Extreme Trials match your active expansion or search filter.
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
-                    {displayedExTotems.map((totem) => {
-                      const pct = Math.min(
-                        100,
-                        Math.round((totem.ownedCount / totem.totemsNeededForMount) * 100)
-                      );
-                      const isReadyForMount =
-                        !totem.isMountObtained && totem.ownedCount >= totem.totemsNeededForMount;
-
-                      return (
-                        <div
-                          key={totem.id}
-                          className={`p-3.5 rounded-xl border flex flex-col justify-between gap-2.5 transition-colors ${
-                            totem.isMountObtained
-                              ? 'bg-emerald-950/20 border-emerald-500/45'
-                              : isReadyForMount
-                              ? 'bg-[#0C1518] border-cyan-400/60'
-                              : totem.ownedCount > 0
-                              ? 'bg-[#0C111E] border-cyan-500/40'
-                              : 'bg-[#070A12]/90 border-slate-800/80'
+                {isExRadarExpanded && (
+                  <div className="p-5 space-y-4">
+                    {selectedExpansion === 'All' && !searchQuery.trim() && (
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs text-slate-400">
+                          {showAllExTrials
+                            ? `Showing all ${scannedExTotems.length} Extreme Trials`
+                            : `Focused mode · ${displayedExTotems.length} active or unfinished trial${displayedExTotems.length === 1 ? '' : 's'}`}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setShowAllExTrials((v) => !v);
+                          }}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                            showAllExTrials
+                              ? 'bg-cyan-500/20 border-cyan-400/55 text-cyan-200'
+                              : 'bg-[#070A12] border-slate-800 text-slate-300 hover:border-cyan-500/50'
                           }`}
                         >
-                          <div className="flex flex-wrap items-start justify-between gap-2.5">
-                            <button
-                              type="button"
-                              onClick={() => handleInspectExTotem(totem)}
-                              className="flex items-start gap-2.5 min-w-[160px] flex-1 text-left cursor-pointer group"
-                              title={`Click to inspect ${totem.totemName}`}
+                          {showAllExTrials
+                            ? 'Hide Completed (0 Totems)'
+                            : `Show All ${scannedExTotems.length} EX Trials`}
+                        </button>
+                      </div>
+                    )}
+
+                    {displayedExTotems.length === 0 ? (
+                      <div className="py-8 text-center text-xs text-slate-500">
+                        {selectedExpansion === 'All' && !searchQuery.trim() && !showAllExTrials
+                          ? `All ${scannedExTotems.length} Extreme Trial mounts are unlocked with 0 leftover totems in storage. Click "Show All ${scannedExTotems.length} EX Trials" to view completed trials.`
+                          : 'No Extreme Trials match your active expansion or search filter.'}
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+                        {displayedExTotems.map((totem) => {
+                          const pct = Math.min(
+                            100,
+                            Math.round((totem.ownedCount / totem.totemsNeededForMount) * 100)
+                          );
+                          const isReadyForMount =
+                            !totem.isMountObtained && totem.ownedCount >= totem.totemsNeededForMount;
+
+                          return (
+                            <div
+                              key={totem.id}
+                              className={`p-3.5 rounded-xl border flex flex-col justify-between gap-2.5 transition-colors ${
+                                totem.isMountObtained
+                                  ? 'bg-emerald-950/20 border-emerald-500/45'
+                                  : isReadyForMount
+                                  ? 'bg-[#0C1518] border-cyan-400/60'
+                                  : totem.ownedCount > 0
+                                  ? 'bg-[#0C111E] border-cyan-500/40'
+                                  : 'bg-[#070A12]/90 border-slate-800/80'
+                              }`}
                             >
-                              <FFXIVItemIcon
-                                icon={totem.icon}
-                                name={totem.totemName}
-                                itemId={totem.itemId}
-                                category="Raid Totem & Token"
-                                sizeClassName="w-9 h-9"
-                              />
-                              <div className="min-w-0 flex-1">
-                                <div className="text-[10.5px] flex flex-wrap items-center gap-1.5 text-slate-400">
-                                  <span
-                                    className={
-                                      totem.isMountObtained
-                                        ? 'text-emerald-400 font-semibold'
-                                        : 'text-cyan-300 font-semibold'
-                                    }
-                                  >
-                                    {totem.expansion}
-                                  </span>
-                                  <span aria-hidden="true">·</span>
-                                  <span>{totem.patch}</span>
-                                </div>
-                                <div className="text-xs font-bold break-words text-slate-100 group-hover:underline">
-                                  {totem.mountName}
-                                </div>
-                                <div className="text-[11px] break-words text-slate-400">
-                                  {totem.trialName}
-                                </div>
-                              </div>
-                            </button>
-
-                            <div className="text-right font-mono tabular-nums min-w-0 max-w-full">
-                              <div
-                                className={`text-sm font-bold ${
-                                  totem.isMountObtained
-                                    ? 'text-emerald-400'
-                                    : totem.ownedCount >= totem.totemsNeededForMount
-                                    ? 'text-cyan-300'
-                                    : totem.ownedCount > 0
-                                    ? 'text-amber-300'
-                                    : 'text-slate-400'
-                                }`}
-                              >
-                                {totem.ownedCount} / {totem.totemsNeededForMount}
-                              </div>
-                              <div className="text-[10px] text-slate-500 break-words">
-                                {totem.totemName}
-                              </div>
-                            </div>
-                          </div>
-
-                          <div className="space-y-1.5">
-                            <div className="w-full h-1.5 rounded-full overflow-hidden bg-slate-900">
-                              <div
-                                className={`h-full transition-all duration-200 ${
-                                  totem.isMountObtained
-                                    ? 'bg-emerald-500'
-                                    : totem.ownedCount >= totem.totemsNeededForMount
-                                    ? 'bg-cyan-400'
-                                    : 'bg-cyan-500'
-                                }`}
-                                style={{ width: `${totem.isMountObtained ? 100 : pct}%` }}
-                              />
-                            </div>
-
-                            <div className="flex flex-wrap items-center justify-between gap-2 text-[10px]">
-                              <div className="flex flex-wrap items-center gap-1 min-w-0">
-                                {totem.locations.length === 0 ? (
-                                  <span className="text-slate-500">
-                                    0 in storage · {totem.vendorNpc}
-                                  </span>
-                                ) : (
-                                  totem.locations.map((loc, idx) => (
-                                    <span
-                                      key={idx}
-                                      className={`px-1.5 py-0.5 rounded font-medium border ${getLocationBadgeStyle(
-                                        loc.location,
-                                        !!loc.isRetainer,
-                                        true
-                                      )}`}
-                                    >
-                                      {loc.label}:{' '}
-                                      <strong className="font-mono tabular-nums">
-                                        {loc.quantity}x
-                                      </strong>
-                                    </span>
-                                  ))
-                                )}
-                              </div>
-
-                              {totem.isMountObtained && (
-                                <span
-                                  title={
-                                    totem.mountUnlockSource === 'whistle_in_bag'
-                                      ? 'Mount whistle detected in your storage'
-                                      : 'Mount unlocked on character (auto-synced via Dalamud)'
-                                  }
-                                  className="px-2 py-0.5 rounded-md text-[10.5px] font-semibold border flex items-center gap-1 whitespace-nowrap shrink-0 bg-emerald-600/25 border-emerald-400/60 text-emerald-200"
+                              <div className="flex flex-wrap items-start justify-between gap-2.5">
+                                <button
+                                  type="button"
+                                  onClick={() => handleInspectExTotem(totem)}
+                                  className="flex items-start gap-2.5 min-w-[160px] flex-1 text-left cursor-pointer group"
+                                  title={`Click to inspect ${totem.totemName}`}
                                 >
-                                  <CheckCircle2 className="w-3 h-3" />
-                                  <span>Mount Unlocked</span>
-                                </span>
-                              )}
+                                  <FFXIVItemIcon
+                                    icon={totem.icon}
+                                    name={totem.totemName}
+                                    itemId={totem.itemId}
+                                    category="Raid Totem & Token"
+                                    sizeClassName="w-9 h-9"
+                                  />
+                                  <div className="min-w-0 flex-1">
+                                    <div className="text-[10.5px] flex flex-wrap items-center gap-1.5 text-slate-400">
+                                      <span
+                                        className={
+                                          totem.isMountObtained
+                                            ? 'text-emerald-400 font-semibold'
+                                            : 'text-cyan-300 font-semibold'
+                                        }
+                                      >
+                                        {totem.expansion}
+                                      </span>
+                                      <span aria-hidden="true">·</span>
+                                      <span>{totem.patch}</span>
+                                    </div>
+                                    <div className="text-xs font-bold break-words text-slate-100 group-hover:underline">
+                                      {totem.mountName}
+                                    </div>
+                                    <div className="text-[11px] break-words text-slate-400">
+                                      {totem.trialName}
+                                    </div>
+                                  </div>
+                                </button>
+
+                                <div className="text-right font-mono tabular-nums min-w-0 max-w-full">
+                                  <div
+                                    className={`text-sm font-bold ${
+                                      totem.isMountObtained
+                                        ? 'text-emerald-400'
+                                        : totem.ownedCount >= totem.totemsNeededForMount
+                                        ? 'text-cyan-300'
+                                        : totem.ownedCount > 0
+                                        ? 'text-amber-300'
+                                        : 'text-slate-400'
+                                    }`}
+                                  >
+                                    {totem.ownedCount} / {totem.totemsNeededForMount}
+                                  </div>
+                                  <div className="text-[10px] text-slate-500 break-words">
+                                    {totem.totemName}
+                                  </div>
+                                </div>
+                              </div>
+
+                              <div className="space-y-1.5">
+                                <div className="w-full h-1.5 rounded-full overflow-hidden bg-slate-900">
+                                  <div
+                                    className={`h-full transition-all duration-200 ${
+                                      totem.isMountObtained
+                                        ? 'bg-emerald-500'
+                                        : totem.ownedCount >= totem.totemsNeededForMount
+                                        ? 'bg-cyan-400'
+                                        : 'bg-cyan-500'
+                                    }`}
+                                    style={{ width: `${totem.isMountObtained ? 100 : pct}%` }}
+                                  />
+                                </div>
+
+                                <div className="flex flex-wrap items-center justify-between gap-2 text-[10px]">
+                                  <div className="flex flex-wrap items-center gap-1 min-w-0">
+                                    {totem.locations.length === 0 ? (
+                                      <span className="text-slate-500">
+                                        0 in storage · {totem.vendorNpc}
+                                      </span>
+                                    ) : (
+                                      totem.locations.map((loc, idx) => (
+                                        <span
+                                          key={idx}
+                                          className={`px-1.5 py-0.5 rounded font-medium border ${getLocationBadgeStyle(
+                                            loc.location,
+                                            !!loc.isRetainer,
+                                            true
+                                          )}`}
+                                        >
+                                          {loc.label}:{' '}
+                                          <strong className="font-mono tabular-nums">
+                                            {loc.quantity}x
+                                          </strong>
+                                        </span>
+                                      ))
+                                    )}
+                                  </div>
+
+                                  {totem.isMountObtained && (
+                                    <span
+                                      title={
+                                        totem.mountUnlockSource === 'whistle_in_bag'
+                                          ? 'Mount whistle detected in your storage'
+                                          : 'Mount unlocked on character (auto-synced via Dalamud)'
+                                      }
+                                      className="px-2 py-0.5 rounded-md text-[10.5px] font-semibold border flex items-center gap-1 whitespace-nowrap shrink-0 bg-emerald-600/25 border-emerald-400/60 text-emerald-200"
+                                    >
+                                      <CheckCircle2 className="w-3 h-3" />
+                                      <span>Mount Unlocked</span>
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
                             </div>
-                          </div>
-                        </div>
-                      );
-                    })}
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                 )}
               </section>
@@ -2777,51 +2937,106 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
                 </p>
               </div>
             ) : (
-              <div
-                className={
-                  viewDensity === 'grid'
-                    ? 'grid grid-cols-5 sm:grid-cols-7 md:grid-cols-9 lg:grid-cols-[repeat(auto-fill,minmax(58px,1fr))] gap-1.5'
-                    : viewDensity === 'compact'
-                    ? 'grid grid-cols-1 gap-1.5'
-                    : 'grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-2.5'
-                }
-              >
-                {filteredCategoryItems.map((drop) => {
-                  const ownedLoc = findOwnedLocation(ownedItemLookup, drop.itemId, drop.name);
-                  const lowerName = drop.name.trim().toLowerCase();
-                  const resolvedMeta = resolvedIcons[lowerName];
-                  const isAutoUnlocked = isCollectibleUnlockedInSet(
-                    unlockedSet,
-                    drop.name,
-                    drop.itemId || resolvedMeta?.id
-                  );
-                  return (
-                    <CompendiumDropRow
-                      key={`cat-${drop.id}`}
-                      name={drop.name}
-                      itemId={drop.itemId}
-                      directIcon={drop.icon}
-                      subtitle={`${drop.expansion} · ${drop.dutyName} · ${drop.dropSource}`}
-                      badgeText={drop.category}
-                      badgeClassName="bg-amber-500/15 text-amber-200 border-amber-500/35"
-                      collectibleCategory={drop.category}
-                      expansion={drop.expansion}
-                      isConsumable={true}
-                      ownedLocation={ownedLoc}
-                      isUnlocked={isAutoUnlocked}
-                      resolvedMeta={resolvedMeta}
-                      isBatchResolving={resolvingBatchNames.has(lowerName)}
-                      viewDensity={viewDensity}
-                      onInspect={handleInspectDrop}
-                      onHoverDrop={handleHoverDrop}
-                      onLeaveDrop={handleLeaveDrop}
-                    />
-                  );
-                })}
-              </div>
+              <>
+                <div
+                  className={
+                    viewDensity === 'grid'
+                      ? 'grid grid-cols-5 sm:grid-cols-7 md:grid-cols-9 lg:grid-cols-[repeat(auto-fill,minmax(58px,1fr))] gap-1.5'
+                      : viewDensity === 'compact'
+                      ? 'grid grid-cols-1 gap-1.5'
+                      : 'grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-2.5'
+                  }
+                >
+                  {visibleCategoryItems.map((drop) => {
+                    const ownedLoc = findOwnedLocation(ownedItemLookup, drop.itemId, drop.name);
+                    const lowerName = drop.name.trim().toLowerCase();
+                    const resolvedMeta = resolvedIcons[lowerName];
+                    const isAutoUnlocked = isCollectibleUnlockedInSet(
+                      unlockedSet,
+                      drop.name,
+                      drop.itemId || resolvedMeta?.id
+                    );
+                    return (
+                      <CompendiumDropRow
+                        key={`cat-${drop.id}`}
+                        name={drop.name}
+                        itemId={drop.itemId}
+                        directIcon={drop.icon}
+                        subtitle={`${drop.expansion} · ${drop.dutyName} · ${drop.dropSource}`}
+                        badgeText={drop.category}
+                        badgeClassName="bg-amber-500/15 text-amber-200 border-amber-500/35"
+                        collectibleCategory={drop.category}
+                        expansion={drop.expansion}
+                        patch={drop.patch || dutyPatchById.get(drop.dutyId)}
+                        isConsumable={true}
+                        ownedLocation={ownedLoc}
+                        isUnlocked={isAutoUnlocked}
+                        resolvedMeta={resolvedMeta}
+                        isBatchResolving={resolvingBatchNames.has(lowerName)}
+                        viewDensity={viewDensity}
+                        onInspect={handleInspectDrop}
+                        onHoverDrop={handleHoverDrop}
+                        onLeaveDrop={handleLeaveDrop}
+                      />
+                    );
+                  })}
+                </div>
+                {hasMoreCollectibles && (
+                  <div className="mt-4 p-3.5 rounded-2xl border border-slate-800/80 bg-[#070A12]/90 flex flex-wrap items-center justify-center gap-3 text-xs text-slate-300">
+                    <span>
+                      Showing{' '}
+                      <strong className="font-mono tabular-nums text-slate-100">
+                        {visibleCategoryItems.length.toLocaleString()}
+                      </strong>{' '}
+                      of{' '}
+                      <strong className="font-mono tabular-nums text-slate-100">
+                        {filteredCategoryItems.length.toLocaleString()}
+                      </strong>{' '}
+                      collectibles
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setVisibleCollectiblesCount((prev) =>
+                            Math.min(prev + COLLECTIBLES_BATCH_SIZE, filteredCategoryItems.length)
+                          )
+                        }
+                        className="px-3.5 py-1.5 rounded-xl font-semibold border transition-colors cursor-pointer bg-cyan-500/15 hover:bg-cyan-500/25 border-cyan-400/45 text-cyan-200"
+                      >
+                        Load More (+
+                        {Math.min(
+                          COLLECTIBLES_BATCH_SIZE,
+                          filteredCategoryItems.length - visibleCategoryItems.length
+                        )}
+                        )
+                      </button>
+                      {filteredCategoryItems.length - visibleCategoryItems.length >
+                        COLLECTIBLES_BATCH_SIZE && (
+                        <button
+                          type="button"
+                          onClick={() => setVisibleCollectiblesCount(filteredCategoryItems.length)}
+                          className="px-3.5 py-1.5 rounded-xl font-semibold border transition-colors cursor-pointer bg-[#0B101B] hover:bg-slate-800 border-slate-700 text-slate-300"
+                        >
+                          Show All ({filteredCategoryItems.length.toLocaleString()})
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </>
             )}
           </section>
         </div>
+      )}
+
+      {/* SUB-TAB 3: TITLE TRACKER */}
+      {subTab === 'titles' && (
+        <TitleTrackerView
+          character={character}
+          syncedUnlocks={syncedUnlocks}
+          isDarkMode={isDarkMode}
+        />
       )}
 
       {hoveredSlotState && (

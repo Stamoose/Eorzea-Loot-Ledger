@@ -81,7 +81,7 @@ export function loadRelicSeriesProgress(): RelicSeriesProgressState {
     if (raw) {
       const parsed = JSON.parse(raw);
       return {
-        jobSteps: parsed?.jobSteps && typeof parsed.jobSteps === 'object' ? parsed.jobSteps : {},
+        jobSteps: {},
         completedOneTimePrereqs: Array.isArray(parsed?.completedOneTimePrereqs)
           ? parsed.completedOneTimePrereqs
           : [],
@@ -95,8 +95,14 @@ export function loadRelicSeriesProgress(): RelicSeriesProgressState {
 
 export function saveRelicSeriesProgress(state: RelicSeriesProgressState): void {
   try {
-    localStorage.setItem(STORAGE_KEY_RELIC_PROGRESS, JSON.stringify(state));
-    window.dispatchEvent(new CustomEvent('ffxiv_projects_updated', { detail: { relicProgress: state } }));
+    const sanitized: RelicSeriesProgressState = {
+      jobSteps: {},
+      completedOneTimePrereqs: Array.isArray(state.completedOneTimePrereqs)
+        ? state.completedOneTimePrereqs
+        : [],
+    };
+    localStorage.setItem(STORAGE_KEY_RELIC_PROGRESS, JSON.stringify(sanitized));
+    window.dispatchEvent(new CustomEvent('ffxiv_projects_updated', { detail: { relicProgress: sanitized } }));
   } catch (e) {
     console.error('Failed to save relic series progress:', e);
   }
@@ -138,7 +144,7 @@ export function detectSeriesJobWeapons(
 export function getEffectiveJobStep(
   series: RelicSeriesDefinition,
   jobCode: string,
-  progress: RelicSeriesProgressState,
+  _progress: RelicSeriesProgressState,
   detectedBySeries?: Record<string, Record<string, DetectedJobWeapon[]>>
 ): {
   effectiveStep: number;
@@ -146,12 +152,11 @@ export function getEffectiveJobStep(
   detectedStep: number;
   detectedWeapons: DetectedJobWeapon[];
 } {
-  const manualStep = progress.jobSteps[series.id]?.[jobCode] || 0;
   const detectedWeapons = detectedBySeries?.[series.id]?.[jobCode] || [];
   const detectedStep = detectedWeapons.reduce((max, w) => Math.max(max, w.info.step), 0);
   return {
-    effectiveStep: Math.min(series.totalSteps, Math.max(manualStep, detectedStep)),
-    manualStep,
+    effectiveStep: Math.min(series.totalSteps, detectedStep),
+    manualStep: 0,
     detectedStep,
     detectedWeapons,
   };
@@ -179,9 +184,9 @@ export function isOneTimePrereqCompleted(
 
 /**
  * Checks if a specific item is genuinely safe to discard:
- * - For repeatable per-job relic materials (Scalepowder, Memories, Raw Emotion, Arcanite, Atmas, etc.),
+ * - For repeatable per-job relic materials (Scalepowder, Bleak/Lurid/Loathsome/Bitter Memories, Raw Emotion, Arcanite, Atmas, etc.),
  *   returns FALSE unless EVERY job in that expansion's relic series has completed that step!
- * - For one-time character unlock items (Demiatmas, Haunting/Vexatious Memories, Compact Axle/Spring/Bleak/Lurid Memories),
+ * - For one-time character unlock items (Demiatmas, Haunting/Vexatious Memories, Compact Axle/Spring),
  *   returns TRUE once that one-time unlock prerequisite is completed.
  */
 export function checkItemSafeToDiscard(

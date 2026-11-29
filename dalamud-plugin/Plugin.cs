@@ -78,6 +78,12 @@ namespace EorzeaLootLedger
         private List<(uint ItemId, string Name)>? cachedUnlockableItems = null;
         private List<int> cachedUnlockedItemIds = new();
         private List<string> cachedUnlockedItemNames = new();
+        private List<uint>? cachedTitleRowIds = null;
+        private int cachedActiveTitleId = 0;
+        private string cachedActiveTitleName = string.Empty;
+        private List<int> cachedUnlockedTitleIds = new();
+        private DateTime lastTitleRequestAttemptUtc = DateTime.MinValue;
+        private string lastTitleCharacterKey = string.Empty;
         private volatile string latestSnapshotJson = "{\"status\":\"waiting_for_character\",\"items\":[]}";
 
         private HttpListener? localHttpListener;
@@ -117,6 +123,8 @@ namespace EorzeaLootLedger
             AddonLifecycle.RegisterListener(AddonEvent.PostSetup, "CabinetWithdraw", OnGlamourAddonOpened);
             AddonLifecycle.RegisterListener(AddonEvent.PostSetup, "CabinetStore", OnGlamourAddonOpened);
             AddonLifecycle.RegisterListener(AddonEvent.PostSetup, "Cabinet", OnGlamourAddonOpened);
+            AddonLifecycle.RegisterListener(AddonEvent.PostSetup, "Character", OnCharacterAddonOpened);
+            AddonLifecycle.RegisterListener(AddonEvent.PostSetup, "CharacterTitle", OnCharacterAddonOpened);
 
             // 4. Fast Low-Overhead Memory Hash Tick (Auto-detects any bag, gear, glamour dresser, or armoire change)
             Framework.Update += OnFrameworkUpdate;
@@ -154,6 +162,7 @@ namespace EorzeaLootLedger
             AddonLifecycle.UnregisterListener(OnSaddlebagAddonOpened);
             AddonLifecycle.UnregisterListener(OnInventoryAddonOpened);
             AddonLifecycle.UnregisterListener(OnGlamourAddonOpened);
+            AddonLifecycle.UnregisterListener(OnCharacterAddonOpened);
 
             Framework.Update -= OnFrameworkUpdate;
 
@@ -261,7 +270,7 @@ namespace EorzeaLootLedger
                 bridge = $"127.0.0.1:{LocalBridgePort}",
                 isLoggedIn = ClientState.IsLoggedIn,
                 itemCount = lastItemCount,
-                pluginVersion = typeof(Plugin).Assembly.GetName().Version?.ToString(3) ?? "1.3.4",
+                pluginVersion = typeof(Plugin).Assembly.GetName().Version?.ToString(3) ?? "1.4.0",
                 timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
             });
         }
@@ -458,6 +467,23 @@ namespace EorzeaLootLedger
             {
                 // Poll at 600ms, 1500ms, and 2800ms after addon setup so server packets for PrismBox & Cabinet are guaranteed to be captured
                 int[] delays = new[] { 600, 900, 1300 };
+                foreach (int d in delays)
+                {
+                    await Task.Delay(d);
+                    lastInventoryChecksum = 0;
+                    await PushInventorySnapshotAsync(true);
+                }
+            });
+        }
+
+        // Native Hook: Character / Title List Opened
+        private void OnCharacterAddonOpened(AddonEvent type, AddonArgs args)
+        {
+            if (!ClientState.IsLoggedIn) return;
+
+            Task.Run(async () =>
+            {
+                int[] delays = new[] { 400, 1200 };
                 foreach (int d in delays)
                 {
                     await Task.Delay(d);
@@ -717,6 +743,49 @@ namespace EorzeaLootLedger
                     }
                 }
                 catch { }
+
+                // Salt checksum with equipped TitleId & unlocked Title bitmask
+                try
+                {
+                    var nativeChar = (FFXIVClientStructs.FFXIV.Client.Game.Character.Character*)player.Address;
+                    if (nativeChar != null)
+                    {
+                        currentChecksum ^= (110000UL ^ (ulong)nativeChar->CharacterData.TitleId);
+                        currentChecksum *= 1099511628211UL;
+                    }
+
+                    var uiState = FFXIVClientStructs.FFXIV.Client.Game.UI.UIState.Instance();
+                    if (uiState != null)
+                    {
+                        if (!uiState->TitleList.DataReceived &&
+                            !uiState->TitleList.DataRequested &&
+                            !uiState->TitleList.DataPending &&
+                            (now - lastTitleRequestAttemptUtc).TotalSeconds >= 20)
+                        {
+                            lastTitleRequestAttemptUtc = now;
+                            uiState->TitleList.RequestTitleList();
+                        }
+
+                        if (uiState->TitleList.DataReceived)
+                        {
+                            EnsureTitleRowsCached();
+                            currentChecksum ^= 77777777UL;
+                            currentChecksum *= 1099511628211UL;
+                            if (cachedTitleRowIds != null)
+                            {
+                                foreach (uint titleRowId in cachedTitleRowIds)
+                                {
+                                    if (titleRowId <= ushort.MaxValue && uiState->TitleList.IsTitleUnlocked((ushort)titleRowId))
+                                    {
+                                        currentChecksum ^= (120000UL ^ titleRowId);
+                                        currentChecksum *= 1099511628211UL;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                catch { }
             }
 
             if (currentChecksum != lastInventoryChecksum && totalItems > 0)
@@ -801,6 +870,114 @@ namespace EorzeaLootLedger
                 cachedUnlockedItemNames = names;
             }
             return (ids.Count > 0 ? ids : cachedUnlockedItemIds, names.Count > 0 ? names : cachedUnlockedItemNames);
+        }
+
+        private void EnsureTitleRowsCached()
+        {
+            if (cachedTitleRowIds != null) return;
+            var list = new List<uint>();
+            try
+            {
+                var titleSheet = DataManager.GetExcelSheet<Lumina.Excel.Sheets.Title>();
+                if (titleSheet != null)
+                {
+                    foreach (var row in titleSheet)
+                    {
+                        if (row.RowId == 0 || row.RowId > ushort.MaxValue) continue;
+                        list.Add(row.RowId);
+                    }
+                }
+            }
+            catch { }
+            cachedTitleRowIds = list;
+        }
+
+        private (int ActiveTitleId, string ActiveTitleName, List<int> UnlockedTitleIds) CollectCharacterTitles(
+            Dalamud.Game.ClientState.Objects.SubKinds.IPlayerCharacter activePlayer)
+        {
+            string charKey = $"{activePlayer.Name.TextValue}@{activePlayer.HomeWorld.Value.Name}";
+            if (!string.Equals(charKey, lastTitleCharacterKey, StringComparison.Ordinal))
+            {
+                lastTitleCharacterKey = charKey;
+                cachedActiveTitleId = 0;
+                cachedActiveTitleName = string.Empty;
+                cachedUnlockedTitleIds = new();
+                lastTitleRequestAttemptUtc = DateTime.MinValue;
+            }
+
+            int activeTitleId = 0;
+            string activeTitleName = string.Empty;
+            var unlockedIds = new List<int>();
+
+            unsafe
+            {
+                try
+                {
+                    var nativeChar = (FFXIVClientStructs.FFXIV.Client.Game.Character.Character*)activePlayer.Address;
+                    if (nativeChar != null)
+                    {
+                        int rawTitleId = (int)nativeChar->CharacterData.TitleId;
+                        if (rawTitleId > 0)
+                        {
+                            activeTitleId = rawTitleId;
+                            cachedActiveTitleId = rawTitleId;
+                            var titleSheet = DataManager.GetExcelSheet<Lumina.Excel.Sheets.Title>();
+                            if (titleSheet != null)
+                            {
+                                try
+                                {
+                                    var row = titleSheet.GetRow((uint)activeTitleId);
+                                    bool isFemale = nativeChar->DrawData.CustomizeData.Sex == 1;
+                                    string masc = row.Masculine.ExtractText();
+                                    string fem = row.Feminine.ExtractText();
+                                    activeTitleName = (isFemale && !string.IsNullOrWhiteSpace(fem) ? fem : masc).Trim();
+                                    cachedActiveTitleName = activeTitleName;
+                                }
+                                catch { }
+                            }
+                        }
+                        else
+                        {
+                            activeTitleId = 0;
+                            activeTitleName = string.Empty;
+                            cachedActiveTitleId = 0;
+                            cachedActiveTitleName = string.Empty;
+                        }
+                    }
+                }
+                catch { }
+
+                try
+                {
+                    var uiState = FFXIVClientStructs.FFXIV.Client.Game.UI.UIState.Instance();
+                    if (uiState != null && uiState->TitleList.DataReceived)
+                    {
+                        EnsureTitleRowsCached();
+                        if (cachedTitleRowIds != null)
+                        {
+                            foreach (uint titleRowId in cachedTitleRowIds)
+                            {
+                                if (titleRowId <= ushort.MaxValue && uiState->TitleList.IsTitleUnlocked((ushort)titleRowId))
+                                {
+                                    unlockedIds.Add((int)titleRowId);
+                                }
+                            }
+                        }
+                    }
+                }
+                catch { }
+            }
+
+            if (unlockedIds.Count > 0)
+            {
+                cachedUnlockedTitleIds = unlockedIds;
+            }
+
+            return (
+                activeTitleId,
+                activeTitleName,
+                unlockedIds.Count > 0 ? unlockedIds : new List<int>(cachedUnlockedTitleIds)
+            );
         }
 
         private object? CollectInventoryPayload()
@@ -1387,6 +1564,7 @@ namespace EorzeaLootLedger
                 int playerLevel = (int)(ObjectTable.LocalPlayer?.Level ?? activePlayer.Level);
 
                 var (unlockedItemIds, unlockedItemNames) = CollectCharacterUnlocks();
+                var (activeTitleId, activeTitleName, unlockedTitleIds) = CollectCharacterTitles(activePlayer);
 
                 return new
                 {
@@ -1397,6 +1575,8 @@ namespace EorzeaLootLedger
                     currentWorld = activePlayer.CurrentWorld.Value.Name.ToString() ?? worldName,
                     freeCompany = companyTag,
                     companyTag = companyTag,
+                    title = activeTitleId > 0 ? activeTitleName : string.Empty,
+                    activeTitleId = activeTitleId > 0 ? activeTitleId : 0,
                     job = jobName,
                     jobAbbr = jobAbbr,
                     level = playerLevel,
@@ -1406,7 +1586,7 @@ namespace EorzeaLootLedger
                     maxMp = (int)activePlayer.MaxMp,
                     timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
                     source = "Dalamud_EorzeaLootLedger",
-                    pluginVersion = typeof(Plugin).Assembly.GetName().Version?.ToString(3) ?? "1.3.4",
+                    pluginVersion = typeof(Plugin).Assembly.GetName().Version?.ToString(3) ?? "1.4.0",
                     bagSortMode = usedVisualBagSort ? "visual_odr" : "physical",
                     saddleBagSortMode = "physical",
                     retainerSortMode = "physical",
@@ -1415,6 +1595,7 @@ namespace EorzeaLootLedger
                     currenciesById = currenciesById,
                     unlockedItemIds = unlockedItemIds,
                     unlockedItemNames = unlockedItemNames,
+                    unlockedTitleIds = unlockedTitleIds,
                     equipped = equippedList,
                     items = itemsList
                 };

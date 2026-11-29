@@ -7,44 +7,80 @@ interface AtmosphericBackdropProps {
   scoped?: boolean;
 }
 
+const OPACITY_CLASS_MAP: Record<number, string> = {
+  10: 'opacity-10',
+  20: 'opacity-20',
+  25: 'opacity-25',
+  30: 'opacity-30',
+  40: 'opacity-40',
+  50: 'opacity-50',
+  60: 'opacity-60',
+  70: 'opacity-70',
+  75: 'opacity-75',
+  80: 'opacity-80',
+  90: 'opacity-90',
+  100: 'opacity-100',
+};
+
 export const AtmosphericBackdrop: React.FC<AtmosphericBackdropProps> = ({
   activeTab,
   isDarkMode,
   opacity = 40,
-  scoped = false,
+  scoped = true,
 }) => {
   if (!isDarkMode) return null;
+
+  const opacityClass = OPACITY_CLASS_MAP[opacity] ?? 'opacity-40';
+
+  if (activeTab === 'compendium') {
+    return (
+      <div
+        aria-hidden="true"
+        className={`${
+          scoped ? 'absolute inset-0 w-full h-full overflow-clip' : 'fixed inset-0 w-full h-full overflow-hidden'
+        } pointer-events-none z-0 select-none bg-[#0c1118]`}
+      >
+        <div
+          className={
+            scoped
+              ? 'sticky top-13 sm:top-14 h-[calc(100vh-3.25rem)] sm:h-[calc(100vh-3.5rem)] w-full overflow-hidden pointer-events-none'
+              : 'absolute inset-0 w-full h-full overflow-hidden pointer-events-none'
+          }
+        >
+          <EorzeanAtlasArt />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
       aria-hidden="true"
       className={`${
-        scoped ? 'absolute' : 'fixed'
-      } inset-0 pointer-events-none z-0 overflow-hidden select-none transition-opacity duration-300 ease-out`}
-      style={{ opacity: opacity / 100, backgroundPosition: 'center' }}
+        scoped ? 'absolute inset-0 overflow-clip' : 'fixed inset-0 overflow-hidden'
+      } pointer-events-none z-0 select-none`}
     >
-      {/* Full-Page Unified Procedural Vector Linework Backgrounds */}
-      {activeTab === 'inventory' && <InventoryVaultArt />}
-      {activeTab === 'gear' && <CrystalSanctuaryArt />}
-      {activeTab === 'glamour' && <FashionAtelierArt />}
-      {activeTab === 'relic_planner' && <RelicForgeArt />}
-      {activeTab === 'raid_gear' && <RaidArenaColosseumArt />}
-      {activeTab === 'encyclopedia' && <GubalLibraryArt />}
-      {activeTab === 'compendium' && <EorzeanAtlasArt />}
-      {activeTab === 'analytics' && <AstrologianObservatoryArt />}
-
-      {/* Atmospheric Soft Depth Vignette (centered on portrait column when scoped to <main>) */}
       <div
-        className={
+        className={`${
           scoped
-            ? 'absolute inset-0 bg-[radial-gradient(circle_at_50%_42%,transparent_18%,rgba(6,8,14,0.45)_68%,#06080E_100%)]'
-            : 'absolute inset-0 bg-[radial-gradient(circle_at_50%_40%,transparent_20%,rgba(6,8,14,0.45)_70%,#06080E_100%)]'
-        }
-      />
-      {scoped && (
+            ? 'sticky top-13 sm:top-14 h-[calc(100vh-3.25rem)] sm:h-[calc(100vh-3.5rem)] w-full overflow-hidden'
+            : 'absolute inset-0 overflow-hidden'
+        } transition-opacity duration-300 ease-out ${opacityClass}`}
+      >
+        {/* Full-Page Unified Procedural Vector Linework Backgrounds */}
+        {activeTab === 'inventory' && <InventoryVaultArt />}
+        {activeTab === 'gear' && <CrystalSanctuaryArt />}
+        {activeTab === 'glamour' && <FashionAtelierArt />}
+        {activeTab === 'relic_planner' && <RelicForgeArt />}
+        {activeTab === 'raid_gear' && <RaidArenaColosseumArt />}
+        {activeTab === 'encyclopedia' && <GubalLibraryArt />}
+        {activeTab === 'analytics' && <AstrologianObservatoryArt />}
+
+        {/* Atmospheric Soft Depth Vignette (centered on main content pane) */}
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_42%,transparent_18%,rgba(6,8,14,0.45)_68%,#06080E_100%)]" />
         <div className="absolute inset-0 bg-gradient-to-r from-[#06080E]/55 via-transparent to-[#06080E]/55" />
-      )}
-      <div className="absolute inset-0 bg-gradient-to-t from-[#06080E] via-transparent to-[#06080E]/60" />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#06080E] via-transparent to-[#06080E]/60" />
+      </div>
     </div>
   );
 };
@@ -658,60 +694,423 @@ function RaidArenaColosseumArt() {
   );
 }
 
-/** 9. Duty & Drop Compendium: Eorzean Expedition Compass & Cartographic Atlas Grid **/
+const COMPASS_CX = 800;
+const COMPASS_CY = 450;
+
+interface CompassTick {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  major: boolean;
+  medium: boolean;
+}
+
+const COMPASS_INNER_TICKS: CompassTick[] = Array.from({ length: 120 }, (_, idx) => {
+  const deg = idx * 3;
+  const rad = (deg * Math.PI) / 180;
+  const major = deg % 45 === 0;
+  const medium = !major && deg % 15 === 0;
+  const rInner = 260;
+  const rOuter = major ? 280 : medium ? 273 : 267;
+  return {
+    x1: Number((COMPASS_CX + Math.cos(rad) * rInner).toFixed(2)),
+    y1: Number((COMPASS_CY + Math.sin(rad) * rInner).toFixed(2)),
+    x2: Number((COMPASS_CX + Math.cos(rad) * rOuter).toFixed(2)),
+    y2: Number((COMPASS_CY + Math.sin(rad) * rOuter).toFixed(2)),
+    major,
+    medium,
+  };
+});
+
+const COMPASS_OUTER_TICKS: CompassTick[] = Array.from({ length: 72 }, (_, idx) => {
+  const deg = idx * 5;
+  const rad = (deg * Math.PI) / 180;
+  const major = deg % 30 === 0;
+  const medium = !major && deg % 15 === 0;
+  const rInner = 380;
+  const rOuter = major ? 396 : medium ? 390 : 385;
+  return {
+    x1: Number((COMPASS_CX + Math.cos(rad) * rInner).toFixed(2)),
+    y1: Number((COMPASS_CY + Math.sin(rad) * rInner).toFixed(2)),
+    x2: Number((COMPASS_CX + Math.cos(rad) * rOuter).toFixed(2)),
+    y2: Number((COMPASS_CY + Math.sin(rad) * rOuter).toFixed(2)),
+    major,
+    medium,
+  };
+});
+
+interface CartographyMote {
+  cx: number;
+  cy: number;
+  r: number;
+  color: string;
+  opacity: number;
+}
+
+const CARTOGRAPHY_MOTES: CartographyMote[] = (() => {
+  const seeded = (seed: number) => {
+    const v = Math.sin(seed * 12.9898 + 78.233) * 43758.5453;
+    return v - Math.floor(v);
+  };
+  return Array.from({ length: 52 }, (_, i) => {
+    const u = seeded(i + 17);
+    const v = seeded(i + 109);
+    const w = seeded(i + 251);
+    return {
+      cx: Number((24 + u * 1552).toFixed(1)),
+      cy: Number((24 + v * 852).toFixed(1)),
+      r: Number((0.7 + w * 0.8).toFixed(2)),
+      color: i % 2 === 0 ? '#38bdf8' : '#14b8a6',
+      opacity: Number((0.08 + w * 0.11).toFixed(2)),
+    };
+  });
+})();
+
+/** 9. Duty Loot & Collectibles: Full-Pane Eorzean Duty Cartography & Compass centered at (800, 450) **/
 function EorzeanAtlasArt() {
-  const waypoints = useMemo(() => {
-    return Array.from({ length: 42 }).map((_, i) => ({
-      id: i,
-      x: (i * 29 + 11) % 100,
-      y: (i * 43 + 17) % 100,
-      size: (i % 3) + 1.2,
-      opacity: 0.22 + (i % 4) * 0.1,
-    }));
-  }, []);
+  const cardinalPoints = [
+    { x: COMPASS_CX, y: COMPASS_CY - 260 },
+    { x: COMPASS_CX + 260, y: COMPASS_CY },
+    { x: COMPASS_CX, y: COMPASS_CY + 260 },
+    { x: COMPASS_CX - 260, y: COMPASS_CY },
+  ];
+
+  const chartWaypoints = [
+    { x: 160, y: 270 },
+    { x: 420, y: 390 },
+    { x: 1180, y: 310 },
+    { x: 1440, y: 540 },
+    { x: 240, y: 620 },
+    { x: 1360, y: 690 },
+  ];
 
   return (
-    <div className="absolute inset-0 w-full h-full">
+    <div className="absolute inset-0 w-full h-full bg-[#0c1118] overflow-hidden pointer-events-none">
+      {/* Subtle Top-Anchored Teal-Cyan Ambient Glow behind header & summary counters */}
+      <div className="absolute -top-24 left-1/2 -translate-x-1/2 w-[72%] h-[340px] rounded-full blur-3xl bg-[radial-gradient(ellipse_at_50%_40%,rgba(20,184,166,0.11)_0%,rgba(56,189,248,0.065)_42%,rgba(12,17,24,0)_74%)]" />
+      <div className="absolute top-0 left-[64%] -translate-x-1/2 w-[38%] h-[220px] rounded-full blur-2xl bg-[radial-gradient(ellipse_at_center,rgba(56,189,248,0.075)_0%,rgba(20,184,166,0.035)_48%,transparent_74%)]" />
+
+      {/* Full-Pane Centered Vector Cartography & Compass Rose */}
       <svg
-        className="w-full h-full object-cover"
-        viewBox="0 0 1920 1080"
+        className="w-full h-full block pointer-events-none"
+        viewBox="0 0 1600 900"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
         preserveAspectRatio="xMidYMid slice"
       >
-        <defs>
-          <radialGradient id="atlasCyanGlow" cx="50%" cy="46%" r="65%">
-            <stop offset="0%" stopColor="#0891b2" stopOpacity="0.28" />
-            <stop offset="40%" stopColor="#0284c7" stopOpacity="0.16" />
-            <stop offset="75%" stopColor="#0f172a" stopOpacity="0.08" />
-            <stop offset="100%" stopColor="#06080E" stopOpacity="0" />
-          </radialGradient>
-        </defs>
+        {/* Full-Width Sweeping Latitude Arcs, Horizontal Sightlines & Ley-Line Trajectories */}
+        <g fill="none">
+          <path
+            d="M 0 130 Q 800 28 1600 130"
+            stroke="#14b8a6"
+            strokeOpacity={0.055}
+            strokeWidth={0.85}
+          />
+          <path
+            d="M 0 280 Q 800 175 1600 280"
+            stroke="#38bdf8"
+            strokeOpacity={0.05}
+            strokeWidth={0.8}
+            strokeDasharray="7 9"
+          />
+          <path
+            d="M 0 620 Q 800 725 1600 620"
+            stroke="#38bdf8"
+            strokeOpacity={0.05}
+            strokeWidth={0.8}
+            strokeDasharray="7 9"
+          />
+          <path
+            d="M 0 770 Q 800 872 1600 770"
+            stroke="#14b8a6"
+            strokeOpacity={0.055}
+            strokeWidth={0.85}
+          />
 
-        <circle cx="960" cy="500" r="880" fill="url(#atlasCyanGlow)" />
+          {/* Edge-to-Edge Horizontal Datum Sightlines (x=0 to x=1600) */}
+          <line
+            x1={0}
+            y1={180}
+            x2={1600}
+            y2={180}
+            stroke="#14b8a6"
+            strokeOpacity={0.04}
+            strokeWidth={0.75}
+            strokeDasharray="4 10"
+          />
+          <line
+            x1={0}
+            y1={COMPASS_CY}
+            x2={1600}
+            y2={COMPASS_CY}
+            stroke="#14b8a6"
+            strokeOpacity={0.058}
+            strokeWidth={0.85}
+            strokeDasharray="8 10"
+          />
+          <line
+            x1={0}
+            y1={720}
+            x2={1600}
+            y2={720}
+            stroke="#38bdf8"
+            strokeOpacity={0.04}
+            strokeWidth={0.75}
+            strokeDasharray="4 10"
+          />
 
-        <g stroke="#22d3ee" opacity="0.32" strokeWidth="1.2" fill="none">
-          <circle cx="960" cy="540" r="460" strokeDasharray="10 8" stroke="#06b6d4" strokeWidth="1.5" />
-          <circle cx="960" cy="540" r="340" stroke="#38bdf8" strokeWidth="1.2" />
-          <circle cx="960" cy="540" r="210" strokeDasharray="6 6" stroke="#67e8f9" />
-          <polygon points="960,160 1010,490 1340,540 1010,590 960,920 910,590 580,540 910,490" stroke="#38bdf8" strokeWidth="1.4" />
-          <line x1="80" y1="540" x2="1840" y2="540" strokeDasharray="8 8" opacity="0.45" />
-          <line x1="960" y1="40" x2="960" y2="1040" strokeDasharray="8 8" opacity="0.45" />
-          <line x1="280" y1="120" x2="1640" y2="960" strokeDasharray="4 10" opacity="0.35" />
-          <line x1="1640" y1="120" x2="280" y2="960" strokeDasharray="4 10" opacity="0.35" />
+          {/* Sweeping Curved Ley-Line Navigation Routes across full 0..1600 width */}
+          <path
+            d="M 0 540 C 420 340 1180 560 1600 320"
+            stroke="#14b8a6"
+            strokeOpacity={0.06}
+            strokeWidth={0.95}
+          />
+          <path
+            d="M 0 240 C 520 420 1080 180 1600 610"
+            stroke="#38bdf8"
+            strokeOpacity={0.052}
+            strokeWidth={0.85}
+            strokeDasharray="5 8"
+          />
+
+          {/* Flanking Longitude Meridian Arcs */}
+          <path
+            d="M 240 0 Q 370 450 240 900"
+            stroke="#14b8a6"
+            strokeOpacity={0.045}
+            strokeWidth={0.75}
+            strokeDasharray="4 8"
+          />
+          <path
+            d="M 1360 0 Q 1230 450 1360 900"
+            stroke="#14b8a6"
+            strokeOpacity={0.045}
+            strokeWidth={0.75}
+            strokeDasharray="4 8"
+          />
         </g>
 
-        {waypoints.map((w) => (
+        {/* Centered Compass Rose Concentric Orbital Rings (cx=800, cy=450) */}
+        <g fill="none">
           <circle
-            key={w.id}
-            cx={`${w.x}%`}
-            cy={`${w.y}%`}
-            r={w.size}
-            fill={w.id % 2 === 0 ? '#22d3ee' : '#38bdf8'}
-            opacity={w.opacity}
+            cx={COMPASS_CX}
+            cy={COMPASS_CY}
+            r={120}
+            stroke="#38bdf8"
+            strokeOpacity={0.065}
+            strokeWidth={0.85}
           />
-        ))}
+          <circle
+            cx={COMPASS_CX}
+            cy={COMPASS_CY}
+            r={175}
+            stroke="#14b8a6"
+            strokeOpacity={0.058}
+            strokeWidth={0.8}
+            strokeDasharray="3 6"
+          />
+          <circle
+            cx={COMPASS_CX}
+            cy={COMPASS_CY}
+            r={260}
+            stroke="#38bdf8"
+            strokeOpacity={0.07}
+            strokeWidth={1.0}
+          />
+          <circle
+            cx={COMPASS_CX}
+            cy={COMPASS_CY}
+            r={280}
+            stroke="#14b8a6"
+            strokeOpacity={0.05}
+            strokeWidth={0.75}
+          />
+          <circle
+            cx={COMPASS_CX}
+            cy={COMPASS_CY}
+            r={380}
+            stroke="#14b8a6"
+            strokeOpacity={0.065}
+            strokeWidth={0.9}
+            strokeDasharray="12 8 3 8"
+          />
+          <circle
+            cx={COMPASS_CX}
+            cy={COMPASS_CY}
+            r={500}
+            stroke="#38bdf8"
+            strokeOpacity={0.05}
+            strokeWidth={0.85}
+          />
+          <circle
+            cx={COMPASS_CX}
+            cy={COMPASS_CY}
+            r={650}
+            stroke="#14b8a6"
+            strokeOpacity={0.048}
+            strokeWidth={0.8}
+            strokeDasharray="8 12"
+          />
+          <circle
+            cx={COMPASS_CX}
+            cy={COMPASS_CY}
+            r={800}
+            stroke="#38bdf8"
+            strokeOpacity={0.044}
+            strokeWidth={0.8}
+            strokeDasharray="14 14"
+          />
+          <circle
+            cx={COMPASS_CX}
+            cy={COMPASS_CY}
+            r={950}
+            stroke="#14b8a6"
+            strokeOpacity={0.04}
+            strokeWidth={0.8}
+          />
+
+          {/* Segmented Bearing Arcs */}
+          <path
+            d={`M ${COMPASS_CX - 305} ${COMPASS_CY - 135} A 334 334 0 0 1 ${COMPASS_CX + 305} ${COMPASS_CY - 135}`}
+            stroke="#38bdf8"
+            strokeOpacity={0.065}
+            strokeWidth={0.95}
+          />
+          <path
+            d={`M ${COMPASS_CX - 305} ${COMPASS_CY + 135} A 334 334 0 0 0 ${COMPASS_CX + 305} ${COMPASS_CY + 135}`}
+            stroke="#14b8a6"
+            strokeOpacity={0.06}
+            strokeWidth={0.9}
+          />
+        </g>
+
+        {/* Fine Radial Degree Tick Marks */}
+        <g>
+          {COMPASS_INNER_TICKS.map((t, i) => (
+            <line
+              key={`cit-${i}`}
+              x1={t.x1}
+              y1={t.y1}
+              x2={t.x2}
+              y2={t.y2}
+              stroke={t.major ? '#38bdf8' : '#14b8a6'}
+              strokeOpacity={t.major ? 0.07 : t.medium ? 0.058 : 0.042}
+              strokeWidth={t.major ? 0.95 : 0.65}
+            />
+          ))}
+          {COMPASS_OUTER_TICKS.map((t, i) => (
+            <line
+              key={`cot-${i}`}
+              x1={t.x1}
+              y1={t.y1}
+              x2={t.x2}
+              y2={t.y2}
+              stroke={t.major ? '#38bdf8' : '#14b8a6'}
+              strokeOpacity={t.major ? 0.068 : t.medium ? 0.054 : 0.04}
+              strokeWidth={t.major ? 0.9 : 0.65}
+            />
+          ))}
+        </g>
+
+        {/* 8-Point Mariner's Compass Rose & Corner-to-Corner Crosshairs */}
+        <g fill="none">
+          <polygon
+            points={`${COMPASS_CX},${COMPASS_CY - 236} ${COMPASS_CX + 26},${COMPASS_CY - 26} ${COMPASS_CX + 236},${COMPASS_CY} ${COMPASS_CX + 26},${COMPASS_CY + 26} ${COMPASS_CX},${COMPASS_CY + 236} ${COMPASS_CX - 26},${COMPASS_CY + 26} ${COMPASS_CX - 236},${COMPASS_CY} ${COMPASS_CX - 26},${COMPASS_CY - 26}`}
+            stroke="#38bdf8"
+            strokeOpacity={0.065}
+            strokeWidth={0.85}
+          />
+          <polygon
+            points={`${COMPASS_CX + 140},${COMPASS_CY - 140} ${COMPASS_CX + 20},${COMPASS_CY} ${COMPASS_CX + 140},${COMPASS_CY + 140} ${COMPASS_CX},${COMPASS_CY + 20} ${COMPASS_CX - 140},${COMPASS_CY + 140} ${COMPASS_CX - 20},${COMPASS_CY} ${COMPASS_CX - 140},${COMPASS_CY - 140} ${COMPASS_CX},${COMPASS_CY - 20}`}
+            stroke="#14b8a6"
+            strokeOpacity={0.052}
+            strokeWidth={0.75}
+          />
+
+          {/* Vertical Center Meridian (y=0 to y=900) & Full Diagonal Sightlines */}
+          <line
+            x1={COMPASS_CX}
+            y1={0}
+            x2={COMPASS_CX}
+            y2={900}
+            stroke="#38bdf8"
+            strokeOpacity={0.055}
+            strokeWidth={0.85}
+            strokeDasharray="6 8"
+          />
+          <line
+            x1={0}
+            y1={0}
+            x2={1600}
+            y2={900}
+            stroke="#38bdf8"
+            strokeOpacity={0.044}
+            strokeWidth={0.75}
+            strokeDasharray="4 10"
+          />
+          <line
+            x1={1600}
+            y1={0}
+            x2={0}
+            y2={900}
+            stroke="#14b8a6"
+            strokeOpacity={0.044}
+            strokeWidth={0.75}
+            strokeDasharray="4 10"
+          />
+        </g>
+
+        {/* Cardinal Diamond Nodes & Chart Waypoint Markers */}
+        <g>
+          {cardinalPoints.map((pt, idx) => (
+            <g key={`cp-${idx}`}>
+              <circle
+                cx={pt.x}
+                cy={pt.y}
+                r={5.5}
+                fill="#0c1118"
+                stroke="#38bdf8"
+                strokeOpacity={0.07}
+                strokeWidth={0.85}
+              />
+              <circle cx={pt.x} cy={pt.y} r={1.6} fill="#14b8a6" fillOpacity={0.12} />
+            </g>
+          ))}
+          {chartWaypoints.map((wp, idx) => (
+            <g key={`wp-${idx}`}>
+              <circle
+                cx={wp.x}
+                cy={wp.y}
+                r={4}
+                fill="none"
+                stroke="#14b8a6"
+                strokeOpacity={0.07}
+                strokeWidth={0.8}
+              />
+              <circle cx={wp.x} cy={wp.y} r={1.3} fill="#38bdf8" fillOpacity={0.12} />
+            </g>
+          ))}
+        </g>
+
+        {/* Full-Canvas Starfield & Aether Motes (0..1600 x 0..900) */}
+        <g>
+          {CARTOGRAPHY_MOTES.map((mote, idx) => (
+            <circle
+              key={`cm-${idx}`}
+              cx={mote.cx}
+              cy={mote.cy}
+              r={mote.r}
+              fill={mote.color}
+              fillOpacity={mote.opacity}
+            />
+          ))}
+        </g>
       </svg>
+
+      {/* Soft Edge Vignette keeping edges subtle without clipping center */}
+      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_50%,transparent_42%,rgba(12,17,24,0.62)_100%)]" />
     </div>
   );
 }

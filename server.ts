@@ -2039,25 +2039,38 @@ function extractAllInventoryItems(payload: any): any[] {
     // Extract character unlocks sent by the Dalamud plugin (preserving previous character unlocks on partial syncs)
     const rawUnlockIds = body.unlockedItemIds || body.UnlockedItemIds || body.data?.unlockedItemIds;
     const rawUnlockNames = body.unlockedItemNames || body.UnlockedItemNames || body.data?.unlockedItemNames;
+    const rawTitleIds = body.unlockedTitleIds || body.UnlockedTitleIds || body.data?.unlockedTitleIds;
+    const rawActiveTitleId = body.activeTitleId ?? body.ActiveTitleId ?? body.data?.activeTitleId;
     let normalizedUnlockIds: number[] = Array.isArray(rawUnlockIds)
       ? Array.from(new Set(rawUnlockIds.map((id: any) => Number(id)).filter((id: number) => Number.isFinite(id) && id > 0)))
       : [];
     let normalizedUnlockNames: string[] = Array.isArray(rawUnlockNames)
       ? Array.from(new Set(rawUnlockNames.map((n: any) => String(n || '').trim()).filter(Boolean)))
       : [];
+    let normalizedTitleIds: number[] = Array.isArray(rawTitleIds)
+      ? Array.from(new Set(rawTitleIds.map((id: any) => Number(id)).filter((id: number) => Number.isFinite(id) && id > 0)))
+      : [];
+    let normalizedActiveTitleId: number | undefined =
+      rawActiveTitleId !== undefined && rawActiveTitleId !== null && Number.isFinite(Number(rawActiveTitleId)) && Number(rawActiveTitleId) >= 0
+        ? Math.floor(Number(rawActiveTitleId))
+        : undefined;
 
     if (
-      normalizedUnlockIds.length === 0 &&
-      normalizedUnlockNames.length === 0 &&
       latestGlobalSnapshot &&
       latestGlobalSnapshot.character === charName &&
       latestGlobalSnapshot.world === worldName
     ) {
-      if (Array.isArray(latestGlobalSnapshot.unlockedItemIds)) {
+      if (normalizedUnlockIds.length === 0 && Array.isArray(latestGlobalSnapshot.unlockedItemIds)) {
         normalizedUnlockIds = latestGlobalSnapshot.unlockedItemIds;
       }
-      if (Array.isArray(latestGlobalSnapshot.unlockedItemNames)) {
+      if (normalizedUnlockNames.length === 0 && Array.isArray(latestGlobalSnapshot.unlockedItemNames)) {
         normalizedUnlockNames = latestGlobalSnapshot.unlockedItemNames;
+      }
+      if (normalizedTitleIds.length === 0 && Array.isArray(latestGlobalSnapshot.unlockedTitleIds)) {
+        normalizedTitleIds = latestGlobalSnapshot.unlockedTitleIds;
+      }
+      if (normalizedActiveTitleId === undefined && typeof latestGlobalSnapshot.activeTitleId === 'number') {
+        normalizedActiveTitleId = latestGlobalSnapshot.activeTitleId;
       }
     }
 
@@ -2083,7 +2096,12 @@ function extractAllInventoryItems(payload: any): any[] {
       datacenter: dcName,
       freeCompany: fcName,
       companyTag: fcName,
-      title: titleName,
+      title:
+        normalizedActiveTitleId === 0 ||
+        (titleName && fcName && String(titleName).trim().toLowerCase() === fcName.toLowerCase())
+          ? ''
+          : titleName,
+      ...(normalizedActiveTitleId !== undefined ? { activeTitleId: normalizedActiveTitleId } : {}),
       job: jobName,
       jobAbbr,
       level: jobLevel,
@@ -2099,6 +2117,7 @@ function extractAllInventoryItems(payload: any): any[] {
       ...(resolvedCurrenciesById ? { currenciesById: resolvedCurrenciesById } : {}),
       unlockedItemIds: normalizedUnlockIds,
       unlockedItemNames: normalizedUnlockNames,
+      unlockedTitleIds: normalizedTitleIds,
       receivedAt: Date.now(),
       summary: packetType === 'ITEM_LOOTED'
         ? `⚡ In-Game Loot Acquired: +${body.item?.quantity || body.quantity || 1}x ${body.item?.itemName || body.item?.name || (body.item?.itemId ? `Item #${body.item.itemId}` : 'Item')} (${charName})`
@@ -2358,6 +2377,13 @@ function extractAllInventoryItems(payload: any): any[] {
           const scannedMountIds = Array.isArray(rawData.unlockedMountIds || rawData.unlockedMounts || rawData.UnlockedMounts)
             ? Array.from(new Set((rawData.unlockedMountIds || rawData.unlockedMounts || rawData.UnlockedMounts).map((id: any) => Number(id)).filter((id: number) => Number.isFinite(id) && id > 0)))
             : [];
+          const scannedTitleIds = Array.isArray(rawData.unlockedTitleIds || rawData.UnlockedTitleIds)
+            ? Array.from(new Set((rawData.unlockedTitleIds || rawData.UnlockedTitleIds).map((id: any) => Number(id)).filter((id: number) => Number.isFinite(id) && id > 0)))
+            : [];
+          const scannedActiveTitleId =
+            rawData.activeTitleId !== undefined && Number.isFinite(Number(rawData.activeTitleId)) && Number(rawData.activeTitleId) >= 0
+              ? Math.floor(Number(rawData.activeTitleId))
+              : undefined;
 
           const packet = {
             id: `scan-${Date.now()}`,
@@ -2367,6 +2393,15 @@ function extractAllInventoryItems(payload: any): any[] {
             datacenter: rawData.datacenter || rawData.Datacenter || '',
             freeCompany: rawData.freeCompany || rawData.FreeCompany || rawData.companyTag || '',
             companyTag: rawData.companyTag || rawData.CompanyTag || rawData.freeCompany || '',
+            title:
+              scannedActiveTitleId === 0 ||
+              (rawData.title &&
+                (rawData.freeCompany || rawData.FreeCompany || rawData.companyTag) &&
+                String(rawData.title).trim().toLowerCase() ===
+                  String(rawData.freeCompany || rawData.FreeCompany || rawData.companyTag).trim().toLowerCase())
+                ? ''
+                : rawData.title || rawData.Title || '',
+            ...(scannedActiveTitleId !== undefined ? { activeTitleId: scannedActiveTitleId } : {}),
             job: rawData.job || rawData.Job || '',
             jobAbbr: rawData.jobAbbr || rawData.JobAbbr || '',
             level: Number(rawData.level || rawData.Level) || 0,
@@ -2386,6 +2421,7 @@ function extractAllInventoryItems(payload: any): any[] {
             unlockedItemIds: scannedUnlockIds,
             unlockedItemNames: scannedUnlockNames,
             ...(scannedMountIds.length > 0 ? { unlockedMountIds: scannedMountIds } : {}),
+            ...(scannedTitleIds.length > 0 ? { unlockedTitleIds: scannedTitleIds } : {}),
             receivedAt: Date.now(),
             source: path.basename(foundPath || 'inventory.json'),
             summary: `⚡ Scanned ${rawItems.length} items from ${path.basename(foundPath || 'inventory.json')}`,
@@ -2793,13 +2829,17 @@ function extractAllInventoryItems(payload: any): any[] {
 
   // Item Search by Name Proxy & Cache (XIVAPI v2 + GarlandTools)
   app.get('/api/item-search', async (req, res) => {
-    const query = (req.query.q || req.query.query || req.query.name || '') as string;
-    if (!query || query.trim().length < 2) {
+    const rawQuery = (req.query.q || req.query.query || req.query.name || '') as string;
+    const cleanedQuery = rawQuery
+      .replace(/\s*\(HQ\)\s*$/i, '')
+      .replace(/\s*\((?:BiS|Savage|Normal|N|S)\)\s*$/i, '')
+      .trim();
+    if (!cleanedQuery || cleanedQuery.length < 2) {
       res.status(400).json({ error: 'Query string with at least 2 characters required' });
       return;
     }
 
-    const trimmed = query.trim().toLowerCase();
+    const trimmed = cleanedQuery.toLowerCase();
 
     // Check memory cache first (prefer equippable armor/weapon over ilvl 1 glamour coffers/outfits)
     let bestCached: any = null;
@@ -2827,7 +2867,7 @@ function extractAllInventoryItems(payload: any): any[] {
     try {
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 4000);
-      const v2Url = `https://v2.xivapi.com/api/search?sheets=Item&query=${encodeURIComponent(`Name~"${query.trim().replace(/"/g, '')}"`)}&fields=Name,Icon,LevelItem.value,LevelEquip,EquipSlotCategory,Rarity,ItemUICategory.Name,Description,IsUntradable&limit=8`;
+      const v2Url = `https://v2.xivapi.com/api/search?sheets=Item&query=${encodeURIComponent(`Name~"${cleanedQuery.replace(/"/g, '')}"`)}&fields=Name,Icon,LevelItem.value,LevelEquip,EquipSlotCategory,Rarity,ItemUICategory.Name,Description,IsUntradable&limit=8`;
       const v2Res = await fetch(v2Url, { headers: browserHeaders, signal: controller.signal });
       clearTimeout(timeout);
 
@@ -2898,7 +2938,7 @@ function extractAllInventoryItems(payload: any): any[] {
     try {
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 4000);
-      const searchRes = await fetch(`https://www.garlandtools.org/api/search.php?text=${encodeURIComponent(query.trim())}&lang=en&type=item`, {
+      const searchRes = await fetch(`https://www.garlandtools.org/api/search.php?text=${encodeURIComponent(cleanedQuery)}&lang=en&type=item`, {
         headers: browserHeaders,
         signal: controller.signal,
       });
@@ -2950,7 +2990,7 @@ function extractAllInventoryItems(payload: any): any[] {
       console.warn('[Item Search] Failed remote lookup:', err.message);
     }
 
-    res.status(404).json({ success: false, error: `No item found for "${query}"` });
+    res.status(404).json({ success: false, error: `No item found for "${cleanedQuery}"` });
   });
 
   // Batch Item Resolver (resolves all item IDs using XIVAPI v2 multi-row lookup + GarlandTools fallback)
@@ -3035,7 +3075,7 @@ function extractAllInventoryItems(payload: any): any[] {
           const lower = name.toLowerCase();
           const kid = nameToKnownId.get(lower);
           const itemObj = kid ? batchResolved[kid] : undefined;
-          if (itemObj && itemObj.icon && itemObj.name && itemObj.name.toLowerCase() === lower) {
+          if (itemObj && itemObj.icon && itemObj.name && (itemObj.name.toLowerCase() === lower || nameToKnownId.has(lower))) {
             resolvedByLowerName[lower] = {
               id: Number(itemObj.id) || kid!,
               name: itemObj.name,
@@ -3479,6 +3519,14 @@ function extractAllInventoryItems(payload: any): any[] {
 
         if (nameMatch) {
           const fcName = fcAnchorMatch ? decodeHtmlEntities(fcAnchorMatch[1].replace(/<[^>]+>/g, '')) : '';
+          const gcName = grandCompanyMatch ? decodeHtmlEntities(grandCompanyMatch[1]) : '';
+          const rawScrapedTitle = titleMatch ? decodeHtmlEntities(titleMatch[1]) : '';
+          const cleanScrapedTitle =
+            rawScrapedTitle &&
+            (!fcName || rawScrapedTitle.toLowerCase() !== fcName.toLowerCase()) &&
+            (!gcName || rawScrapedTitle.toLowerCase() !== gcName.toLowerCase())
+              ? rawScrapedTitle
+              : '';
           res.json({
             Character: {
               ID: id,
@@ -3487,13 +3535,13 @@ function extractAllInventoryItems(payload: any): any[] {
               DC: dc,
               Avatar: avatar,
               Portrait: portrait,
-              Title: { Name: titleMatch ? decodeHtmlEntities(titleMatch[1]) : '' },
+              Title: { Name: cleanScrapedTitle },
               ActiveClassJob: {
                 UnlockedState: { Name: jobName || '', ID: 1 },
                 Level: levelMatch ? parseInt(levelMatch[1], 10) : 0,
               },
               FreeCompanyName: fcName,
-              GrandCompanyName: grandCompanyMatch ? decodeHtmlEntities(grandCompanyMatch[1]) : '',
+              GrandCompanyName: gcName,
               EquippedGear: equippedGearMap,
               RawEquipped: equippedList,
             },

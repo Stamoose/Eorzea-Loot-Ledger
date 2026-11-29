@@ -778,7 +778,7 @@ export const ALL_REPLIC_PROJECTS: PlannerProject[] = [
     location: 'Gangos (X: 6.1, Y: 4.9)',
     rewardName: "Law's Order Resistance Weapon (i510)",
     rewardType: 'Weapon',
-    description: "Collect 15 Loathsome Memories of the Dying from Castrum Lacus Litore or Crystal Tower Alliance Raids for the Law's Order step.",
+    description: "Collect 15 Loathsome Memories, 18 Bleak Memories, and 18 Lurid Memories of the Dying per weapon to upgrade Recollection → Law's Order (i510).",
     requirements: [
       {
         itemId: 32956,
@@ -791,6 +791,32 @@ export const ALL_REPLIC_PROJECTS: PlannerProject[] = [
           'Castrum Lacus Litore (Bozjan Southern Front): 5x guaranteed per clear',
           'Crystal Tower Alliance Raids (Labyrinth / Syrcus / World of Darkness): 1x guaranteed per clear',
           'Bozjan Southern Front Critical Engagements (random drop)',
+        ],
+        usedFor: "Upgrading Recollection (ilvl 500) → Law's Order Weapon (ilvl 510)",
+      },
+      {
+        itemId: 33763,
+        name: 'Bleak Memory of the Dying',
+        icon: 'https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020019_hr1.tex&format=png',
+        needed: 18,
+        purpose: '18x needed per weapon for Law\'s Order upgrade ("The Will to Resist")',
+        description: 'The bleak memory of a departed soul, forever trapped in crystal.',
+        howToObtain: [
+          'Zadnor Zone 3 Skirmishes (1x each)',
+          'Eden Normal Raids: E1, E2, E5, E6, E9, E10',
+        ],
+        usedFor: "Upgrading Recollection (ilvl 500) → Law's Order Weapon (ilvl 510)",
+      },
+      {
+        itemId: 33764,
+        name: 'Lurid Memory of the Dying',
+        icon: 'https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020025_hr1.tex&format=png',
+        needed: 18,
+        purpose: '18x needed per weapon for Law\'s Order upgrade ("The Will to Resist")',
+        description: 'The lurid memory of a departed soul, forever trapped in crystal.',
+        howToObtain: [
+          'Zadnor Zone 3 Critical Engagements (2x each)',
+          'Eden Normal Raids: E3, E4, E7, E8, E11, E12',
         ],
         usedFor: "Upgrading Recollection (ilvl 500) → Law's Order Weapon (ilvl 510)",
       },
@@ -876,7 +902,7 @@ export const ALL_REPLIC_PROJECTS: PlannerProject[] = [
     location: 'Gangos (X: 6.1, Y: 4.9)',
     rewardName: "Unlocks Blade's Final Relic Questline (Irresistible)",
     rewardType: 'Title / Scrips',
-    description: 'One-time Zadnor/Raid quests ("Spare Parts", "Tell Me a Story", and "A Fond Memory") requiring Compact Axles/Springs and Bleak/Lurid Memories.',
+    description: 'One-time Zadnor/Raid prerequisite quests ("Spare Parts" & "A New Path of Resistance") requiring 30 Compact Axles and 30 Compact Springs.',
     requirements: [
       {
         itemId: 33757,
@@ -901,32 +927,6 @@ export const ALL_REPLIC_PROJECTS: PlannerProject[] = [
         howToObtain: [
           'Zadnor Zone 1 Critical Engagements (2x each)',
           'Alexander Normal: Arm/Burden of Father, Cuff/Burden of Son, Heart/Soul of Creator',
-        ],
-        usedFor: 'One-time prerequisite unlock for Step 6 Blade\'s Resistance Weapons',
-      },
-      {
-        itemId: 33763,
-        name: 'Bleak Memory of the Dying',
-        icon: 'https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020019_hr1.tex&format=png',
-        needed: 30,
-        purpose: '30x needed once for "A Fond Memory" (Zadnor Zone 3 Skirmishes / Eden E1,2,5,6,9,10)',
-        description: 'The bleak memory of a departed soul, forever trapped in crystal.',
-        howToObtain: [
-          'Zadnor Zone 3 Skirmishes (1x each)',
-          'Eden Normal Raids: E1, E2, E5, E6, E9, E10',
-        ],
-        usedFor: 'One-time prerequisite unlock for Step 6 Blade\'s Resistance Weapons',
-      },
-      {
-        itemId: 33764,
-        name: 'Lurid Memory of the Dying',
-        icon: 'https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020025_hr1.tex&format=png',
-        needed: 30,
-        purpose: '30x needed once for "A Fond Memory" (Zadnor Zone 3 CE / Eden E3,4,7,8,11,12)',
-        description: 'The lurid memory of a departed soul, forever trapped in crystal.',
-        howToObtain: [
-          'Zadnor Zone 3 Critical Engagements (2x each)',
-          'Eden Normal Raids: E3, E4, E7, E8, E11, E12',
         ],
         usedFor: 'One-time prerequisite unlock for Step 6 Blade\'s Resistance Weapons',
       },
