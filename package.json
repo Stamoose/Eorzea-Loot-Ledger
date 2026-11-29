@@ -1,7 +1,7 @@
 {
   "name": "eorzea-loot-ledger",
   "private": true,
-  "version": "1.3.3",
+  "version": "1.3.4",
   "description": "FFXIV Loot, Raid & Market Ledger Companion with Live Dalamud Plugin Sync",
   "author": "Stamoose",
   "main": "electron/main.cjs",
