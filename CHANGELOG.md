@@ -1,10 +1,10 @@
 # Changelog
 
-## v1.4.1
+## 🔴v1.4.1
 - **Custom Borderless Windows Installer:** Replaced the standard NSIS wizard with a borderless `#0c1118` obsidian and amber-gold astrolabe installer UI supporting Current User / All Users scopes, desktop shortcuts, Windows startup, and Add/Remove Programs registration.
 - **Icon & Asset Refresh:** Regenerated multi-resolution `.ico` and favicon assets from the updated app emblem across the desktop app, installer, and Dalamud plugin.
 
-## v1.4.0
+## 🔴v1.4.0
 ### Gear & Upgrades Overhaul
 - **Dynamic Amber HUD Connector Lines:** Added responsive SVG connector paths anchored cleanly to each equipped gear slot card, converging behind the center of the character portrait with a highlighted solid amber glow on the active selected slot.
 - **Pure Vector Cosmic Astrolabe Backdrop:** Replaced raster backdrops with an infinitely scalable inline SVG astrolabe featuring concentric orbital tracks, degree tick marks, cardinal diamond nodes, diagonal sightlines, and a layered cyan/magenta nebula aura.
@@ -22,7 +22,7 @@
 
 **Full Changelog**: https://github.com/Stamoose/Eorzea-Loot-Ledger/compare/v1.3.4...v1.4
 
-## v1.3.4
+## 🔴v1.3.4
 ### Dalamud Plugin Auto-Sync & Version Mismatch Alerts
 - **Plugin Mismatch Detection:** Added a live `Plugin Update Available` indicator on the **Dalamud Relay** pill whenever the loaded `.dll` lags behind the desktop app version.
 - **Bundled Plugin Auto-Sync (Installed Edition):** Bundled `EorzeaLootLedger.dll` and `EorzeaLootLedger.json` inside the Windows installer so linked Dalamud dev-plugin folders stay updated automatically alongside desktop updates.
@@ -35,7 +35,7 @@
 
 **Full Changelog**: https://github.com/Stamoose/Eorzea-Loot-Ledger/compare/v1.3.3...v1.3.4
 
-## v1.3.3
+## 🔴v1.3.3
 Implement end-to-end plugin version mismatch detection, clear Installer vs. Portable update messaging, and automatic Dalamud `.dll` bundling/syncing for installed users:
 
 1. **Include Plugin Version in Relay Payload (`dalamud-plugin/Plugin.cs` & `server.ts`):**
@@ -57,7 +57,7 @@ Implement end-to-end plugin version mismatch detection, clear Installer vs. Port
 
 **Full Changelog**: https://github.com/Stamoose/Eorzea-Loot-Ledger/compare/v1.3.2...v1.3.3
 
-## v1.3.2
+## 🔴v1.3.2
 ### Fixes & Improvements
 * **Clean First-Time Setup:** Removed pre-filled default character/server inputs from Lodestone Sync and Gear & Upgrades so new profiles start completely blank.
 * **Lodestone Job & Free Company Sync:** Fixed active job parsing (preventing cosmetic `"Mog Station"` badges from overriding your job) and ensured Free Company tags load immediately on sync.
