@@ -5,6 +5,7 @@ import { createServer as createViteServer } from 'vite';
 import dotenv from 'dotenv';
 import { applyVisualBagSortToRawItems, registerFfxivSortMeta } from './src/utils/ffxivBagSorter';
 import { getAuthenticCategory, isActualEquippableGear, isExplicitlyNonUniqueItem, isGenuineMateriaOrCatalyst, isVendorUnsellableItem } from './src/utils/itemClassificationHelper';
+import { extractGarlandActualStats, extractXivapiActualStats, isSoulCrystalItem } from './src/utils/actualGearStats';
 import { stripFFXIVDescriptionMarkup } from './src/utils/catalogCrossReference';
 
 dotenv.config();
@@ -452,13 +453,18 @@ async function resolveItemDataFromRemote(itemId: number): Promise<any | null> {
     (isSuspectCachedIlvl ||
       ((cachedSingle.category === 'Gear & Glamour' || Boolean(cachedSingle.uiCategory)) &&
         (!cachedSingle.itemLevel || (cachedSingle.itemLevel <= 1 && !cachedSingle.verifiedLevelItem))));
+  const needsActualStatsRefresh =
+    cachedSingle &&
+    (cachedSingle.category === 'Gear & Glamour' || isSoulCrystalItem(cachedSingle)) &&
+    !cachedSingle.verifiedActualStats;
   if (
     cachedSingle &&
     cachedSingle.name &&
     !cachedSingle.name.startsWith('Item #') &&
     cachedSingle.itemLevel !== 710 &&
     !needsUiCatRefresh &&
-    !needsLevelItemRefresh
+    !needsLevelItemRefresh &&
+    !needsActualStatsRefresh
   ) {
     const cachedGear = isActualEquippableGear(
       cachedSingle.name,
@@ -493,7 +499,7 @@ async function resolveItemDataFromRemote(itemId: number): Promise<any | null> {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 4000);
     const res = await fetch(
-      `https://v2.xivapi.com/api/sheet/Item/${itemId}?fields=Name,Icon,LevelItem.value,LevelEquip,EquipSlotCategory,Rarity,ItemUICategory.Name,ItemUICategory.OrderMajor,ItemUICategory.OrderMinor,ItemSortCategory.Param,PriceLow,CanBeHq,Description,IsUntradable,IsUnique,DyeCount,ClassJobCategory.Name`,
+      `https://v2.xivapi.com/api/sheet/Item/${itemId}?fields=Name,Icon,LevelItem.value,LevelEquip,EquipSlotCategory,Rarity,ItemUICategory.Name,ItemUICategory.OrderMajor,ItemUICategory.OrderMinor,ItemSortCategory.Param,PriceLow,CanBeHq,Description,IsUntradable,IsUnique,DyeCount,ClassJobCategory.Name,DefensePhys,DefenseMag,DamagePhys,DamageMag,Delayms,Block,BlockRate,MateriaSlotCount,IsAdvancedMeldingPermitted,Desynth,BaseParam[].Name,BaseParamValue`,
       {
         headers: browserHeaders,
         signal: controller.signal,
@@ -535,6 +541,8 @@ async function resolveItemDataFromRemote(itemId: number): Promise<any | null> {
         const cleanedDesc = stripFFXIVDescriptionMarkup(fields.Description);
         const normalizedCat = normalizeServerCategory(uiCatName, fields.Name, resolvedIlvl, equipLvl, cleanedDesc);
         const isGearForIlvl = isActualEquippableGear(fields.Name, normalizedCat, equipLvl, cleanedDesc);
+        const isSoulCrystal = isSoulCrystalItem({ name: fields.Name, uiCategory: uiCatName });
+        const actualStats = extractXivapiActualStats(fields, isSoulCrystal);
 
         const itemObj = {
           id: itemId,
@@ -554,8 +562,10 @@ async function resolveItemDataFromRemote(itemId: number): Promise<any | null> {
             : (fields.PriceLow || 0),
           isUntradable: Boolean(fields.IsUntradable),
           isUnique: isExplicitlyNonUniqueItem(fields.Name, itemId) ? false : Boolean(fields.IsUnique),
+          actualStats,
           sortTuple,
           verifiedLevelItem: true,
+          verifiedActualStats: true,
         };
 
         itemMetadataCache[itemId] = itemObj;
@@ -594,13 +604,16 @@ async function resolveItemDataFromRemote(itemId: number): Promise<any | null> {
         const cleanedGtDesc = stripFFXIVDescriptionMarkup(it.description);
         const normalizedCat = isEquippableSlot ? 'Gear & Glamour' : normalizeServerCategory(it.category, it.name, resolvedIlvl, equipLvl, cleanedGtDesc);
         const isGearForIlvl = isActualEquippableGear(it.name, normalizedCat, equipLvl, cleanedGtDesc);
+        const isSoulCrystal = isSoulCrystalItem({ name: it.name, uiCategory: Number(it.category) === 62 ? 'Soul Crystal' : undefined });
+        const actualStats = extractGarlandActualStats(it, isSoulCrystal);
         const itemObj = {
           id: itemId,
           name: it.name,
           icon: iconUrl,
           itemLevel: isGearForIlvl ? resolvedIlvl : 0,
           equipLevel: equipLvl,
-          uiCategory: it.category !== undefined ? String(it.category) : undefined,
+          uiCategory: Number(it.category) === 62 ? 'Soul Crystal' : (it.category !== undefined ? String(it.category) : undefined),
+          classJobCategory: typeof it.jobCategories === 'string' && it.jobCategories.trim() ? it.jobCategories.trim() : undefined,
           rarity: it.rarity >= 3 ? 'rare' : 'common',
           category: normalizedCat,
           description: cleanedGtDesc || '',
@@ -610,12 +623,14 @@ async function resolveItemDataFromRemote(itemId: number): Promise<any | null> {
             : (it.sell_price || 0),
           isUntradable: isUntradable,
           isUnique: isExplicitlyNonUniqueItem(it.name, itemId) ? false : it.unique === 1,
+          actualStats,
           marketBoard: {
             isTradable: !isUntradable,
             marketEstimateGil: 0,
             isLiveUniversalis: false,
           },
           verifiedLevelItem: true,
+          verifiedActualStats: true,
         };
 
         itemMetadataCache[itemId] = itemObj;
@@ -715,6 +730,10 @@ async function resolveItemBatchFromRemote(ids: number[]): Promise<Record<number,
       (isSuspectCachedIlvl ||
         ((cached.category === 'Gear & Glamour' || Boolean(cached.uiCategory)) &&
           (!cached.itemLevel || (cached.itemLevel <= 1 && !cached.verifiedLevelItem))));
+    const needsActualStatsRefresh =
+      cached &&
+      (cached.category === 'Gear & Glamour' || isSoulCrystalItem(cached)) &&
+      !cached.verifiedActualStats;
     if (
       cached &&
       cached.name &&
@@ -723,7 +742,8 @@ async function resolveItemBatchFromRemote(ids: number[]): Promise<Record<number,
       !hasStale710 &&
       hasSortTuple &&
       !missingUiCat &&
-      !needsLevelItemRefresh
+      !needsLevelItemRefresh &&
+      !needsActualStatsRefresh
     ) {
       registerFfxivSortMeta(itemId, cached.sortTuple);
       const cachedGear = isActualEquippableGear(
@@ -772,7 +792,7 @@ async function resolveItemBatchFromRemote(ids: number[]): Promise<Record<number,
     try {
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 6000);
-      const url = `https://v2.xivapi.com/api/sheet/Item?rows=${chunk.join(',')}&fields=Name,Icon,LevelItem.value,LevelEquip,EquipSlotCategory,Rarity,ItemUICategory.Name,ItemUICategory.OrderMajor,ItemUICategory.OrderMinor,ItemSortCategory.Param,PriceLow,CanBeHq,Description,IsUntradable,IsUnique,DyeCount,ClassJobCategory.Name`;
+      const url = `https://v2.xivapi.com/api/sheet/Item?rows=${chunk.join(',')}&fields=Name,Icon,LevelItem.value,LevelEquip,EquipSlotCategory,Rarity,ItemUICategory.Name,ItemUICategory.OrderMajor,ItemUICategory.OrderMinor,ItemSortCategory.Param,PriceLow,CanBeHq,Description,IsUntradable,IsUnique,DyeCount,ClassJobCategory.Name,DefensePhys,DefenseMag,DamagePhys,DamageMag,Delayms,Block,BlockRate,MateriaSlotCount,IsAdvancedMeldingPermitted,Desynth,BaseParam[].Name,BaseParamValue`;
       const res = await fetch(url, {
         headers: browserHeaders,
         signal: controller.signal,
@@ -817,6 +837,8 @@ async function resolveItemBatchFromRemote(ids: number[]): Promise<Record<number,
               const cleanedBatchDesc = stripFFXIVDescriptionMarkup(fields.Description);
               const normalizedCat = normalizeServerCategory(uiCatName, fields.Name, resolvedIlvl, equipLvl, cleanedBatchDesc);
               const isGearForIlvl = isActualEquippableGear(fields.Name, normalizedCat, equipLvl, cleanedBatchDesc);
+              const isSoulCrystal = isSoulCrystalItem({ name: fields.Name, uiCategory: uiCatName });
+              const actualStats = extractXivapiActualStats(fields, isSoulCrystal);
 
               const itemObj = {
                 id: rowId,
@@ -836,8 +858,10 @@ async function resolveItemBatchFromRemote(ids: number[]): Promise<Record<number,
                   : (fields.PriceLow || 0),
                 isUntradable: Boolean(fields.IsUntradable),
                 isUnique: isExplicitlyNonUniqueItem(fields.Name, rowId) ? false : Boolean(fields.IsUnique),
+                actualStats,
                 sortTuple,
                 verifiedLevelItem: true,
+                verifiedActualStats: true,
               };
               itemMetadataCache[rowId] = itemObj;
               results[rowId] = itemObj;
@@ -2040,7 +2064,21 @@ function extractAllInventoryItems(payload: any): any[] {
     const rawUnlockIds = body.unlockedItemIds || body.UnlockedItemIds || body.data?.unlockedItemIds;
     const rawUnlockNames = body.unlockedItemNames || body.UnlockedItemNames || body.data?.unlockedItemNames;
     const rawTitleIds = body.unlockedTitleIds || body.UnlockedTitleIds || body.data?.unlockedTitleIds;
+    const rawAchievementIds =
+      body.unlockedAchievementIds ||
+      body.UnlockedAchievementIds ||
+      body.achievementIds ||
+      body.AchievementIds ||
+      body.data?.unlockedAchievementIds ||
+      body.data?.achievementIds;
     const rawActiveTitleId = body.activeTitleId ?? body.ActiveTitleId ?? body.data?.activeTitleId;
+    const rawQuestIds =
+      body.completedQuestIds ||
+      body.CompletedQuestIds ||
+      body.questIds ||
+      body.QuestIds ||
+      body.data?.completedQuestIds ||
+      body.data?.questIds;
     let normalizedUnlockIds: number[] = Array.isArray(rawUnlockIds)
       ? Array.from(new Set(rawUnlockIds.map((id: any) => Number(id)).filter((id: number) => Number.isFinite(id) && id > 0)))
       : [];
@@ -2049,6 +2087,12 @@ function extractAllInventoryItems(payload: any): any[] {
       : [];
     let normalizedTitleIds: number[] = Array.isArray(rawTitleIds)
       ? Array.from(new Set(rawTitleIds.map((id: any) => Number(id)).filter((id: number) => Number.isFinite(id) && id > 0)))
+      : [];
+    let normalizedAchievementIds: number[] = Array.isArray(rawAchievementIds)
+      ? Array.from(new Set(rawAchievementIds.map((id: any) => Number(id)).filter((id: number) => Number.isFinite(id) && id > 0)))
+      : [];
+    let normalizedQuestIds: number[] = Array.isArray(rawQuestIds)
+      ? Array.from(new Set(rawQuestIds.map((id: any) => Number(id)).filter((id: number) => Number.isFinite(id) && id > 0)))
       : [];
     let normalizedActiveTitleId: number | undefined =
       rawActiveTitleId !== undefined && rawActiveTitleId !== null && Number.isFinite(Number(rawActiveTitleId)) && Number(rawActiveTitleId) >= 0
@@ -2068,6 +2112,12 @@ function extractAllInventoryItems(payload: any): any[] {
       }
       if (normalizedTitleIds.length === 0 && Array.isArray(latestGlobalSnapshot.unlockedTitleIds)) {
         normalizedTitleIds = latestGlobalSnapshot.unlockedTitleIds;
+      }
+      if (normalizedAchievementIds.length === 0 && Array.isArray(latestGlobalSnapshot.unlockedAchievementIds)) {
+        normalizedAchievementIds = latestGlobalSnapshot.unlockedAchievementIds;
+      }
+      if (normalizedQuestIds.length === 0 && Array.isArray(latestGlobalSnapshot.completedQuestIds)) {
+        normalizedQuestIds = latestGlobalSnapshot.completedQuestIds;
       }
       if (normalizedActiveTitleId === undefined && typeof latestGlobalSnapshot.activeTitleId === 'number') {
         normalizedActiveTitleId = latestGlobalSnapshot.activeTitleId;
@@ -2118,6 +2168,8 @@ function extractAllInventoryItems(payload: any): any[] {
       unlockedItemIds: normalizedUnlockIds,
       unlockedItemNames: normalizedUnlockNames,
       unlockedTitleIds: normalizedTitleIds,
+      ...(normalizedAchievementIds.length > 0 ? { unlockedAchievementIds: normalizedAchievementIds } : {}),
+      ...(normalizedQuestIds.length > 0 ? { completedQuestIds: normalizedQuestIds } : {}),
       receivedAt: Date.now(),
       summary: packetType === 'ITEM_LOOTED'
         ? `⚡ In-Game Loot Acquired: +${body.item?.quantity || body.quantity || 1}x ${body.item?.itemName || body.item?.name || (body.item?.itemId ? `Item #${body.item.itemId}` : 'Item')} (${charName})`
@@ -2380,6 +2432,22 @@ function extractAllInventoryItems(payload: any): any[] {
           const scannedTitleIds = Array.isArray(rawData.unlockedTitleIds || rawData.UnlockedTitleIds)
             ? Array.from(new Set((rawData.unlockedTitleIds || rawData.UnlockedTitleIds).map((id: any) => Number(id)).filter((id: number) => Number.isFinite(id) && id > 0)))
             : [];
+          const rawScannedAchievementIds =
+            rawData.unlockedAchievementIds ||
+            rawData.UnlockedAchievementIds ||
+            rawData.achievementIds ||
+            rawData.AchievementIds;
+          const scannedAchievementIds = Array.isArray(rawScannedAchievementIds)
+            ? Array.from(new Set(rawScannedAchievementIds.map((id: any) => Number(id)).filter((id: number) => Number.isFinite(id) && id > 0)))
+            : [];
+          const rawScannedQuestIds =
+            rawData.completedQuestIds ||
+            rawData.CompletedQuestIds ||
+            rawData.questIds ||
+            rawData.QuestIds;
+          const scannedQuestIds = Array.isArray(rawScannedQuestIds)
+            ? Array.from(new Set(rawScannedQuestIds.map((id: any) => Number(id)).filter((id: number) => Number.isFinite(id) && id > 0)))
+            : [];
           const scannedActiveTitleId =
             rawData.activeTitleId !== undefined && Number.isFinite(Number(rawData.activeTitleId)) && Number(rawData.activeTitleId) >= 0
               ? Math.floor(Number(rawData.activeTitleId))
@@ -2422,6 +2490,8 @@ function extractAllInventoryItems(payload: any): any[] {
             unlockedItemNames: scannedUnlockNames,
             ...(scannedMountIds.length > 0 ? { unlockedMountIds: scannedMountIds } : {}),
             ...(scannedTitleIds.length > 0 ? { unlockedTitleIds: scannedTitleIds } : {}),
+            ...(scannedAchievementIds.length > 0 ? { unlockedAchievementIds: scannedAchievementIds } : {}),
+            ...(scannedQuestIds.length > 0 ? { completedQuestIds: scannedQuestIds } : {}),
             receivedAt: Date.now(),
             source: path.basename(foundPath || 'inventory.json'),
             summary: `⚡ Scanned ${rawItems.length} items from ${path.basename(foundPath || 'inventory.json')}`,
@@ -3593,7 +3663,7 @@ function extractAllInventoryItems(payload: any): any[] {
   async function fetchUniversalisMarketData(itemId: number, worldName: string) {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 5000);
-    const url = `https://universalis.app/api/v2/${encodeURIComponent(worldName)}/${itemId}?listings=5&entries=5`;
+    const url = `https://universalis.app/api/v2/${encodeURIComponent(worldName)}/${itemId}?listings=8&entries=200&entriesWithin=1296000`;
 
     try {
       const response = await fetch(url, { signal: controller.signal });
@@ -3621,6 +3691,7 @@ function extractAllInventoryItems(payload: any): any[] {
             currentAveragePrice: 0,
             unitsForSale: 0,
             listings: [],
+            recentHistory: [],
           },
         };
       }

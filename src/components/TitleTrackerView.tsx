@@ -3,6 +3,8 @@ import {
   AlertCircle,
   Award,
   CheckCircle2,
+  ChevronDown,
+  ChevronsUpDown,
   Crown,
   Loader2,
   Lock,
@@ -14,8 +16,9 @@ import {
 import { LodestoneCharacter } from '../types/ffxiv';
 import { SyncedCharacterUnlocks } from '../types/relay';
 import {
+  BROAD_CATEGORY_PILLARS,
+  BroadCategoryPillar,
   FFXIVTitle,
-  TITLE_CATEGORIES,
   TITLE_EXPANSIONS,
   TitleCategoryFilter,
   TitleExpansion,
@@ -27,19 +30,28 @@ import {
   loadCachedTitleCatalog,
   loadTitleUserTrackingState,
   reconcileNewlyUnlockedTitles,
+  resolveBroadCategoryPillar,
   resolveVerifiedEquippedTitle,
   saveTitleUserTrackingState,
 } from '../services/titleService';
+import { ThemedSelect, ThemedSelectGroupHeaderTone } from './ThemedSelect';
 
 interface TitleTrackerViewProps {
   character?: LodestoneCharacter;
   syncedUnlocks?: SyncedCharacterUnlocks;
+  externalSearchRequest?: { query: string; nonce: number } | null;
+  onCatalogLoaded?: (count: number) => void;
+  onUnlockedCountChange?: (unlockedCount: number) => void;
+  onInspectTitle?: (title: FFXIVTitle) => void;
+  starSyncNonce?: number;
+  onStarChanged?: () => void;
   isDarkMode?: boolean;
 }
 
 type TitleStatusFilter = 'all' | 'unlocked' | 'locked' | 'starred';
 type TitleGenderMode = 'both' | 'masculine' | 'feminine';
 type TitleSortMode = 'order' | 'rarest' | 'common' | 'alpha';
+type TitleGroupByMode = 'expansion' | 'category';
 
 const EXPANSION_BADGE_CLASS: Record<TitleExpansion, string> = {
   Dawntrail: 'bg-amber-500/15 text-amber-300 border-amber-500/35',
@@ -48,6 +60,81 @@ const EXPANSION_BADGE_CLASS: Record<TitleExpansion, string> = {
   Stormblood: 'bg-rose-500/15 text-rose-300 border-rose-500/35',
   Heavensward: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/35',
   'A Realm Reborn': 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35',
+  'General & Legacy': 'bg-slate-500/15 text-slate-300 border-slate-600/45',
+};
+
+const EXPANSION_ACCENT_DOT: Record<TitleExpansion, string> = {
+  Dawntrail: 'bg-amber-400',
+  Endwalker: 'bg-sky-400',
+  Shadowbringers: 'bg-purple-400',
+  Stormblood: 'bg-rose-400',
+  Heavensward: 'bg-indigo-400',
+  'A Realm Reborn': 'bg-emerald-400',
+  'General & Legacy': 'bg-slate-400',
+};
+
+const EXPANSION_PATCH_BADGE: Record<TitleExpansion, string> = {
+  Dawntrail: '7.x',
+  Endwalker: '6.x',
+  Shadowbringers: '5.x',
+  Stormblood: '4.x',
+  Heavensward: '3.x',
+  'A Realm Reborn': '2.x',
+  'General & Legacy': '1.x / Universal',
+};
+
+const EXPANSION_DISPLAY_LABEL: Record<TitleExpansion, string> = {
+  Dawntrail: 'Dawntrail',
+  Endwalker: 'Endwalker',
+  Shadowbringers: 'Shadowbringers',
+  Stormblood: 'Stormblood',
+  Heavensward: 'Heavensward',
+  'A Realm Reborn': 'A Realm Reborn',
+  'General & Legacy': 'General & Legacy (Unassigned / Universal)',
+};
+
+const BROAD_CATEGORY_BADGE_CLASS: Record<BroadCategoryPillar, string> = {
+  'Battle & Raids': 'bg-rose-500/15 text-rose-300 border-rose-500/35',
+  PvP: 'bg-amber-500/15 text-amber-300 border-amber-500/35',
+  'Crafting & Gathering': 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35',
+  'Quests & Story': 'bg-sky-500/15 text-sky-300 border-sky-500/35',
+  Exploration: 'bg-teal-500/15 text-teal-300 border-teal-500/35',
+  'Character & General': 'bg-violet-500/15 text-violet-300 border-violet-500/35',
+  'Grand Company': 'bg-indigo-500/15 text-indigo-300 border-indigo-500/35',
+  Legacy: 'bg-orange-500/15 text-orange-300 border-orange-500/35',
+};
+
+const BROAD_CATEGORY_ACCENT_DOT: Record<BroadCategoryPillar, string> = {
+  'Battle & Raids': 'bg-rose-400',
+  PvP: 'bg-amber-400',
+  'Crafting & Gathering': 'bg-emerald-400',
+  'Quests & Story': 'bg-sky-400',
+  Exploration: 'bg-teal-400',
+  'Character & General': 'bg-violet-400',
+  'Grand Company': 'bg-indigo-400',
+  Legacy: 'bg-orange-400',
+};
+
+const BROAD_CATEGORY_HEADER_TONE: Record<BroadCategoryPillar, ThemedSelectGroupHeaderTone> = {
+  'Battle & Raids': 'rose',
+  PvP: 'amber',
+  'Crafting & Gathering': 'emerald',
+  'Quests & Story': 'blue',
+  Exploration: 'teal',
+  'Character & General': 'violet',
+  'Grand Company': 'indigo',
+  Legacy: 'orange',
+};
+
+const BROAD_CATEGORY_SHORT_BADGE: Record<BroadCategoryPillar, string> = {
+  'Battle & Raids': 'COMBAT',
+  PvP: 'PVP',
+  'Crafting & Gathering': 'DOH / DOL',
+  'Quests & Story': 'STORY',
+  Exploration: 'WORLD',
+  'Character & General': 'GENERAL',
+  'Grand Company': 'GC',
+  Legacy: '1.x',
 };
 
 const CATEGORY_BADGE_CLASS: Record<Exclude<TitleCategoryFilter, 'All'>, string> = {
@@ -66,6 +153,12 @@ const PAGE_BATCH_SIZE = 60;
 export const TitleTrackerView: React.FC<TitleTrackerViewProps> = ({
   character,
   syncedUnlocks,
+  externalSearchRequest,
+  onCatalogLoaded,
+  onUnlockedCountChange,
+  onInspectTitle,
+  starSyncNonce = 0,
+  onStarChanged,
 }) => {
   const profileKey = useMemo(() => getTitleCharacterProfileKey(character), [character]);
 
@@ -82,6 +175,16 @@ export const TitleTrackerView: React.FC<TitleTrackerViewProps> = ({
     loadTitleUserTrackingState(profileKey)
   );
 
+  // Sync starred IDs when toggled from the inspection modal
+  useEffect(() => {
+    if (!starSyncNonce) return;
+    const latest = loadTitleUserTrackingState(profileKey);
+    setUserState((prev) => ({
+      ...prev,
+      starredIds: latest.starredIds,
+    }));
+  }, [starSyncNonce, profileKey]);
+
   const handleDismissNewUnlocks = useCallback(() => {
     setUserState((prev) => {
       const next = acknowledgeNewlyUnlockedTitles(prev);
@@ -93,16 +196,35 @@ export const TitleTrackerView: React.FC<TitleTrackerViewProps> = ({
   // Filters & view state
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<TitleStatusFilter>('all');
-  const [categoryFilter, setCategoryFilter] = useState<TitleCategoryFilter>('All');
+  const [categoryFilter, setCategoryFilter] = useState<string>('All');
   const [expansionFilter, setExpansionFilter] = useState<'All' | TitleExpansion>('All');
   const [genderMode, setGenderMode] = useState<TitleGenderMode>('both');
   const [sortMode, setSortMode] = useState<TitleSortMode>('order');
-  const [visibleLimit, setVisibleLimit] = useState<number>(PAGE_BATCH_SIZE);
+  const [groupBy, setGroupBy] = useState<TitleGroupByMode>('expansion');
+  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
+  const [searchGroupOverrides, setSearchGroupOverrides] = useState<Record<string, boolean>>({});
+  const [sectionLimits, setSectionLimits] = useState<Record<string, number>>({});
 
-  // Reset pagination when filters change
+  // Apply external search jump (e.g. clicking a Title reward badge in Achievements)
   useEffect(() => {
-    setVisibleLimit(PAGE_BATCH_SIZE);
-  }, [searchQuery, statusFilter, categoryFilter, expansionFilter, sortMode]);
+    if (!externalSearchRequest?.query) return;
+    setSearchQuery(externalSearchRequest.query);
+    setStatusFilter('all');
+    setCategoryFilter('All');
+    setExpansionFilter('All');
+  }, [externalSearchRequest?.nonce, externalSearchRequest?.query]);
+
+  // Reset per-section pagination when filters change
+  useEffect(() => {
+    setSectionLimits({});
+  }, [searchQuery, statusFilter, categoryFilter, expansionFilter, sortMode, groupBy]);
+
+  // Clear search-only accordion overrides when search is cleared
+  useEffect(() => {
+    if (!searchQuery.trim()) {
+      setSearchGroupOverrides({});
+    }
+  }, [searchQuery]);
 
   // Automatic background master catalog sync & cache
   useEffect(() => {
@@ -112,6 +234,7 @@ export const TitleTrackerView: React.FC<TitleTrackerViewProps> = ({
       .then((res) => {
         if (!cancelled) {
           setTitles(res.titles);
+          onCatalogLoaded?.(res.titles.length);
         }
       })
       .catch((err: any) => {
@@ -127,7 +250,13 @@ export const TitleTrackerView: React.FC<TitleTrackerViewProps> = ({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [onCatalogLoaded]);
+
+  useEffect(() => {
+    if (titles.length > 0) {
+      onCatalogLoaded?.(titles.length);
+    }
+  }, [titles.length, onCatalogLoaded]);
 
   // Automatic background FFXIV Collect lookup when a Lodestone ID is linked
   useEffect(() => {
@@ -295,28 +424,74 @@ export const TitleTrackerView: React.FC<TitleTrackerViewProps> = ({
         saveTitleUserTrackingState(profileKey, next);
         return next;
       });
+      onStarChanged?.();
     },
-    [profileKey]
+    [profileKey, onStarChanged]
   );
 
-  // Compute global counts + category breakdown
+  // Compute global counts + structured pillar/sub-category breakdown
   const stats = useMemo(() => {
     let unlockedCount = 0;
     let starredCount = 0;
-    const categoryCounts: Record<string, { total: number; unlocked: number }> = {};
-    for (const cat of TITLE_CATEGORIES) {
-      categoryCounts[cat] = { total: 0, unlocked: 0 };
-    }
+    const pillarCounts: Record<
+      BroadCategoryPillar,
+      {
+        total: number;
+        unlocked: number;
+        subMap: Record<string, { total: number; unlocked: number }>;
+      }
+    > = {
+      'Battle & Raids': { total: 0, unlocked: 0, subMap: {} },
+      PvP: { total: 0, unlocked: 0, subMap: {} },
+      'Crafting & Gathering': { total: 0, unlocked: 0, subMap: {} },
+      'Quests & Story': { total: 0, unlocked: 0, subMap: {} },
+      Exploration: { total: 0, unlocked: 0, subMap: {} },
+      'Character & General': { total: 0, unlocked: 0, subMap: {} },
+      'Grand Company': { total: 0, unlocked: 0, subMap: {} },
+      Legacy: { total: 0, unlocked: 0, subMap: {} },
+    };
 
     for (const title of titles) {
       const { isUnlocked } = getTitleUnlockInfo(title);
       if (isUnlocked) unlockedCount += 1;
       if (starredSet.has(title.id)) starredCount += 1;
-      if (!categoryCounts[title.category]) {
-        categoryCounts[title.category] = { total: 0, unlocked: 0 };
+
+      const pillar = resolveBroadCategoryPillar(title.achievementType, title.category);
+      const subName = (title.achievementCategory || title.category || 'General').trim() || 'General';
+      const bucket = pillarCounts[pillar];
+      bucket.total += 1;
+      if (isUnlocked) bucket.unlocked += 1;
+
+      if (!bucket.subMap[subName]) {
+        bucket.subMap[subName] = { total: 0, unlocked: 0 };
       }
-      categoryCounts[title.category].total += 1;
-      if (isUnlocked) categoryCounts[title.category].unlocked += 1;
+      bucket.subMap[subName].total += 1;
+      if (isUnlocked) bucket.subMap[subName].unlocked += 1;
+    }
+
+    const pillarBreakdown: Record<
+      BroadCategoryPillar,
+      {
+        total: number;
+        unlocked: number;
+        subCategories: Array<{ subName: string; total: number; unlocked: number }>;
+      }
+    > = {} as any;
+
+    for (const pillar of BROAD_CATEGORY_PILLARS) {
+      const entry = pillarCounts[pillar];
+      const subCategories = Object.entries(entry.subMap)
+        .map(([subName, counts]) => ({ subName, ...counts }))
+        .sort((a, b) => {
+          if (a.subName === 'General' && b.subName !== 'General') return 1;
+          if (b.subName === 'General' && a.subName !== 'General') return -1;
+          return a.subName.localeCompare(b.subName);
+        });
+      pillarBreakdown[pillar] = {
+        total: entry.total,
+        unlocked: entry.unlocked,
+        subCategories,
+      };
     }
 
     const totalCount = titles.length;
@@ -330,9 +505,13 @@ export const TitleTrackerView: React.FC<TitleTrackerViewProps> = ({
       lockedCount,
       starredCount,
       completionPct,
-      categoryCounts,
+      pillarBreakdown,
     };
   }, [titles, getTitleUnlockInfo, starredSet]);
+
+  useEffect(() => {
+    onUnlockedCountChange?.(stats.unlockedCount);
+  }, [stats.unlockedCount, onUnlockedCountChange]);
 
   const filteredTitles = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -343,8 +522,23 @@ export const TitleTrackerView: React.FC<TitleTrackerViewProps> = ({
       if (statusFilter === 'unlocked' && !isUnlocked) return false;
       if (statusFilter === 'locked' && isUnlocked) return false;
       if (statusFilter === 'starred' && !isStarred) return false;
-      if (categoryFilter !== 'All' && title.category !== categoryFilter) return false;
       if (expansionFilter !== 'All' && title.expansion !== expansionFilter) return false;
+
+      if (categoryFilter !== 'All') {
+        const titlePillar = resolveBroadCategoryPillar(title.achievementType, title.category);
+        const titleSub =
+          (title.achievementCategory || title.category || 'General').trim() || 'General';
+        if (categoryFilter.startsWith('pillar:')) {
+          const targetPillar = categoryFilter.slice(7);
+          if (titlePillar !== targetPillar) return false;
+        } else if (categoryFilter.startsWith('sub:')) {
+          const rest = categoryFilter.slice(4);
+          const sepIdx = rest.indexOf('::');
+          const targetPillar = rest.slice(0, sepIdx);
+          const targetSub = rest.slice(sepIdx + 2);
+          if (titlePillar !== targetPillar || titleSub !== targetSub) return false;
+        }
+      }
 
       if (q) {
         const matchesText =
@@ -387,10 +581,129 @@ export const TitleTrackerView: React.FC<TitleTrackerViewProps> = ({
     starredSet,
   ]);
 
-  const visibleTitles = useMemo(
-    () => filteredTitles.slice(0, visibleLimit),
-    [filteredTitles, visibleLimit]
+  const expansionTotals = useMemo(() => {
+    const totals = new Map<TitleExpansion, { total: number; unlocked: number }>();
+    for (const exp of TITLE_EXPANSIONS) {
+      totals.set(exp, { total: 0, unlocked: 0 });
+    }
+    for (const title of titles) {
+      const bucket = totals.get(title.expansion);
+      if (!bucket) continue;
+      bucket.total += 1;
+      if (getTitleUnlockInfo(title).isUnlocked) {
+        bucket.unlocked += 1;
+      }
+    }
+    return totals;
+  }, [titles, getTitleUnlockInfo]);
+
+  const accordionGroups = useMemo(() => {
+    if (groupBy === 'category') {
+      const grouped = new Map<BroadCategoryPillar, FFXIVTitle[]>();
+      for (const pillar of BROAD_CATEGORY_PILLARS) {
+        grouped.set(pillar, []);
+      }
+      for (const title of filteredTitles) {
+        const pillar = resolveBroadCategoryPillar(title.achievementType, title.category);
+        const list = grouped.get(pillar);
+        if (list) list.push(title);
+      }
+
+      return BROAD_CATEGORY_PILLARS.map((pillar) => {
+        const items = grouped.get(pillar) || [];
+        const pStats = stats.pillarBreakdown[pillar] || { total: items.length, unlocked: 0 };
+        const pct =
+          pStats.total > 0 ? Math.round((pStats.unlocked / pStats.total) * 1000) / 10 : 0;
+        return {
+          accordionKey: `cat:${pillar}`,
+          slug: pillar.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+          label: pillar,
+          badgeText: BROAD_CATEGORY_SHORT_BADGE[pillar],
+          badgeClass: BROAD_CATEGORY_BADGE_CLASS[pillar],
+          dotClass: BROAD_CATEGORY_ACCENT_DOT[pillar],
+          items,
+          totalCount: pStats.total,
+          unlockedCount: pStats.unlocked,
+          pct,
+        };
+      }).filter((group) => group.items.length > 0);
+    }
+
+    const grouped = new Map<TitleExpansion, FFXIVTitle[]>();
+    for (const exp of TITLE_EXPANSIONS) {
+      grouped.set(exp, []);
+    }
+    for (const title of filteredTitles) {
+      const list = grouped.get(title.expansion);
+      if (list) list.push(title);
+    }
+
+    return TITLE_EXPANSIONS.map((exp) => {
+      const items = grouped.get(exp) || [];
+      const counts = expansionTotals.get(exp) || { total: items.length, unlocked: 0 };
+      const pct =
+        counts.total > 0 ? Math.round((counts.unlocked / counts.total) * 1000) / 10 : 0;
+      return {
+        accordionKey: `exp:${exp}`,
+        slug: exp.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+        label: EXPANSION_DISPLAY_LABEL[exp],
+        badgeText: EXPANSION_PATCH_BADGE[exp],
+        badgeClass: EXPANSION_BADGE_CLASS[exp],
+        dotClass: EXPANSION_ACCENT_DOT[exp],
+        items,
+        totalCount: counts.total,
+        unlockedCount: counts.unlocked,
+        pct,
+      };
+    }).filter((group) => group.items.length > 0);
+  }, [groupBy, filteredTitles, expansionTotals, stats.pillarBreakdown]);
+
+  const isSearchActive = Boolean(searchQuery.trim());
+
+  const isGroupOpen = useCallback(
+    (accordionKey: string): boolean => {
+      if (isSearchActive) {
+        return searchGroupOverrides[accordionKey] ?? true;
+      }
+      return expandedGroups[accordionKey] ?? false;
+    },
+    [isSearchActive, searchGroupOverrides, expandedGroups]
   );
+
+  const toggleGroupOpen = useCallback(
+    (accordionKey: string) => {
+      const currentlyOpen = isGroupOpen(accordionKey);
+      if (isSearchActive) {
+        setSearchGroupOverrides((prev) => ({
+          ...prev,
+          [accordionKey]: !currentlyOpen,
+        }));
+      } else {
+        setExpandedGroups((prev) => ({
+          ...prev,
+          [accordionKey]: !currentlyOpen,
+        }));
+      }
+    },
+    [isGroupOpen, isSearchActive]
+  );
+
+  const allExpanded =
+    accordionGroups.length > 0 &&
+    accordionGroups.every((group) => isGroupOpen(group.accordionKey));
+
+  const handleToggleAllGroups = useCallback(() => {
+    const nextOpen = !allExpanded;
+    const nextState: Record<string, boolean> = {};
+    for (const group of accordionGroups) {
+      nextState[group.accordionKey] = nextOpen;
+    }
+    if (isSearchActive) {
+      setSearchGroupOverrides((prev) => ({ ...prev, ...nextState }));
+    } else {
+      setExpandedGroups((prev) => ({ ...prev, ...nextState }));
+    }
+  }, [allExpanded, accordionGroups, isSearchActive]);
 
   const equippedTitleDisplay = activeEquippedTitle
     ? genderMode === 'feminine'
@@ -401,11 +714,11 @@ export const TitleTrackerView: React.FC<TitleTrackerViewProps> = ({
   return (
     <div id="title-tracker-view" className="space-y-5">
       {/* Completion Progress & Equipped Title Panel */}
-      <section className="rounded-2xl border border-cyan-950/70 bg-[#0B101B]/90 backdrop-blur-xl p-5 space-y-4">
+      <section className="rounded-2xl border border-orange-500/30 bg-[#0d1018] bg-gradient-to-r from-orange-950/50 via-[#111520] to-[#0d1018] p-5 space-y-4">
         <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
           <div className="space-y-1.5 min-w-0">
             <div className="flex flex-wrap items-center gap-2.5">
-              <div className="p-2 rounded-xl bg-amber-500/15 border border-amber-500/35 text-amber-300 shrink-0">
+              <div className="p-2 rounded-xl bg-[#25130b] border border-orange-500/40 text-orange-400 shrink-0">
                 <Crown className="w-5 h-5" />
               </div>
               <div>
@@ -414,8 +727,8 @@ export const TitleTrackerView: React.FC<TitleTrackerViewProps> = ({
                     FFXIV Title Tracker
                   </h2>
                   {activeEquippedTitleId > 0 && equippedTitleDisplay ? (
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/15 text-amber-200 border border-amber-400/45">
-                      <Crown className="w-3 h-3 text-amber-300 shrink-0" />
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-orange-500/20 text-orange-300 border border-orange-500/50">
+                      <Crown className="w-3 h-3 text-orange-400 shrink-0" />
                       <span>Equipped: {equippedTitleDisplay}</span>
                     </span>
                   ) : (
@@ -434,22 +747,22 @@ export const TitleTrackerView: React.FC<TitleTrackerViewProps> = ({
         </div>
 
         {/* Completion Progress Bar */}
-        <div className="rounded-xl border border-slate-800/80 bg-[#070A12]/90 p-3.5 space-y-2">
+        <div className="rounded-xl border border-orange-500/20 bg-[#070A12] p-3.5 space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="flex items-center gap-3">
               <span className="font-semibold text-slate-200">
                 Overall Title Completion
               </span>
-              <span className="font-mono tabular-nums font-bold text-cyan-300">
+              <span className="font-mono tabular-nums font-bold text-orange-400">
                 {stats.unlockedCount} / {stats.totalCount}
               </span>
-              <span className="px-2 py-0.5 rounded-md bg-cyan-500/15 border border-cyan-500/35 font-mono tabular-nums text-[11px] font-bold text-cyan-200">
+              <span className="px-2 py-0.5 rounded-md bg-orange-500/20 border border-orange-500/50 font-mono tabular-nums text-[11px] font-bold text-orange-300">
                 {stats.completionPct}%
               </span>
             </div>
             <div className="flex items-center gap-3 text-[11px] text-slate-400">
-              <span className="inline-flex items-center gap-1 text-amber-300 font-medium">
-                <Star className="w-3.5 h-3.5 fill-amber-400/70 text-amber-300" />
+              <span className="inline-flex items-center gap-1 text-orange-400 font-medium">
+                <Star className="w-3.5 h-3.5 fill-orange-400/70 text-orange-400" />
                 {stats.starredCount} Chase
               </span>
               <span className="text-slate-600">·</span>
@@ -459,7 +772,7 @@ export const TitleTrackerView: React.FC<TitleTrackerViewProps> = ({
 
           <div className="h-2.5 w-full rounded-full bg-slate-900 border border-slate-800 overflow-hidden">
             <div
-              className="h-full rounded-full bg-gradient-to-r from-cyan-500 via-sky-400 to-emerald-400 transition-all duration-500"
+              className="h-full rounded-full bg-gradient-to-r from-orange-600 via-orange-400 to-amber-300 transition-all duration-500"
               style={{ width: `${Math.min(100, Math.max(0, stats.completionPct))}%` }}
             />
           </div>
@@ -483,7 +796,7 @@ export const TitleTrackerView: React.FC<TitleTrackerViewProps> = ({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search title name, achievement, or unlock requirement..."
-              className="w-full pl-8 pr-8 py-1.5 rounded-xl text-xs bg-[#070A12] border border-slate-800 text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-cyan-400/70"
+              className="w-full pl-8 pr-8 py-1.5 rounded-xl text-xs bg-[#070A12] border border-slate-800 text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-orange-500/70"
             />
             {searchQuery && (
               <button
@@ -515,16 +828,14 @@ export const TitleTrackerView: React.FC<TitleTrackerViewProps> = ({
                   onClick={() => setStatusFilter(tab.id)}
                   className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer flex items-center gap-1.5 ${
                     active
-                      ? tab.id === 'starred'
-                        ? 'bg-amber-500/20 text-amber-200 border border-amber-400/50'
-                        : 'bg-cyan-500/20 text-cyan-200 border border-cyan-400/50'
-                      : 'text-slate-400 hover:text-slate-200 border border-transparent'
+                      ? 'bg-orange-500/20 border border-orange-500/50 text-orange-300'
+                      : 'text-slate-400 hover:text-orange-200 border border-transparent'
                   }`}
                 >
                   {tab.id === 'starred' && (
                     <Star
                       className={`w-3 h-3 ${
-                        active ? 'fill-amber-400 text-amber-300' : 'text-amber-400/70'
+                        active ? 'fill-orange-400 text-orange-400' : 'text-orange-400/70'
                       }`}
                     />
                   )}
@@ -537,63 +848,81 @@ export const TitleTrackerView: React.FC<TitleTrackerViewProps> = ({
             })}
           </div>
 
-          {/* Category Filter Dropdown */}
-          <select
-            aria-label="Filter titles by category"
+          {/* Structured Category Filter Dropdown (Colored Pillar Groups) */}
+          <ThemedSelect
+            ariaLabel="Filter titles by category"
+            accentColor="orange"
             value={categoryFilter}
-            onChange={(e) => setCategoryFilter(e.target.value as TitleCategoryFilter)}
-            className="px-3 py-1.5 rounded-xl text-xs font-medium bg-[#070A12] border border-slate-800 text-slate-200 focus:outline-none focus:border-cyan-400/70 cursor-pointer max-w-full min-w-0"
-          >
-            <option value="All">All Categories ({stats.totalCount})</option>
-            {TITLE_CATEGORIES.map((cat) => {
-              const count = stats.categoryCounts[cat];
-              return (
-                <option key={cat} value={cat}>
-                  {cat} ({count?.unlocked || 0}/{count?.total || 0})
-                </option>
-              );
-            })}
-          </select>
+            onChange={setCategoryFilter}
+            className="max-w-[240px]"
+            options={[
+              {
+                value: 'All',
+                label: 'All Categories',
+                subLabel: String(stats.totalCount),
+              },
+            ]}
+            groups={BROAD_CATEGORY_PILLARS.map((pillar) => {
+              const pStats = stats.pillarBreakdown[pillar];
+              if (!pStats || pStats.total === 0) return null;
+              return {
+                label: pillar,
+                tone: BROAD_CATEGORY_HEADER_TONE[pillar],
+                badgeText: `${pStats.unlocked}/${pStats.total}`,
+                options: [
+                  {
+                    value: `pillar:${pillar}`,
+                    label: `All ${pillar}`,
+                    subLabel: `${pStats.unlocked}/${pStats.total}`,
+                  },
+                  ...pStats.subCategories.map((sub) => ({
+                    value: `sub:${pillar}::${sub.subName}`,
+                    label: sub.subName,
+                    subLabel: `${sub.unlocked}/${sub.total}`,
+                  })),
+                ],
+              };
+            }).filter((g): g is NonNullable<typeof g> => Boolean(g))}
+          />
 
           {/* Expansion Filter Dropdown */}
-          <select
-            aria-label="Filter titles by expansion"
+          <ThemedSelect
+            ariaLabel="Filter titles by expansion"
+            accentColor="orange"
             value={expansionFilter}
-            onChange={(e) => setExpansionFilter(e.target.value as 'All' | TitleExpansion)}
-            className="px-3 py-1.5 rounded-xl text-xs font-medium bg-[#070A12] border border-slate-800 text-slate-200 focus:outline-none focus:border-cyan-400/70 cursor-pointer max-w-full min-w-0"
-          >
-            <option value="All">All Expansions</option>
-            {TITLE_EXPANSIONS.map((exp) => (
-              <option key={exp} value={exp}>
-                {exp}
-              </option>
-            ))}
-          </select>
+            onChange={(val) => setExpansionFilter(val as 'All' | TitleExpansion)}
+            options={[
+              { value: 'All', label: 'All Expansions' },
+              ...TITLE_EXPANSIONS.map((exp) => ({ value: exp, label: exp })),
+            ]}
+          />
 
           {/* Gender Display Mode */}
-          <select
-            aria-label="Title gender text display"
+          <ThemedSelect
+            ariaLabel="Title gender text display"
+            accentColor="orange"
             value={genderMode}
-            onChange={(e) => setGenderMode(e.target.value as TitleGenderMode)}
-            className="px-3 py-1.5 rounded-xl text-xs font-medium bg-[#070A12] border border-slate-800 text-slate-200 focus:outline-none focus:border-cyan-400/70 cursor-pointer max-w-full min-w-0"
-          >
-            <option value="both">Masc / Fem</option>
-            <option value="masculine">Masculine Only</option>
-            <option value="feminine">Feminine Only</option>
-          </select>
+            onChange={(val) => setGenderMode(val as TitleGenderMode)}
+            options={[
+              { value: 'both', label: 'Masc / Fem' },
+              { value: 'masculine', label: 'Masculine Only' },
+              { value: 'feminine', label: 'Feminine Only' },
+            ]}
+          />
 
           {/* Sort Selector */}
-          <select
-            aria-label="Sort titles"
+          <ThemedSelect
+            ariaLabel="Sort titles"
+            accentColor="orange"
             value={sortMode}
-            onChange={(e) => setSortMode(e.target.value as TitleSortMode)}
-            className="px-3 py-1.5 rounded-xl text-xs font-medium bg-[#070A12] border border-slate-800 text-slate-200 focus:outline-none focus:border-cyan-400/70 cursor-pointer max-w-full min-w-0"
-          >
-            <option value="order">Sort: Patch Order</option>
-            <option value="rarest">Sort: Rarest First</option>
-            <option value="common">Sort: Most Common</option>
-            <option value="alpha">Sort: Name (A–Z)</option>
-          </select>
+            onChange={(val) => setSortMode(val as TitleSortMode)}
+            options={[
+              { value: 'order', label: 'Sort: Patch Order' },
+              { value: 'rarest', label: 'Sort: Rarest First' },
+              { value: 'common', label: 'Sort: Most Common' },
+              { value: 'alpha', label: 'Sort: Name (A–Z)' },
+            ]}
+          />
         </div>
       </section>
 
@@ -611,10 +940,10 @@ export const TitleTrackerView: React.FC<TitleTrackerViewProps> = ({
         return (
           <div
             id="title-tracker-new-unlock-banner"
-            className="relative rounded-xl border border-cyan-500/50 bg-gradient-to-r from-[#09111E] via-[#0B1222] to-[#121629] px-4 py-3 flex items-center justify-between gap-3 new-loot-rgb-glow"
+            className="relative rounded-xl border border-orange-500/50 bg-gradient-to-r from-orange-950/40 via-[#0B101B] to-slate-950 px-4 py-3 flex items-center justify-between gap-3 new-loot-rgb-glow"
           >
             <div className="flex items-center gap-3 min-w-0 flex-1">
-              <div className="w-9 h-9 rounded-lg bg-[#070A12] border border-slate-700/80 flex items-center justify-center shrink-0 overflow-hidden">
+              <div className="w-9 h-9 rounded-lg bg-[#070A12] border border-orange-500/35 flex items-center justify-center shrink-0 overflow-hidden">
                 {primary.icon ? (
                   <img
                     src={primary.icon}
@@ -622,7 +951,7 @@ export const TitleTrackerView: React.FC<TitleTrackerViewProps> = ({
                     className="w-8 h-8 object-contain"
                   />
                 ) : (
-                  <Award className="w-4 h-4 text-amber-300" />
+                  <Award className="w-4 h-4 text-orange-400" />
                 )}
               </div>
 
@@ -638,7 +967,7 @@ export const TitleTrackerView: React.FC<TitleTrackerViewProps> = ({
                   ) : (
                     <span className="text-xs font-bold text-white break-words">
                       {activeNewTitles.length} new titles unlocked:{' '}
-                      <span className="text-cyan-200 font-semibold">
+                      <span className="text-orange-300 font-semibold">
                         {multiPreview}
                         {remainingCount > 0 ? ` (+${remainingCount} more)` : ''}
                       </span>
@@ -672,14 +1001,14 @@ export const TitleTrackerView: React.FC<TitleTrackerViewProps> = ({
         );
       })()}
 
-      {/* Title Results Grid */}
+      {/* Title Results Accordion List */}
       {isLoadingCatalog && titles.length === 0 ? (
-        <div className="rounded-2xl border border-slate-800/80 bg-[#0B101B]/90 py-16 flex flex-col items-center justify-center gap-3 text-slate-400">
-          <Loader2 className="w-7 h-7 animate-spin text-cyan-400" />
+        <div className="rounded-2xl border border-orange-500/25 bg-[#0B101B] py-16 flex flex-col items-center justify-center gap-3 text-slate-400">
+          <Loader2 className="w-7 h-7 animate-spin text-orange-400" />
           <p className="text-xs font-medium">Loading FFXIV master title catalog...</p>
         </div>
-      ) : filteredTitles.length === 0 ? (
-        <div className="rounded-2xl border border-slate-800/80 bg-[#0B101B]/90 py-14 px-6 text-center space-y-2">
+      ) : accordionGroups.length === 0 ? (
+        <div className="rounded-2xl border border-slate-800/80 bg-[#0B101B] py-14 px-6 text-center space-y-2">
           <Sparkles className="w-7 h-7 text-slate-500 mx-auto" />
           <p className="text-sm font-semibold text-slate-300">
             No titles match your active filters
@@ -690,198 +1019,359 @@ export const TitleTrackerView: React.FC<TitleTrackerViewProps> = ({
         </div>
       ) : (
         <div className="space-y-4">
-          <div className="flex items-center justify-between text-xs text-slate-400 px-1">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400 px-1">
             <span>
               Showing{' '}
               <strong className="text-slate-200 font-mono tabular-nums">
-                {visibleTitles.length}
+                {filteredTitles.length.toLocaleString()}
               </strong>{' '}
-              of{' '}
+              matching {filteredTitles.length === 1 ? 'title' : 'titles'} across{' '}
               <strong className="text-slate-200 font-mono tabular-nums">
-                {filteredTitles.length}
+                {accordionGroups.length}
               </strong>{' '}
-              matching titles
+              {groupBy === 'category'
+                ? accordionGroups.length === 1
+                  ? 'category'
+                  : 'categories'
+                : accordionGroups.length === 1
+                ? 'expansion'
+                : 'expansions'}
             </span>
-          </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
-            {visibleTitles.map((title) => {
-              const info = getTitleUnlockInfo(title);
-              const isStarred = starredSet.has(title.id);
-              const primaryLabel =
-                genderMode === 'feminine' ? title.femaleName : title.name;
-              const showSecondaryFemale =
-                genderMode === 'both' &&
-                title.femaleName &&
-                title.femaleName !== title.name;
-              const isUltraRare =
-                title.rarityPercent !== null && title.rarityPercent > 0 && title.rarityPercent <= 2.0;
-
-              return (
-                <div
-                  key={title.id}
-                  className={`rounded-xl border p-3.5 flex flex-col justify-between gap-3 transition-colors ${
-                    info.isEquipped
-                      ? 'bg-amber-950/20 border-amber-400/60 shadow-[0_0_16px_rgba(251,191,36,0.12)]'
-                      : info.isUnlocked
-                      ? 'bg-emerald-950/15 border-emerald-500/35'
-                      : isStarred
-                      ? 'bg-[#101423] border-amber-500/45'
-                      : 'bg-[#0B101B]/90 border-slate-800/85 hover:border-cyan-500/35'
+            <div className="flex flex-wrap items-center gap-2">
+              <div
+                role="group"
+                aria-label="Group titles by"
+                className="inline-flex items-center p-0.5 rounded-xl bg-[#070A12] border border-slate-800/90"
+              >
+                <span className="px-2 text-[11px] font-medium text-slate-400 select-none">
+                  Group:
+                </span>
+                <button
+                  id="title-tracker-group-expansion"
+                  type="button"
+                  onClick={() => setGroupBy('expansion')}
+                  aria-pressed={groupBy === 'expansion'}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                    groupBy === 'expansion'
+                      ? 'bg-orange-500/20 border border-orange-500/50 text-orange-300'
+                      : 'text-slate-400 hover:text-orange-200 border border-transparent'
                   }`}
                 >
-                  <div className="flex items-start justify-between gap-2.5">
-                    <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                      <div className="w-9 h-9 rounded-lg bg-[#070A12] border border-slate-800 flex items-center justify-center shrink-0 overflow-hidden">
-                        {title.icon ? (
-                          <img
-                            src={title.icon}
-                            alt=""
-                            loading="lazy"
-                            className="w-8 h-8 object-contain"
-                          />
-                        ) : (
-                          <Award className="w-4 h-4 text-amber-300" />
-                        )}
-                      </div>
+                  Expansion
+                </button>
+                <button
+                  id="title-tracker-group-category"
+                  type="button"
+                  onClick={() => setGroupBy('category')}
+                  aria-pressed={groupBy === 'category'}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                    groupBy === 'category'
+                      ? 'bg-orange-500/20 border border-orange-500/50 text-orange-300'
+                      : 'text-slate-400 hover:text-orange-200 border border-transparent'
+                  }`}
+                >
+                  Category
+                </button>
+              </div>
 
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <h3
-                            className={`text-sm font-bold leading-snug break-words ${
-                              info.isEquipped
-                                ? 'text-amber-200'
-                                : info.isUnlocked
-                                ? 'text-emerald-200'
-                                : 'text-slate-100'
-                            }`}
-                          >
-                            {primaryLabel}
-                          </h3>
-                          {info.isEquipped && (
-                            <span className="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/55 text-[10px] font-bold text-amber-200">
-                              Equipped
-                            </span>
-                          )}
-                        </div>
+              <button
+                id="title-tracker-toggle-all-expansions"
+                type="button"
+                onClick={handleToggleAllGroups}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#0B101B] hover:bg-[#131927] border border-slate-800 hover:border-orange-500/45 text-slate-300 hover:text-orange-200 transition-colors cursor-pointer"
+              >
+                <ChevronsUpDown className="w-3.5 h-3.5 text-orange-400" />
+                <span>{allExpanded ? 'Collapse All' : 'Expand All'}</span>
+              </button>
+            </div>
+          </div>
 
-                        {showSecondaryFemale && (
-                          <p className="text-[11px] text-slate-400 mt-0.5 break-words">
-                            <span className="text-rose-300/85 font-medium">♀</span>{' '}
-                            {title.femaleName}
-                          </p>
-                        )}
+          <div className="space-y-3">
+            {accordionGroups.map((group) => {
+              const expanded = isGroupOpen(group.accordionKey);
+              const limit = sectionLimits[group.accordionKey] ?? PAGE_BATCH_SIZE;
+              const visibleItems = expanded ? group.items.slice(0, limit) : [];
+              const hasFilteredSubset = group.items.length !== group.totalCount;
 
-                        <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
-                          <span
-                            className={`px-1.5 py-0.5 rounded border text-[10px] font-semibold ${
-                              CATEGORY_BADGE_CLASS[title.category]
-                            }`}
-                          >
-                            {title.category}
-                          </span>
-                          <span
-                            className={`px-1.5 py-0.5 rounded border text-[10px] font-medium ${
-                              EXPANSION_BADGE_CLASS[title.expansion]
-                            }`}
-                          >
-                            {title.expansion} · {title.patch}
-                          </span>
-                          <span
-                            className={`px-1.5 py-0.5 rounded border text-[10px] font-mono tabular-nums ${
-                              isUltraRare
-                                ? 'bg-purple-500/15 text-purple-200 border-purple-400/45 font-semibold'
-                                : 'bg-[#070A12] text-slate-400 border-slate-800'
-                            }`}
-                            title="Global FFXIV Collect ownership percentage"
-                          >
-                            {title.rarityLabel} owned
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Starred Chase Bookmark Control */}
-                    <div className="flex items-center shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => toggleStarTitle(title.id)}
-                        title={
-                          isStarred ? 'Remove from Chase Titles' : 'Star as Chase Title'
-                        }
-                        aria-label={
-                          isStarred ? `Unstar ${title.name}` : `Star ${title.name} as chase title`
-                        }
-                        className={`p-1.5 rounded-lg border transition cursor-pointer ${
-                          isStarred
-                            ? 'bg-amber-500/20 border-amber-400/55 text-amber-300'
-                            : 'bg-[#070A12] border-slate-800 text-slate-500 hover:text-amber-300 hover:border-amber-500/40'
-                        }`}
+              return (
+                <section
+                  key={group.accordionKey}
+                  id={`title-group-${group.slug}`}
+                  className={`rounded-2xl border overflow-hidden transition-colors bg-[#0B101B] ${
+                    expanded ? 'border-orange-500/35' : 'border-slate-800/90'
+                  }`}
+                >
+                  {/* Single-Level Accordion Header Bar */}
+                  <button
+                    type="button"
+                    onClick={() => toggleGroupOpen(group.accordionKey)}
+                    aria-expanded={expanded}
+                    className="w-full px-5 py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5 text-left transition-colors cursor-pointer hover:bg-[#101626]"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className={`w-2 h-2 rounded-full shrink-0 ${group.dotClass}`} />
+                      <span
+                        className={`px-2 py-0.5 rounded-md border text-[10px] font-bold font-mono shrink-0 ${group.badgeClass}`}
                       >
-                        <Star
-                          className={`w-3.5 h-3.5 ${isStarred ? 'fill-amber-400' : ''}`}
-                        />
-                      </button>
+                        {group.badgeText}
+                      </span>
+                      <div className="min-w-0 flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+                        <h3 className="text-sm font-bold tracking-wide text-white">
+                          {group.label}
+                        </h3>
+                        {hasFilteredSubset && (
+                          <span className="text-[11px] font-medium text-orange-300/90 font-mono tabular-nums">
+                            ({group.items.length} matching)
+                          </span>
+                        )}
+                      </div>
                     </div>
-                  </div>
 
-                  {/* Achievement / Unlock Requirement Footer */}
-                  <div className="pt-2.5 border-t border-slate-800/75 flex items-end justify-between gap-2.5">
-                    <div className="min-w-0 flex-1 space-y-0.5">
-                      {title.achievementName && (
-                        <div className="text-[11px] font-semibold text-cyan-300/95 truncate">
-                          {title.achievementName}
-                          {typeof title.achievementPoints === 'number' &&
-                            title.achievementPoints > 0 && (
-                              <span className="ml-1.5 text-[10px] font-mono text-amber-300/80">
-                                ({title.achievementPoints} pts)
-                              </span>
-                            )}
+                    {/* Right Side: Unlocked Count, Percentage Pill, Inline Progress Bar & Chevron */}
+                    <div className="flex items-center justify-between lg:justify-end gap-3.5 w-full lg:w-auto shrink-0">
+                      <div className="flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-1.5 flex-1 sm:flex-initial">
+                        <span className="text-xs font-mono tabular-nums font-bold text-slate-200 whitespace-nowrap">
+                          {group.unlockedCount.toLocaleString()} / {group.totalCount.toLocaleString()}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-md bg-orange-500/20 border border-orange-500/50 font-mono tabular-nums text-[11px] font-bold text-orange-300 whitespace-nowrap">
+                          {group.pct}%
+                        </span>
+                        <div className="w-48 sm:w-64 h-2 rounded-full bg-[#070A12] border border-slate-800 overflow-hidden shrink-0">
+                          <div
+                            className="h-full rounded-full bg-gradient-to-r from-orange-600 via-orange-400 to-amber-300 transition-all duration-300"
+                            style={{ width: `${Math.min(100, Math.max(0, group.pct))}%` }}
+                          />
+                        </div>
+                      </div>
+
+                      <ChevronDown
+                        className={`w-4 h-4 shrink-0 text-slate-400 transition-transform duration-200 ${
+                          expanded ? 'rotate-180 text-orange-400' : ''
+                        }`}
+                      />
+                    </div>
+                  </button>
+
+                  {/* Expanded Section Grid */}
+                  {expanded && (
+                    <div className="p-4 border-t border-slate-800/80 bg-[#070A12] space-y-4">
+                      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+                        {visibleItems.map((title) => {
+                          const info = getTitleUnlockInfo(title);
+                          const isStarred = starredSet.has(title.id);
+                          const primaryLabel =
+                            genderMode === 'feminine' ? title.femaleName : title.name;
+                          const showSecondaryFemale =
+                            genderMode === 'both' &&
+                            title.femaleName &&
+                            title.femaleName !== title.name;
+                          const isUltraRare =
+                            title.rarityPercent !== null &&
+                            title.rarityPercent > 0 &&
+                            title.rarityPercent <= 2.0;
+
+                          return (
+                            <div
+                              key={title.id}
+                              role="button"
+                              tabIndex={0}
+                              onClick={() => onInspectTitle?.(title)}
+                              onKeyDown={(e) => {
+                                if (
+                                  e.target === e.currentTarget &&
+                                  (e.key === 'Enter' || e.key === ' ')
+                                ) {
+                                  e.preventDefault();
+                                  onInspectTitle?.(title);
+                                }
+                              }}
+                              className={`rounded-xl border p-3.5 flex flex-col justify-between gap-3 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-400/70 ${
+                                info.isEquipped
+                                  ? 'bg-[#1f120b] border-orange-500/55 shadow-[0_0_16px_rgba(249,115,22,0.14)] hover:border-orange-400/80'
+                                  : info.isUnlocked
+                                  ? 'bg-[#081915] border-emerald-500/35 hover:border-emerald-400/65'
+                                  : isStarred
+                                  ? 'bg-[#1a110b] border-orange-500/45 hover:border-orange-400/75'
+                                  : 'bg-[#0B101B] border-slate-800/85 hover:border-orange-500/55 hover:bg-[#0f1523]'
+                              }`}
+                            >
+                              <div className="flex items-start justify-between gap-2.5">
+                                <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                                  <div className="w-9 h-9 rounded-lg bg-[#070A12] border border-slate-800 flex items-center justify-center shrink-0 overflow-hidden">
+                                    {title.icon ? (
+                                      <img
+                                        src={title.icon}
+                                        alt=""
+                                        loading="lazy"
+                                        className="w-8 h-8 object-contain"
+                                      />
+                                    ) : (
+                                      <Award className="w-4 h-4 text-orange-400" />
+                                    )}
+                                  </div>
+
+                                  <div className="min-w-0 flex-1">
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      <h4
+                                        className={`text-sm font-bold leading-snug break-words ${
+                                          info.isEquipped
+                                            ? 'text-orange-300'
+                                            : info.isUnlocked
+                                            ? 'text-emerald-200'
+                                            : 'text-slate-100'
+                                        }`}
+                                      >
+                                        {primaryLabel}
+                                      </h4>
+                                      {info.isEquipped && (
+                                        <span className="px-1.5 py-0.5 rounded bg-orange-500/20 border border-orange-500/50 text-[10px] font-bold text-orange-300">
+                                          Equipped
+                                        </span>
+                                      )}
+                                    </div>
+
+                                    {showSecondaryFemale && (
+                                      <p className="text-[11px] text-slate-400 mt-0.5 break-words">
+                                        <span className="text-rose-300/85 font-medium">♀</span>{' '}
+                                        {title.femaleName}
+                                      </p>
+                                    )}
+
+                                    <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                                      <span
+                                        className={`px-1.5 py-0.5 rounded border text-[10px] font-semibold ${
+                                          CATEGORY_BADGE_CLASS[title.category]
+                                        }`}
+                                      >
+                                        {title.category}
+                                      </span>
+                                      <span
+                                        className={`px-1.5 py-0.5 rounded border text-[10px] font-medium ${
+                                          EXPANSION_BADGE_CLASS[title.expansion]
+                                        }`}
+                                      >
+                                        {title.expansion} · {title.patch}
+                                      </span>
+                                      <span
+                                        className={`px-1.5 py-0.5 rounded border text-[10px] font-mono tabular-nums ${
+                                          isUltraRare
+                                            ? 'bg-purple-500/15 text-purple-200 border-purple-400/45 font-semibold'
+                                            : 'bg-[#070A12] text-slate-400 border-slate-800'
+                                        }`}
+                                        title="Global FFXIV Collect ownership percentage"
+                                      >
+                                        {title.rarityLabel} owned
+                                      </span>
+                                    </div>
+                                  </div>
+                                </div>
+
+                                {/* Starred Chase Bookmark Control */}
+                                <div className="flex items-center shrink-0">
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      toggleStarTitle(title.id);
+                                    }}
+                                    title={
+                                      isStarred ? 'Remove from Chase Titles' : 'Star as Chase Title'
+                                    }
+                                    aria-label={
+                                      isStarred
+                                        ? `Unstar ${title.name}`
+                                        : `Star ${title.name} as chase title`
+                                    }
+                                    className={`p-1.5 rounded-lg border transition cursor-pointer ${
+                                      isStarred
+                                        ? 'bg-orange-500/20 border-orange-500/50 text-orange-300'
+                                        : 'bg-[#070A12] border-slate-800 text-slate-500 hover:text-orange-400 hover:border-orange-500/40'
+                                    }`}
+                                  >
+                                    <Star
+                                      className={`w-3.5 h-3.5 ${isStarred ? 'fill-orange-400' : ''}`}
+                                    />
+                                  </button>
+                                </div>
+                              </div>
+
+                              {/* Achievement / Unlock Requirement Footer */}
+                              <div className="pt-2.5 border-t border-slate-800/75 flex items-end justify-between gap-2.5">
+                                <div className="min-w-0 flex-1 space-y-0.5">
+                                  {title.achievementName && (
+                                    <div className="text-[11px] font-semibold text-orange-300 truncate">
+                                      {title.achievementName}
+                                      {typeof title.achievementPoints === 'number' &&
+                                        title.achievementPoints > 0 && (
+                                          <span className="ml-1.5 text-[10px] font-mono text-orange-400/85">
+                                            ({title.achievementPoints} pts)
+                                          </span>
+                                        )}
+                                    </div>
+                                  )}
+                                  <p className="text-[11px] text-slate-400 leading-relaxed line-clamp-2">
+                                    {title.unlockRequirement}
+                                  </p>
+                                </div>
+
+                                <div className="shrink-0">
+                                  {info.isUnlocked ? (
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/18 border border-emerald-500/45 text-[10px] font-semibold text-emerald-200 whitespace-nowrap">
+                                      <CheckCircle2 className="w-3 h-3 text-emerald-400" />
+                                      <span>Unlocked</span>
+                                    </span>
+                                  ) : (
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#070A12] border border-slate-800 text-[10px] font-medium text-slate-500 whitespace-nowrap">
+                                      <Lock className="w-2.5 h-2.5" />
+                                      <span>Locked</span>
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {/* Per-Section Incremental Pagination Controls */}
+                      {limit < group.items.length && (
+                        <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSectionLimits((prev) => ({
+                                ...prev,
+                                [group.accordionKey]:
+                                  (prev[group.accordionKey] ?? PAGE_BATCH_SIZE) + PAGE_BATCH_SIZE,
+                              }))
+                            }
+                            className="px-4 py-2 rounded-xl text-xs font-semibold bg-orange-500/20 hover:bg-orange-500/30 border border-orange-500/50 text-orange-300 transition cursor-pointer"
+                          >
+                            Show More (
+                            {Math.min(PAGE_BATCH_SIZE, group.items.length - limit)} of{' '}
+                            {group.items.length - limit} remaining)
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSectionLimits((prev) => ({
+                                ...prev,
+                                [group.accordionKey]: group.items.length,
+                              }))
+                            }
+                            className="px-4 py-2 rounded-xl text-xs font-medium bg-[#0B101B] hover:bg-slate-800 border border-slate-800 text-slate-300 transition cursor-pointer"
+                          >
+                            Show All ({group.items.length})
+                          </button>
                         </div>
                       )}
-                      <p className="text-[11px] text-slate-400 leading-relaxed line-clamp-2">
-                        {title.unlockRequirement}
-                      </p>
                     </div>
-
-                    <div className="shrink-0">
-                      {info.isUnlocked ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/18 border border-emerald-500/45 text-[10px] font-semibold text-emerald-200 whitespace-nowrap">
-                          <CheckCircle2 className="w-3 h-3 text-emerald-400" />
-                          <span>Unlocked</span>
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#070A12] border border-slate-800 text-[10px] font-medium text-slate-500 whitespace-nowrap">
-                          <Lock className="w-2.5 h-2.5" />
-                          <span>Locked</span>
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                </div>
+                  )}
+                </section>
               );
             })}
           </div>
-
-          {/* Incremental Pagination Controls */}
-          {visibleLimit < filteredTitles.length && (
-            <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
-              <button
-                type="button"
-                onClick={() => setVisibleLimit((v) => v + PAGE_BATCH_SIZE)}
-                className="px-4 py-2 rounded-xl text-xs font-semibold bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/45 text-cyan-200 transition cursor-pointer"
-              >
-                Show Next {Math.min(PAGE_BATCH_SIZE, filteredTitles.length - visibleLimit)} Titles
-              </button>
-              <button
-                type="button"
-                onClick={() => setVisibleLimit(filteredTitles.length)}
-                className="px-4 py-2 rounded-xl text-xs font-medium bg-[#0B101B] hover:bg-slate-800 border border-slate-800 text-slate-300 transition cursor-pointer"
-              >
-                Show All ({filteredTitles.length})
-              </button>
-            </div>
-          )}
         </div>
       )}
     </div>

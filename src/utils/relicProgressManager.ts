@@ -1,4 +1,5 @@
 import {
+  EXPANSION_ORDER,
   RELIC_SERIES_CATALOG,
   RelicSeriesDefinition,
   findRelicUsagesForItem,
@@ -7,7 +8,14 @@ import { findRaidCurrencyByItemIdOrName } from '../data/raidGearData';
 import { isTurnInComplete, RaidOwnershipIndex } from './raidProgressManager';
 import { InventorySlot } from '../types/ffxiv';
 import { formatSlotLocationLabel } from './locationHelper';
-import { identifyRelicWeapon, JOB_NAME_TO_CODE, RelicWeaponInfo } from './relicWeaponData';
+import {
+  identifyRelicTool,
+  identifyRelicWeapon,
+  JOB_NAME_TO_CODE,
+  RelicToolInfo,
+  RelicWeaponInfo,
+} from './relicWeaponData';
+import { isRelicMaterialByName } from './itemClassificationHelper';
 
 const STORAGE_KEY_TRACKED = 'ffxiv_tracked_projects_v3';
 const STORAGE_KEY_COMPLETED = 'ffxiv_completed_projects_v3';
@@ -119,6 +127,9 @@ export function detectSeriesJobWeapons(
 
   for (const slot of inventory) {
     if (!slot || !slot.item?.name) continue;
+    if (isRelicMaterialByName(slot.item.name) || slot.item.category === 'Relic Weapon Material' || slot.item.category === 'Food & Tincture') {
+      continue;
+    }
     const info = identifyRelicWeapon(slot.item.name);
     if (!info || info.isReplica) continue;
 
@@ -139,6 +150,43 @@ export function detectSeriesJobWeapons(
   }
 
   return result;
+}
+
+export interface DetectedPartialRelicTool {
+  slot: InventorySlot;
+  info: RelicToolInfo;
+  locationLabel: string;
+}
+
+/**
+ * Scans upgradeable storage (Armoury Chest, Bags, Chocobo Saddlebag, Retainers)
+ * for non-final, non-replica Crafter & Gatherer (DoH/DoL) relic tools.
+ */
+export function detectPartialRelicTools(inventory: InventorySlot[]): DetectedPartialRelicTool[] {
+  const detected: DetectedPartialRelicTool[] = [];
+
+  for (const slot of inventory) {
+    if (!slot || !slot.item?.name) continue;
+    if (slot.location === 'glamour_dresser' || slot.location === 'armoire') continue;
+    if (
+      isRelicMaterialByName(slot.item.name) ||
+      slot.item.category === 'Relic Weapon Material' ||
+      slot.item.category === 'Food & Tincture' ||
+      slot.item.category === 'Crafting Material'
+    ) {
+      continue;
+    }
+
+    const info = identifyRelicTool(slot.item.name);
+    if (!info || info.isComplete || info.isReplica) continue;
+
+    const locationLabel = formatSlotLocationLabel(slot);
+    detected.push({ slot, info, locationLabel });
+  }
+
+  return detected.sort(
+    (a, b) => EXPANSION_ORDER.indexOf(a.info.expansion) - EXPANSION_ORDER.indexOf(b.info.expansion)
+  );
 }
 
 export function getEffectiveJobStep(

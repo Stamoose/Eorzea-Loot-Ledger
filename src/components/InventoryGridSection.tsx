@@ -188,17 +188,10 @@ const InventoryGridTile: React.FC<GridTileProps> = React.memo(
           borderClassName={rarityInfo.iconBorderClass}
         />
 
-        {/* Top-left: HQ or New indicator */}
-        {(slot.isHQ || isNewActive) && (
+        {/* Top-left: New indicator (HQ badge renders on FFXIVItemIcon) */}
+        {isNewActive && (
           <div className="absolute top-1 left-1 flex items-center gap-0.5 pointer-events-none">
-            {isNewActive && (
-              <span className="w-2 h-2 rounded-full new-loot-rgb-badge ring-1 ring-white/40" />
-            )}
-            {slot.isHQ && (
-              <span className="px-1 rounded text-[8.5px] leading-tight font-mono font-extrabold bg-amber-500/90 text-slate-950 shadow-xs">
-                HQ
-              </span>
-            )}
+            <span className="w-2 h-2 rounded-full new-loot-rgb-badge ring-1 ring-white/40" />
           </div>
         )}
 

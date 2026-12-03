@@ -53,7 +53,10 @@ export interface SyncedCharacterUnlocks {
   unlockedItemNames: string[];
   unlockedMountIds?: number[];
   unlockedTitleIds?: number[];
+  unlockedAchievementIds?: number[];
   activeTitleId?: number;
+  completedQuestIds?: number[];
+  questSyncedAt?: number;
   characterName?: string;
   world?: string;
   updatedAt?: number;
@@ -73,7 +76,11 @@ export interface RelayPacket {
     unlockedItemIds?: number[];
     unlockedItemNames?: string[];
     unlockedTitleIds?: number[];
+    unlockedAchievementIds?: number[];
+    achievementIds?: number[];
     activeTitleId?: number;
+    completedQuestIds?: number[];
+    questIds?: number[];
     unlockedMounts?: number[];
     unlockedMinions?: number[];
     unlockedOrchestrion?: number[];

@@ -1,0 +1,373 @@
+import { InventorySlot, LodestoneCharacter } from '../types/ffxiv';
+import { SyncedCharacterUnlocks } from '../types/relay';
+import { SyncedQuestState } from './completionistProgressManager';
+import {
+  loadCachedAchievementCatalog,
+  loadAchievementUserTrackingState,
+} from '../services/achievementService';
+import {
+  getTitleCharacterProfileKey,
+  loadCachedTitleCatalog,
+  loadTitleUserTrackingState,
+} from '../services/titleService';
+import {
+  BOZJA_MILESTONES,
+  EUREKA_MILESTONES,
+  OCCULT_MILESTONES,
+  buildInventoryCountByName,
+  getOwnedQuantityByName,
+} from './fieldOperationsData';
+
+export const DEMIATMA_NAMES = [
+  'Verdigris Demiatma',
+  'Azurite Demiatma',
+  'Malachite Demiatma',
+  'Realgar Demiatma',
+  'Orpiment Demiatma',
+  'Caput Mortuum Demiatma',
+] as const;
+
+export interface SyncedMilestoneResult {
+  cleared: boolean;
+  sourceLabel: string;
+}
+
+export interface FieldOperationsSyncSummary {
+  hasSyncedProfile: boolean;
+  hasSyncedQuests: boolean;
+  hasSyncedAchievements: boolean;
+
+  // Occult Crescent
+  occultKnowledgeCapVerified: boolean;
+  occultMilestones: Record<string, SyncedMilestoneResult>;
+  occultClearedCount: number;
+  demiatmaOwnedTotal: number;
+  demiatmaReadyTypes: number;
+  arcanautPlus2PiecesCount: number;
+
+  // Bozja & Zadnor
+  bozjaRank25Verified: boolean;
+  bozjaMilestones: Record<string, SyncedMilestoneResult>;
+  bozjaClearedCount: number;
+
+  // Eureka
+  eurekaLevel60Verified: boolean;
+  eurekaLogosManipulatorVerified: boolean;
+  eurekaMilestones: Record<string, SyncedMilestoneResult>;
+  eurekaClearedCount: number;
+  elementalPlus2PiecesCount: number;
+
+  // Aggregate
+  totalClearedMilestones: number;
+  totalMilestones: number;
+  occultPercent: number;
+  bozjaPercent: number;
+  eurekaPercent: number;
+}
+
+export function deriveFieldOperationsSyncSummary(params: {
+  inventory: InventorySlot[];
+  character?: LodestoneCharacter | null;
+  syncedUnlocks?: SyncedCharacterUnlocks | null;
+  syncedQuestState?: SyncedQuestState | null;
+}): FieldOperationsSyncSummary {
+  const { inventory, character, syncedUnlocks, syncedQuestState } = params;
+  const profileKey = getTitleCharacterProfileKey(character || undefined);
+
+  // 1. Collect all synced completed quests
+  const completedQuests = new Set<number>([
+    ...(syncedQuestState?.completedQuestIds || []),
+    ...(syncedUnlocks?.completedQuestIds || []),
+  ]);
+
+  // 2. Collect all synced achievements & unlocked titles
+  const achState = loadAchievementUserTrackingState(profileKey);
+  const titleState = loadTitleUserTrackingState(profileKey);
+  const achCatalog = loadCachedAchievementCatalog()?.achievements || [];
+  const titleCatalog = loadCachedTitleCatalog()?.titles || [];
+
+  const unlockedAchievementIds = new Set<number>([
+    ...(syncedUnlocks?.unlockedAchievementIds || []),
+    ...(achState.ffxivCollectUnlockedIds || []),
+  ]);
+
+  const unlockedTitleIds = new Set<number>([
+    ...(syncedUnlocks?.unlockedTitleIds || []),
+    ...(titleState.ffxivCollectUnlockedIds || []),
+  ]);
+  if (syncedUnlocks?.activeTitleId && syncedUnlocks.activeTitleId > 0) {
+    unlockedTitleIds.add(syncedUnlocks.activeTitleId);
+  }
+  if (character?.activeTitleId && character.activeTitleId > 0) {
+    unlockedTitleIds.add(character.activeTitleId);
+  }
+
+  for (const t of titleCatalog) {
+    if (unlockedTitleIds.has(t.id) && t.achievementId && t.achievementId > 0) {
+      unlockedAchievementIds.add(t.achievementId);
+    }
+  }
+  for (const a of achCatalog) {
+    if (a.rewardTitleId && unlockedTitleIds.has(a.rewardTitleId)) {
+      unlockedAchievementIds.add(a.id);
+    }
+  }
+
+  const unlockedAchievementNames = new Set<string>();
+  for (const a of achCatalog) {
+    if (unlockedAchievementIds.has(a.id)) {
+      unlockedAchievementNames.add(a.name.trim().toLowerCase());
+    }
+  }
+
+  const unlockedTitleNames = new Set<string>();
+  if (character?.title && character.title.trim()) {
+    unlockedTitleNames.add(character.title.trim().toLowerCase());
+  }
+  for (const t of titleCatalog) {
+    if (unlockedTitleIds.has(t.id)) {
+      if (t.name) unlockedTitleNames.add(t.name.trim().toLowerCase());
+      if (t.femaleName) unlockedTitleNames.add(t.femaleName.trim().toLowerCase());
+    }
+  }
+
+  const unlockedItemIds = new Set<number>(syncedUnlocks?.unlockedItemIds || []);
+  const unlockedItemNames = new Set<string>(
+    (syncedUnlocks?.unlockedItemNames || []).map((n) => n.trim().toLowerCase())
+  );
+
+  const hasAchievementMatching = (patterns: string[]): boolean => {
+    for (const name of unlockedAchievementNames) {
+      if (patterns.some((p) => name.includes(p.toLowerCase()))) return true;
+    }
+    return false;
+  };
+
+  const hasTitleMatching = (patterns: string[]): boolean => {
+    for (const name of unlockedTitleNames) {
+      if (patterns.some((p) => name === p.toLowerCase() || name.includes(p.toLowerCase()))) {
+        return true;
+      }
+    }
+    return false;
+  };
+
+  // 3. Scan inventory + equipped gear for armor sets & Demiatmas
+  const countsByName = buildInventoryCountByName(inventory);
+  let demiatmaOwnedTotal = 0;
+  let demiatmaReadyTypes = 0;
+  for (const name of DEMIATMA_NAMES) {
+    const qty = getOwnedQuantityByName(countsByName, name);
+    demiatmaOwnedTotal += Math.min(3, qty);
+    if (qty >= 3) demiatmaReadyTypes += 1;
+  }
+
+  const allItemNames: string[] = [];
+  for (const slot of inventory) {
+    if (slot.item?.name) allItemNames.push(slot.item.name.trim().toLowerCase());
+  }
+  if (character?.equippedGear) {
+    for (const eq of Object.values(character.equippedGear)) {
+      if (eq?.name) allItemNames.push(eq.name.trim().toLowerCase());
+    }
+  }
+
+  const arcanautPlus2Names = new Set<string>();
+  const elementalPlus2Names = new Set<string>();
+  for (const name of allItemNames) {
+    if (name.startsWith("arcanaut's ") && name.endsWith('+2')) {
+      arcanautPlus2Names.add(name);
+    }
+    if (name.startsWith('elemental ') && name.endsWith('+2')) {
+      elementalPlus2Names.add(name);
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Occult Crescent Synced Milestones
+  // -------------------------------------------------------------------------
+  const ocSouthHornQuest =
+    completedQuests.has(70846) || // The Phantom Village
+    completedQuests.has(70847) || // Unfamiliar Territory
+    completedQuests.has(70848); // New Job, Old Tricks
+
+  const ocForkedTowerCleared =
+    completedQuests.has(71053) || // In the Shadow of the Tower
+    hasAchievementMatching(['a fork to be reckoned with']) ||
+    hasTitleMatching(['infamy of blood']);
+
+  const ocKnowledgeCap =
+    ocForkedTowerCleared ||
+    hasAchievementMatching(['knowledge level 20', 'south horn']) ||
+    arcanautPlus2Names.size > 0;
+
+  const ocArcanautPlus2Cleared = arcanautPlus2Names.size > 0;
+
+  const ocArcaneArtistryCleared =
+    completedQuests.has(70855) || // Arcane Artistry
+    demiatmaReadyTypes >= DEMIATMA_NAMES.length;
+
+  const occultMilestones: Record<string, SyncedMilestoneResult> = {
+    oc_south_horn_unlock: {
+      cleared: ocSouthHornQuest || ocForkedTowerCleared || demiatmaOwnedTotal > 0,
+      sourceLabel: ocSouthHornQuest
+        ? 'Quest Synced'
+        : ocForkedTowerCleared || demiatmaOwnedTotal > 0
+        ? 'Inventory / Sync'
+        : 'Not Detected',
+    },
+    oc_knowledge_20: {
+      cleared: ocKnowledgeCap,
+      sourceLabel: ocKnowledgeCap ? 'Synced' : 'Not Synced',
+    },
+    oc_forked_tower_blood: {
+      cleared: ocForkedTowerCleared,
+      sourceLabel: ocForkedTowerCleared ? 'Achievement / Quest Synced' : 'Not Detected',
+    },
+    oc_arcanaut_plus2: {
+      cleared: ocArcanautPlus2Cleared,
+      sourceLabel: ocArcanautPlus2Cleared
+        ? `${arcanautPlus2Names.size} Piece${arcanautPlus2Names.size > 1 ? 's' : ''} in Storage`
+        : '0 Pieces in Storage',
+    },
+    oc_arcane_artistry: {
+      cleared: ocArcaneArtistryCleared,
+      sourceLabel: completedQuests.has(70855)
+        ? 'Quest Synced'
+        : `${demiatmaOwnedTotal} / 18 in Bags`,
+    },
+  };
+
+  // -------------------------------------------------------------------------
+  // Bozja & Zadnor Synced Milestones
+  // -------------------------------------------------------------------------
+  const bzCllCleared =
+    completedQuests.has(69487) || // The Lady of Blades
+    completedQuests.has(69505) || // A Sober Proposal
+    hasAchievementMatching(["operation: eagle's nest"]) ||
+    hasTitleMatching(['siege liege']);
+
+  const bzDrNormalCleared =
+    completedQuests.has(69562) || // Fit for a Queen
+    completedQuests.has(69564) || // One Man's Relic
+    hasAchievementMatching(['queen of swords']) ||
+    hasTitleMatching(['gunnhildr']);
+
+  const bzDrSavageCleared =
+    hasAchievementMatching(['savage queen of swords']) ||
+    hasTitleMatching(['delubrum delver']) ||
+    unlockedItemNames.has('cerberus horn');
+
+  const bzDalriadaCleared =
+    completedQuests.has(69624) || // March of the Bloody Queen
+    hasAchievementMatching(['hell to pay']) ||
+    hasTitleMatching(['dalriada raider', "queen's elect"]);
+
+  const bozjaRank25Verified =
+    bzDalriadaCleared ||
+    hasAchievementMatching(['carry on, carry on']) ||
+    hasTitleMatching(["queen's elect"]);
+
+  const bozjaMilestones: Record<string, SyncedMilestoneResult> = {
+    bz_cll: {
+      cleared: bzCllCleared,
+      sourceLabel: bzCllCleared ? 'Quest / Achievement Synced' : 'Not Detected',
+    },
+    bz_dr_normal: {
+      cleared: bzDrNormalCleared,
+      sourceLabel: bzDrNormalCleared ? 'Quest / Achievement Synced' : 'Not Detected',
+    },
+    bz_dr_savage: {
+      cleared: bzDrSavageCleared,
+      sourceLabel: bzDrSavageCleared ? 'Achievement / Title Synced' : 'Not Detected',
+    },
+    bz_dalriada: {
+      cleared: bzDalriadaCleared,
+      sourceLabel: bzDalriadaCleared ? 'Quest / Achievement Synced' : 'Not Detected',
+    },
+  };
+
+  // -------------------------------------------------------------------------
+  // Eureka Synced Milestones
+  // -------------------------------------------------------------------------
+  const euAnemosPagosCleared =
+    hasAchievementMatching(['making the most of pagos', 'making the most of pyros']) ||
+    completedQuests.has(68614); // And We Shall Call It Eureka (entry)
+
+  const euLogosVerified =
+    hasAchievementMatching(['making the most of hydatos', 'really making the most of hydatos']) ||
+    hasTitleMatching(['eurekan explorer']) ||
+    elementalPlus2Names.size > 0;
+
+  const euBaCleared =
+    hasAchievementMatching(["we're on your side", 'really making the most of hydatos']) ||
+    unlockedItemIds.has(24626) || // Demi-Ozma
+    unlockedItemNames.has('demi-ozma');
+
+  const euElementalPlus2Cleared = elementalPlus2Names.size > 0;
+
+  const eurekaLevel60Verified =
+    euBaCleared ||
+    euLogosVerified ||
+    hasAchievementMatching(['making the most of hydatos']);
+
+  const eurekaMilestones: Record<string, SyncedMilestoneResult> = {
+    eu_anemos_pagos: {
+      cleared: euAnemosPagosCleared,
+      sourceLabel: euAnemosPagosCleared ? 'Quest / Achievement Synced' : 'Not Detected',
+    },
+    eu_logos_manipulator: {
+      cleared: euLogosVerified,
+      sourceLabel: euLogosVerified ? 'Hydatos / Gear Synced' : 'Not Detected',
+    },
+    eu_baldesion_arsenal: {
+      cleared: euBaCleared,
+      sourceLabel: euBaCleared ? 'Achievement / Mount Synced' : 'Not Detected',
+    },
+    eu_elemental_plus2: {
+      cleared: euElementalPlus2Cleared,
+      sourceLabel: euElementalPlus2Cleared
+        ? `${elementalPlus2Names.size} Piece${elementalPlus2Names.size > 1 ? 's' : ''} in Storage`
+        : '0 Pieces in Storage',
+    },
+  };
+
+  const occultClearedCount = OCCULT_MILESTONES.filter(
+    (m) => occultMilestones[m.id]?.cleared
+  ).length;
+  const bozjaClearedCount = BOZJA_MILESTONES.filter(
+    (m) => bozjaMilestones[m.id]?.cleared
+  ).length;
+  const eurekaClearedCount = EUREKA_MILESTONES.filter(
+    (m) => eurekaMilestones[m.id]?.cleared
+  ).length;
+
+  const totalClearedMilestones = occultClearedCount + bozjaClearedCount + eurekaClearedCount;
+  const totalMilestones =
+    OCCULT_MILESTONES.length + BOZJA_MILESTONES.length + EUREKA_MILESTONES.length;
+
+  return {
+    hasSyncedProfile: Boolean(character?.id || character?.name),
+    hasSyncedQuests: completedQuests.size > 0,
+    hasSyncedAchievements: unlockedAchievementIds.size > 0 || unlockedTitleIds.size > 0,
+    occultKnowledgeCapVerified: ocKnowledgeCap,
+    occultMilestones,
+    occultClearedCount,
+    demiatmaOwnedTotal,
+    demiatmaReadyTypes,
+    arcanautPlus2PiecesCount: arcanautPlus2Names.size,
+    bozjaRank25Verified,
+    bozjaMilestones,
+    bozjaClearedCount,
+    eurekaLevel60Verified,
+    eurekaLogosManipulatorVerified: euLogosVerified,
+    eurekaMilestones,
+    eurekaClearedCount,
+    elementalPlus2PiecesCount: elementalPlus2Names.size,
+    totalClearedMilestones,
+    totalMilestones,
+    occultPercent: Math.round((occultClearedCount / OCCULT_MILESTONES.length) * 100),
+    bozjaPercent: Math.round((bozjaClearedCount / BOZJA_MILESTONES.length) * 100),
+    eurekaPercent: Math.round((eurekaClearedCount / EUREKA_MILESTONES.length) * 100),
+  };
+}

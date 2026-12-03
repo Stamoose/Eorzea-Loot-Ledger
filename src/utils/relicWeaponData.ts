@@ -247,6 +247,7 @@ const WEAPON_TYPE_TO_JOB: [string, string][] = [
   ['staff', 'Black Mage'],
   ['rapier', 'Red Mage'],
   ['hanger', 'Red Mage'],
+  ['tuck', 'Red Mage'],
   ['murgleis', 'Red Mage'],
   ['brush', 'Pictomancer'],
   ['round brush', 'Pictomancer'],
@@ -339,6 +340,10 @@ export function identifyRelicWeapon(itemName: string): RelicWeaponInfo | null {
     lower.includes('brayettes') ||
     lower.includes('cuisses') ||
     lower.includes('slops') ||
+    lower.includes('chaps') ||
+    lower.includes('suspenders') ||
+    lower.includes('shirt') ||
+    lower.includes('beret') ||
     lower.includes('bottoms') ||
     lower.includes('culottes') ||
     lower.includes('waistwrap') ||
@@ -356,6 +361,17 @@ export function identifyRelicWeapon(itemName: string): RelicWeaponInfo | null {
     lower.includes('sandals') ||
     lower.includes('attire') ||
     lower.includes('outfit') ||
+    lower.includes('lockbox') ||
+    lower.includes('potion') ||
+    lower.includes('potions') ||
+    lower.includes('crystal') ||
+    lower.includes('feather') ||
+    lower.includes('crystalline scale') ||
+    lower.includes('eureka fragment') ||
+    lower.includes('logogram') ||
+    lower.includes('magicite') ||
+    lower.includes("louhi's ice") ||
+    lower.includes("penthesilea's flame") ||
     lower.includes('orchestrion') ||
     lower.includes('scroll') ||
     lower.includes('furnishing')
@@ -816,129 +832,263 @@ export function identifyRelicWeapon(itemName: string): RelicWeaponInfo | null {
     };
   }
 
-  // 4. Eureka Weapons (Stormblood Lv. 70)
-  if (cleanReplica.includes('physeos')) {
-    return {
-      series: 'Eureka (SB)',
-      step: 6,
-      totalSteps: 6,
-      stepName: 'Eureka Physeos (Final Form i405 + Eureka Effect)',
-      isComplete: true,
-      isReplica,
-      baseJob: inferJobFromWeaponName(cleanReplica),
-      badgeLabel: 'Eureka 6/6 (Complete)',
-      expansion: 'Stormblood',
-      patchVersion: '4.55',
-    };
-  }
-
-  if (cleanReplica.includes('hydatos') || (cleanReplica.startsWith('eureka ') && !cleanReplica.includes('potions') && !cleanReplica.includes('fragment'))) {
-    return {
-      series: 'Eureka (SB)',
-      step: 5,
-      totalSteps: 6,
-      stepName: 'Eureka Hydatos (i400–i405)',
-      isComplete: false,
-      isReplica,
-      baseJob: inferJobFromWeaponName(cleanReplica),
-      badgeLabel: 'Eureka 5/6',
-      expansion: 'Stormblood',
-      patchVersion: '4.55',
-      nextStepName: 'Physeos Final Form',
-      nextMaterials: '350x Hydatos Crystals, 5x Crystalline Scales & 100x Eureka Fragments',
-      nextProjectId: 'sb-eureka-hydatos-physeos',
-    };
-  }
-
-  if (cleanReplica.includes('pyros')) {
-    return {
-      series: 'Eureka (SB)',
-      step: 4,
-      totalSteps: 6,
-      stepName: 'Eureka Pyros (i385)',
-      isComplete: false,
-      isReplica,
-      baseJob: inferJobFromWeaponName(cleanReplica),
-      badgeLabel: 'Eureka 4/6',
-      expansion: 'Stormblood',
-      patchVersion: '4.45',
-      nextStepName: 'Eureka Hydatos (i405)',
-      nextMaterials: '350x Hydatos Crystals & 5x Crystalline Scales',
-      nextProjectId: 'sb-eureka-hydatos-physeos',
-    };
-  }
-
-  if ((cleanReplica.includes('elemental ') || cleanReplica.includes('pagos ')) && !cleanReplica.includes('armor')) {
-    return {
-      series: 'Eureka (SB)',
-      step: 3,
-      totalSteps: 6,
-      stepName: 'Elemental / Pagos Weapon (i370)',
-      isComplete: false,
-      isReplica,
-      baseJob: inferJobFromWeaponName(cleanReplica),
-      badgeLabel: 'Eureka 3/6',
-      expansion: 'Stormblood',
-      patchVersion: '4.36',
-      nextStepName: 'Eureka Pyros (i385)',
-      nextMaterials: "650x Pyros Crystals & 5x Penthesilea's Flames",
-      nextProjectId: 'sb-eureka-pyros-relic',
-    };
-  }
-
-  if (cleanReplica.includes('anemos')) {
-    return {
-      series: 'Eureka (SB)',
-      step: 2,
-      totalSteps: 6,
-      stepName: 'Eureka Anemos (i355)',
-      isComplete: false,
-      isReplica,
-      baseJob: inferJobFromWeaponName(cleanReplica),
-      badgeLabel: 'Eureka 2/6',
-      expansion: 'Stormblood',
-      patchVersion: '4.25',
-      nextStepName: 'Elemental Weapon (Pagos)',
-      nextMaterials: "31x Frosted Protean Crystals, 500x Pagos Crystals & 5x Louhi's Ice",
-      nextProjectId: 'sb-eureka-pagos',
-    };
-  }
-
-  // Eureka Antiquated starter weapons (i290) - All 15 combat jobs (exclude Antiquated AF3 armor)
-  const EUREKA_STARTER_WEAPONS: Record<string, string> = {
-    'antiquated galatyn': 'Paladin',
-    'antiquated evalach': 'Paladin',
-    'antiquated sudarshana chakra': 'Monk',
-    'antiquated farsha': 'Warrior',
-    'antiquated ryunohige': 'Dragoon',
-    'antiquated failnaught': 'Bard',
-    'antiquated nagi': 'Ninja',
-    'antiquated caladbolg': 'Dark Knight',
-    'antiquated outsider': 'Machinist',
-    'antiquated seraph cane': 'White Mage',
-    'antiquated vanargand': 'Black Mage',
-    'antiquated organum': 'Scholar',
-    'antiquated lemegeton': 'Summoner',
-    'antiquated pleiades': 'Astrologian',
-    'antiquated kiku-ichimonji': 'Samurai',
-    'antiquated murgleis': 'Red Mage',
+  // 4. Eureka Weapons (Stormblood Lv. 70) - Strict weapon dictionary (never match Anemos glamour/lockboxes/potions/crystals)
+  const EUREKA_BASE_WEAPONS: Record<string, string> = {
+    'galatyn': 'Paladin',
+    'evalach': 'Paladin',
+    'sudarshana chakra': 'Monk',
+    'farsha': 'Warrior',
+    'ryunohige': 'Dragoon',
+    'failnaught': 'Bard',
+    'nagi': 'Ninja',
+    'caladbolg': 'Dark Knight',
+    'outsider': 'Machinist',
+    'seraph cane': 'White Mage',
+    'vanargand': 'Black Mage',
+    'organum': 'Scholar',
+    'lemegeton': 'Summoner',
+    'pleiades': 'Astrologian',
+    'kiku-ichimonji': 'Samurai',
+    'murgleis': 'Red Mage',
   };
-  if (EUREKA_STARTER_WEAPONS[cleanReplica]) {
-    return {
-      series: 'Eureka (SB)',
-      step: 1,
-      totalSteps: 6,
-      stepName: 'Antiquated Weapon (Base i290)',
-      isComplete: false,
-      isReplica,
-      baseJob: EUREKA_STARTER_WEAPONS[cleanReplica],
-      badgeLabel: 'Eureka 1/6 (Base)',
-      expansion: 'Stormblood',
-      patchVersion: '4.25',
-      nextStepName: 'Eureka Anemos (i355)',
-      nextMaterials: "Protean/Anemos Crystals & 3x Pazuzu's Feathers",
-      nextProjectId: 'sb-eureka-anemos',
-    };
+
+  const EUREKA_STAGE_WEAPON_TYPES: Record<string, string> = {
+    'sword': 'Paladin',
+    'shield': 'Paladin',
+    'knuckles': 'Monk',
+    'battleaxe': 'Warrior',
+    'lance': 'Dragoon',
+    'harp bow': 'Bard',
+    'knives': 'Ninja',
+    'guillotine': 'Dark Knight',
+    'handgonne': 'Machinist',
+    'cane': 'White Mage',
+    'rod': 'Black Mage',
+    'codex': 'Scholar',
+    'grimoire': 'Summoner',
+    'astrometer': 'Astrologian',
+    'katana': 'Samurai',
+    'tuck': 'Red Mage',
+  };
+
+  const EUREKA_FINAL_WEAPONS: Record<string, string> = {
+    'antea': 'Paladin',
+    'bellerophon': 'Paladin',
+    'dumuzis': 'Monk',
+    'dumuzi': 'Monk',
+    'shamash': 'Warrior',
+    'daboya': 'Dragoon',
+    'circinae': 'Bard',
+    'kasasagi': 'Ninja',
+    'xiphias': 'Dark Knight',
+    'xiphos': 'Dark Knight',
+    'mollfrith': 'Machinist',
+    'rose couverte': 'White Mage',
+    'paikea': 'Black Mage',
+    'jebat': 'Scholar',
+    'tuah': 'Summoner',
+    'albireo': 'Astrologian',
+    'torigashira': 'Samurai',
+    'brunello': 'Red Mage',
+  };
+
+  // Step 6: Physeos Final Form (<Final> Physeos)
+  for (const [finalName, job] of Object.entries(EUREKA_FINAL_WEAPONS)) {
+    if (
+      cleanReplica === `${finalName} physeos` ||
+      cleanReplica === `physeos ${finalName}`
+    ) {
+      return {
+        series: 'Eureka (SB)',
+        step: 6,
+        totalSteps: 6,
+        stepName: 'Eureka Physeos (Final Form i405 + Eureka Effect)',
+        isComplete: true,
+        isReplica,
+        baseJob: job,
+        badgeLabel: 'Eureka 6/6 (Complete)',
+        expansion: 'Stormblood',
+        patchVersion: '4.55',
+      };
+    }
+  }
+  for (const [baseName, job] of Object.entries(EUREKA_BASE_WEAPONS)) {
+    if (
+      cleanReplica === `${baseName} physeos` ||
+      cleanReplica === `physeos ${baseName}`
+    ) {
+      return {
+        series: 'Eureka (SB)',
+        step: 6,
+        totalSteps: 6,
+        stepName: 'Eureka Physeos (Final Form i405 + Eureka Effect)',
+        isComplete: true,
+        isReplica,
+        baseJob: job,
+        badgeLabel: 'Eureka 6/6 (Complete)',
+        expansion: 'Stormblood',
+        patchVersion: '4.55',
+      };
+    }
+  }
+
+  // Step 5: Hydatos / Complete Eureka (i390–i405)
+  for (const [finalName, job] of Object.entries(EUREKA_FINAL_WEAPONS)) {
+    if (cleanReplica === finalName || cleanReplica === `${finalName} eureka`) {
+      return {
+        series: 'Eureka (SB)',
+        step: 5,
+        totalSteps: 6,
+        stepName: 'Eureka Hydatos (i400–i405)',
+        isComplete: false,
+        isReplica,
+        baseJob: job,
+        badgeLabel: 'Eureka 5/6',
+        expansion: 'Stormblood',
+        patchVersion: '4.55',
+        nextStepName: 'Physeos Final Form',
+        nextMaterials: '100x Eureka Fragments (Baldesion Arsenal)',
+        nextProjectId: 'sb-eureka-hydatos-physeos',
+      };
+    }
+  }
+  for (const [weaponType, job] of Object.entries(EUREKA_STAGE_WEAPON_TYPES)) {
+    if (
+      cleanReplica === `hydatos ${weaponType}` ||
+      cleanReplica === `hydatos ${weaponType} +1`
+    ) {
+      return {
+        series: 'Eureka (SB)',
+        step: 5,
+        totalSteps: 6,
+        stepName: 'Eureka Hydatos (i390–i395)',
+        isComplete: false,
+        isReplica,
+        baseJob: job,
+        badgeLabel: 'Eureka 5/6',
+        expansion: 'Stormblood',
+        patchVersion: '4.55',
+        nextStepName: 'Physeos Final Form',
+        nextMaterials: '350x Hydatos Crystals, 5x Crystalline Scales & 100x Eureka Fragments',
+        nextProjectId: 'sb-eureka-hydatos-physeos',
+      };
+    }
+  }
+
+  // Step 4: Pyros Weapon (i385)
+  for (const [weaponType, job] of Object.entries(EUREKA_STAGE_WEAPON_TYPES)) {
+    if (cleanReplica === `pyros ${weaponType}`) {
+      return {
+        series: 'Eureka (SB)',
+        step: 4,
+        totalSteps: 6,
+        stepName: 'Eureka Pyros (i385)',
+        isComplete: false,
+        isReplica,
+        baseJob: job,
+        badgeLabel: 'Eureka 4/6',
+        expansion: 'Stormblood',
+        patchVersion: '4.45',
+        nextStepName: 'Eureka Hydatos (i405)',
+        nextMaterials: '350x Hydatos Crystals & 5x Crystalline Scales',
+        nextProjectId: 'sb-eureka-hydatos-physeos',
+      };
+    }
+  }
+
+  // Step 3: Pagos & Elemental Weapon (i360–i380)
+  for (const [weaponType, job] of Object.entries(EUREKA_STAGE_WEAPON_TYPES)) {
+    if (
+      cleanReplica === `elemental ${weaponType}` ||
+      cleanReplica === `elemental ${weaponType} +1` ||
+      cleanReplica === `elemental ${weaponType} +2`
+    ) {
+      return {
+        series: 'Eureka (SB)',
+        step: 3,
+        totalSteps: 6,
+        stepName: 'Elemental / Pagos Weapon (i370)',
+        isComplete: false,
+        isReplica,
+        baseJob: job,
+        badgeLabel: 'Eureka 3/6',
+        expansion: 'Stormblood',
+        patchVersion: '4.36',
+        nextStepName: 'Eureka Pyros (i385)',
+        nextMaterials: "650x Pyros Crystals & 5x Penthesilea's Flames",
+        nextProjectId: 'sb-eureka-pyros-relic',
+      };
+    }
+  }
+  for (const [baseName, job] of Object.entries(EUREKA_BASE_WEAPONS)) {
+    if (
+      cleanReplica === `${baseName} pagos` ||
+      cleanReplica === `${baseName} pagos +1`
+    ) {
+      return {
+        series: 'Eureka (SB)',
+        step: 3,
+        totalSteps: 6,
+        stepName: 'Elemental / Pagos Weapon (i360–i370)',
+        isComplete: false,
+        isReplica,
+        baseJob: job,
+        badgeLabel: 'Eureka 3/6',
+        expansion: 'Stormblood',
+        patchVersion: '4.36',
+        nextStepName: 'Eureka Pyros (i385)',
+        nextMaterials: "500x Pagos Crystals, 31x Frosted Protean Crystals & 5x Louhi's Ice → Pyros",
+        nextProjectId: 'sb-eureka-pagos',
+      };
+    }
+  }
+
+  // Step 2: Eureka Anemos (<base> +1 / +2 / Anemos, i335–i355)
+  for (const [baseName, job] of Object.entries(EUREKA_BASE_WEAPONS)) {
+    if (
+      cleanReplica === `${baseName} +1` ||
+      cleanReplica === `${baseName} +2` ||
+      cleanReplica === `${baseName} anemos`
+    ) {
+      return {
+        series: 'Eureka (SB)',
+        step: 2,
+        totalSteps: 6,
+        stepName: 'Eureka Anemos (i355)',
+        isComplete: false,
+        isReplica,
+        baseJob: job,
+        badgeLabel: 'Eureka 2/6',
+        expansion: 'Stormblood',
+        patchVersion: '4.25',
+        nextStepName: 'Elemental Weapon (Pagos)',
+        nextMaterials: "31x Frosted Protean Crystals, 500x Pagos Crystals & 5x Louhi's Ice",
+        nextProjectId: 'sb-eureka-pagos',
+      };
+    }
+  }
+
+  // Step 1: Eureka Antiquated starter weapons (i290) - All 15 combat jobs (exclude Antiquated AF3 armor)
+  if (cleanReplica.startsWith('antiquated ')) {
+    const starterBase = cleanReplica.slice('antiquated '.length).trim();
+    const starterJob = EUREKA_BASE_WEAPONS[starterBase];
+    if (starterJob) {
+      return {
+        series: 'Eureka (SB)',
+        step: 1,
+        totalSteps: 6,
+        stepName: 'Antiquated Weapon (Base i290)',
+        isComplete: false,
+        isReplica,
+        baseJob: starterJob,
+        badgeLabel: 'Eureka 1/6 (Base)',
+        expansion: 'Stormblood',
+        patchVersion: '4.25',
+        nextStepName: 'Eureka Anemos (i355)',
+        nextMaterials: "Protean/Anemos Crystals & 3x Pazuzu's Feathers",
+        nextProjectId: 'sb-eureka-anemos',
+      };
+    }
   }
 
   // 5. Zodiac Weapons (ARR Lv. 50 - "A Relic Reborn")
@@ -1140,4 +1290,397 @@ export function identifyRelicWeapon(itemName: string): RelicWeaponInfo | null {
 
   return null;
 }
+
+// ============================================================================
+// Crafter & Gatherer (DoH/DoL) Relic Tool Detection
+// Skysteel (ShB), Splendorous (EW), Cosmic & Stellar (DT)
+// ============================================================================
+
+export interface RelicToolInfo {
+  seriesId: 'dt-cosmic' | 'ew-splendorous' | 'shb-skysteel';
+  seriesTitle: string;
+  seriesShort: string;
+  step: number;
+  totalSteps: number;
+  stepName: string;
+  isComplete: boolean;
+  isReplica?: boolean;
+  jobCode: string;
+  jobName: string;
+  badgeLabel: string;
+  expansion: 'Shadowbringers' | 'Endwalker' | 'Dawntrail';
+  patchVersion: string;
+  nextStepName?: string;
+  nextMaterials?: string;
+}
+
+const DOH_DOL_TOOL_DEFINITIONS: {
+  code: string;
+  name: string;
+  keywords: string[];
+}[] = [
+  { code: 'CRP', name: 'Carpenter', keywords: ['Saw'] },
+  { code: 'BSM', name: 'Blacksmith', keywords: ['Cross-pein Hammer'] },
+  { code: 'ARM', name: 'Armorer', keywords: ['Raising Hammer'] },
+  { code: 'GSM', name: 'Goldsmith', keywords: ['Mallet', 'Lapidary Hammer'] },
+  { code: 'LTW', name: 'Leatherworker', keywords: ['Round Knife', 'Knife'] },
+  { code: 'WVR', name: 'Weaver', keywords: ['Needle'] },
+  { code: 'ALC', name: 'Alchemist', keywords: ['Alembic'] },
+  { code: 'CUL', name: 'Culinarian', keywords: ['Frypan', 'Skillet'] },
+  { code: 'MIN', name: 'Miner', keywords: ['Pickaxe'] },
+  { code: 'BTN', name: 'Botanist', keywords: ['Hatchet'] },
+  { code: 'FSH', name: 'Fisher', keywords: ['Fishing Rod'] },
+];
+
+function matchDohDolJobFromToolName(cleanName: string): { code: string; name: string } | null {
+  for (const job of DOH_DOL_TOOL_DEFINITIONS) {
+    for (const kw of job.keywords) {
+      const escaped = kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      if (new RegExp(`\\b${escaped}\\b`, 'i').test(cleanName)) {
+        return { code: job.code, name: job.name };
+      }
+    }
+  }
+  return null;
+}
+
+export function identifyRelicTool(itemName: string): RelicToolInfo | null {
+  if (!itemName) return null;
+  const normalized = itemName
+    .replace(/[\u2018\u2019\u02BC]/g, "'")
+    .trim();
+  if (!normalized) return null;
+
+  // Exclude coffers, components, materials, consumables, furnishings, scrolls
+  if (
+    /\b(coffer|component|crate|crystal|scale|potion|potions|tincture|draught|cordial|manual|prism|materia|demimateria|orchestrion|scroll|furnishing|furniture)\b/i.test(
+      normalized
+    )
+  ) {
+    return null;
+  }
+
+  const lower = normalized.toLowerCase();
+  const isReplica = lower.startsWith('replica ') || lower.endsWith(' replica');
+  const cleanReplica = normalized
+    .replace(/^replica\s+/i, '')
+    .replace(/\s+replica$/i, '')
+    .trim();
+
+  const job = matchDohDolJobFromToolName(cleanReplica);
+  if (!job) return null;
+
+  // 1. Cosmic & Stellar Tools (Dawntrail, 5 steps)
+  if (/^Stellar /i.test(cleanReplica)) {
+    const isFinal = /\bv1\.[1-4]\b/i.test(cleanReplica);
+    if (isFinal) {
+      return {
+        seriesId: 'dt-cosmic',
+        seriesTitle: 'Cosmic & Stellar Tools',
+        seriesShort: 'Cosmic',
+        step: 5,
+        totalSteps: 5,
+        stepName: 'Stellar Tool v1.1 / v1.2 (Final i750+)',
+        isComplete: true,
+        isReplica,
+        jobCode: job.code,
+        jobName: job.name,
+        badgeLabel: 'Cosmic 5/5 (Complete)',
+        expansion: 'Dawntrail',
+        patchVersion: '7.41',
+      };
+    }
+    return {
+      seriesId: 'dt-cosmic',
+      seriesTitle: 'Cosmic & Stellar Tools',
+      seriesShort: 'Cosmic',
+      step: 4,
+      totalSteps: 5,
+      stepName: 'Stellar Tool (i740)',
+      isComplete: false,
+      isReplica,
+      jobCode: job.code,
+      jobName: job.name,
+      badgeLabel: 'Cosmic 4/5',
+      expansion: 'Dawntrail',
+      patchVersion: '7.31',
+      nextStepName: 'Stellar Tool v1.1 / v1.2 (Final i750+)',
+      nextMaterials: 'Cosmic Exploration Stellar Missions (7.41 Research Data)',
+    };
+  }
+
+  if (/^Cosmic /i.test(cleanReplica)) {
+    if (/Prototype v0\.[5-8]\b/i.test(cleanReplica)) {
+      return {
+        seriesId: 'dt-cosmic',
+        seriesTitle: 'Cosmic & Stellar Tools',
+        seriesShort: 'Cosmic',
+        step: 2,
+        totalSteps: 5,
+        stepName: 'Cosmic Prototype v0.5–v0.8 (i290–i690)',
+        isComplete: false,
+        isReplica,
+        jobCode: job.code,
+        jobName: job.name,
+        badgeLabel: 'Cosmic 2/5',
+        expansion: 'Dawntrail',
+        patchVersion: '7.21',
+        nextStepName: 'Cosmic Tool (i730)',
+        nextMaterials: 'Complete Sinus Ardorum Cosmic Research Data milestones',
+      };
+    }
+    if (/Prototype v0\.[1-4]\b/i.test(cleanReplica)) {
+      return {
+        seriesId: 'dt-cosmic',
+        seriesTitle: 'Cosmic & Stellar Tools',
+        seriesShort: 'Cosmic',
+        step: 1,
+        totalSteps: 5,
+        stepName: 'Cosmic Prototype v0.1–v0.4 (Base)',
+        isComplete: false,
+        isReplica,
+        jobCode: job.code,
+        jobName: job.name,
+        badgeLabel: 'Cosmic 1/5',
+        expansion: 'Dawntrail',
+        patchVersion: '7.21',
+        nextStepName: 'Cosmic Prototype v0.5–v0.8',
+        nextMaterials: 'Cosmic Research Data I–IV (Sinus Ardorum Missions)',
+      };
+    }
+    return {
+      seriesId: 'dt-cosmic',
+      seriesTitle: 'Cosmic & Stellar Tools',
+      seriesShort: 'Cosmic',
+      step: 3,
+      totalSteps: 5,
+      stepName: 'Cosmic Tool (i720–i740)',
+      isComplete: false,
+      isReplica,
+      jobCode: job.code,
+      jobName: job.name,
+      badgeLabel: 'Cosmic 3/5',
+      expansion: 'Dawntrail',
+      patchVersion: '7.21',
+      nextStepName: 'Stellar Tool (i740)',
+      nextMaterials: 'Unlock Phaenna & gather Stellar Research Data',
+    };
+  }
+
+  // 2. Splendorous Tools (Endwalker, 6 steps) — longest/most-specific prefixes first
+  if (/^Lodestar /i.test(cleanReplica)) {
+    return {
+      seriesId: 'ew-splendorous',
+      seriesTitle: 'Splendorous Tools',
+      seriesShort: 'Splendorous',
+      step: 6,
+      totalSteps: 6,
+      stepName: 'Lodestar Tool (Final i640)',
+      isComplete: true,
+      isReplica,
+      jobCode: job.code,
+      jobName: job.name,
+      badgeLabel: 'Splendorous 6/6 (Complete)',
+      expansion: 'Endwalker',
+      patchVersion: '6.51',
+    };
+  }
+  if (/^(Brilliant|Vrandtic Visionary's) /i.test(cleanReplica)) {
+    return {
+      seriesId: 'ew-splendorous',
+      seriesTitle: 'Splendorous Tools',
+      seriesShort: 'Splendorous',
+      step: 5,
+      totalSteps: 6,
+      stepName: /^Vrandtic Visionary's /i.test(cleanReplica)
+        ? "Vrandtic Visionary's Tool (i640)"
+        : 'Brilliant Tool (i630)',
+      isComplete: false,
+      isReplica,
+      jobCode: job.code,
+      jobName: job.name,
+      badgeLabel: 'Splendorous 5/6',
+      expansion: 'Endwalker',
+      patchVersion: '6.45',
+      nextStepName: 'Lodestar Tool (Final i640)',
+      nextMaterials: '90x Vrandtic / Lodestar Components via Quinnana collectables',
+    };
+  }
+  if (/^Chora-Zoi's Crystalline /i.test(cleanReplica)) {
+    return {
+      seriesId: 'ew-splendorous',
+      seriesTitle: 'Splendorous Tools',
+      seriesShort: 'Splendorous',
+      step: 4,
+      totalSteps: 6,
+      stepName: "Chora-Zoi's Crystalline Tool (i620)",
+      isComplete: false,
+      isReplica,
+      jobCode: job.code,
+      jobName: job.name,
+      badgeLabel: 'Splendorous 4/6',
+      expansion: 'Endwalker',
+      patchVersion: '6.45',
+      nextStepName: 'Brilliant Tool (i630)',
+      nextMaterials: '60x Brilliant Components via Quinnana collectables',
+    };
+  }
+  if (/^Crystalline /i.test(cleanReplica)) {
+    return {
+      seriesId: 'ew-splendorous',
+      seriesTitle: 'Splendorous Tools',
+      seriesShort: 'Splendorous',
+      step: 3,
+      totalSteps: 6,
+      stepName: 'Crystalline Tool (i620)',
+      isComplete: false,
+      isReplica,
+      jobCode: job.code,
+      jobName: job.name,
+      badgeLabel: 'Splendorous 3/6',
+      expansion: 'Endwalker',
+      patchVersion: '6.35',
+      nextStepName: "Chora-Zoi's Crystalline Tool (i620)",
+      nextMaterials: '60x Customized Components via Quinnana collectables',
+    };
+  }
+  if (/^Augmented Splendorous /i.test(cleanReplica)) {
+    return {
+      seriesId: 'ew-splendorous',
+      seriesTitle: 'Splendorous Tools',
+      seriesShort: 'Splendorous',
+      step: 2,
+      totalSteps: 6,
+      stepName: 'Augmented Splendorous Tool (i590)',
+      isComplete: false,
+      isReplica,
+      jobCode: job.code,
+      jobName: job.name,
+      badgeLabel: 'Splendorous 2/6',
+      expansion: 'Endwalker',
+      patchVersion: '6.35',
+      nextStepName: 'Crystalline Tool (i620)',
+      nextMaterials: '30x Adaptive Components via Quinnana collectables',
+    };
+  }
+  if (/^Splendorous /i.test(cleanReplica)) {
+    return {
+      seriesId: 'ew-splendorous',
+      seriesTitle: 'Splendorous Tools',
+      seriesShort: 'Splendorous',
+      step: 1,
+      totalSteps: 6,
+      stepName: 'Splendorous Tool (Base i590)',
+      isComplete: false,
+      isReplica,
+      jobCode: job.code,
+      jobName: job.name,
+      badgeLabel: 'Splendorous 1/6',
+      expansion: 'Endwalker',
+      patchVersion: '6.35',
+      nextStepName: 'Augmented Splendorous Tool (i590)',
+      nextMaterials: '30x Splendorous Components via Quinnana collectables',
+    };
+  }
+
+  // 3. Skysteel Tools (Shadowbringers, 5 steps)
+  if (/^Skybuilders' /i.test(cleanReplica)) {
+    return {
+      seriesId: 'shb-skysteel',
+      seriesTitle: 'Skysteel Tools',
+      seriesShort: 'Skysteel',
+      step: 5,
+      totalSteps: 5,
+      stepName: "Skybuilders' Tool (Final i510)",
+      isComplete: true,
+      isReplica,
+      jobCode: job.code,
+      jobName: job.name,
+      badgeLabel: 'Skysteel 5/5 (Complete)',
+      expansion: 'Shadowbringers',
+      patchVersion: '5.45',
+    };
+  }
+  if (/^(Augmented Dragonsung|Skysung) /i.test(cleanReplica)) {
+    return {
+      seriesId: 'shb-skysteel',
+      seriesTitle: 'Skysteel Tools',
+      seriesShort: 'Skysteel',
+      step: 4,
+      totalSteps: 5,
+      stepName: /^Skysung /i.test(cleanReplica)
+        ? 'Skysung Tool (i500)'
+        : 'Augmented Dragonsung Tool (i500)',
+      isComplete: false,
+      isReplica,
+      jobCode: job.code,
+      jobName: job.name,
+      badgeLabel: 'Skysteel 4/5',
+      expansion: 'Shadowbringers',
+      patchVersion: '5.35',
+      nextStepName: "Skybuilders' Tool (Final i510)",
+      nextMaterials: '25x Oddly Specific Final Turn-Ins at Denys (Foundation)',
+    };
+  }
+  if (/^Dragonsung /i.test(cleanReplica)) {
+    return {
+      seriesId: 'shb-skysteel',
+      seriesTitle: 'Skysteel Tools',
+      seriesShort: 'Skysteel',
+      step: 3,
+      totalSteps: 5,
+      stepName: 'Dragonsung Tool (i485)',
+      isComplete: false,
+      isReplica,
+      jobCode: job.code,
+      jobName: job.name,
+      badgeLabel: 'Skysteel 3/5',
+      expansion: 'Shadowbringers',
+      patchVersion: '5.25',
+      nextStepName: 'Augmented Dragonsung Tool (i500)',
+      nextMaterials: '21x Oddly Specific Expert Turn-Ins at Denys (Foundation)',
+    };
+  }
+  if (/^Skysteel .+ \+1$/i.test(cleanReplica)) {
+    return {
+      seriesId: 'shb-skysteel',
+      seriesTitle: 'Skysteel Tools',
+      seriesShort: 'Skysteel',
+      step: 2,
+      totalSteps: 5,
+      stepName: 'Skysteel Tool +1 (i475)',
+      isComplete: false,
+      isReplica,
+      jobCode: job.code,
+      jobName: job.name,
+      badgeLabel: 'Skysteel 2/5',
+      expansion: 'Shadowbringers',
+      patchVersion: '5.25',
+      nextStepName: 'Dragonsung Tool (i485)',
+      nextMaterials: '30x Oddly Specific Dragonsung Materials at Denys (Foundation)',
+    };
+  }
+  if (/^Skysteel /i.test(cleanReplica)) {
+    return {
+      seriesId: 'shb-skysteel',
+      seriesTitle: 'Skysteel Tools',
+      seriesShort: 'Skysteel',
+      step: 1,
+      totalSteps: 5,
+      stepName: 'Skysteel Tool (Base i455)',
+      isComplete: false,
+      isReplica,
+      jobCode: job.code,
+      jobName: job.name,
+      badgeLabel: 'Skysteel 1/5',
+      expansion: 'Shadowbringers',
+      patchVersion: '5.25',
+      nextStepName: 'Skysteel Tool +1 (i475)',
+      nextMaterials: '20x Oddly Specific Skysteel Materials at Denys (Foundation)',
+    };
+  }
+
+  return null;
+}
+
 

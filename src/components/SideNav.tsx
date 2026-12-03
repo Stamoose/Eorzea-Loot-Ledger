@@ -17,8 +17,13 @@ import {
   Search,
   X,
   ArrowUpRight,
+  ScrollText,
+  Crown,
+  Flag,
+  Dices,
 } from 'lucide-react';
 import { FFXIVItem, InventorySlot, StorageLocation } from '../types/ffxiv';
+import { RelayConnectionStatus } from '../types/relay';
 import { getStorageContainersMeta, loadRetainerNames } from '../services/storageService';
 import { FFXIVItemIcon } from './FFXIVItemIcon';
 
@@ -29,7 +34,11 @@ export type AppTabId =
   | 'raid_gear'
   | 'encyclopedia'
   | 'compendium'
+  | 'field_ops'
+  | 'gold_saucer'
+  | 'quests'
   | 'glamour'
+  | 'titles'
   | 'analytics';
 
 interface SideNavProps {
@@ -40,6 +49,11 @@ interface SideNavProps {
   onSelectLocation: (loc: StorageLocation) => void;
   onQuickJumpSlot?: (slot: InventorySlot) => void;
   onSelectItem?: (item: FFXIVItem, slot: InventorySlot) => void;
+  onOpenLiveRelay?: () => void;
+  relayStatus?: RelayConnectionStatus;
+  isGameRunning?: boolean;
+  isPluginOutdated?: boolean;
+  connectedPluginVersion?: string;
 }
 
 interface NavTabItem {
@@ -92,7 +106,14 @@ const SideNavComponent: React.FC<SideNavProps> = ({
   onSelectLocation,
   onQuickJumpSlot,
   onSelectItem,
+  onOpenLiveRelay,
+  relayStatus = 'disconnected',
+  isGameRunning = false,
+  isPluginOutdated = false,
+  connectedPluginVersion = '',
 }) => {
+  const isRelayConnected =
+    isGameRunning && (relayStatus === 'in_game_active' || relayStatus === 'simulated');
   const totalItemsCount = inventory.reduce((acc, curr) => acc + curr.quantity, 0);
   const [quickSearch, setQuickSearch] = useState('');
   const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -318,6 +339,39 @@ const SideNavComponent: React.FC<SideNavProps> = ({
       idleIconClass: 'text-cyan-400',
     },
     {
+      id: 'field_ops',
+      domId: 'nav-tab-field-ops',
+      label: 'Field Operations',
+      icon: Flag,
+      activeClass:
+        'bg-lime-950/35 text-lime-400 border border-lime-500/40 shadow-[0_0_12px_rgba(132,204,22,0.16)] shadow-lime-500/10',
+      hoverClass: 'text-slate-400 hover:text-lime-400 hover:bg-slate-800/45 border border-transparent',
+      activeIconClass: 'text-lime-400',
+      idleIconClass: 'text-lime-400',
+    },
+    {
+      id: 'gold_saucer',
+      domId: 'nav-tab-gold-saucer',
+      label: 'Triple Triad & Gold Saucer',
+      icon: Dices,
+      activeClass:
+        'bg-fuchsia-950/35 text-fuchsia-400 border border-fuchsia-500/40 shadow-[0_0_12px_rgba(217,70,239,0.16)] shadow-fuchsia-500/10',
+      hoverClass: 'text-slate-400 hover:text-fuchsia-400 hover:bg-slate-800/45 border border-transparent',
+      activeIconClass: 'text-fuchsia-400',
+      idleIconClass: 'text-fuchsia-400',
+    },
+    {
+      id: 'quests',
+      domId: 'nav-tab-quests',
+      label: 'Quest Progression',
+      icon: ScrollText,
+      activeClass:
+        'bg-sky-500/20 text-sky-200 border border-sky-400/55 shadow-[0_0_12px_rgba(56,189,248,0.24)]',
+      hoverClass: 'text-slate-400 hover:text-sky-300 hover:bg-slate-800/45 border border-transparent',
+      activeIconClass: 'text-sky-400',
+      idleIconClass: 'text-sky-400',
+    },
+    {
       id: 'glamour',
       domId: 'nav-tab-glamour',
       label: 'Glamour & Armoire',
@@ -327,6 +381,17 @@ const SideNavComponent: React.FC<SideNavProps> = ({
       hoverClass: 'text-slate-400 hover:text-rose-300 hover:bg-slate-800/45 border border-transparent',
       activeIconClass: 'text-rose-400',
       idleIconClass: 'text-rose-400',
+    },
+    {
+      id: 'titles',
+      domId: 'nav-tab-titles',
+      label: 'Titles & Achievements',
+      icon: Crown,
+      activeClass:
+        'bg-orange-950/35 text-orange-300 border border-orange-500/40 shadow-[0_0_12px_rgba(249,115,22,0.16)] shadow-orange-500/10',
+      hoverClass: 'text-slate-400 hover:text-orange-400 hover:bg-slate-800/45 border border-transparent',
+      activeIconClass: 'text-orange-400',
+      idleIconClass: 'text-orange-400',
     },
     {
       id: 'analytics',
@@ -835,15 +900,78 @@ const SideNavComponent: React.FC<SideNavProps> = ({
           })}
         </nav>
 
-        {/* Storage Summary Footer Card */}
-        <div className="mt-auto mx-3 mb-1 p-3 rounded-xl border border-cyan-950/60 bg-[#0B101B]/80 space-y-1.5 text-xs font-mono tabular-nums shrink-0">
-          <div className="flex items-center justify-between text-[11px]">
-            <span className="font-sans text-slate-400">Tracked Slots</span>
-            <strong className="text-slate-100">{inventory.length}</strong>
-          </div>
-          <div className="flex items-center justify-between text-[11px]">
-            <span className="font-sans text-slate-400">Total Items</span>
-            <strong className="text-slate-300">{totalItemsCount.toLocaleString()}</strong>
+        {/* Sidebar Footer: Dalamud Relay Button + Storage Summary Card */}
+        <div className="mt-auto px-3 pb-1 space-y-2 shrink-0">
+          {onOpenLiveRelay && (
+            <button
+              id="live-relay-trigger-btn"
+              type="button"
+              onClick={onOpenLiveRelay}
+              className={`w-full group relative flex flex-col gap-1.5 px-3 py-2.5 text-xs font-semibold rounded-xl border transition-all cursor-pointer shadow-sm text-left ${
+                isRelayConnected
+                  ? 'bg-emerald-950/70 hover:bg-emerald-900/80 border-emerald-500/60 text-emerald-300 shadow-[0_0_15px_rgba(16,185,129,0.25)] ring-1 ring-emerald-500/35'
+                  : 'bg-gradient-to-r from-amber-950/75 via-[#0B101B]/95 to-amber-950/55 hover:from-amber-900/85 hover:to-amber-950/75 border-amber-400/70 hover:border-amber-300 text-amber-200 shadow-[0_0_14px_rgba(251,191,36,0.22)] ring-1 ring-amber-400/40'
+              }`}
+              title={
+                isPluginOutdated
+                  ? `Dalamud plugin v${connectedPluginVersion} is older than Eorzea Loot Ledger. Click to update your plugin.`
+                  : isRelayConnected
+                  ? 'Dalamud Live Relay: Connected & streaming live from FFXIV.'
+                  : 'Dalamud Live Relay: Game offline / waiting for FFXIV connection.'
+              }
+            >
+              <div className="w-full flex items-center justify-between gap-2">
+                <span className="flex items-center gap-2 min-w-0">
+                  <span className="relative flex h-2 w-2 shrink-0">
+                    {isRelayConnected ? (
+                      <>
+                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                        <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-400 shadow-[0_0_6px_#34d399]"></span>
+                      </>
+                    ) : (
+                      <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-400 shadow-[0_0_6px_#fbbf24]"></span>
+                    )}
+                  </span>
+                  <span className="font-bold text-[11.5px] text-slate-100 group-hover:text-white transition-colors truncate">
+                    Dalamud Relay
+                  </span>
+                </span>
+
+                <span className="flex items-center gap-1 shrink-0">
+                  <span
+                    className={`text-[10px] px-1.5 py-0.5 rounded font-mono font-semibold tracking-tight whitespace-nowrap ${
+                      isRelayConnected
+                        ? 'bg-emerald-500/30 text-emerald-200 border border-emerald-500/40'
+                        : 'bg-amber-400/20 text-amber-200 border border-amber-400/60'
+                    }`}
+                  >
+                    {isRelayConnected ? 'Connected' : 'Offline'}
+                  </span>
+                  <ChevronRight className="w-3 h-3 opacity-60 group-hover:translate-x-0.5 group-hover:opacity-100 transition-all text-current shrink-0" />
+                </span>
+              </div>
+
+              {isPluginOutdated && (
+                <span
+                  id="header-plugin-update-badge"
+                  className="w-full text-center text-[10px] px-1.5 py-0.5 rounded font-semibold bg-amber-500/25 text-amber-200 border border-amber-400/60 shadow-[0_0_8px_rgba(251,191,36,0.25)]"
+                >
+                  Plugin Update Available
+                </span>
+              )}
+            </button>
+          )}
+
+          {/* Storage Summary Footer Card */}
+          <div className="w-full p-3 rounded-xl border border-cyan-950/60 bg-[#0B101B]/80 space-y-1.5 text-xs font-mono tabular-nums">
+            <div className="flex items-center justify-between text-[11px]">
+              <span className="font-sans text-slate-400">Tracked Slots</span>
+              <strong className="text-slate-100">{inventory.length}</strong>
+            </div>
+            <div className="flex items-center justify-between text-[11px]">
+              <span className="font-sans text-slate-400">Total Items</span>
+              <strong className="text-slate-300">{totalItemsCount.toLocaleString()}</strong>
+            </div>
           </div>
         </div>
       </aside>
@@ -880,6 +1008,28 @@ const SideNavComponent: React.FC<SideNavProps> = ({
             </button>
           );
         })}
+
+        {onOpenLiveRelay && (
+          <button
+            type="button"
+            onClick={onOpenLiveRelay}
+            className={`ml-auto flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+              isRelayConnected
+                ? 'bg-emerald-950/70 border-emerald-500/60 text-emerald-300'
+                : 'bg-amber-950/70 border-amber-400/70 text-amber-200'
+            }`}
+          >
+            <span
+              className={`w-2 h-2 rounded-full ${
+                isRelayConnected ? 'bg-emerald-400' : 'bg-amber-400'
+              }`}
+            />
+            <span>Dalamud Relay</span>
+            <span className="text-[10px] font-mono opacity-90">
+              {isRelayConnected ? 'Connected' : 'Offline'}
+            </span>
+          </button>
+        )}
       </div>
     </>
   );

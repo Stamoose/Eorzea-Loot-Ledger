@@ -1,7 +1,7 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { Radio, UserCheck, Sparkles, X } from 'lucide-react';
 import { Header } from './components/Header';
-import { SideNav } from './components/SideNav';
+import { SideNav, AppTabId } from './components/SideNav';
 import { InventoryView } from './components/InventoryView';
 import { LodestoneSyncModal } from './components/LodestoneSyncModal';
 import { ItemUtilityModal } from './components/ItemUtilityModal';
@@ -9,8 +9,23 @@ import { RelicAndQuestPlanner } from './components/RelicAndQuestPlanner';
 import { RaidGearTracker } from './components/RaidGearTracker';
 import { EncyclopediaView } from './components/EncyclopediaView';
 import { CompendiumView } from './components/CompendiumView';
+import { FieldOperationsView } from './components/FieldOperationsView';
+import { GoldSaucerView } from './components/GoldSaucerView';
+import {
+  FieldActionDetailModal,
+  InspectedFieldActionTarget,
+} from './components/FieldActionDetailModal';
+import { ExpansionName } from './data/relicSeriesData';
+import { QuestTrackerView } from './components/QuestTrackerView';
+import { QuestDetailsModal } from './components/QuestDetailsModal';
 import { StorageAnalytics } from './components/StorageAnalytics';
 import { GlamourView } from './components/GlamourView';
+import { TitlesAndAchievementsView } from './components/TitlesAndAchievementsView';
+import {
+  TitleAchievementDetailModal,
+  InspectedHonorTarget,
+  normalizeQuestLookupName,
+} from './components/TitleAchievementDetailModal';
 import { CharacterGearView } from './components/CharacterGearView';
 import { LiveRelayModal } from './components/LiveRelayModal';
 import { LootToastContainer } from './components/LootToastContainer';
@@ -63,6 +78,8 @@ import {
   isSlotMissingCanonicalLevelItem,
   isSuspectPoisonedIlvl400,
 } from './services/ffxivApiService';
+import { getNpcSellPrice } from './utils/itemClassificationHelper';
+export { getNpcSellPrice };
 import {
   saveInventoryToStorage,
   loadInventoryFromStorage,
@@ -81,16 +98,32 @@ import {
   NEW_LOOT_DURATION_MS,
 } from './services/storageService';
 import { apiFetch, getApiUrl } from './services/apiConfig';
-import { UniversalisPriceEntry, getEffectiveMarketPrice } from './services/universalisService';
+import { MarketPriceScope, UniversalisPriceEntry, getEffectiveMarketPriceInfo, resolveValidWorldName } from './services/universalisService';
 import { formatJobName, resolveJobRole } from './utils/jobHelper';
 import { applyVisualBagSortToInventorySlots } from './utils/ffxivBagSorter';
-import { classifyFFXIVItem, isExplicitlyNonUniqueItem, shouldShowItemLevel } from './utils/itemClassificationHelper';
+import { classifyFFXIVItem, isExplicitlyNonUniqueItem, isVendorUnsellableItem, shouldShowItemLevel } from './utils/itemClassificationHelper';
 import {
   SyncedCurrencyBalances,
   loadSyncedCurrencies,
   saveSyncedCurrencies,
   extractCurrenciesFromRelayPayload,
 } from './utils/currencyTracker';
+import {
+  SyncedQuestState,
+  extractCompletedQuestIdsFromPayload,
+  getQuestCharacterKey,
+  loadSyncedQuestState,
+  saveSyncedQuestState,
+} from './utils/completionistProgressManager';
+import { QUEST_CATALOG, QuestCatalogEntry } from './data/questCatalogData';
+import {
+  FFXIVTitle,
+  fetchMasterTitleCatalog,
+  getTitleCharacterProfileKey,
+  loadCachedTitleCatalog,
+  loadTitleUserTrackingState,
+  resolveVerifiedEquippedTitle,
+} from './services/titleService';
 
 const DEFAULT_CHARACTER: LodestoneCharacter = {
   id: '',
@@ -141,7 +174,9 @@ function haveSameSlotItemMeta(a: InventorySlot, b: InventorySlot): boolean {
     (itemA.equipLevel || 0) === (itemB.equipLevel || 0) &&
     Boolean(itemA.utility?.isUntradable) === Boolean(itemB.utility?.isUntradable) &&
     (itemA.utility?.marketBoard?.isTradable !== false) === (itemB.utility?.marketBoard?.isTradable !== false) &&
-    (itemA.utility?.marketBoard?.marketEstimateGil || 0) === (itemB.utility?.marketBoard?.marketEstimateGil || 0)
+    (itemA.utility?.marketBoard?.marketEstimateGil || 0) === (itemB.utility?.marketBoard?.marketEstimateGil || 0) &&
+    (itemA.utility?.marketBoard?.marketWorldName || '') === (itemB.utility?.marketBoard?.marketWorldName || '') &&
+    getNpcSellPrice(itemA) === getNpcSellPrice(itemB)
   );
 }
 
@@ -228,13 +263,26 @@ function computeSnapshotPayloadFingerprint(payloadData: any): string {
   const rawUnlockIds = payloadData.unlockedItemIds || payloadData.UnlockedItemIds;
   const rawMountIds = payloadData.unlockedMountIds || payloadData.unlockedMounts || payloadData.UnlockedMounts;
   const rawTitleIds = payloadData.unlockedTitleIds || payloadData.UnlockedTitleIds || payloadData.data?.unlockedTitleIds;
+  const rawAchievementIds =
+    payloadData.unlockedAchievementIds ||
+    payloadData.UnlockedAchievementIds ||
+    payloadData.achievementIds ||
+    payloadData.AchievementIds ||
+    payloadData.data?.unlockedAchievementIds ||
+    payloadData.data?.achievementIds;
   const rawActiveTitleId = payloadData.activeTitleId ?? payloadData.ActiveTitleId ?? payloadData.data?.activeTitleId ?? '';
+  const { questIds: rawQuestIds } = extractCompletedQuestIdsFromPayload(payloadData);
+  let questHash = 0;
+  for (let i = 0; i < rawQuestIds.length; i++) {
+    questHash = (Math.imul(questHash ^ rawQuestIds[i], 16777619)) >>> 0;
+  }
   const unlockCount =
     (Array.isArray(rawUnlockIds) ? rawUnlockIds.length : 0) +
     (Array.isArray(rawMountIds) ? rawMountIds.length : 0) +
-    (Array.isArray(rawTitleIds) ? rawTitleIds.length : 0);
+    (Array.isArray(rawTitleIds) ? rawTitleIds.length : 0) +
+    (Array.isArray(rawAchievementIds) ? rawAchievementIds.length : 0);
 
-  return `${items.length}:${eqCount}:${unlockCount}:${rawActiveTitleId}:${h1.toString(16)}:${h2.toString(16)}`;
+  return `${items.length}:${eqCount}:${unlockCount}:${rawActiveTitleId}:${rawQuestIds.length}:${questHash.toString(16)}:${h1.toString(16)}:${h2.toString(16)}`;
 }
 
 function areEquippedGearMapsEquivalent(
@@ -268,9 +316,7 @@ export default function App() {
   const isDarkMode = true;
 
   // Active Navigation Tab & Selected Inventory Container
-  const [activeTab, setActiveTab] = useState<
-    'inventory' | 'gear' | 'relic_planner' | 'raid_gear' | 'encyclopedia' | 'compendium' | 'glamour' | 'analytics'
-  >('inventory');
+  const [activeTab, setActiveTab] = useState<AppTabId>('inventory');
   const [syncedCurrencies, setSyncedCurrencies] = useState<SyncedCurrencyBalances>(() =>
     loadSyncedCurrencies()
   );
@@ -310,7 +356,14 @@ export default function App() {
             unlockedTitleIds: Array.isArray(parsed.unlockedTitleIds)
               ? parsed.unlockedTitleIds.map(Number).filter((n: number) => Number.isFinite(n) && n > 0)
               : [],
+            unlockedAchievementIds: Array.isArray(parsed.unlockedAchievementIds)
+              ? parsed.unlockedAchievementIds.map(Number).filter((n: number) => Number.isFinite(n) && n > 0)
+              : [],
             activeTitleId: typeof parsed.activeTitleId === 'number' ? parsed.activeTitleId : undefined,
+            completedQuestIds: Array.isArray(parsed.completedQuestIds)
+              ? parsed.completedQuestIds.map(Number).filter((n: number) => Number.isFinite(n) && n > 0)
+              : undefined,
+            questSyncedAt: typeof parsed.questSyncedAt === 'number' ? parsed.questSyncedAt : undefined,
             characterName: typeof parsed.characterName === 'string' ? parsed.characterName : undefined,
             world: typeof parsed.world === 'string' ? parsed.world : undefined,
             updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : undefined,
@@ -318,7 +371,13 @@ export default function App() {
         }
       }
     } catch {}
-    return { unlockedItemIds: [], unlockedItemNames: [], unlockedMountIds: [], unlockedTitleIds: [] };
+    return {
+      unlockedItemIds: [],
+      unlockedItemNames: [],
+      unlockedMountIds: [],
+      unlockedTitleIds: [],
+      unlockedAchievementIds: [],
+    };
   });
 
   const applyIncomingUnlockSnapshot = useCallback((payloadData: any) => {
@@ -341,10 +400,19 @@ export default function App() {
       payloadData.unlockedTitleIds ||
       payloadData.UnlockedTitleIds ||
       payloadData.data?.unlockedTitleIds;
+    const rawAchievementIds =
+      payloadData.unlockedAchievementIds ||
+      payloadData.UnlockedAchievementIds ||
+      payloadData.achievementIds ||
+      payloadData.AchievementIds ||
+      payloadData.data?.unlockedAchievementIds ||
+      payloadData.data?.achievementIds;
     const rawActiveTitleId =
       payloadData.activeTitleId ??
       payloadData.ActiveTitleId ??
       payloadData.data?.activeTitleId;
+    const { questIds: incomingQuestIds, hasQuestPayload } =
+      extractCompletedQuestIdsFromPayload(payloadData);
 
     const hasIncomingActiveTitle =
       rawActiveTitleId !== undefined &&
@@ -357,7 +425,9 @@ export default function App() {
       !Array.isArray(rawNames) &&
       !Array.isArray(rawMountIds) &&
       !Array.isArray(rawTitleIds) &&
-      !hasIncomingActiveTitle
+      !Array.isArray(rawAchievementIds) &&
+      !hasIncomingActiveTitle &&
+      !hasQuestPayload
     ) {
       return;
     }
@@ -374,6 +444,9 @@ export default function App() {
     const incomingTitleIds = Array.isArray(rawTitleIds)
       ? Array.from(new Set(rawTitleIds.map((id: any) => Number(id)).filter((id: number) => Number.isFinite(id) && id > 0)))
       : [];
+    const incomingAchievementIds = Array.isArray(rawAchievementIds)
+      ? Array.from(new Set(rawAchievementIds.map((id: any) => Number(id)).filter((id: number) => Number.isFinite(id) && id > 0)))
+      : [];
     const incomingActiveTitleId = hasIncomingActiveTitle ? Math.floor(Number(rawActiveTitleId)) : undefined;
 
     if (
@@ -381,17 +454,45 @@ export default function App() {
       incomingNames.length === 0 &&
       incomingMountIds.length === 0 &&
       incomingTitleIds.length === 0 &&
-      incomingActiveTitleId === undefined
+      incomingAchievementIds.length === 0 &&
+      incomingActiveTitleId === undefined &&
+      !hasQuestPayload
     ) {
       return;
     }
 
-    const charName = typeof (payloadData.character || payloadData.Character) === 'string'
-      ? String(payloadData.character || payloadData.Character).trim()
+    const charName = typeof (payloadData.character || payloadData.Character || payloadData.playerName || payloadData.PlayerName) === 'string'
+      ? String(payloadData.character || payloadData.Character || payloadData.playerName || payloadData.PlayerName).trim()
       : undefined;
-    const worldName = typeof (payloadData.world || payloadData.World) === 'string'
-      ? String(payloadData.world || payloadData.World).trim()
+    const worldName = typeof (payloadData.world || payloadData.World || payloadData.server || payloadData.Server) === 'string'
+      ? String(payloadData.world || payloadData.World || payloadData.server || payloadData.Server).trim()
       : undefined;
+
+    if (hasQuestPayload) {
+      const targetName = charName || characterRef.current?.name;
+      const targetWorld = worldName || characterRef.current?.server;
+      const targetKey = getQuestCharacterKey(targetName, targetWorld);
+      const existingStored = loadSyncedQuestState(targetName, targetWorld);
+      const questsChanged =
+        existingStored.updatedAt === 0 ||
+        existingStored.completedQuestIds.length !== incomingQuestIds.length ||
+        existingStored.completedQuestIds.some((id, idx) => incomingQuestIds[idx] !== id);
+
+      if (questsChanged) {
+        const nextQuestState: SyncedQuestState = {
+          characterKey: targetKey,
+          completedQuestIds: incomingQuestIds,
+          updatedAt: Date.now(),
+          characterName: targetName || undefined,
+          world: targetWorld || undefined,
+        };
+        saveSyncedQuestState(nextQuestState);
+        const activeKey = getQuestCharacterKey(characterRef.current?.name, characterRef.current?.server);
+        if (targetKey === activeKey || activeKey === 'default') {
+          setSyncedQuestState(nextQuestState);
+        }
+      }
+    }
 
     setSyncedUnlocks((prev) => {
       const sameChar =
@@ -411,22 +512,46 @@ export default function App() {
       const nextTitleIds = sameChar
         ? Array.from(new Set([...prevTitleIds, ...incomingTitleIds])).sort((a, b) => a - b)
         : incomingTitleIds.sort((a, b) => a - b);
+      const prevAchievementIds = prev.unlockedAchievementIds || [];
+      const nextAchievementIds = sameChar
+        ? Array.from(new Set([...prevAchievementIds, ...incomingAchievementIds])).sort((a, b) => a - b)
+        : incomingAchievementIds.sort((a, b) => a - b);
       const nextActiveTitleId =
         incomingActiveTitleId !== undefined
           ? incomingActiveTitleId
           : sameChar
           ? prev.activeTitleId
           : undefined;
+      const prevQuestIds = prev.completedQuestIds || [];
+      const nextQuestIds = hasQuestPayload
+        ? incomingQuestIds
+        : sameChar
+        ? prevQuestIds
+        : [];
+      const questsEqual =
+        nextQuestIds.length === prevQuestIds.length &&
+        nextQuestIds.every((id, idx) => prevQuestIds[idx] === id);
+      const nextQuestSyncedAt = hasQuestPayload
+        ? questsEqual && prev.questSyncedAt
+          ? prev.questSyncedAt
+          : Date.now()
+        : sameChar
+        ? prev.questSyncedAt
+        : undefined;
 
       if (
         nextIds.length === prev.unlockedItemIds.length &&
         nextNames.length === prev.unlockedItemNames.length &&
         nextMountIds.length === prevMountIds.length &&
         nextTitleIds.length === prevTitleIds.length &&
+        nextAchievementIds.length === prevAchievementIds.length &&
         nextActiveTitleId === prev.activeTitleId &&
+        questsEqual &&
+        (!hasQuestPayload || Boolean(prev.questSyncedAt)) &&
         nextIds.every((id, idx) => prev.unlockedItemIds[idx] === id) &&
         nextMountIds.every((id, idx) => prevMountIds[idx] === id) &&
-        nextTitleIds.every((id, idx) => prevTitleIds[idx] === id)
+        nextTitleIds.every((id, idx) => prevTitleIds[idx] === id) &&
+        nextAchievementIds.every((id, idx) => prevAchievementIds[idx] === id)
       ) {
         return prev;
       }
@@ -436,7 +561,10 @@ export default function App() {
         unlockedItemNames: nextNames,
         unlockedMountIds: nextMountIds,
         unlockedTitleIds: nextTitleIds,
+        unlockedAchievementIds: nextAchievementIds,
         activeTitleId: nextActiveTitleId,
+        completedQuestIds: nextQuestIds,
+        questSyncedAt: nextQuestSyncedAt,
         characterName: charName || prev.characterName,
         world: worldName || prev.world,
         updatedAt: Date.now(),
@@ -505,6 +633,94 @@ export default function App() {
     }
     return DEFAULT_CHARACTER;
   });
+
+  // Per-character Dalamud-synced quest bitmask state (strictly read-only, persisted per character)
+  const [syncedQuestState, setSyncedQuestState] = useState<SyncedQuestState>(() =>
+    loadSyncedQuestState(character.name, character.server)
+  );
+
+  useEffect(() => {
+    setSyncedQuestState(loadSyncedQuestState(character.name, character.server));
+  }, [character.name, character.server]);
+
+  const handleToggleQuestCompleted = useCallback((questId: number) => {
+    setSyncedQuestState((prev) => {
+      const exists = prev.completedQuestIds.includes(questId);
+      const nextIds = exists
+        ? prev.completedQuestIds.filter((id) => id !== questId)
+        : [...prev.completedQuestIds, questId].sort((a, b) => a - b);
+      const nextState: SyncedQuestState = {
+        ...prev,
+        completedQuestIds: nextIds,
+        updatedAt: Date.now(),
+      };
+      saveSyncedQuestState(nextState);
+      return nextState;
+    });
+  }, []);
+
+  // Title catalog preload & derived equipped title for Header
+  const [titleCatalog, setTitleCatalog] = useState<FFXIVTitle[]>(
+    () => loadCachedTitleCatalog()?.titles || []
+  );
+
+  useEffect(() => {
+    if (titleCatalog.length > 0) return;
+    let cancelled = false;
+    fetchMasterTitleCatalog()
+      .then((res) => {
+        if (!cancelled && res.titles.length > 0) {
+          setTitleCatalog(res.titles);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [titleCatalog.length]);
+
+  const titleProfileKey = useMemo(() => getTitleCharacterProfileKey(character), [character]);
+
+  const headerEquippedTitle = useMemo(() => {
+    const userState = loadTitleUserTrackingState(titleProfileKey);
+    const { matchedTitle } = resolveVerifiedEquippedTitle({
+      syncedActiveTitleId: syncedUnlocks.activeTitleId,
+      characterActiveTitleId: character.activeTitleId,
+      characterTitle: character.title,
+      ffxivCollectActiveTitleId: userState.ffxivCollectActiveTitleId,
+      ffxivCollectActiveTitleName: userState.ffxivCollectActiveTitleName,
+      freeCompany: character.freeCompany,
+      companyTag: character.companyTag,
+      titles: titleCatalog,
+    });
+
+    const fcLower = (character.freeCompany || '').trim().toLowerCase();
+    const tagLower = (character.companyTag || '').trim().toLowerCase();
+    const fallbackCandidates = [character.title, userState.ffxivCollectActiveTitleName]
+      .map((c) => (c || '').trim())
+      .filter((c) => {
+        if (!c) return false;
+        const lower = c.toLowerCase();
+        return (!fcLower || lower !== fcLower) && (!tagLower || lower !== tagLower);
+      });
+
+    const explicitNoTitle =
+      syncedUnlocks.activeTitleId === 0 ||
+      (syncedUnlocks.activeTitleId === undefined && character.activeTitleId === 0);
+
+    return (
+      matchedTitle?.name ||
+      (!explicitNoTitle ? fallbackCandidates[0] || '' : '')
+    );
+  }, [
+    titleProfileKey,
+    syncedUnlocks.activeTitleId,
+    character.activeTitleId,
+    character.title,
+    character.freeCompany,
+    character.companyTag,
+    titleCatalog,
+  ]);
 
   // Track which storage locations have already established a baseline in this open app session
   // so items looted BEFORE opening the app are never falsely marked as "New!"
@@ -764,6 +980,62 @@ export default function App() {
     item: FFXIVItem;
     slot: InventorySlot | null;
   } | null>(null);
+
+  // Selected quest for Quest Details Modal (mounted at App root level)
+  const [selectedQuestDetails, setSelectedQuestDetails] = useState<QuestCatalogEntry | null>(null);
+
+  const questByIdMap = useMemo(
+    () => new Map<number, QuestCatalogEntry>(QUEST_CATALOG.map((q) => [q.id, q])),
+    []
+  );
+
+  const questByNormalizedNameMap = useMemo(() => {
+    const map = new Map<string, QuestCatalogEntry[]>();
+    for (const q of QUEST_CATALOG) {
+      const key = normalizeQuestLookupName(q.name);
+      if (!key) continue;
+      const existing = map.get(key);
+      if (existing) {
+        existing.push(q);
+      } else {
+        map.set(key, [q]);
+      }
+    }
+    return map;
+  }, []);
+
+  const [inspectedHonor, setInspectedHonor] = useState<InspectedHonorTarget | null>(null);
+  const [honorStarSyncNonce, setHonorStarSyncNonce] = useState<number>(0);
+  const [externalTitleJumpRequest, setExternalTitleJumpRequest] = useState<{
+    query: string;
+    nonce: number;
+  } | null>(null);
+  const [inspectedFieldAction, setInspectedFieldAction] =
+    useState<InspectedFieldActionTarget | null>(null);
+  const [externalRelicJumpRequest, setExternalRelicJumpRequest] = useState<{
+    seriesId: string;
+    expansion: ExpansionName;
+    nonce: number;
+  } | null>(null);
+
+  const completedQuestSet = useMemo(
+    () => new Set<number>(syncedQuestState.completedQuestIds || []),
+    [syncedQuestState.completedQuestIds]
+  );
+
+  // Active Market Board price scope shared between InventoryView and ItemUtilityModal
+  const [marketScope, setMarketScope] = useState<MarketPriceScope>(() => {
+    try {
+      const saved = typeof window !== 'undefined' ? window.localStorage.getItem('ffxiv_market_scope_v1') : null;
+      return saved === 'home' ? 'home' : 'all_na';
+    } catch {
+      return 'all_na';
+    }
+  });
+
+  useEffect(() => {
+    safeSetItem('ffxiv_market_scope_v1', marketScope);
+  }, [marketScope]);
 
   // Enforce dark theme and purge legacy test items
   useEffect(() => {
@@ -3409,17 +3681,24 @@ export default function App() {
           if (!entry) return slot;
 
           const nextIsTradable = entry.isTradable;
-          const nextGil = nextIsTradable
-            ? getEffectiveMarketPrice(entry, slot.isHQ, character.server || '')
-            : 0;
+          const priceInfo = nextIsTradable
+            ? getEffectiveMarketPriceInfo(entry, slot.isHQ, character.server || '')
+            : { price: 0, worldName: null, isHomeWorld: false };
+          const nextGil = priceInfo.price;
+          const nextWorld =
+            nextIsTradable && nextGil > 0
+              ? resolveValidWorldName(priceInfo.worldName) || undefined
+              : undefined;
           const existingMb = slot.item.utility?.marketBoard;
           const prevGil = existingMb?.marketEstimateGil || 0;
+          const prevWorld = existingMb?.marketWorldName || '';
           const prevTradable = existingMb?.isTradable !== false;
           const prevLive = Boolean(existingMb?.isLiveUniversalis);
           const nextLive = nextIsTradable && nextGil > 0;
 
           if (
             prevGil === nextGil &&
+            prevWorld === (nextWorld || '') &&
             prevTradable === nextIsTradable &&
             prevLive === nextLive
           ) {
@@ -3438,6 +3717,7 @@ export default function App() {
                   ...existingMb,
                   isTradable: nextIsTradable,
                   marketEstimateGil: nextGil,
+                  marketWorldName: nextWorld,
                   isLiveUniversalis: nextLive,
                 },
               },
@@ -3449,6 +3729,56 @@ export default function App() {
     },
     [character.server]
   );
+
+  const handleApplyNpcSellPrices = useCallback((npcPricesByItemId: Record<number, number>) => {
+    if (!npcPricesByItemId || Object.keys(npcPricesByItemId).length === 0) return;
+    setInventory((prev) => {
+      let changed = false;
+      const next = prev.map((slot) => {
+        const itemId = slot.itemId || slot.item.id;
+        const fetchedVendor = npcPricesByItemId[itemId];
+        if (
+          typeof fetchedVendor !== 'number' ||
+          !Number.isFinite(fetchedVendor) ||
+          fetchedVendor <= 0
+        ) {
+          return slot;
+        }
+        const isUnsellable = isVendorUnsellableItem(
+          slot.item.name,
+          slot.item.category,
+          undefined,
+          undefined,
+          Boolean(slot.item.utility?.isUntradable) ||
+            slot.item.utility?.marketBoard?.isTradable === false,
+          slot.item.description
+        );
+        if (isUnsellable) return slot;
+
+        const roundedVendor = Math.round(fetchedVendor);
+        const existingMb = slot.item.utility?.marketBoard;
+        const prevVendor = existingMb?.vendorSellPrice || 0;
+        if (prevVendor === roundedVendor) return slot;
+
+        changed = true;
+        return {
+          ...slot,
+          item: {
+            ...slot.item,
+            utility: {
+              ...slot.item.utility,
+              marketBoard: {
+                isTradable: existingMb?.isTradable !== false && !slot.item.utility?.isUntradable,
+                ...existingMb,
+                vendorSellPrice: roundedVendor,
+              },
+            },
+          },
+        };
+      });
+      return changed ? next : prev;
+    });
+  }, []);
 
   const handleEnrichAndFixAll = useCallback(() => {
     enrichInventoryItems(inventoryRef.current, (updated) => {
@@ -3506,15 +3836,12 @@ export default function App() {
       {/* Unified Static Application Header, Character Status & Window Controls */}
       <Header
         character={character}
+        equippedTitle={headerEquippedTitle}
+        onNavigateToTitles={() => setActiveTab('titles')}
         onOpenSyncModal={() => setIsSyncModalOpen(true)}
-        onOpenLiveRelay={handleOpenLiveRelay}
         onOpenItemLookup={() => setIsItemLookupOpen(true)}
-        relayStatus={relayStatus}
-        isGameRunning={isGameRunning}
         releaseInfo={releaseInfo}
         onOpenUpdateModal={handleOpenUpdateModal}
-        isPluginOutdated={isPluginOutdated}
-        connectedPluginVersion={connectedPluginVersion}
       />
 
       {/* Left Sidebar Navigation + Fluid Main Workspace */}
@@ -3527,6 +3854,11 @@ export default function App() {
           onSelectLocation={setSelectedLocation}
           onQuickJumpSlot={handleQuickJumpSlot}
           onSelectItem={handleSelectInspectItem}
+          onOpenLiveRelay={handleOpenLiveRelay}
+          relayStatus={relayStatus}
+          isGameRunning={isGameRunning}
+          isPluginOutdated={isPluginOutdated}
+          connectedPluginVersion={connectedPluginVersion}
         />
 
         {/* Main Container Body (strictly right of SideNav; backgrounds center within this pane) */}
@@ -3627,11 +3959,13 @@ export default function App() {
                   <CharacterGearView
                     character={character}
                     inventory={inventory}
+                    equippedTitle={headerEquippedTitle}
                     isDarkMode={isDarkMode}
                     isActive={activeTab === 'gear'}
                     onUpdateCharacter={setCharacter}
                     onSelectItem={handleSelectInspectItem}
                     onNavigateToTab={(tab) => setActiveTab(tab)}
+                    onNavigateToTitles={() => setActiveTab('titles')}
                     onOpenLodestoneSyncModal={() => setIsSyncModalOpen(true)}
                   />
                 </div>
@@ -3657,6 +3991,9 @@ export default function App() {
                         onPasteClipboard={handlePasteFromClipboardStable}
                         onImportRawText={handleImportRawInventoryStable}
                         onApplyMarketPrices={handleApplyMarketPrices}
+                        onApplyNpcSellPrices={handleApplyNpcSellPrices}
+                        marketScope={marketScope}
+                        onMarketScopeChange={setMarketScope}
                         worldName={character.server || ''}
                         relayStatus={relayStatus}
                         isDarkMode={isDarkMode}
@@ -3667,6 +4004,7 @@ export default function App() {
                       <RelicAndQuestPlanner
                         inventory={inventory}
                         onSelectItem={(item, slot) => setSelectedInspectItem({ item, slot: slot || null })}
+                        externalTargetSeriesRequest={externalRelicJumpRequest}
                         isDarkMode={isDarkMode}
                       />
                     )}
@@ -3701,12 +4039,68 @@ export default function App() {
                       />
                     )}
 
+                    {activeTab === 'field_ops' && (
+                      <FieldOperationsView
+                        inventory={inventory}
+                        character={character}
+                        syncedUnlocks={syncedUnlocks}
+                        syncedQuestState={syncedQuestState}
+                        onSelectItem={(item, slot) => setSelectedInspectItem({ item, slot: slot || null })}
+                        onInspectAction={(target) => setInspectedFieldAction(target)}
+                        onJumpToRelicSeries={(seriesId, expansion) => {
+                          setExternalRelicJumpRequest({ seriesId, expansion, nonce: Date.now() });
+                          setActiveTab('relic_planner');
+                        }}
+                        isDarkMode={isDarkMode}
+                      />
+                    )}
+
+                    {activeTab === 'gold_saucer' && (
+                      <GoldSaucerView
+                        inventory={inventory}
+                        character={character}
+                        syncedUnlocks={syncedUnlocks}
+                        syncedQuestState={syncedQuestState}
+                        syncedCurrencies={syncedCurrencies}
+                        onSelectItem={(item, slot) => setSelectedInspectItem({ item, slot: slot || null })}
+                        isDarkMode={isDarkMode}
+                      />
+                    )}
+
+                    {activeTab === 'quests' && (
+                      <QuestTrackerView
+                        inventory={inventory}
+                        syncedQuestState={syncedQuestState}
+                        onSelectItem={(item, slot) => setSelectedInspectItem({ item, slot: slot || null })}
+                        onSelectQuest={(quest) => setSelectedQuestDetails(quest)}
+                        onToggleQuestCompleted={handleToggleQuestCompleted}
+                        isDarkMode={isDarkMode}
+                      />
+                    )}
+
                     {activeTab === 'glamour' && (
                       <GlamourView
                         inventory={inventory}
                         onSelectItem={(item, slot) => setSelectedInspectItem({ item, slot })}
                         onUpdateInventorySlot={handleUpdateInventorySlot}
                         onUploadJsonPayload={handleUploadJsonPayload}
+                        isDarkMode={isDarkMode}
+                      />
+                    )}
+
+                    {activeTab === 'titles' && (
+                      <TitlesAndAchievementsView
+                        inventory={inventory}
+                        character={character}
+                        syncedUnlocks={syncedUnlocks}
+                        onSelectItem={(item, slot) => setSelectedInspectItem({ item, slot: slot || null })}
+                        onInspectTitle={(title) => setInspectedHonor({ kind: 'title', title })}
+                        onInspectAchievement={(achievement) =>
+                          setInspectedHonor({ kind: 'achievement', achievement })
+                        }
+                        externalJumpToTitleRequest={externalTitleJumpRequest}
+                        starSyncNonce={honorStarSyncNonce}
+                        onStarChanged={() => setHonorStarSyncNonce((n) => n + 1)}
                         isDarkMode={isDarkMode}
                       />
                     )}
@@ -3755,15 +4149,70 @@ export default function App() {
         onUploadJsonPayload={handleUploadJsonPayload}
       />
 
+      {/* Title & Achievement Inspection Modal */}
+      {inspectedHonor && (
+        <TitleAchievementDetailModal
+          key={`${inspectedHonor.kind}:${inspectedHonor.kind === 'title' ? inspectedHonor.title.id : inspectedHonor.achievement.id}`}
+          target={inspectedHonor}
+          character={character}
+          syncedUnlocks={syncedUnlocks}
+          inventory={inventory}
+          questByNormalizedNameMap={questByNormalizedNameMap}
+          completedQuestSet={completedQuestSet}
+          starSyncNonce={honorStarSyncNonce}
+          onStarChanged={() => setHonorStarSyncNonce((n) => n + 1)}
+          onClose={() => setInspectedHonor(null)}
+          onInspectTarget={(next) => setInspectedHonor(next)}
+          onSelectQuest={(quest) => setSelectedQuestDetails(quest)}
+          onSelectItem={(item, slot) => setSelectedInspectItem({ item, slot: slot || null })}
+          onJumpToTitle={(titleName) =>
+            setExternalTitleJumpRequest({ query: titleName, nonce: Date.now() })
+          }
+          isDarkMode={isDarkMode}
+        />
+      )}
+
+      {/* Quest Details Modal */}
+      {selectedQuestDetails && (
+        <QuestDetailsModal
+          key={selectedQuestDetails.id}
+          quest={selectedQuestDetails}
+          isCompleted={completedQuestSet.has(selectedQuestDetails.id)}
+          completedQuestSet={completedQuestSet}
+          questByIdMap={questByIdMap}
+          inventory={inventory}
+          isDarkMode={isDarkMode}
+          onClose={() => setSelectedQuestDetails(null)}
+          onSelectQuest={(q) => setSelectedQuestDetails(q)}
+          onSelectItem={(item, slot) => setSelectedInspectItem({ item, slot: slot || null })}
+        />
+      )}
+
+      {/* Field Operation Lost / Logos Action Detail Modal */}
+      {inspectedFieldAction && (
+        <FieldActionDetailModal
+          key={`${inspectedFieldAction.kind}:${inspectedFieldAction.action.id}`}
+          target={inspectedFieldAction}
+          inventory={inventory}
+          onClose={() => setInspectedFieldAction(null)}
+          onSelectItem={(item, slot) => setSelectedInspectItem({ item, slot: slot || null })}
+          isDarkMode={isDarkMode}
+        />
+      )}
+
       {/* Deep Item Utility Inspector Modal */}
       {selectedInspectItem && (
         <ItemUtilityModal
+          key={`${selectedInspectItem.slot?.id || ''}:${selectedInspectItem.item.id || ''}:${selectedInspectItem.item.name}`}
           isOpen={!!selectedInspectItem}
           onClose={() => setSelectedInspectItem(null)}
           item={selectedInspectItem.item}
           inventorySlot={selectedInspectItem.slot}
+          inventory={inventory}
           onUpdateInventorySlot={handleUpdateInventorySlot}
           currentWorld={character.server}
+          currentDataCenter={character.datacenter}
+          marketScope={marketScope}
           isDarkMode={isDarkMode}
         />
       )}

@@ -14,8 +14,9 @@ import {
 import { InventorySlot, FFXIVItem, StorageLocation } from '../types/ffxiv';
 import { FFXIVItemIcon } from './FFXIVItemIcon';
 import { ItemHoverTooltip } from './ItemHoverTooltip';
-import { useViewDensity } from '../contexts/ViewDensityContext';
+import { useCardGridViewMode } from '../contexts/ViewDensityContext';
 import { ViewDensitySwitcher } from './ViewDensitySwitcher';
+import { ThemedSelect } from './ThemedSelect';
 import {
   isArmoireStorable,
   isEquippableGear,
@@ -147,7 +148,7 @@ export const GlamourView: React.FC<GlamourViewProps> = ({
   isDarkMode,
 }) => {
   const PAGE_SIZE = 96;
-  const { viewDensity } = useViewDensity();
+  const { viewMode, setViewMode } = useCardGridViewMode();
   const [selectedStorage, setSelectedStorage] = useState<GlamourStorageTab>('all');
   const [selectedSlotCategory, setSelectedSlotCategory] = useState<GlamourSlotFilter>('All');
   const [selectedRoleFilter, setSelectedRoleFilter] = useState<GlamourRoleFilter>('All Roles');
@@ -910,43 +911,39 @@ export const GlamourView: React.FC<GlamourViewProps> = ({
           </div>
 
           <div className="flex items-center gap-2.5 flex-wrap">
-            <select
+            <ThemedSelect
               id="select-glamour-slot"
-              aria-label="Filter by Slot"
+              ariaLabel="Filter by Slot"
+              accentColor="rose"
               value={selectedSlotCategory}
-              onChange={(e) => setSelectedSlotCategory(e.target.value as GlamourSlotFilter)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-semibold border outline-none cursor-pointer transition-colors max-w-full min-w-0 ${
-                isDarkMode
-                  ? 'bg-[#07090E] border-slate-800 text-slate-100 focus:border-rose-400'
-                  : 'bg-white border-slate-300 text-slate-800 focus:border-rose-400'
-              }`}
-            >
-              {GLAMOUR_SLOT_FILTERS.map((slot) => (
-                <option key={slot} value={slot}>
-                  {slot === 'All' ? 'All Slots' : slot}
-                </option>
-              ))}
-            </select>
+              onChange={(val) => setSelectedSlotCategory(val as GlamourSlotFilter)}
+              triggerClassName="font-semibold"
+              options={GLAMOUR_SLOT_FILTERS.map((slot) => ({
+                value: slot,
+                label: slot === 'All' ? 'All Slots' : slot,
+              }))}
+            />
 
-            <select
+            <ThemedSelect
               id="select-glamour-role"
-              aria-label="Filter by Role"
+              ariaLabel="Filter by Role"
+              accentColor="rose"
               value={selectedRoleFilter}
-              onChange={(e) => setSelectedRoleFilter(e.target.value as GlamourRoleFilter)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-semibold border outline-none cursor-pointer transition-colors max-w-full min-w-0 ${
-                isDarkMode
-                  ? 'bg-[#07090E] border-slate-800 text-slate-100 focus:border-rose-400'
-                  : 'bg-white border-slate-300 text-slate-800 focus:border-rose-400'
-              }`}
-            >
-              {GLAMOUR_ROLE_FILTERS.map((role) => (
-                <option key={role} value={role}>
-                  {role}
-                </option>
-              ))}
-            </select>
+              onChange={(val) => setSelectedRoleFilter(val as GlamourRoleFilter)}
+              triggerClassName="font-semibold"
+              options={GLAMOUR_ROLE_FILTERS.map((role) => ({
+                value: role,
+                label: role,
+              }))}
+            />
 
-            <ViewDensitySwitcher isDarkMode={isDarkMode} accent="rose" />
+            <ViewDensitySwitcher
+              isDarkMode={isDarkMode}
+              accent="rose"
+              modes={['grid', 'detailed']}
+              value={viewMode}
+              onChange={(mode) => setViewMode(mode === 'grid' ? 'grid' : 'detailed')}
+            />
           </div>
         </div>
       </div>
@@ -1069,14 +1066,8 @@ export const GlamourView: React.FC<GlamourViewProps> = ({
           <div
             id="glamour-items-rows"
             className={
-              viewDensity === 'grid'
+              viewMode === 'grid'
                 ? 'grid grid-cols-5 sm:grid-cols-7 md:grid-cols-9 lg:grid-cols-[repeat(auto-fill,minmax(58px,1fr))] gap-1.5'
-                : viewDensity === 'compact'
-                ? `rounded-xl border divide-y overflow-hidden ${
-                    isDarkMode
-                      ? 'bg-[#080D1A] border-rose-950/60 divide-rose-950/40'
-                      : 'bg-white border-rose-200/80 divide-rose-100'
-                  }`
                 : 'grid grid-cols-1 xl:grid-cols-2 gap-3'
             }
           >
@@ -1163,7 +1154,7 @@ export const GlamourView: React.FC<GlamourViewProps> = ({
                   ]
                 : [];
 
-              if (viewDensity === 'grid') {
+              if (viewMode === 'grid') {
                 const showIlvl = shouldShowItemLevel(
                   effectiveItemLevel,
                   'Gear & Glamour',
@@ -1234,182 +1225,6 @@ export const GlamourView: React.FC<GlamourViewProps> = ({
                 );
               }
 
-              if (viewDensity === 'compact') {
-                return (
-                  <div
-                    key={slot.id}
-                    id={`glamour-row-${slot.id}`}
-                    onClick={() => {
-                      setHoveredSlotState(null);
-                      onSelectItem(effectiveItem, effectiveSlot);
-                    }}
-                    onMouseEnter={(e) => {
-                      setHoveredSlotState({
-                        slot: effectiveSlot,
-                        rect: e.currentTarget.getBoundingClientRect(),
-                      });
-                    }}
-                    onMouseLeave={() => {
-                      setHoveredSlotState((prev) => (prev?.slot.id === slot.id ? null : prev));
-                    }}
-                    className={`group min-h-[34px] py-1.5 px-3 transition-colors cursor-pointer flex items-center justify-between gap-2.5 min-w-0 ${
-                      isSpaceSaverHighlight
-                        ? isDarkMode
-                          ? 'bg-amber-950/15 hover:bg-amber-950/25'
-                          : 'bg-amber-50/50 hover:bg-amber-50'
-                        : isDarkMode
-                        ? 'hover:bg-[#0E1528]'
-                        : 'hover:bg-rose-50/50'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2 min-w-0 flex-1">
-                      <div className="relative w-6 h-6 rounded bg-black/50 border border-slate-800/80 p-0.5 flex items-center justify-center shrink-0">
-                        <FFXIVItemIcon
-                          icon={slot.item.icon}
-                          name={slot.item.name}
-                          itemId={slot.itemId}
-                          category="Gear & Glamour"
-                          isHQ={slot.isHQ}
-                          className="w-full h-full object-contain"
-                          sizeClassName="w-5 h-5"
-                        />
-                      </div>
-
-                      <span
-                        className={`text-xs font-semibold truncate min-w-0 group-hover:text-rose-300 ${
-                          isDarkMode ? 'text-white' : 'text-slate-900'
-                        }`}
-                        title={slot.item.name}
-                      >
-                        {slot.item.name}
-                      </span>
-
-                      {shouldShowItemLevel(effectiveItemLevel, 'Gear & Glamour', slot.item.name) && (
-                        <span className="text-[10px] font-mono font-bold px-1 rounded border bg-indigo-950/70 text-indigo-300 border-indigo-500/40 whitespace-nowrap shrink-0">
-                          i{effectiveItemLevel}
-                        </span>
-                      )}
-
-                      {isOutfitBundle && (
-                        <span
-                          className={`text-[9.5px] font-semibold px-1.5 rounded border whitespace-nowrap shrink-0 ${
-                            isDarkMode
-                              ? 'bg-violet-950/70 text-violet-300 border-violet-500/40'
-                              : 'bg-violet-100 text-violet-800 border-violet-300'
-                          }`}
-                        >
-                          Outfit
-                        </span>
-                      )}
-
-                      <span
-                        className={`hidden sm:inline-block text-[10px] font-semibold px-1.5 py-0.2 rounded border whitespace-nowrap shrink-0 ${getRoleBadgeClasses(
-                          roleInfo.tone,
-                          isDarkMode
-                        )}`}
-                      >
-                        {roleInfo.badgeLabel}
-                      </span>
-
-                      <span
-                        className={`hidden lg:inline-block flex-1 min-w-0 text-[11px] truncate ${
-                          isDarkMode ? 'text-slate-400' : 'text-slate-600'
-                        }`}
-                        title={acquisitionSource}
-                      >
-                        {acquisitionSource}
-                      </span>
-                    </div>
-
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <span
-                        className={`hidden md:inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.2 rounded border whitespace-nowrap ${getDyeBadgeClasses(
-                          dyeInfo.channels,
-                          isDarkMode
-                        )}`}
-                      >
-                        <Palette className="w-2.5 h-2.5 shrink-0" />
-                        <span>{dyeInfo.channels > 0 ? `${dyeInfo.channels}x` : '0'}</span>
-                      </span>
-
-                      {isReadyTab ? (
-                        <>
-                          {readyLocations[0] && (
-                            <span
-                              className={`text-[10px] font-semibold px-1.5 py-0.2 rounded border whitespace-nowrap ${getLocationBadgeStyle(
-                                readyLocations[0].location,
-                                readyLocations[0].location.startsWith('retainer_'),
-                                isDarkMode
-                              )}`}
-                            >
-                              {readyLocations[0].label}
-                              {readyLocations.length > 1 ? ` +${readyLocations.length - 1}` : ''}
-                            </span>
-                          )}
-                          {isArmoireEligible && (
-                            <span
-                              className={`text-[10px] font-bold px-1.5 py-0.2 rounded border whitespace-nowrap ${
-                                isDarkMode
-                                  ? 'bg-pink-950/70 text-pink-300 border-pink-500/45'
-                                  : 'bg-pink-100 text-pink-800 border-pink-300'
-                              }`}
-                            >
-                              Armoire
-                            </span>
-                          )}
-                        </>
-                      ) : isDresserStored ? (
-                        <>
-                          <span
-                            className={`text-[10px] font-semibold px-1.5 py-0.2 rounded border whitespace-nowrap ${
-                              isDarkMode
-                                ? 'bg-rose-950/60 text-rose-300 border-rose-500/40'
-                                : 'bg-rose-50 text-rose-700 border-rose-200'
-                            }`}
-                          >
-                            Dresser
-                          </span>
-                          {isArmoireEligible && (
-                            <span
-                              className={`text-[10px] font-bold px-1.5 py-0.2 rounded border whitespace-nowrap ${
-                                isDarkMode
-                                  ? 'bg-pink-950/75 text-pink-200 border-pink-500/45'
-                                  : 'bg-pink-100 text-pink-800 border-pink-300'
-                              }`}
-                              title="Move to Armoire to free 1 slot"
-                            >
-                              Armoire (-1)
-                            </span>
-                          )}
-                          {outfitCondenseMatch && (
-                            <span
-                              className={`text-[10px] font-bold px-1.5 py-0.2 rounded border whitespace-nowrap ${
-                                isDarkMode
-                                  ? 'bg-amber-950/75 text-amber-200 border-amber-500/45'
-                                  : 'bg-amber-100 text-amber-900 border-amber-300'
-                              }`}
-                              title={`Condense into ${outfitCondenseMatch.outfitName}`}
-                            >
-                              Condense (-{outfitCondenseMatch.slotsSaved})
-                            </span>
-                          )}
-                        </>
-                      ) : (
-                        <span
-                          className={`text-[10px] font-semibold px-1.5 py-0.2 rounded border whitespace-nowrap ${
-                            isDarkMode
-                              ? 'bg-pink-950/60 text-pink-300 border-pink-500/40'
-                              : 'bg-pink-50 text-pink-700 border-pink-200'
-                          }`}
-                        >
-                          Armoire
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                );
-              }
-
               return (
                 <div
                   key={slot.id}
@@ -1437,7 +1252,7 @@ export const GlamourView: React.FC<GlamourViewProps> = ({
                       : 'bg-white hover:bg-rose-50/50 border-rose-200/80 hover:border-rose-400 shadow-xs'
                   }`}
                 >
-                  {/* Left: Icon, Name, ilvl, Role/Job, Origin Source & Dyeability */}
+                  {/* Left: Icon, Name, Outfit/Ready ilvl, Role/Job, Dye Channels & Clean Source Text */}
                   <div className="flex items-start gap-3 min-w-0 flex-1">
                     <div className="relative w-10 h-10 rounded-lg bg-black/60 border border-slate-800/80 p-1 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform mt-0.5">
                       <FFXIVItemIcon
@@ -1460,15 +1275,16 @@ export const GlamourView: React.FC<GlamourViewProps> = ({
                         >
                           {slot.item.name}
                         </h4>
-                        {shouldShowItemLevel(
-                          effectiveItemLevel,
-                          'Gear & Glamour',
-                          slot.item.name
-                        ) && (
-                          <span className="text-[10px] font-mono font-bold px-1.5 py-0.2 rounded border bg-indigo-950/70 text-indigo-300 border-indigo-500/40 whitespace-nowrap shrink-0">
-                            ilvl {effectiveItemLevel}
-                          </span>
-                        )}
+                        {isReadyTab &&
+                          shouldShowItemLevel(
+                            effectiveItemLevel,
+                            'Gear & Glamour',
+                            slot.item.name
+                          ) && (
+                            <span className="text-[10px] font-mono font-bold px-1.5 py-0.2 rounded border bg-indigo-950/70 text-indigo-300 border-indigo-500/40 whitespace-nowrap shrink-0">
+                              ilvl {effectiveItemLevel}
+                            </span>
+                          )}
                         {isOutfitBundle && (
                           <span
                             className={`text-[10px] font-semibold px-1.5 py-0.2 rounded border whitespace-nowrap shrink-0 ${
@@ -1487,7 +1303,7 @@ export const GlamourView: React.FC<GlamourViewProps> = ({
                         )}
                       </div>
 
-                      <div className="flex items-center flex-nowrap gap-1.5 min-w-0 overflow-hidden">
+                      <div className="flex items-center flex-nowrap gap-2 min-w-0 overflow-hidden">
                         <span
                           className={`text-[10.5px] font-semibold px-2 py-0.5 rounded border whitespace-nowrap shrink-0 ${getRoleBadgeClasses(
                             roleInfo.tone,
@@ -1498,17 +1314,6 @@ export const GlamourView: React.FC<GlamourViewProps> = ({
                         </span>
 
                         <span
-                          className={`text-[11px] font-medium px-2 py-0.5 rounded border whitespace-nowrap truncate min-w-0 ${
-                            isDarkMode
-                              ? 'bg-[#07090E] text-slate-300 border-slate-800'
-                              : 'bg-slate-50 text-slate-700 border-slate-200'
-                          }`}
-                          title={acquisitionSource}
-                        >
-                          {acquisitionSource}
-                        </span>
-
-                        <span
                           className={`text-[10.5px] font-semibold px-2 py-0.5 rounded border whitespace-nowrap shrink-0 inline-flex items-center gap-1 ${getDyeBadgeClasses(
                             dyeInfo.channels,
                             isDarkMode
@@ -1516,6 +1321,15 @@ export const GlamourView: React.FC<GlamourViewProps> = ({
                         >
                           <Palette className="w-3 h-3 opacity-80 shrink-0" />
                           <span>{dyeInfo.label}</span>
+                        </span>
+
+                        <span
+                          className={`text-[11px] font-medium whitespace-nowrap truncate min-w-0 ${
+                            isDarkMode ? 'text-slate-400' : 'text-slate-600'
+                          }`}
+                          title={acquisitionSource}
+                        >
+                          {acquisitionSource}
                         </span>
                       </div>
                     </div>

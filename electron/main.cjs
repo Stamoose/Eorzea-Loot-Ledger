@@ -3230,6 +3230,16 @@ async function createWindow() {
     return { action: 'deny' };
   });
 
+  mainWindow.webContents.on('will-navigate', (event, url) => {
+    const devOrigin = process.env.VITE_DEV_SERVER_URL
+      ? new URL(process.env.VITE_DEV_SERVER_URL).origin
+      : null;
+    if ((url.startsWith('https:') || url.startsWith('http:')) && (!devOrigin || !url.startsWith(devOrigin))) {
+      event.preventDefault();
+      shell.openExternal(url);
+    }
+  });
+
   // Keyboard shortcuts: F12 for DevTools, F5 for Reload
   mainWindow.webContents.on('before-input-event', (_event, input) => {
     if (input.key === 'F12' || (input.control && input.shift && input.key.toLowerCase() === 'i')) {

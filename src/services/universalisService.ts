@@ -1,3 +1,5 @@
+import { apiFetch } from './apiConfig';
+
 export interface UniversalisListingSummary {
   pricePerUnit: number;
   worldName: string;
@@ -7,6 +9,7 @@ export interface UniversalisListingSummary {
 export interface UniversalisPriceEntry {
   itemId: number;
   world: string; // e.g. 'North-America' or 'Excalibur'
+  recentSaleWorld?: string;
   minPrice: number;
   minPriceNQ: number;
   minPriceHQ: number;
@@ -31,6 +34,162 @@ export const UNIVERSALIS_CACHE_TTL_MS = 15 * 60 * 1000; // 15 minutes
 export const DEFAULT_UNIVERSALIS_WORLD = 'North-America';
 export const UNIVERSALIS_NA_REGION = 'North-America';
 const UNIVERSALIS_BATCH_CHUNK_SIZE = 100;
+
+const WORLD_TO_DATACENTER_MAP: Record<string, string> = {
+  // NA — Aether
+  adamantoise: 'Aether',
+  cactuar: 'Aether',
+  faerie: 'Aether',
+  gilgamesh: 'Aether',
+  jenova: 'Aether',
+  midgardsormr: 'Aether',
+  sargatanas: 'Aether',
+  siren: 'Aether',
+  // NA — Primal
+  behemoth: 'Primal',
+  excalibur: 'Primal',
+  exodus: 'Primal',
+  famfrit: 'Primal',
+  hyperion: 'Primal',
+  lamia: 'Primal',
+  leviathan: 'Primal',
+  ultros: 'Primal',
+  // NA — Crystal
+  balmung: 'Crystal',
+  brynhildr: 'Crystal',
+  coeurl: 'Crystal',
+  diabolos: 'Crystal',
+  goblin: 'Crystal',
+  malboro: 'Crystal',
+  mateus: 'Crystal',
+  zalera: 'Crystal',
+  // NA — Dynamis
+  cuchulainn: 'Dynamis',
+  golem: 'Dynamis',
+  halicarnassus: 'Dynamis',
+  kraken: 'Dynamis',
+  maduin: 'Dynamis',
+  marilith: 'Dynamis',
+  rafflesia: 'Dynamis',
+  seraph: 'Dynamis',
+  // EU — Chaos
+  cerberus: 'Chaos',
+  louisoix: 'Chaos',
+  moogle: 'Chaos',
+  omega: 'Chaos',
+  phantom: 'Chaos',
+  ragnarok: 'Chaos',
+  sagittarius: 'Chaos',
+  spriggan: 'Chaos',
+  // EU — Light
+  alpha: 'Light',
+  lich: 'Light',
+  odin: 'Light',
+  phoenix: 'Light',
+  raiden: 'Light',
+  shiva: 'Light',
+  twintania: 'Light',
+  zodiark: 'Light',
+  // OCE — Materia
+  bismarck: 'Materia',
+  ravana: 'Materia',
+  sephirot: 'Materia',
+  sophia: 'Materia',
+  zurvan: 'Materia',
+};
+
+export function inferDataCenterForWorld(worldName?: string): string {
+  const key = (worldName || '').trim().toLowerCase();
+  if (!key) return '';
+  return WORLD_TO_DATACENTER_MAP[key] || '';
+}
+
+const NON_WORLD_SCOPE_NAMES = new Set<string>([
+  'north-america',
+  'north america',
+  'all na',
+  'na',
+  'europe',
+  'eu',
+  'japan',
+  'jp',
+  'oceania',
+  'oce',
+  'all',
+  'aether',
+  'primal',
+  'crystal',
+  'dynamis',
+  'chaos',
+  'light',
+  'elemental',
+  'gaia',
+  'mana',
+  'meteor',
+  'materia',
+]);
+
+/**
+ * Returns a valid FFXIV server/world name, or null if the candidate is empty,
+ * a region name ('North-America', 'All NA'), or a Data Center name ('Primal', 'Aether', etc.).
+ */
+export function resolveValidWorldName(candidate?: string | null): string | null {
+  const trimmed = (candidate || '').trim();
+  if (!trimmed) return null;
+  if (NON_WORLD_SCOPE_NAMES.has(trimmed.toLowerCase())) return null;
+  return trimmed;
+}
+
+export interface FilteredSaleAverageResult {
+  averagePrice: number;
+  medianPrice: number;
+  includedCount: number;
+  excludedOutliers: number;
+}
+
+/**
+ * Computes a trimmed average sale price from Universalis `recentHistory`,
+ * filtering out extreme RMT spikes (>10x median) whenever history entries exist,
+ * and falling back to `fallbackAverage` only when `recentHistory` is empty.
+ */
+export function computeOutlierFilteredSaleAverage(
+  recentHistory: unknown,
+  fallbackAverage: number = 0
+): FilteredSaleAverageResult {
+  const prices = Array.isArray(recentHistory)
+    ? recentHistory
+        .map((entry: any) => Number(entry?.pricePerUnit))
+        .filter((price: number) => Number.isFinite(price) && price > 0)
+    : [];
+
+  if (prices.length === 0) {
+    const safeFallback = Number.isFinite(fallbackAverage) && fallbackAverage > 0 ? fallbackAverage : 0;
+    return {
+      averagePrice: safeFallback,
+      medianPrice: 0,
+      includedCount: 0,
+      excludedOutliers: 0,
+    };
+  }
+
+  const sorted = [...prices].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  const medianPrice =
+    sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+
+  const trimmed =
+    medianPrice > 0 ? prices.filter((price) => price <= medianPrice * 10) : prices;
+  const effectivePrices = trimmed.length > 0 ? trimmed : prices;
+  const averagePrice =
+    effectivePrices.reduce((sum, price) => sum + price, 0) / effectivePrices.length;
+
+  return {
+    averagePrice,
+    medianPrice,
+    includedCount: effectivePrices.length,
+    excludedOutliers: prices.length - effectivePrices.length,
+  };
+}
 
 const memoryPriceCache = new Map<string, UniversalisPriceEntry>();
 const inflightItemRequests = new Map<string, Promise<UniversalisPriceEntry | null>>();
@@ -205,7 +364,8 @@ export function getEffectiveMarketPriceInfo(
   }
 
   const normalizedHome = (homeWorld || DEFAULT_UNIVERSALIS_WORLD).trim().toLowerCase();
-  const isSingleWorldQuery = entry.world.toLowerCase() !== UNIVERSALIS_NA_REGION.toLowerCase();
+  const validScopeWorld = resolveValidWorldName(entry.world);
+  const validRecentSaleWorld = resolveValidWorldName(entry.recentSaleWorld);
   const listings = Array.isArray(entry.listings) ? entry.listings : [];
 
   // Filter listings matching HQ/NQ quality when HQ is requested, or NQ when NQ is requested
@@ -231,7 +391,10 @@ export function getEffectiveMarketPriceInfo(
         l.worldName.toLowerCase() === normalizedHome
     );
     const chosen = tiedHomeListing || sorted[0];
-    const resolvedWorld = chosen.worldName || (isSingleWorldQuery ? entry.world : null);
+    const resolvedWorld =
+      resolveValidWorldName(chosen.worldName) ||
+      validRecentSaleWorld ||
+      validScopeWorld;
 
     return {
       price: chosen.pricePerUnit,
@@ -257,7 +420,7 @@ export function getEffectiveMarketPriceInfo(
     return { price: 0, worldName: null, isHomeWorld: false };
   }
 
-  const fallbackWorld = isSingleWorldQuery ? entry.world : null;
+  const fallbackWorld = validRecentSaleWorld || validScopeWorld;
   return {
     price: fallbackPrice,
     worldName: fallbackWorld,
@@ -307,16 +470,27 @@ function parseRawUniversalisItem(
   scopeTarget: string,
   fetchedAt: number
 ): UniversalisPriceEntry {
-  const isRegion = scopeTarget.toLowerCase() === UNIVERSALIS_NA_REGION.toLowerCase();
+  const validScopeWorld = resolveValidWorldName(scopeTarget) || '';
+  const validTopWorld = resolveValidWorldName(raw?.worldName) || '';
   const rawListings = Array.isArray(raw?.listings) ? raw.listings : [];
   const listings: UniversalisListingSummary[] = rawListings
     .slice(0, 3)
     .map((l: any) => ({
       pricePerUnit: Math.round(Number(l?.pricePerUnit) || 0),
-      worldName: String(l?.worldName || (isRegion ? '' : scopeTarget)).trim(),
+      worldName: resolveValidWorldName(l?.worldName) || validTopWorld || validScopeWorld,
       hq: Boolean(l?.hq),
     }))
     .filter((l: UniversalisListingSummary) => l.pricePerUnit > 0);
+
+  const rawHistory = Array.isArray(raw?.recentHistory) ? raw.recentHistory : [];
+  const sortedHistory = [...rawHistory].sort(
+    (a: any, b: any) => Number(b?.timestamp || 0) - Number(a?.timestamp || 0)
+  );
+  const recentSaleWorld =
+    resolveValidWorldName(sortedHistory[0]?.worldName) ||
+    validTopWorld ||
+    validScopeWorld ||
+    undefined;
 
   const firstListing = listings[0];
   const firstListingPrice = firstListing?.pricePerUnit || 0;
@@ -324,7 +498,10 @@ function parseRawUniversalisItem(
   const rawMinPrice = Math.round(Number(raw?.minPrice) || 0);
   const rawMinPriceNQ = Math.round(Number(raw?.minPriceNQ) || 0);
   const rawMinPriceHQ = Math.round(Number(raw?.minPriceHQ) || 0);
-  const avgPrice = Math.round(Number(raw?.currentAveragePrice) || Number(raw?.averagePrice) || 0);
+  const rawFallbackAvg = Number(raw?.currentAveragePrice) || Number(raw?.averagePrice) || 0;
+  const avgPrice = Math.round(
+    computeOutlierFilteredSaleAverage(raw?.recentHistory, rawFallbackAvg).averagePrice
+  );
 
   const minPrice = rawMinPrice > 0 ? rawMinPrice : firstListingPrice;
   const minPriceNQ =
@@ -340,14 +517,28 @@ function parseRawUniversalisItem(
       ? firstListingPrice
       : minPrice;
 
+  const histogramEntries =
+    raw?.stackSizeHistogram && typeof raw.stackSizeHistogram === 'object'
+      ? Object.entries(raw.stackSizeHistogram)
+      : null;
+  const histogramUnitsForSale = histogramEntries
+    ? histogramEntries.reduce(
+        (sum, [stackSize, count]) => sum + (Number(stackSize) || 0) * (Number(count) || 0),
+        0
+      )
+    : null;
   const unitsForSale =
-    typeof raw?.unitsForSale === 'number'
+    histogramUnitsForSale !== null &&
+    (histogramUnitsForSale > 0 || Number(raw?.unitsForSale ?? 0) === 0)
+      ? histogramUnitsForSale
+      : typeof raw?.unitsForSale === 'number'
       ? raw.unitsForSale
       : rawListings.reduce((sum: number, l: any) => sum + (Number(l?.quantity) || 0), 0);
 
   return {
     itemId,
     world: scopeTarget,
+    recentSaleWorld,
     minPrice,
     minPriceNQ,
     minPriceHQ,
@@ -359,9 +550,61 @@ function parseRawUniversalisItem(
   };
 }
 
+const cacheUpdateListeners = new Set<(entry: UniversalisPriceEntry) => void>();
+
+export function subscribeUniversalisCacheUpdate(
+  listener: (entry: UniversalisPriceEntry) => void
+): () => void {
+  cacheUpdateListeners.add(listener);
+  return () => {
+    cacheUpdateListeners.delete(listener);
+  };
+}
+
 function storeEntry(entry: UniversalisPriceEntry): void {
   const key = buildCacheKey(entry.itemId, entry.world);
   memoryPriceCache.set(key, entry);
+}
+
+/**
+ * Stores a fresh Universalis response (e.g. from the inspection modal) into the
+ * memory + localStorage cache and notifies InventoryView subscribers immediately.
+ */
+export function upsertUniversalisPriceEntry(
+  itemId: number,
+  rawPayload: any,
+  scopeTarget: string = UNIVERSALIS_NA_REGION
+): UniversalisPriceEntry | null {
+  if (!itemId || itemId <= 0 || !rawPayload || rawPayload.error) return null;
+  hydrateCacheFromStorage();
+  const fetchedAt = Date.now();
+  const isUntradable =
+    rawPayload.unavailableReason === 'not_on_market' || rawPayload.isTradable === false;
+  const entry: UniversalisPriceEntry = isUntradable
+    ? {
+        itemId,
+        world: scopeTarget,
+        minPrice: 0,
+        minPriceNQ: 0,
+        minPriceHQ: 0,
+        currentAveragePrice: 0,
+        unitsForSale: 0,
+        isTradable: false,
+        listings: [],
+        fetchedAt,
+      }
+    : parseRawUniversalisItem(itemId, rawPayload, scopeTarget, fetchedAt);
+
+  storeEntry(entry);
+  persistCacheToStorage();
+  cacheUpdateListeners.forEach((listener) => {
+    try {
+      listener(entry);
+    } catch {
+      // Ignore listener errors
+    }
+  });
+  return entry;
 }
 
 /**
@@ -541,4 +784,107 @@ export async function fetchUniversalisSinglePrice(
 ): Promise<UniversalisPriceEntry | null> {
   const map = await fetchUniversalisBatchPrices([itemId], scopeTarget, { forceRefresh });
   return map[itemId] || null;
+}
+
+const MAX_MARKET_DETAIL_CACHE_ENTRIES = 250;
+const memoryMarketDetailCache = new Map<string, { data: any; fetchedAt: number }>();
+const inflightMarketDetailRequests = new Map<string, Promise<any>>();
+
+/**
+ * Returns the full cached Universalis market board payload (including listings & 15-day recentHistory)
+ * synchronously if still within the 15-minute TTL.
+ */
+export function getCachedUniversalisMarketDetail(
+  itemId: number,
+  scopeTarget: string = UNIVERSALIS_NA_REGION
+): any | null {
+  if (!itemId || itemId <= 0 || itemId >= 500000) return null;
+  const key = buildCacheKey(itemId, scopeTarget);
+  const entry = memoryMarketDetailCache.get(key);
+  if (!entry) return null;
+  if (Date.now() - entry.fetchedAt >= UNIVERSALIS_CACHE_TTL_MS) {
+    memoryMarketDetailCache.delete(key);
+    return null;
+  }
+  return entry.data;
+}
+
+/**
+ * Fetches full Universalis market board listings & 15-day sale history for a single item
+ * with in-memory caching and in-flight deduplication so hover pre-warming and modal opening
+ * share the exact same promise.
+ */
+export async function fetchUniversalisMarketDetail(
+  itemId: number,
+  scopeTarget: string = UNIVERSALIS_NA_REGION,
+  options?: { forceRefresh?: boolean }
+): Promise<any> {
+  if (!itemId || itemId <= 0 || itemId >= 500000) return null;
+  const target = (scopeTarget || UNIVERSALIS_NA_REGION).trim() || UNIVERSALIS_NA_REGION;
+  const forceRefresh = Boolean(options?.forceRefresh);
+
+  if (!forceRefresh) {
+    const cached = getCachedUniversalisMarketDetail(itemId, target);
+    if (cached) return cached;
+  }
+
+  const key = buildCacheKey(itemId, target);
+  if (!forceRefresh) {
+    const existing = inflightMarketDetailRequests.get(key);
+    if (existing) return existing;
+  }
+
+  const task = (async () => {
+    let data: any = null;
+    const directUrl = `https://universalis.app/api/v2/${encodeURIComponent(target)}/${itemId}?listings=8&entries=200&entriesWithin=1296000`;
+    try {
+      const directRes = await fetch(directUrl);
+      if (directRes.ok) {
+        data = await directRes.json();
+      } else if (directRes.status === 404) {
+        data = {
+          itemId,
+          worldName: target,
+          isTradable: false,
+          unavailableReason: 'not_on_market',
+          minPrice: 0,
+          currentAveragePrice: 0,
+          unitsForSale: 0,
+          listings: [],
+          recentHistory: [],
+        };
+      }
+    } catch {
+      // Fall through to backend proxy if direct fetch fails
+    }
+
+    if (!data) {
+      const proxyRes = await apiFetch(
+        `/api/market/price?itemId=${itemId}&world=${encodeURIComponent(target)}`
+      );
+      const proxyData = await proxyRes.json().catch(() => null);
+      if (!proxyRes.ok) {
+        throw new Error(proxyData?.error || `Market fetch failed: ${proxyRes.status}`);
+      }
+      data = proxyData;
+    }
+
+    if (data && !data.error) {
+      if (memoryMarketDetailCache.size >= MAX_MARKET_DETAIL_CACHE_ENTRIES) {
+        const oldestKey = memoryMarketDetailCache.keys().next().value;
+        if (oldestKey !== undefined) {
+          memoryMarketDetailCache.delete(oldestKey);
+        }
+      }
+      memoryMarketDetailCache.set(key, { data, fetchedAt: Date.now() });
+      upsertUniversalisPriceEntry(itemId, data, target);
+    }
+
+    return data;
+  })().finally(() => {
+    inflightMarketDetailRequests.delete(key);
+  });
+
+  inflightMarketDetailRequests.set(key, task);
+  return task;
 }

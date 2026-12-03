@@ -17,7 +17,8 @@ export type TitleExpansion =
   | 'Shadowbringers'
   | 'Stormblood'
   | 'Heavensward'
-  | 'A Realm Reborn';
+  | 'A Realm Reborn'
+  | 'General & Legacy';
 
 export interface FFXIVTitle {
   id: number;
@@ -94,7 +95,62 @@ export const TITLE_EXPANSIONS: TitleExpansion[] = [
   'Stormblood',
   'Heavensward',
   'A Realm Reborn',
+  'General & Legacy',
 ];
+
+export type BroadCategoryPillar =
+  | 'Battle & Raids'
+  | 'PvP'
+  | 'Crafting & Gathering'
+  | 'Quests & Story'
+  | 'Exploration'
+  | 'Character & General'
+  | 'Grand Company'
+  | 'Legacy';
+
+export const BROAD_CATEGORY_PILLARS: BroadCategoryPillar[] = [
+  'Battle & Raids',
+  'PvP',
+  'Crafting & Gathering',
+  'Quests & Story',
+  'Exploration',
+  'Character & General',
+  'Grand Company',
+  'Legacy',
+];
+
+export function resolveBroadCategoryPillar(
+  achievementType?: string | null,
+  fallbackTitleCategory?: Exclude<TitleCategoryFilter, 'All'> | null
+): BroadCategoryPillar {
+  const t = (achievementType || '').trim().toLowerCase();
+  if (t === 'battle') return 'Battle & Raids';
+  if (t === 'pvp') return 'PvP';
+  if (t === 'crafting & gathering') return 'Crafting & Gathering';
+  if (t === 'quests') return 'Quests & Story';
+  if (t === 'exploration') return 'Exploration';
+  if (t === 'grand company') return 'Grand Company';
+  if (t === 'legacy') return 'Legacy';
+  if (t === 'character' || t === 'items' || t === 'general') {
+    return 'Character & General';
+  }
+
+  if (fallbackTitleCategory) {
+    if (
+      fallbackTitleCategory === 'Raids' ||
+      fallbackTitleCategory === 'Trials' ||
+      fallbackTitleCategory === 'Deep Dungeon' ||
+      fallbackTitleCategory === 'Eureka & Bozja'
+    ) {
+      return 'Battle & Raids';
+    }
+    if (fallbackTitleCategory === 'PvP') return 'PvP';
+    if (fallbackTitleCategory === 'Crafting & Gathering') return 'Crafting & Gathering';
+    if (fallbackTitleCategory === 'Quests') return 'Quests & Story';
+  }
+
+  return 'Character & General';
+}
 
 function stripTitleEllipsis(raw: string): string {
   const trimmed = (raw || '').trim();
@@ -102,10 +158,16 @@ function stripTitleEllipsis(raw: string): string {
   return trimmed.replace(/^[…\.]{1,3}/, '').replace(/[…\.]{1,3}$/, '').trim() || trimmed;
 }
 
-function patchToExpansion(patchStr: string): TitleExpansion {
+export function resolveExpansionFromPatchAndType(
+  patchStr?: string | null,
+  typeName?: string | null
+): TitleExpansion {
+  if ((typeName || '').trim().toLowerCase() === 'legacy') {
+    return 'General & Legacy';
+  }
   const clean = (patchStr || '').trim();
   const major = parseFloat(clean);
-  if (!Number.isFinite(major)) return 'A Realm Reborn';
+  if (!Number.isFinite(major) || major < 2.0) return 'General & Legacy';
   if (major >= 7.0) return 'Dawntrail';
   if (major >= 6.0) return 'Endwalker';
   if (major >= 5.0) return 'Shadowbringers';
@@ -263,7 +325,7 @@ function normalizeFfxivCollectTitle(raw: any): FFXIVTitle | null {
     isPrefix,
     order: Number(raw?.order) || id,
     patch,
-    expansion: patchToExpansion(patch),
+    expansion: resolveExpansionFromPatchAndType(patch, achType),
     rarityPercent,
     rarityLabel: ownedRaw || (rarityPercent !== null ? `${rarityPercent}%` : '—'),
     icon: String(raw?.icon || ach?.icon || '').trim(),
@@ -283,7 +345,12 @@ function normalizeFfxivCollectTitle(raw: any): FFXIVTitle | null {
   };
 }
 
+let memoryTitleCatalog: CachedTitleCatalog | null = null;
+
 export function loadCachedTitleCatalog(): CachedTitleCatalog | null {
+  if (memoryTitleCatalog && memoryTitleCatalog.titles.length > 0) {
+    return memoryTitleCatalog;
+  }
   try {
     const raw = safeGetItem(TITLE_CATALOG_STORAGE_KEY);
     if (!raw) return null;
@@ -294,7 +361,14 @@ export function loadCachedTitleCatalog(): CachedTitleCatalog | null {
       Array.isArray(parsed.titles) &&
       parsed.titles.length > 0
     ) {
-      return parsed as CachedTitleCatalog;
+      memoryTitleCatalog = {
+        updatedAt: parsed.updatedAt,
+        titles: (parsed.titles as FFXIVTitle[]).map((t) => ({
+          ...t,
+          expansion: resolveExpansionFromPatchAndType(t.patch, t.achievementType),
+        })),
+      };
+      return memoryTitleCatalog;
     }
   } catch {
     // ignore corrupt cache
@@ -303,6 +377,7 @@ export function loadCachedTitleCatalog(): CachedTitleCatalog | null {
 }
 
 function saveCachedTitleCatalog(catalog: CachedTitleCatalog): void {
+  memoryTitleCatalog = catalog;
   try {
     safeSetItem(TITLE_CATALOG_STORAGE_KEY, JSON.stringify(catalog));
   } catch {

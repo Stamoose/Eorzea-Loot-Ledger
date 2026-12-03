@@ -90,6 +90,7 @@ export interface LootUtility {
     isTradable: boolean;
     vendorSellPrice?: number;
     marketEstimateGil?: number;
+    marketWorldName?: string;
     universalisItemId?: number;
     isLiveUniversalis?: boolean;
   };
@@ -108,6 +109,31 @@ export interface LootUtility {
   patchVersion?: string;
 }
 
+export interface FFXIVActualGearStatEntry {
+  name: string;
+  abbr: string;
+  value: number;
+  isPrimary: boolean;
+}
+
+export interface FFXIVActualGearStats {
+  defense?: number;
+  magicDefense?: number;
+  physicalDamage?: number;
+  magicDamage?: number;
+  autoAttack?: number;
+  delaySeconds?: string;
+  blockStrength?: number;
+  blockRate?: number;
+  materiaSlots?: number;
+  canPentameld?: boolean;
+  primaryStats?: FFXIVActualGearStatEntry[];
+  secondaryStats?: FFXIVActualGearStatEntry[];
+  classJobAbbrs?: string;
+  isDesynthable?: boolean;
+  source?: 'xivapi' | 'garlandtools';
+}
+
 export interface FFXIVItem {
   id: number;
   name: string;
@@ -122,6 +148,7 @@ export interface FFXIVItem {
   description: string;
   stackSize: number;
   canBeHQ: boolean;
+  actualStats?: FFXIVActualGearStats;
   utility: LootUtility;
 }
 

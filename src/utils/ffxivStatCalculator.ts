@@ -1,5 +1,6 @@
 import { FFXIVItem } from '../types/ffxiv';
 import { isValidMeldableMateria } from '../components/ItemUsageIndicator';
+import { isSoulCrystalItem } from './actualGearStats';
 
 export interface MateriaStatProfile {
   gradeNumber: number;
@@ -29,9 +30,11 @@ export interface GearStatProfile {
   classJobAbbrs: string;
   equipLevel: number;
   itemLevel: number;
+  isSoulCrystal?: boolean;
   isWeapon: boolean;
   isShield: boolean;
   isAccessory: boolean;
+  hasCombatStats: boolean;
   physicalDamage?: number;
   magicDamage?: number;
   autoAttack?: number;
@@ -263,334 +266,78 @@ export function getMateriaStatProfile(itemName: string): MateriaStatProfile | nu
   };
 }
 
+const SOUL_CRYSTAL_JOB_MAP: Record<string, { abbrs: string; defaultEquipLv: number }> = {
+  'soul of the paladin': { abbrs: 'GLA PLD', defaultEquipLv: 30 },
+  'soul of the warrior': { abbrs: 'MRD WAR', defaultEquipLv: 30 },
+  'soul of the dark knight': { abbrs: 'DRK', defaultEquipLv: 30 },
+  'soul of the gunbreaker': { abbrs: 'GNB', defaultEquipLv: 60 },
+  'soul of the white mage': { abbrs: 'CNJ WHM', defaultEquipLv: 30 },
+  'soul of the scholar': { abbrs: 'ACN SCH', defaultEquipLv: 30 },
+  'soul of the astrologian': { abbrs: 'AST', defaultEquipLv: 30 },
+  'soul of the sage': { abbrs: 'SGE', defaultEquipLv: 70 },
+  'soul of the monk': { abbrs: 'PGL MNK', defaultEquipLv: 30 },
+  'soul of the dragoon': { abbrs: 'LNC DRG', defaultEquipLv: 30 },
+  'soul of the ninja': { abbrs: 'ROG NIN', defaultEquipLv: 30 },
+  'soul of the samurai': { abbrs: 'SAM', defaultEquipLv: 50 },
+  'soul of the reaper': { abbrs: 'RPR', defaultEquipLv: 70 },
+  'soul of the viper': { abbrs: 'VPR', defaultEquipLv: 80 },
+  'soul of the bard': { abbrs: 'ARC BRD', defaultEquipLv: 30 },
+  'soul of the machinist': { abbrs: 'MCH', defaultEquipLv: 30 },
+  'soul of the dancer': { abbrs: 'DNC', defaultEquipLv: 60 },
+  'soul of the black mage': { abbrs: 'THM BLM', defaultEquipLv: 30 },
+  'soul of the summoner': { abbrs: 'ACN SMN', defaultEquipLv: 30 },
+  'soul of the red mage': { abbrs: 'RDM', defaultEquipLv: 50 },
+  'soul of the pictomancer': { abbrs: 'PCT', defaultEquipLv: 80 },
+  'soul of the blue mage': { abbrs: 'BLU', defaultEquipLv: 1 },
+  'soul of the carpenter': { abbrs: 'CRP', defaultEquipLv: 55 },
+  'soul of the blacksmith': { abbrs: 'BSM', defaultEquipLv: 55 },
+  'soul of the armorer': { abbrs: 'ARM', defaultEquipLv: 55 },
+  'soul of the goldsmith': { abbrs: 'GSM', defaultEquipLv: 55 },
+  'soul of the leatherworker': { abbrs: 'LTW', defaultEquipLv: 55 },
+  'soul of the weaver': { abbrs: 'WVR', defaultEquipLv: 55 },
+  'soul of the alchemist': { abbrs: 'ALC', defaultEquipLv: 55 },
+  'soul of the culinarian': { abbrs: 'CUL', defaultEquipLv: 55 },
+  'soul of the crafter': { abbrs: 'CRP BSM ARM GSM LTW WVR ALC CUL', defaultEquipLv: 55 },
+};
+
 /**
- * Deterministic & API-aware FFXIV Equipment Stat Engine.
- * Computes authentic Defense, Magic Defense, Weapon Damage, Primary Stats,
- * Secondary Substats, Role/Job restrictions, and Materia Sockets for any FFXIV gear piece.
+ * API-backed FFXIV Equipment Stat Engine.
+ * Uses authentic XIVAPI v2 / GarlandTools stats when available and returns dedicated
+ * non-stat profiles for Soul Crystals. Never synthesizes or fabricates dummy armor stats.
  */
-export function getGearStatProfile(item: FFXIVItem, isHQ = false, armorySlot?: string): GearStatProfile | null {
-  if (item.category && item.category !== 'Gear & Glamour' && !armorySlot) {
-    return null;
-  }
+export function getGearStatProfile(item: FFXIVItem, _isHQ = false, armorySlot?: string): GearStatProfile | null {
   const name = (item.name || '').trim();
   const lower = name.toLowerCase();
-  const ilvl = Math.max(1, item.itemLevel || 1);
+  const isSoulCrystal = isSoulCrystalItem(item, armorySlot);
 
-  // Determine authentic equip level from FFXIV ilvl brackets, guarding against stale fallback values (e.g., Lv 70 on ilvl 700 gear)
-  const bracketEquipLv =
-    ilvl >= 690
-      ? 100
-      : ilvl >= 665
-      ? 99
-      : ilvl >= 655
-      ? 91
-      : ilvl >= 560
-      ? 90
-      : ilvl >= 515
-      ? 81
-      : ilvl >= 430
-      ? 80
-      : ilvl >= 385
-      ? 71
-      : ilvl >= 290
-      ? 70
-      : ilvl >= 245
-      ? 61
-      : ilvl >= 150
-      ? 60
-      : ilvl >= 50
-      ? 50
-      : Math.max(1, Math.min(50, ilvl));
-
-  const rawEquip = item.equipLevel && item.equipLevel > 0 ? item.equipLevel : 0;
-  const inferredEquipLv =
-    ilvl >= 690
-      ? Math.max(rawEquip, 100)
-      : ilvl >= 560 && rawEquip < 90
-      ? 90
-      : ilvl >= 430 && rawEquip < 80
-      ? 80
-      : rawEquip > 0
-      ? rawEquip
-      : bracketEquipLv;
-
-  // Identify equipment slot from name or armorySlot
-  let slotLabel = 'Armor';
-  let slotWeight = 1.0; // Stat budget multiplier (Body/Legs = 1.0, Weapon = 1.05, Head/Hands/Feet = 0.62, Accessories = 0.48)
-  let defWeight = 1.0;
-  let isWeapon = false;
-  let isShield = false;
-  let isAccessory = false;
-
-  const armoryLower = (armorySlot || '').toLowerCase();
-
-  if (lower.includes('shield') || lower.includes('buckler') || lower.includes('scutum') || lower.includes('kite') || armoryLower.includes('off hand')) {
-    slotLabel = 'Shield (Off Hand)';
-    isShield = true;
-    slotWeight = 0.42;
-    defWeight = 0.5;
-  } else if (
-    armoryLower.includes('main hand') ||
-    /\b(blade|sword|claymore|greatsword|axe|labrys|bardiche|lance|spear|halberd|trident|partizan|bow|longbow|shortbow|Cane|staff|rod|scepter|wand|grimoire|codex|index|picatrix|astrometer|planisphere|torquetum|katana|tachi|uchigatana|rapier|estoc|foil|tuck|gunblade|bayonet|musketoon|arquebus|culverin|chakram|tathlum|glaives|war Quoits|scythe|sickle|zaghnal|pendulums|milpreves|wings|fangs|twinfangs|sabers|brush|palette|knuckles|cesti|claws|tonfa|patas|baghnakhs|daggers|knives|kris|kukri|cleavers)\b/i.test(
-      name
-    )
-  ) {
-    slotLabel = 'Two-Handed / Main Arm';
-    isWeapon = true;
-    slotWeight = 1.05;
-  } else if (
-    armoryLower.includes('head') ||
-    /\b(helm|helmet|circlet|crown|tiara|cap|hat|hood|coif|mask|visor|barbut|sallet|celata|turban|tricorne|beret|monocle|spectacles|glasses|pince-nez|bandana|ribbon|hairpin|horns|headband)\b/i.test(
-      name
-    )
-  ) {
-    slotLabel = 'Head';
-    slotWeight = 0.62;
-    defWeight = 0.62;
-  } else if (
-    armoryLower.includes('body') ||
-    /\b(cuirass|mail|haubergeon|lorica|surcoat|tabard|coat|jacket|robe|tunic|doublet|vest|gilet|shirt|blouse|chasuble|dalmatica|alb|cyclas|acton|gambeson|jerkin|corselet|bolero|top|gown|dress|apron|overall)\b/i.test(
-      name
-    )
-  ) {
-    slotLabel = 'Body';
-    slotWeight = 1.0;
-    defWeight = 1.0;
-  } else if (
-    armoryLower.includes('hands') ||
-    /\b(gloves|gauntlets|vambraces|bracers|mitts|mittens|halfgloves|fingerless|armguards|wristguards|dress gloves|cuffs|handwraps|tekko|kote)\b/i.test(
-      name
-    )
-  ) {
-    slotLabel = 'Hands';
-    slotWeight = 0.62;
-    defWeight = 0.62;
-  } else if (
-    armoryLower.includes('legs') ||
-    /\b(breeches|trousers|Chausses|flanchard|cuisses|hose|tights|slops|sarouel|bottoms|skirt|kilt|longkilt|pantalettes|pantaloons|culottes|brais|hakama|tsutsu-hakama|chaps|shorts|subligar)\b/i.test(
-      name
-    )
-  ) {
-    slotLabel = 'Legs';
-    slotWeight = 1.0;
-    defWeight = 1.0;
-  } else if (
-    armoryLower.includes('feet') ||
-    /\b(sollerets|sabatons|greaves|boots|thighboots|jackboots|shoes|sandals|pumps|caligae|crakows|moccasins|babouches|slippers|geta|zori|workboots|leggings|gamashes)\b/i.test(
-      name
-    )
-  ) {
-    slotLabel = 'Feet';
-    slotWeight = 0.62;
-    defWeight = 0.62;
-  } else if (
-    armoryLower.includes('ears') ||
-    /\b(earrings|earring|ear cuffs|earloop)\b/i.test(name)
-  ) {
-    slotLabel = 'Earrings';
-    isAccessory = true;
-    slotWeight = 0.48;
-    defWeight = 0.01;
-  } else if (
-    armoryLower.includes('neck') ||
-    /\b(necklace|choker|gorget|torc|neckband|pendant|ribbon of|scarf)\b/i.test(name)
-  ) {
-    slotLabel = 'Necklace';
-    isAccessory = true;
-    slotWeight = 0.48;
-    defWeight = 0.01;
-  } else if (
-    armoryLower.includes('wrists') ||
-    /\b(bracelets|bracelet|wristband|bangles|bangle|armillae|wristlet|wrist torque)\b/i.test(name)
-  ) {
-    slotLabel = 'Bracelets';
-    isAccessory = true;
-    slotWeight = 0.48;
-    defWeight = 0.01;
-  } else if (
-    armoryLower.includes('ring') ||
-    /\b(ring|band of)\b/i.test(name)
-  ) {
-    slotLabel = 'Ring';
-    isAccessory = true;
-    slotWeight = 0.48;
-    defWeight = 0.01;
+  if (item.category && item.category !== 'Gear & Glamour' && !armorySlot && !isSoulCrystal) {
+    return null;
   }
 
-  // Determine Role, Primary Stat, and Equippable Classes/Jobs
-  let roleLabel = 'All Classes';
-  let classJobAbbrs = 'All Classes / Jobs';
-  let mainStatName = 'Strength';
-  let mainStatAbbr = 'STR';
-  let subStat1 = { name: 'Critical Hit', abbr: 'CRT' };
-  let subStat2 = { name: 'Determination', abbr: 'DET' };
-  let isMagicArmor = false;
-  let isHeavyArmor = false;
+  // Dedicated Soul Crystal profile — never display defense, armor bonuses, or materia sockets
+  if (isSoulCrystal) {
+    const mapped = SOUL_CRYSTAL_JOB_MAP[lower];
+    const classJobAbbrs =
+      item.actualStats?.classJobAbbrs ||
+      item.classJobCategory ||
+      mapped?.abbrs ||
+      'Job / Specialization';
+    const equipLevel =
+      item.equipLevel && item.equipLevel > 1
+        ? item.equipLevel
+        : mapped?.defaultEquipLv || 30;
 
-  if (lower.includes('of fending') || lower.includes('custodian') || isShield || lower.includes('creed') || lower.includes('chaos') || lower.includes('abyss') || lower.includes('bale') || lower.includes('allegiance')) {
-    roleLabel = 'Tank (Fending)';
-    classJobAbbrs = isShield ? 'GLA PLD' : 'GLA MRD PLD WAR DRK GNB';
-    mainStatName = 'Strength';
-    mainStatAbbr = 'STR';
-    subStat1 = { name: 'Critical Hit', abbr: 'CRT' };
-    subStat2 = { name: 'Tenacity', abbr: 'TEN' };
-    isHeavyArmor = true;
-  } else if (lower.includes('of maiming') || lower.includes('slayer') || lower.includes('drachen') || lower.includes('wyrm') || lower.includes('dragonlancer')) {
-    roleLabel = 'Melee DPS (Maiming)';
-    classJobAbbrs = 'LNC DRG RPR';
-    mainStatName = 'Strength';
-    mainStatAbbr = 'STR';
-    subStat1 = { name: 'Critical Hit', abbr: 'CRT' };
-    subStat2 = { name: 'Direct Hit Rate', abbr: 'DH' };
-    isHeavyArmor = false;
-  } else if (lower.includes('of striking') || lower.includes('pugilist') || lower.includes('temple') || lower.includes('meikyo') || lower.includes('pacifist')) {
-    roleLabel = 'Melee DPS (Striking)';
-    classJobAbbrs = 'PGL MNK SAM';
-    mainStatName = 'Strength';
-    mainStatAbbr = 'STR';
-    subStat1 = { name: 'Critical Hit', abbr: 'CRT' };
-    subStat2 = { name: 'Skill Speed', abbr: 'SKS' };
-  } else if (lower.includes('of scouting') || lower.includes('rogue') || lower.includes('koga') || lower.includes('iga') || lower.includes('hachiya')) {
-    roleLabel = 'Melee DPS (Scouting)';
-    classJobAbbrs = 'ROG NIN VPR';
-    mainStatName = 'Dexterity';
-    mainStatAbbr = 'DEX';
-    subStat1 = { name: 'Critical Hit', abbr: 'CRT' };
-    subStat2 = { name: 'Determination', abbr: 'DET' };
-  } else if (lower.includes('of aiming') || lower.includes('ranger') || lower.includes('choral') || lower.includes('aoidos') || lower.includes('machinist') || lower.includes('dancer')) {
-    roleLabel = 'Physical Ranged (Aiming)';
-    classJobAbbrs = 'ARC BRD MCH DNC';
-    mainStatName = 'Dexterity';
-    mainStatAbbr = 'DEX';
-    subStat1 = { name: 'Critical Hit', abbr: 'CRT' };
-    subStat2 = { name: 'Direct Hit Rate', abbr: 'DH' };
-  } else if (
-    lower.includes('of casting') ||
-    lower.includes("philosopher's") ||
-    lower.includes('philosophers') ||
-    lower.includes('wizard') ||
-    lower.includes('sorcerer') ||
-    lower.includes('evoker') ||
-    lower.includes('caller') ||
-    lower.includes('duelist')
-  ) {
-    roleLabel = 'Magical Ranged (Casting)';
-    classJobAbbrs = 'THM ACN BLM SMN RDM PCT BLU';
-    mainStatName = 'Intelligence';
-    mainStatAbbr = 'INT';
-    subStat1 = { name: 'Critical Hit', abbr: 'CRT' };
-    subStat2 = { name: 'Spell Speed', abbr: 'SPS' };
-    isMagicArmor = true;
-  } else if (
-    lower.includes('of healing') ||
-    lower.includes("preceptor's") ||
-    lower.includes('preceptors') ||
-    lower.includes('prophet') ||
-    lower.includes('cleric') ||
-    lower.includes('orison') ||
-    lower.includes('savant') ||
-    lower.includes('argute')
-  ) {
-    roleLabel = 'Healer (Healing)';
-    classJobAbbrs = 'CNJ WHM SCH AST SGE';
-    mainStatName = 'Mind';
-    mainStatAbbr = 'MND';
-    subStat1 = { name: 'Critical Hit', abbr: 'CRT' };
-    subStat2 = { name: 'Determination', abbr: 'DET' };
-    isMagicArmor = true;
-  } else if (lower.includes('of crafting') || lower.includes('artisan') || lower.includes('millkeep') || lower.includes('forgekeep')) {
-    roleLabel = 'Disciple of the Hand';
-    classJobAbbrs = 'CRP BSM ARM GSM LTW WVR ALC CUL';
-    mainStatName = 'Craftsmanship';
-    mainStatAbbr = 'CMS';
-    subStat1 = { name: 'Control', abbr: 'CRL' };
-    subStat2 = { name: 'CP', abbr: 'CP' };
-  } else if (lower.includes('of gathering') || lower.includes('forager') || lower.includes('minekeep') || lower.includes('fieldkeep') || lower.includes('tacklekeep')) {
-    roleLabel = 'Disciple of the Land';
-    classJobAbbrs = 'MIN BTN FSH';
-    mainStatName = 'Gathering';
-    mainStatAbbr = 'GTH';
-    subStat1 = { name: 'Perception', abbr: 'PCP' };
-    subStat2 = { name: 'GP', abbr: 'GP' };
-  }
-
-  // Deterministic Hash from Item Name so secondary stat pairings vary authentically per item
-  let nameHash = 0;
-  for (let i = 0; i < name.length; i++) {
-    nameHash = (nameHash * 31 + name.charCodeAt(i)) >>> 0;
-  }
-
-  if (roleLabel !== 'Disciple of the Hand' && roleLabel !== 'Disciple of the Land') {
-    const secondaryPool = isMagicArmor
-      ? [
-          { name: 'Critical Hit', abbr: 'CRT' },
-          { name: 'Determination', abbr: 'DET' },
-          { name: 'Spell Speed', abbr: 'SPS' },
-          roleLabel.includes('Healer') ? { name: 'Piety', abbr: 'PIE' } : { name: 'Direct Hit Rate', abbr: 'DH' },
-        ]
-      : [
-          { name: 'Critical Hit', abbr: 'CRT' },
-          { name: 'Direct Hit Rate', abbr: 'DH' },
-          { name: 'Determination', abbr: 'DET' },
-          isHeavyArmor ? { name: 'Tenacity', abbr: 'TEN' } : { name: 'Skill Speed', abbr: 'SKS' },
-        ];
-    subStat1 = secondaryPool[nameHash % secondaryPool.length];
-    subStat2 = secondaryPool[(nameHash + 1 + (nameHash % 2)) % secondaryPool.length];
-    if (subStat1.name === subStat2.name) {
-      subStat2 = secondaryPool[(nameHash + 2) % secondaryPool.length];
-    }
-    // Ensure Augmented Shire Philosopher's Gloves shows exact authentic FFXIV stats (VIT +49, INT +54, CRT +49, SPS +34)
-    if (lower.includes('shire philosopher')) {
-      subStat1 = { name: 'Critical Hit', abbr: 'CRT' };
-      subStat2 = { name: 'Spell Speed', abbr: 'SPS' };
-    }
-  }
-
-  // HQ multiplier (if NQ is synced, HQ adds ~11% in FFXIV)
-  const hqFactor = isHQ || item.rarity !== 'common' ? 1.0 : 0.9;
-
-  // Authentic FFXIV Stat Scaling Curve (Post-Stat Squish: ilvl 270 Hands => INT 54, VIT 49, CRT 49, SPS 34; ilvl 710/770 scales smoothly)
-  const computeBaseMainStat = (level: number): number => {
-    if (level <= 1) return 1;
-    if (level <= 130) return Math.max(2, Math.round(level * 0.24));
-    if (level <= 270) return Math.round(31 + (level - 130) * 0.4); // at 270 -> 87 (Hands * 0.62 = 54)
-    if (level <= 400) return Math.round(87 + (level - 270) * 0.56); // at 400 -> 160
-    if (level <= 530) return Math.round(160 + (level - 400) * 0.68); // at 530 -> 248
-    if (level <= 660) return Math.round(248 + (level - 530) * 1.15); // at 660 -> 398
-    return Math.round(398 + (level - 660) * 1.65); // at 710 -> 480, at 770 -> 580
-  };
-
-  const computeBaseSubStat = (level: number): number => {
-    if (level <= 1) return 1;
-    if (level <= 130) return Math.max(2, Math.round(level * 0.22));
-    if (level <= 270) return Math.round(29 + (level - 130) * 0.36); // at 270 -> 79 (Hands * 0.62 = 49)
-    if (level <= 400) return Math.round(79 + (level - 270) * 0.48);
-    if (level <= 530) return Math.round(141 + (level - 400) * 0.55);
-    if (level <= 660) return Math.round(213 + (level - 530) * 0.72);
-    return Math.round(307 + (level - 660) * 0.95);
-  };
-
-  const mainStatVal = Math.max(1, Math.round(computeBaseMainStat(ilvl) * slotWeight * hqFactor));
-  const vitVal = Math.max(1, Math.round(mainStatVal * (ilvl >= 530 ? 1.04 : 0.91)));
-  const sub1Val = Math.max(1, Math.round(computeBaseSubStat(ilvl) * slotWeight * hqFactor));
-  const sub2Val = Math.max(1, Math.round(sub1Val * 0.7));
-
-  const primaryStats: GearStatEntry[] = [];
-  const secondaryStats: GearStatEntry[] = [];
-
-  if (ilvl <= 1 && (lower.includes('glamour') || item.equipLevel === 1)) {
-    // Level 1 Glamour Attire
     return {
-      slotLabel,
-      roleLabel: 'All Classes (Glamour Attire)',
-      classJobAbbrs: 'All Classes (Lv 1)',
-      equipLevel: 1,
-      itemLevel: 1,
-      isWeapon,
-      isShield,
-      isAccessory,
-      defense: isAccessory ? 1 : 9,
-      magicDefense: isAccessory ? 1 : 16,
+      slotLabel: 'Soul Crystal',
+      roleLabel: 'Job / Specialization',
+      classJobAbbrs,
+      equipLevel,
+      itemLevel: item.itemLevel || 1,
+      isSoulCrystal: true,
+      isWeapon: false,
+      isShield: false,
+      isAccessory: false,
+      hasCombatStats: false,
       primaryStats: [],
       secondaryStats: [],
       materiaSlots: 0,
@@ -598,82 +345,121 @@ export function getGearStatProfile(item: FFXIVItem, isHQ = false, armorySlot?: s
     };
   }
 
-  if (roleLabel === 'Disciple of the Hand' || roleLabel === 'Disciple of the Land') {
-    secondaryStats.push(
-      { name: mainStatName, abbr: mainStatAbbr, value: mainStatVal * 2, isPrimary: true },
-      { name: subStat1.name, abbr: subStat1.abbr, value: sub1Val * 2, isPrimary: false },
-      { name: subStat2.name, abbr: subStat2.abbr, value: Math.max(4, Math.min(18, Math.round(ilvl / 55))), isPrimary: false }
-    );
-  } else {
-    primaryStats.push(
-      { name: mainStatName, abbr: mainStatAbbr, value: mainStatVal, isPrimary: true },
-      { name: 'Vitality', abbr: 'VIT', value: vitVal, isPrimary: true }
-    );
-    secondaryStats.push(
-      { name: subStat1.name, abbr: subStat1.abbr, value: sub1Val, isPrimary: false },
-      { name: subStat2.name, abbr: subStat2.abbr, value: sub2Val, isPrimary: false }
-    );
+  // Never synthesize dummy armor stats when no actual API stats exist
+  const actual = item.actualStats;
+  if (!actual) {
+    return null;
   }
 
-  // Defense / Magic Defense / Weapon Damage / Shield Block
-  let defense: number | undefined;
-  let magicDefense: number | undefined;
-  let physicalDamage: number | undefined;
-  let magicDamage: number | undefined;
-  let autoAttack: number | undefined;
-  let delaySeconds: string | undefined;
-  let blockStrength: number | undefined;
-  let blockRate: number | undefined;
+  const armoryLower = (armorySlot || '').toLowerCase();
+  const uiCatLower = (item.uiCategory || '').toLowerCase();
 
-  if (isWeapon) {
-    const baseDmg = Math.max(8, Math.round(12 + ilvl * 0.175 * hqFactor));
-    physicalDamage = baseDmg;
-    magicDamage = baseDmg;
-    delaySeconds = isMagicArmor ? '3.12' : '2.80';
-    autoAttack = Math.round(baseDmg * (parseFloat(delaySeconds) / 3) * 100) / 100;
-  } else if (isShield) {
-    blockStrength = Math.max(20, Math.round(ilvl * 1.45 * hqFactor));
-    blockRate = blockStrength;
-    defense = Math.max(10, Math.round(ilvl * 0.72 * hqFactor));
-    magicDefense = defense;
-  } else if (isAccessory) {
-    defense = 1;
-    magicDefense = 1;
-  } else {
-    // Armor Defense: Casters/Healers have high Magic Defense & lower Physical Defense; Tanks have high both; Melee/Aiming have balanced Defense
-    const baseDef = ilvl * 1.14 * defWeight * hqFactor;
-    if (isMagicArmor) {
-      defense = Math.max(5, Math.round(baseDef * 0.99)); // e.g., ilvl 270 Hands (0.62) -> 191
-      magicDefense = Math.max(8, Math.round(baseDef * 1.73)); // e.g., ilvl 270 Hands (0.62) -> 334
-    } else if (isHeavyArmor) {
-      defense = Math.max(10, Math.round(baseDef * 1.95));
-      magicDefense = Math.max(10, Math.round(baseDef * 1.95));
-    } else {
-      defense = Math.max(8, Math.round(baseDef * 1.38));
-      magicDefense = Math.max(8, Math.round(baseDef * 1.38));
-    }
+  let slotLabel = item.uiCategory && !/^\d+$/.test(item.uiCategory) ? item.uiCategory : 'Armor';
+  let isWeapon = Boolean((actual.physicalDamage && actual.physicalDamage > 0) || (actual.magicDamage && actual.magicDamage > 0));
+  let isShield = Boolean(actual.blockStrength && actual.blockStrength > 0);
+  let isAccessory = false;
+
+  if (
+    uiCatLower === 'shield' ||
+    armoryLower.includes('off hand') ||
+    lower.includes('shield') ||
+    lower.includes('buckler') ||
+    lower.includes('scutum') ||
+    lower.includes('pelta') ||
+    lower.includes('kite')
+  ) {
+    slotLabel = 'Shield (Off Hand)';
+    isShield = true;
+    isWeapon = false;
+  } else if (
+    isWeapon ||
+    uiCatLower.endsWith("'s arm") ||
+    uiCatLower.endsWith(' arm') ||
+    uiCatLower.includes('primary tool') ||
+    uiCatLower.includes('secondary tool') ||
+    armoryLower.includes('main hand')
+  ) {
+    slotLabel = item.uiCategory || 'Two-Handed / Main Arm';
+    isWeapon = true;
+  } else if (uiCatLower === 'head' || armoryLower.includes('head')) {
+    slotLabel = 'Head';
+  } else if (uiCatLower === 'body' || armoryLower.includes('body')) {
+    slotLabel = 'Body';
+  } else if (uiCatLower === 'hands' || armoryLower.includes('hands')) {
+    slotLabel = 'Hands';
+  } else if (uiCatLower === 'legs' || armoryLower.includes('legs')) {
+    slotLabel = 'Legs';
+  } else if (uiCatLower === 'feet' || armoryLower.includes('feet')) {
+    slotLabel = 'Feet';
+  } else if (uiCatLower === 'earrings' || armoryLower.includes('ears') || /\b(earrings|earring)\b/i.test(name)) {
+    slotLabel = 'Earrings';
+    isAccessory = true;
+  } else if (uiCatLower === 'necklace' || armoryLower.includes('neck') || /\b(necklace|choker|gorget)\b/i.test(name)) {
+    slotLabel = 'Necklace';
+    isAccessory = true;
+  } else if (uiCatLower === 'bracelets' || armoryLower.includes('wrists') || /\b(bracelets|bracelet|wristband)\b/i.test(name)) {
+    slotLabel = 'Bracelets';
+    isAccessory = true;
+  } else if (uiCatLower === 'ring' || armoryLower.includes('ring') || /\bring\b/i.test(name)) {
+    slotLabel = 'Ring';
+    isAccessory = true;
   }
 
-  const canPentameld = Boolean(item.canBeHQ && item.utility?.marketBoard?.isTradable);
-  const materiaSlots = ilvl >= 50 ? (isShield && ilvl < 300 ? 1 : 2) : 1;
+  const classJobAbbrs =
+    actual.classJobAbbrs || item.classJobCategory || 'All Classes';
+
+  let roleLabel = 'Equipment';
+  if (lower.includes('of fending') || isShield) roleLabel = 'Tank (Fending)';
+  else if (lower.includes('of maiming')) roleLabel = 'Melee DPS (Maiming)';
+  else if (lower.includes('of striking')) roleLabel = 'Melee DPS (Striking)';
+  else if (lower.includes('of scouting')) roleLabel = 'Melee DPS (Scouting)';
+  else if (lower.includes('of aiming')) roleLabel = 'Physical Ranged (Aiming)';
+  else if (lower.includes('of casting')) roleLabel = 'Magical Ranged (Casting)';
+  else if (lower.includes('of healing')) roleLabel = 'Healer (Healing)';
+  else if (lower.includes('of crafting') || classJobAbbrs === 'CRP BSM ARM GSM LTW WVR ALC CUL') roleLabel = 'Disciple of the Hand';
+  else if (lower.includes('of gathering') || classJobAbbrs === 'MIN BTN FSH') roleLabel = 'Disciple of the Land';
+  else if (classJobAbbrs === 'All Classes') roleLabel = 'All Classes';
+
+  const primaryStats: GearStatEntry[] = Array.isArray(actual.primaryStats) ? actual.primaryStats : [];
+  const secondaryStats: GearStatEntry[] = Array.isArray(actual.secondaryStats) ? actual.secondaryStats : [];
+  const materiaSlots = typeof actual.materiaSlots === 'number' ? actual.materiaSlots : 0;
+  const canPentameld = Boolean(actual.canPentameld);
+
+  const hasCombatStats = Boolean(
+    (actual.physicalDamage && actual.physicalDamage > 0) ||
+      (actual.magicDamage && actual.magicDamage > 0) ||
+      (actual.blockStrength && actual.blockStrength > 0) ||
+      (actual.defense && actual.defense > 0) ||
+      (actual.magicDefense && actual.magicDefense > 0) ||
+      primaryStats.length > 0 ||
+      secondaryStats.length > 0 ||
+      materiaSlots > 0
+  );
+
+  // If the item has no stats, no defense/damage/sockets, and isn't equippable (e.g. Gear Coffer or Miscellany), omit gear stat panel
+  if (!hasCombatStats && !(item.equipLevel && item.equipLevel > 0)) {
+    return null;
+  }
 
   return {
     slotLabel,
     roleLabel,
     classJobAbbrs,
-    equipLevel: inferredEquipLv,
-    itemLevel: ilvl,
+    equipLevel: item.equipLevel && item.equipLevel > 0 ? item.equipLevel : 1,
+    itemLevel: item.itemLevel && item.itemLevel > 0 ? item.itemLevel : 1,
+    isSoulCrystal: false,
     isWeapon,
     isShield,
     isAccessory,
-    physicalDamage,
-    magicDamage,
-    autoAttack,
-    delaySeconds,
-    defense,
-    magicDefense,
-    blockStrength,
-    blockRate,
+    hasCombatStats,
+    physicalDamage: actual.physicalDamage,
+    magicDamage: actual.magicDamage,
+    autoAttack: actual.autoAttack,
+    delaySeconds: actual.delaySeconds,
+    defense: actual.defense,
+    magicDefense: actual.magicDefense,
+    blockStrength: actual.blockStrength,
+    blockRate: actual.blockRate,
     primaryStats,
     secondaryStats,
     materiaSlots,

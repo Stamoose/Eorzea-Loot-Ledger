@@ -6,6 +6,9 @@ interface ViewDensitySwitcherProps {
   isDarkMode?: boolean;
   accent?: 'orange' | 'cyan' | 'rose' | 'indigo' | 'purple';
   className?: string;
+  modes?: ViewDensityMode[];
+  value?: ViewDensityMode;
+  onChange?: (mode: ViewDensityMode) => void;
 }
 
 const MODE_OPTIONS: Array<{
@@ -29,7 +32,7 @@ const MODE_OPTIONS: Array<{
   {
     id: 'detailed',
     label: 'Cards',
-    title: 'Cards — expanded multi-line cards with inline tags & metadata',
+    title: 'Cards — 2-column detailed item cards with inline tags & metadata',
     Icon: Rows3,
   },
 ];
@@ -67,8 +70,16 @@ export const ViewDensitySwitcher: React.FC<ViewDensitySwitcherProps> = ({
   isDarkMode = true,
   accent = 'cyan',
   className = '',
+  modes,
+  value,
+  onChange,
 }) => {
   const { viewDensity, setViewDensity } = useViewDensity();
+  const activeMode = value ?? viewDensity;
+  const handleSelectMode = onChange ?? setViewDensity;
+  const visibleOptions = modes
+    ? MODE_OPTIONS.filter((opt) => modes.includes(opt.id))
+    : MODE_OPTIONS;
   const activeClass = getActiveClasses(accent, isDarkMode);
 
   return (
@@ -81,15 +92,15 @@ export const ViewDensitySwitcher: React.FC<ViewDensitySwitcherProps> = ({
           : 'bg-slate-100 border-slate-200'
       } ${className}`}
     >
-      {MODE_OPTIONS.map(({ id, label, title, Icon }) => {
-        const isActive = viewDensity === id;
+      {visibleOptions.map(({ id, label, title, Icon }) => {
+        const isActive = activeMode === id;
         return (
           <button
             key={id}
             type="button"
             aria-pressed={isActive}
             title={title}
-            onClick={() => setViewDensity(id)}
+            onClick={() => handleSelectMode(id)}
             className={`inline-flex items-center gap-1.5 h-full px-2.5 rounded-lg border transition-all whitespace-nowrap cursor-pointer ${
               isActive
                 ? activeClass

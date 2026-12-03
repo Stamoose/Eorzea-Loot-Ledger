@@ -13,6 +13,7 @@ import {
 import { LodestoneCharacter } from '../types/ffxiv';
 import { apiFetch } from '../services/apiConfig';
 import { formatJobName, resolveJobRole } from '../utils/jobHelper';
+import { ThemedSelect } from './ThemedSelect';
 
 interface LodestoneSyncModalProps {
   isOpen: boolean;
@@ -22,56 +23,51 @@ interface LodestoneSyncModalProps {
   isDarkMode: boolean;
 }
 
-const COMMON_WORLDS = [
-  'Gilgamesh',
-  'Balmung',
-  'Cactuar',
-  'Faerie',
-  'Leviathan',
-  'Behemoth',
-  'Excalibur',
-  'Hyperion',
-  'Sargatanas',
-  'Midgardsormr',
-  'Adamantoise',
-  'Jenova',
-  'Siren',
-  'Coeurl',
-  'Goblin',
-  'Mateus',
-  'Zalera',
-  'Brynhildr',
-  'Diabolos',
-  'Malboro',
-  'Halicarnassus',
-  'Maduin',
-  'Marilith',
-  'Seraph',
-  'Cerberus',
-  'Louisoix',
-  'Moogle',
-  'Omega',
-  'Ragnarok',
-  'Lich',
-  'Odin',
-  'Phoenix',
-  'Shiva',
-  'Twintania',
-  'Zodiark',
-  'Alpha',
-  'Phantom',
-  'Raiden',
-  'Sagittarius',
-  'Bahamut',
-  'Chocobo',
-  'Tonberry',
-  'Kujata',
-  'Typhon',
-  'Bismarck',
-  'Ravana',
-  'Sephirot',
-  'Sophia',
-  'Zurvan',
+const WORLD_DATA_CENTER_GROUPS: ReadonlyArray<{ label: string; worlds: readonly string[] }> = [
+  {
+    label: 'NA — Aether',
+    worlds: ['Adamantoise', 'Cactuar', 'Faerie', 'Gilgamesh', 'Jenova', 'Midgardsormr', 'Sargatanas', 'Siren'],
+  },
+  {
+    label: 'NA — Crystal',
+    worlds: ['Balmung', 'Brynhildr', 'Coeurl', 'Diabolos', 'Goblin', 'Malboro', 'Mateus', 'Zalera'],
+  },
+  {
+    label: 'NA — Dynamis',
+    worlds: ['Cuchulainn', 'Golem', 'Halicarnassus', 'Kraken', 'Maduin', 'Marilith', 'Rafflesia', 'Seraph'],
+  },
+  {
+    label: 'NA — Primal',
+    worlds: ['Behemoth', 'Excalibur', 'Exodus', 'Famfrit', 'Hyperion', 'Lamia', 'Leviathan', 'Ultros'],
+  },
+  {
+    label: 'EU — Chaos',
+    worlds: ['Cerberus', 'Louisoix', 'Moogle', 'Omega', 'Phantom', 'Ragnarok', 'Sagittarius', 'Spriggan'],
+  },
+  {
+    label: 'EU — Light',
+    worlds: ['Alpha', 'Lich', 'Odin', 'Phoenix', 'Raiden', 'Shiva', 'Twintania', 'Zodiark'],
+  },
+  {
+    label: 'JP — Elemental',
+    worlds: ['Aegis', 'Atomos', 'Carbuncle', 'Garuda', 'Gungnir', 'Kujata', 'Tonberry', 'Typhon'],
+  },
+  {
+    label: 'JP — Gaia',
+    worlds: ['Alexander', 'Bahamut', 'Durandal', 'Fenrir', 'Ifrit', 'Ridill', 'Tiamat', 'Ultima'],
+  },
+  {
+    label: 'JP — Mana',
+    worlds: ['Anima', 'Asura', 'Chocobo', 'Hades', 'Ixion', 'Masamune', 'Pandaemonium', 'Titan'],
+  },
+  {
+    label: 'JP — Meteor',
+    worlds: ['Belias', 'Mandragora', 'Ramuh', 'Shinryu', 'Unicorn', 'Valefor', 'Yojimbo', 'Zeromus'],
+  },
+  {
+    label: 'OCE — Materia',
+    worlds: ['Bismarck', 'Ravana', 'Sephirot', 'Sophia', 'Zurvan'],
+  },
 ];
 
 export const LodestoneSyncModal: React.FC<LodestoneSyncModalProps> = ({
@@ -494,27 +490,31 @@ export const LodestoneSyncModal: React.FC<LodestoneSyncModalProps> = ({
                 </div>
 
                 <div>
-                  <label className={`block text-[11px] font-semibold mb-1 ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>
+                  <label
+                    htmlFor="lodestone-server-input"
+                    className={`block text-[11px] font-semibold mb-1 ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}
+                  >
                     World / Home Server
                   </label>
-                  <input
+                  <ThemedSelect
                     id="lodestone-server-input"
-                    type="text"
-                    list="world-datalist"
+                    ariaLabel="World / Home Server"
+                    accentColor="blue"
                     value={selectedServer}
-                    onChange={(e) => setSelectedServer(e.target.value)}
-                    placeholder="e.g., Balmung"
-                    className={`w-full px-3 py-2 text-sm rounded-lg border outline-none transition-all ${
-                      isDarkMode
-                        ? 'bg-[#0B101B] border-cyan-950/80 focus:border-cyan-400 text-slate-100'
-                        : 'bg-white border-slate-300 focus:border-amber-500 text-slate-900'
-                    }`}
+                    onChange={setSelectedServer}
+                    className="w-full"
+                    triggerClassName="py-2 text-sm rounded-lg"
+                    options={[{ value: '', label: 'Any World / All Servers' }]}
+                    groups={WORLD_DATA_CENTER_GROUPS.map((group) => ({
+                      label: group.label,
+                      tone: group.label.startsWith('NA')
+                        ? 'blue'
+                        : group.label.startsWith('EU')
+                        ? 'indigo'
+                        : 'teal',
+                      options: group.worlds.map((w) => ({ value: w, label: w })),
+                    }))}
                   />
-                  <datalist id="world-datalist">
-                    {COMMON_WORLDS.map((w) => (
-                      <option key={w} value={w} />
-                    ))}
-                  </datalist>
                 </div>
               </div>
 

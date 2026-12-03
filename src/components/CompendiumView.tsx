@@ -20,7 +20,6 @@ import {
   ChevronUp,
   ChevronRight,
   ChevronsUpDown,
-  Crown,
 } from 'lucide-react';
 import { FFXIVItem, InventorySlot, ItemCategory, LodestoneCharacter } from '../types/ffxiv';
 import { SyncedCharacterUnlocks } from '../types/relay';
@@ -52,12 +51,12 @@ import {
 } from '../utils/compendiumDb';
 import { FFXIVItemIcon } from './FFXIVItemIcon';
 import { ItemHoverTooltip } from './ItemHoverTooltip';
-import { useViewDensity, ViewDensityMode } from '../contexts/ViewDensityContext';
+import { useCardGridViewMode, TwoWayViewMode } from '../contexts/ViewDensityContext';
 import { ViewDensitySwitcher } from './ViewDensitySwitcher';
 import { scanExTrialTotems, ScannedExTrialTotem } from '../utils/completionistProgressManager';
 import { getLocationBadgeStyle } from '../utils/locationHelper';
-import { TitleTrackerView } from './TitleTrackerView';
 import { resolveItemIconAndIdByName } from '../services/ffxivApiService';
+import { ThemedSelect } from './ThemedSelect';
 
 interface CompendiumViewProps {
   inventory?: InventorySlot[];
@@ -67,7 +66,7 @@ interface CompendiumViewProps {
   isDarkMode: boolean;
 }
 
-type CompendiumSubTab = 'by_duty' | 'by_category' | 'titles';
+type CompendiumSubTab = 'by_duty' | 'by_category';
 
 const EXPANSION_ORDER: CompendiumExpansion[] = [
   'Dawntrail',
@@ -454,7 +453,7 @@ interface CompendiumDropRowProps {
   isUnlocked: boolean;
   resolvedMeta?: ResolvedIconEntry;
   isBatchResolving?: boolean;
-  viewDensity: ViewDensityMode;
+  viewDensity: TwoWayViewMode;
   onInspect: (
     name: string,
     itemId: number | undefined,
@@ -583,117 +582,6 @@ const CompendiumDropRow = React.memo<CompendiumDropRowProps>(
                 : 'bg-slate-600'
             }`}
           />
-        </button>
-      );
-    }
-
-    if (viewDensity === 'compact') {
-      return (
-        <button
-          type="button"
-          onClick={() => {
-            onLeaveDrop();
-            onInspect(
-              name,
-              inspectItemId,
-              expansion,
-              subtitle,
-              itemLevel,
-              collectibleCategory,
-              effectiveMeta,
-              ownedLocation,
-              patch
-            );
-          }}
-          onMouseEnter={(e) =>
-            onHoverDrop(
-              name,
-              inspectItemId,
-              expansion,
-              subtitle,
-              itemLevel,
-              collectibleCategory,
-              effectiveMeta,
-              ownedLocation,
-              isUnlocked,
-              e.currentTarget.getBoundingClientRect(),
-              gearSlot,
-              patch
-            )
-          }
-          onMouseLeave={onLeaveDrop}
-          className={`group w-full min-h-[34px] py-1.5 px-2.5 rounded-lg border flex items-center justify-between gap-2 text-left transition-colors cursor-pointer ${
-            isCollected
-              ? 'bg-emerald-950/15 border-emerald-500/30 hover:border-emerald-400/50'
-              : 'bg-[#070A12]/90 border-slate-800/80 hover:border-cyan-500/45'
-          }`}
-        >
-          <div className="flex items-center gap-2 min-w-0 flex-1">
-            <FFXIVItemIcon
-              icon={effectiveIcon}
-              name={name}
-              itemId={verifiedIconItemId}
-              category={mapCollectibleToItemCategory(collectibleCategory)}
-              collectibleCategory={collectibleCategory}
-              gearSlot={gearSlot}
-              deferSelfLookup={isBatchResolving && !ownedLocation && !directIcon && !resolvedMeta?.icon}
-              sizeClassName="w-6 h-6 shrink-0"
-            />
-            <span
-              className={`text-xs font-semibold truncate min-w-0 transition-colors ${
-                isCollected
-                  ? 'text-emerald-200 group-hover:text-emerald-100'
-                  : 'text-slate-100 group-hover:text-cyan-200'
-              }`}
-              title={name}
-            >
-              {name}
-            </span>
-            <span
-              className={`hidden sm:inline-block px-1.5 py-0.2 rounded border text-[10px] font-semibold whitespace-nowrap shrink-0 ${
-                badgeClassName || 'bg-slate-800/80 text-slate-300 border-slate-700/80'
-              }`}
-            >
-              {badgeText}
-            </span>
-            {typeof itemLevel === 'number' && itemLevel > 1 && (
-              <span className="hidden md:inline-block px-1 py-0.2 rounded bg-slate-900/90 border border-slate-700/80 text-[10px] font-mono tabular-nums text-slate-300 whitespace-nowrap shrink-0">
-                i{itemLevel}
-              </span>
-            )}
-            <span className="hidden lg:inline-block flex-1 min-w-0 text-[11px] text-slate-400 truncate" title={subtitle}>
-              {subtitle}
-            </span>
-          </div>
-
-          <div className="flex items-center gap-1.5 shrink-0">
-            {isConsumable ? (
-              isUnlocked ? (
-                <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded bg-emerald-500/20 border border-emerald-400/60 text-emerald-200 text-[10px] font-semibold whitespace-nowrap">
-                  <CheckCircle2 className="w-3 h-3 text-emerald-400 shrink-0" />
-                  <span>Unlocked</span>
-                </span>
-              ) : ownedLocation ? (
-                <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[10px] font-semibold whitespace-nowrap">
-                  <PackageCheck className="w-3 h-3 shrink-0" />
-                  <span>In Bag · {ownedLocation.locationLabel}</span>
-                </span>
-              ) : (
-                <span className="inline-flex items-center px-1.5 py-0.2 rounded bg-[#0B101B] border border-slate-800 text-[10px] font-medium text-slate-500 whitespace-nowrap">
-                  Missing
-                </span>
-              )
-            ) : ownedLocation ? (
-              <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[10px] font-semibold whitespace-nowrap">
-                <PackageCheck className="w-3 h-3 shrink-0" />
-                <span>{ownedLocation.locationLabel}</span>
-              </span>
-            ) : (
-              <span className="inline-flex items-center px-1.5 py-0.2 rounded bg-[#0B101B] border border-slate-800 text-[10px] font-medium text-slate-500 whitespace-nowrap">
-                Missing
-              </span>
-            )}
-          </div>
         </button>
       );
     }
@@ -859,7 +747,7 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
   onSelectItem,
   isDarkMode,
 }) => {
-  const { viewDensity } = useViewDensity();
+  const { viewMode: cardGridMode, setViewMode: setCardGridMode } = useCardGridViewMode();
   const [subTab, setSubTab] = useState<CompendiumSubTab>('by_duty');
   const [selectedExpansion, setSelectedExpansion] = useState<'All' | CompendiumExpansion>('All');
   const [selectedDutyType, setSelectedDutyType] = useState<'All' | CompendiumDutyType>('All');
@@ -1759,7 +1647,7 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
 
   useEffect(() => {
     setVisibleCollectiblesCount(COLLECTIBLES_BATCH_SIZE);
-  }, [searchQuery, selectedExpansion, selectedCategory, viewDensity]);
+  }, [searchQuery, selectedExpansion, selectedCategory, cardGridMode]);
 
   const visibleCategoryItems = useMemo(
     () => filteredCategoryItems.slice(0, visibleCollectiblesCount),
@@ -2049,25 +1937,11 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
               >
                 Collectibles
               </button>
-              <button
-                id="compendium-tab-titles"
-                type="button"
-                onClick={() => setSubTab('titles')}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                  subTab === 'titles'
-                    ? 'bg-amber-500/20 text-amber-200 border border-amber-400/50 shadow-[0_0_10px_rgba(251,191,36,0.2)]'
-                    : 'text-slate-400 hover:text-amber-200 border border-transparent'
-                }`}
-              >
-                <Crown className="w-3.5 h-3.5 text-amber-300" />
-                <span>Title Tracker</span>
-              </button>
             </div>
           </div>
         </div>
 
         {/* Filter Bar (shown for By Duty & Collectibles tabs) */}
-        {subTab !== 'titles' && (
         <div className="mt-4 pt-4 border-t border-slate-800/80 flex flex-wrap items-center gap-x-2.5 gap-y-2">
           {/* Search Input */}
           <div className="relative flex-1 min-w-[200px] max-w-sm">
@@ -2086,51 +1960,45 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
           </div>
 
           {/* Expansion Select */}
-          <select
-            aria-label="Filter by Expansion"
+          <ThemedSelect
+            ariaLabel="Filter by Expansion"
+            accentColor="teal"
             value={selectedExpansion}
-            onChange={(e) => setSelectedExpansion(e.target.value as 'All' | CompendiumExpansion)}
-            className="px-3 py-1.5 rounded-xl text-xs font-medium bg-[#070A12] border border-slate-800 text-slate-200 focus:outline-none focus:border-cyan-400/70 cursor-pointer max-w-full min-w-0"
-          >
-            <option value="All">All Expansions</option>
-            {EXPANSION_ORDER.map((exp) => (
-              <option key={exp} value={exp}>
-                {exp}
-              </option>
-            ))}
-          </select>
+            onChange={(val) => setSelectedExpansion(val as 'All' | CompendiumExpansion)}
+            options={[
+              { value: 'All', label: 'All Expansions' },
+              ...EXPANSION_ORDER.map((exp) => ({ value: exp, label: exp })),
+            ]}
+          />
 
           {/* Duty Type or Collectible Category Filter */}
           {subTab === 'by_duty' ? (
-            <select
-              aria-label="Filter by Duty Type"
+            <ThemedSelect
+              ariaLabel="Filter by Duty Type"
+              accentColor="teal"
               value={selectedDutyType}
-              onChange={(e) => setSelectedDutyType(e.target.value as 'All' | CompendiumDutyType)}
-              className="px-3 py-1.5 rounded-xl text-xs font-medium bg-[#070A12] border border-slate-800 text-slate-200 focus:outline-none focus:border-cyan-400/70 cursor-pointer max-w-full min-w-0"
-            >
-              <option value="All">All Duty Types</option>
-              {DUTY_TYPE_ORDER.map((dt) => (
-                <option key={dt} value={dt}>
-                  {DUTY_TYPE_LABELS[dt]}
-                </option>
-              ))}
-            </select>
+              onChange={(val) => setSelectedDutyType(val as 'All' | CompendiumDutyType)}
+              options={[
+                { value: 'All', label: 'All Duty Types' },
+                ...DUTY_TYPE_ORDER.map((dt) => ({
+                  value: dt,
+                  label: DUTY_TYPE_LABELS[dt],
+                })),
+              ]}
+            />
           ) : (
-            <select
-              aria-label="Filter by Collectible Category"
+            <ThemedSelect
+              ariaLabel="Filter by Collectible Category"
+              accentColor="teal"
               value={selectedCategory}
-              onChange={(e) =>
-                setSelectedCategory(e.target.value as 'All' | CompendiumCollectibleCategory)
+              onChange={(val) =>
+                setSelectedCategory(val as 'All' | CompendiumCollectibleCategory)
               }
-              className="px-3 py-1.5 rounded-xl text-xs font-medium bg-[#070A12] border border-slate-800 text-slate-200 focus:outline-none focus:border-cyan-400/70 cursor-pointer max-w-full min-w-0"
-            >
-              <option value="All">All Categories</option>
-              {COLLECTIBLE_CATEGORIES.map((cat) => (
-                <option key={cat} value={cat}>
-                  {cat}
-                </option>
-              ))}
-            </select>
+              options={[
+                { value: 'All', label: 'All Categories' },
+                ...COLLECTIBLE_CATEGORIES.map((cat) => ({ value: cat, label: cat })),
+              ]}
+            />
           )}
 
           <div className="ml-auto flex items-center gap-2 flex-wrap">
@@ -2155,10 +2023,15 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
                 </button>
               );
             })()}
-            <ViewDensitySwitcher isDarkMode={isDarkMode} accent="cyan" />
+            <ViewDensitySwitcher
+              isDarkMode={isDarkMode}
+              accent="cyan"
+              modes={['grid', 'detailed']}
+              value={cardGridMode}
+              onChange={(mode) => setCardGridMode(mode === 'grid' ? 'grid' : 'detailed')}
+            />
           </div>
         </div>
-        )}
       </section>
 
       {/* SUB-TAB 1: BY DUTY (3-Column Grid Always Visible + Inline col-span-full Expansion Drawer) */}
@@ -2471,10 +2344,8 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
 
                                           <div
                                             className={
-                                              viewDensity === 'grid'
+                                              cardGridMode === 'grid'
                                                 ? 'grid grid-cols-5 sm:grid-cols-7 md:grid-cols-9 lg:grid-cols-[repeat(auto-fill,minmax(58px,1fr))] gap-1.5'
-                                                : viewDensity === 'compact'
-                                                ? 'grid grid-cols-1 gap-1.5'
                                                 : 'grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-2.5'
                                             }
                                           >
@@ -2508,7 +2379,7 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
                                                   isUnlocked={isAutoUnlocked}
                                                   resolvedMeta={resolvedMeta}
                                                   isBatchResolving={resolvingBatchNames.has(lowerName)}
-                                                  viewDensity={viewDensity}
+                                                  viewDensity={cardGridMode}
                                                   onInspect={handleInspectDrop}
                                                   onHoverDrop={handleHoverDrop}
                                                   onLeaveDrop={handleLeaveDrop}
@@ -2576,10 +2447,8 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
                                           ) : (
                                             <div
                                               className={
-                                                viewDensity === 'grid'
+                                                cardGridMode === 'grid'
                                                   ? 'grid grid-cols-5 sm:grid-cols-7 md:grid-cols-9 lg:grid-cols-[repeat(auto-fill,minmax(58px,1fr))] gap-1.5'
-                                                  : viewDensity === 'compact'
-                                                  ? 'grid grid-cols-1 gap-1.5'
                                                   : 'grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-2.5'
                                               }
                                             >
@@ -2615,7 +2484,7 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
                                                     isUnlocked={false}
                                                     resolvedMeta={resolvedMeta}
                                                     isBatchResolving={resolvingBatchNames.has(lowerName)}
-                                                    viewDensity={viewDensity}
+                                                    viewDensity={cardGridMode}
                                                     onInspect={handleInspectDrop}
                                                     onHoverDrop={handleHoverDrop}
                                                     onLeaveDrop={handleLeaveDrop}
@@ -2940,10 +2809,8 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
               <>
                 <div
                   className={
-                    viewDensity === 'grid'
+                    cardGridMode === 'grid'
                       ? 'grid grid-cols-5 sm:grid-cols-7 md:grid-cols-9 lg:grid-cols-[repeat(auto-fill,minmax(58px,1fr))] gap-1.5'
-                      : viewDensity === 'compact'
-                      ? 'grid grid-cols-1 gap-1.5'
                       : 'grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-2.5'
                   }
                 >
@@ -2973,7 +2840,7 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
                         isUnlocked={isAutoUnlocked}
                         resolvedMeta={resolvedMeta}
                         isBatchResolving={resolvingBatchNames.has(lowerName)}
-                        viewDensity={viewDensity}
+                        viewDensity={cardGridMode}
                         onInspect={handleInspectDrop}
                         onHoverDrop={handleHoverDrop}
                         onLeaveDrop={handleLeaveDrop}
@@ -3030,15 +2897,7 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
         </div>
       )}
 
-      {/* SUB-TAB 3: TITLE TRACKER */}
-      {subTab === 'titles' && (
-        <TitleTrackerView
-          character={character}
-          syncedUnlocks={syncedUnlocks}
-          isDarkMode={isDarkMode}
-        />
-      )}
-
+      {/* SUB-TAB 2: COLLECTIBLES BY CATEGORY (End of CompendiumView tabs) */}
       {hoveredSlotState && (
         <ItemHoverTooltip
           slot={hoveredSlotState.slot}

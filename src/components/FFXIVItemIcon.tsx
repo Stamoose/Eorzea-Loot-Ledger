@@ -20,16 +20,19 @@ import {
   PawPrint,
   Music,
   BookOpen,
+  Compass,
 } from 'lucide-react';
 import { FFXIVItem, ItemCategory } from '../types/ffxiv';
 import { FFXIV_DATABASE } from '../data/ffxivDatabase';
 import { apiFetch, getApiUrl } from '../services/apiConfig';
+import { isNonItemQuestUnlock } from '../utils/itemClassificationHelper';
 import {
   normalizeLookupItemName,
   getCachedItemIconAndIdByName,
   cacheResolvedItemIconAndId,
   resolveItemIconAndIdByName,
 } from '../services/ffxivApiService';
+import { getPrimaryFieldMaterialIconUrl } from '../utils/fieldActionIcons';
 
 const FFXIV_DB_BY_ID = new Map<number, FFXIVItem>();
 const FFXIV_DB_BY_NAME = new Map<string, FFXIVItem>();
@@ -60,6 +63,7 @@ interface FFXIVItemIconProps {
   className?: string;
   sizeClassName?: string;
   borderClassName?: string;
+  roundedClassName?: string;
   showHQBadge?: boolean;
 }
 
@@ -113,6 +117,7 @@ export const FFXIVItemIcon: React.FC<FFXIVItemIconProps> = React.memo(({
   className = '',
   sizeClassName = 'w-12 h-12',
   borderClassName,
+  roundedClassName = 'rounded-xl',
   showHQBadge = true,
 }) => {
   const [fallbackQueue, setFallbackQueue] = useState<string[]>([]);
@@ -169,8 +174,9 @@ export const FFXIVItemIcon: React.FC<FFXIVItemIconProps> = React.memo(({
     persistedCached?.iconUrl ||
     null;
 
+  const fieldMatUrl = hasSpecificName ? getPrimaryFieldMaterialIconUrl(cleanLookupName) : null;
   const validPropIcon = icon && icon.trim() !== '' && !icon.includes('020000/020001.png') && !isSuspectIcon && !permanentlyFailedIconUrls.has(icon) ? icon : null;
-  const initialUrl = validPropIcon || (isDbIconValid ? dbMatch!.icon : null) || (cachedUrl && !permanentlyFailedIconUrls.has(cachedUrl) ? cachedUrl : null);
+  const initialUrl = validPropIcon || (isDbIconValid ? dbMatch!.icon : null) || (cachedUrl && !permanentlyFailedIconUrls.has(cachedUrl) ? cachedUrl : null) || (fieldMatUrl && !permanentlyFailedIconUrls.has(fieldMatUrl) ? fieldMatUrl : null);
   const [activeUrl, setActiveUrl] = useState<string | null>(initialUrl);
   const prevCacheKeyRef = useRef<string>(cacheKey);
 
@@ -178,7 +184,8 @@ export const FFXIVItemIcon: React.FC<FFXIVItemIconProps> = React.memo(({
   useEffect(() => {
     const directUrl = (icon && icon.trim() !== '' && !icon.includes('020000/020001.png') && !isSuspectIcon && !permanentlyFailedIconUrls.has(icon) ? icon : null)
       || (isDbIconValid ? dbMatch!.icon : null)
-      || (cachedUrl && !permanentlyFailedIconUrls.has(cachedUrl) ? cachedUrl : null);
+      || (cachedUrl && !permanentlyFailedIconUrls.has(cachedUrl) ? cachedUrl : null)
+      || (fieldMatUrl && !permanentlyFailedIconUrls.has(fieldMatUrl) ? fieldMatUrl : null);
 
     if (prevCacheKeyRef.current !== cacheKey) {
       prevCacheKeyRef.current = cacheKey;
@@ -194,11 +201,12 @@ export const FFXIVItemIcon: React.FC<FFXIVItemIconProps> = React.memo(({
       setFallbackQueue([]);
       setFailedUrl(null);
     }
-  }, [icon, itemId, name, isSuspectIcon, isDbIconValid, dbMatch, cacheKey, cachedUrl, activeUrl]);
+  }, [icon, itemId, name, isSuspectIcon, isDbIconValid, dbMatch, cacheKey, cachedUrl, fieldMatUrl, activeUrl]);
 
   // Background resolution for custom items without icons or with invalid/zero itemIds
   useEffect(() => {
     if (deferSelfLookup) return;
+    if (isNonItemQuestUnlock(cleanLookupName)) return;
     if (activeUrl && !permanentlyFailedIconUrls.has(activeUrl)) return;
     if ((!cleanLookupName || cleanLookupName.length < 2) && (!itemId || itemId <= 0)) return;
 
@@ -334,6 +342,25 @@ export const FFXIVItemIcon: React.FC<FFXIVItemIconProps> = React.memo(({
     const cat = category || '';
     const cCat = (collectibleCategory || '').toLowerCase();
     const gSlot = (gearSlot || '').toLowerCase();
+
+    if (/^aether currents?(?:\s*\(.+\))?$/i.test(n.trim())) {
+      return {
+        icon: <Compass className="w-1/2 h-1/2 text-emerald-400" />,
+        bg: 'from-emerald-950/80 to-slate-900',
+        border: 'border-emerald-500/40',
+        badgeText: 'CURRENT',
+      };
+    }
+
+    if (isNonItemQuestUnlock(name)) {
+      const isEmote = /^(?:new\s+)?emote:/i.test(n.trim());
+      return {
+        icon: <Sparkles className="w-1/2 h-1/2 text-sky-400" />,
+        bg: 'from-sky-950/80 to-slate-900',
+        border: 'border-sky-500/40',
+        badgeText: isEmote ? 'EMOTE' : 'UNLOCK',
+      };
+    }
 
     // Collectible-specific clean Lucide fallbacks (checked before armor keyword heuristics so minions like "Bluecoat Cat" never render as shirts/boots)
     if (cCat === 'minion' || cCat === 'minions') {
@@ -774,7 +801,7 @@ export const FFXIVItemIcon: React.FC<FFXIVItemIconProps> = React.memo(({
           src={currentIconUrl}
           alt={name}
           onError={handleImageError}
-          className={`w-full h-full rounded-xl object-cover bg-[#0A0A0C] border ${borderClassName || 'border-[#272734]'} shadow-sm p-0.5`}
+          className={`w-full h-full ${roundedClassName} object-cover bg-[#0A0A0C] border ${borderClassName || 'border-[#272734]'} shadow-sm p-0.5`}
           referrerPolicy="no-referrer"
           loading="lazy"
           decoding="async"
@@ -784,7 +811,7 @@ export const FFXIVItemIcon: React.FC<FFXIVItemIconProps> = React.memo(({
           const fallback = getSlotFallback();
           return (
             <div
-              className={`w-full h-full rounded-xl bg-gradient-to-br ${fallback.bg} border ${borderClassName || fallback.border} shadow-sm flex flex-col items-center justify-center p-1 relative overflow-hidden select-none`}
+              className={`w-full h-full ${roundedClassName} bg-gradient-to-br ${fallback.bg} border ${borderClassName || fallback.border} shadow-sm flex flex-col items-center justify-center p-1 relative overflow-hidden select-none`}
               title={`${name} (${category || 'FFXIV Item'})`}
             >
               <div className="absolute inset-0 bg-white/5 opacity-50 pointer-events-none" />

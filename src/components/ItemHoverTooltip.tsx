@@ -19,7 +19,7 @@ import {
 import { InventorySlot, CraftingUtility, ItemRarity } from '../types/ffxiv';
 import { FFXIVItemIcon } from './FFXIVItemIcon';
 import { STORAGE_LOCATION_NAMES } from '../utils/locationHelper';
-import { classifyFFXIVItem, FFXIVClassification, isActualEquippableGear, isExplicitlyNonUniqueItem, isVendorUnsellableItem, shouldShowItemLevel } from '../utils/itemClassificationHelper';
+import { classifyFFXIVItem, FFXIVClassification, getNpcSellPrice, getQuestUnlockInfo, isActualEquippableGear, isExplicitlyNonUniqueItem, isVendorUnsellableItem, shouldShowItemLevel } from '../utils/itemClassificationHelper';
 import { checkItemSafeToDiscard } from '../utils/relicProgressManager';
 import { ItemUsageIndicator, isValidMeldableMateria } from './ItemUsageIndicator';
 import {
@@ -29,10 +29,13 @@ import {
 } from '../utils/ffxivStatCalculator';
 import {
   getCachedItemIconAndIdByName,
+  getCachedItemMetadata,
   isGenericPlaceholderIcon,
   resolveItemIconAndIdByName,
   ResolvedItemIconAndId,
 } from '../services/ffxivApiService';
+import { isSoulCrystalItem } from '../utils/actualGearStats';
+import { prewarmItemInspector } from '../utils/itemInspectorPrewarm';
 
 interface ItemHoverTooltipProps {
   slot: InventorySlot;
@@ -260,33 +263,45 @@ export function getSynthesizedCraftingSources(
     craftingDiscipline = 'CRP / GSM / WVR / ALC (Estate Craft)';
     acquisitionMethod = `${classification.sourceOrigin} • Housing Vendor / Crafter Synthesis`;
   } else if (classification.authenticCategory === 'Gear & Glamour') {
-    let gearCraftJob = 'ARM / BSM / GSM';
-    if (nameLower.includes('bow') || nameLower.includes('cane') || nameLower.includes('spear') || nameLower.includes('lance')) {
-      gearCraftJob = 'CRP (Carpenter)';
-    } else if (nameLower.includes('sword') || nameLower.includes('tulwar') || nameLower.includes('katana') || nameLower.includes('axe') || nameLower.includes('daggers')) {
-      gearCraftJob = 'BSM (Blacksmith)';
-    } else if (nameLower.includes('helm') || nameLower.includes('cuirass') || nameLower.includes('shield') || nameLower.includes('mail') || nameLower.includes('tabard')) {
-      gearCraftJob = 'ARM (Armorer)';
-    } else if (nameLower.includes('gilet') || nameLower.includes('coat') || nameLower.includes('robe') || nameLower.includes('breeches')) {
-      gearCraftJob = 'WVR / LTW';
-    } else if (nameLower.includes('ring') || nameLower.includes('earring') || nameLower.includes('necklace') || nameLower.includes('bracelet') || nameLower.includes('staff')) {
-      gearCraftJob = 'GSM (Goldsmith)';
-    } else if (nameLower.includes('grimoire') || nameLower.includes('codex')) {
-      gearCraftJob = 'ALC (Alchemist)';
-    }
+    const isSoulCrystal =
+      isSoulCrystalItem(item, slot.armorySlot) || classification.sourceBadge === 'Soul Crystal';
+    const isCoffer = /\bcoffer\b/i.test(item.name || '');
 
-    if (!classification.relicInfo) {
-      desynthInfo = desynthInfo || `${gearCraftJob} Desynthesis (Skill ~${ilvl})`;
-    }
-
-    if (classification.sourceCategory === 'crafting') {
-      craftingDiscipline = `${gearCraftJob} Mastercraft`;
-      acquisitionMethod = 'Master Recipe Tome Synthesis / Market Board';
-    } else {
-      craftingDiscipline = classification.relicInfo
-        ? `${classification.relicInfo.series} Forging`
-        : classification.sourceBadge;
+    if (isSoulCrystal) {
+      craftingDiscipline = 'Soul Crystal (Job / Specialist)';
       acquisitionMethod = classification.sourceOrigin;
+      desynthInfo = null;
+    } else {
+      let gearCraftJob = 'ARM / BSM / GSM';
+      if (nameLower.includes('bow') || nameLower.includes('cane') || nameLower.includes('spear') || nameLower.includes('lance')) {
+        gearCraftJob = 'CRP (Carpenter)';
+      } else if (nameLower.includes('sword') || nameLower.includes('tulwar') || nameLower.includes('katana') || nameLower.includes('axe') || nameLower.includes('daggers')) {
+        gearCraftJob = 'BSM (Blacksmith)';
+      } else if (nameLower.includes('helm') || nameLower.includes('cuirass') || nameLower.includes('shield') || nameLower.includes('mail') || nameLower.includes('tabard') || nameLower.includes('pelta')) {
+        gearCraftJob = 'ARM (Armorer)';
+      } else if (nameLower.includes('gilet') || nameLower.includes('coat') || nameLower.includes('robe') || nameLower.includes('breeches')) {
+        gearCraftJob = 'WVR / LTW';
+      } else if (nameLower.includes('ring') || nameLower.includes('earring') || nameLower.includes('necklace') || nameLower.includes('bracelet') || nameLower.includes('staff')) {
+        gearCraftJob = 'GSM (Goldsmith)';
+      } else if (nameLower.includes('grimoire') || nameLower.includes('codex')) {
+        gearCraftJob = 'ALC (Alchemist)';
+      }
+
+      if (item.actualStats?.isDesynthable === false || isCoffer) {
+        desynthInfo = null;
+      } else if (!classification.relicInfo && ((item.itemLevel || 0) > 1 || item.actualStats?.isDesynthable === true)) {
+        desynthInfo = desynthInfo || `${gearCraftJob} Desynthesis (Skill ~${ilvl})`;
+      }
+
+      if (classification.sourceCategory === 'crafting') {
+        craftingDiscipline = `${gearCraftJob} Mastercraft`;
+        acquisitionMethod = 'Master Recipe Tome Synthesis / Market Board';
+      } else {
+        craftingDiscipline = classification.relicInfo
+          ? `${classification.relicInfo.series} Forging`
+          : classification.sourceBadge;
+        acquisitionMethod = classification.sourceOrigin;
+      }
     }
   } else if (classification.sourceCategory === 'dye') {
     craftingDiscipline = 'CRP / BSM / ARM / GSM / LTW / WVR / ALC / CUL (Lv 30)';
@@ -366,32 +381,78 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
     resolvedMeta?.itemId ||
     0;
 
+  const cachedApiItem = effectiveItemId > 0 ? getCachedItemMetadata(effectiveItemId) : null;
+  const enrichedItemForProfile =
+    cachedApiItem && (!item.actualStats || !item.classJobCategory || !item.uiCategory)
+      ? {
+          ...item,
+          uiCategory: item.uiCategory || cachedApiItem.uiCategory,
+          classJobCategory: item.classJobCategory || cachedApiItem.classJobCategory,
+          actualStats: item.actualStats || cachedApiItem.actualStats,
+          equipLevel: item.equipLevel || cachedApiItem.equipLevel,
+          itemLevel: item.itemLevel || cachedApiItem.itemLevel,
+        }
+      : item;
+
   const classification = classifyFFXIVItem(
-    item.name,
-    item.uiCategory || item.category,
-    item.itemLevel,
-    item.equipLevel,
-    item.utility?.marketBoard?.isTradable,
+    enrichedItemForProfile.name,
+    enrichedItemForProfile.uiCategory || enrichedItemForProfile.category,
+    enrichedItemForProfile.itemLevel,
+    enrichedItemForProfile.equipLevel,
+    enrichedItemForProfile.utility?.marketBoard?.isTradable,
     slot.isHQ,
     isDarkMode,
-    item.utility?.patchVersion,
-    item.description
+    enrichedItemForProfile.utility?.patchVersion,
+    enrichedItemForProfile.description
   );
 
   const rarityInfo = deriveAuthenticRarity(slot, classification, isDarkMode);
-  const craftingSources = getSynthesizedCraftingSources(slot, classification);
+  const craftingSources = getSynthesizedCraftingSources(
+    enrichedItemForProfile === item ? slot : { ...slot, item: enrichedItemForProfile },
+    classification
+  );
   const safeDiscard = checkItemSafeToDiscard(effectiveItemId);
-  const materiaProfile = getMateriaStatProfile(item.name);
+  const materiaProfile = getMateriaStatProfile(enrichedItemForProfile.name);
   const classifiedItem =
-    item.category !== classification.authenticCategory
-      ? { ...item, category: classification.authenticCategory }
-      : item;
+    enrichedItemForProfile.category !== classification.authenticCategory
+      ? { ...enrichedItemForProfile, category: classification.authenticCategory }
+      : enrichedItemForProfile;
   const gearProfile =
-    classification.authenticCategory === 'Gear & Glamour'
+    classification.authenticCategory === 'Gear & Glamour' || isSoulCrystalItem(classifiedItem, slot.armorySlot)
       ? getGearStatProfile(classifiedItem, slot.isHQ, slot.armorySlot)
       : null;
   const consumableProfile =
     !materiaProfile && !gearProfile ? getConsumableBuffProfile(classifiedItem, slot.isHQ) : null;
+
+  const isPreviewSlot = slot.id.startsWith('quest-reward-preview-');
+  const questUnlockInfo = isPreviewSlot
+    ? getQuestUnlockInfo(item.name, {
+        uiCategory: item.uiCategory,
+        description: item.description,
+        id: item.id,
+      })
+    : null;
+
+  // Debounced hover pre-warm so clicking any hovered item opens ItemUtilityModal pre-populated
+  useEffect(() => {
+    if (!anchorRect || questUnlockInfo) return;
+    if (effectiveItemId <= 0 && (!item.name || item.name.startsWith('Item #'))) return;
+    const itemToWarm =
+      effectiveItemId > 0 && enrichedItemForProfile.id !== effectiveItemId
+        ? { ...enrichedItemForProfile, id: effectiveItemId }
+        : enrichedItemForProfile;
+    const timer = window.setTimeout(() => {
+      prewarmItemInspector(itemToWarm, { isHQ: slot.isHQ });
+    }, 75);
+    return () => window.clearTimeout(timer);
+  }, [
+    anchorRect,
+    questUnlockInfo,
+    effectiveItemId,
+    enrichedItemForProfile,
+    item.name,
+    slot.isHQ,
+  ]);
 
   useLayoutEffect(() => {
     if (!anchorRect || !tooltipRef.current) return;
@@ -449,14 +510,19 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
     /\bcollectable\b|\(collectable\)/i.test(item.name || '') ||
     descLower.includes('collectable') ||
     actionLower.includes('collectable');
-  const isSoulCrystal = (item.name || '').toLowerCase().includes('soul of the');
+  const isSoulCrystal =
+    isSoulCrystalItem(enrichedItemForProfile, slot.armorySlot) || classification.sourceBadge === 'Soul Crystal';
+  const isCofferItem = /\bcoffer\b/i.test(enrichedItemForProfile.name || '');
   const isDesynthableItem =
-    descLower.includes('desynth') ||
-    actionLower.includes('desynth') ||
-    (classification.authenticCategory === 'Gear & Glamour' &&
-      (item.itemLevel || 0) > 1 &&
-      !isSoulCrystal &&
-      !classification.relicInfo);
+    !isSoulCrystal &&
+    !isCofferItem &&
+    enrichedItemForProfile.actualStats?.isDesynthable !== false &&
+    (enrichedItemForProfile.actualStats?.isDesynthable === true ||
+      descLower.includes('desynth') ||
+      actionLower.includes('desynth') ||
+      (classification.authenticCategory === 'Gear & Glamour' &&
+        (enrichedItemForProfile.itemLevel || 0) > 1 &&
+        !classification.relicInfo));
   const effectiveStackSize = isUniqueItem
     ? 1
     : isNonUniqueOverride
@@ -477,7 +543,7 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
     !isItemTradable,
     item.description
   );
-  const rawVendorSellPrice = isNpcUnsellable ? 0 : (item.utility?.marketBoard?.vendorSellPrice || 0);
+  const rawVendorSellPrice = isNpcUnsellable ? 0 : getNpcSellPrice(item);
   const unitGil = hasLiveMarketPrice
     ? item.utility?.marketBoard?.marketEstimateGil || 0
     : rawVendorSellPrice;
@@ -492,11 +558,95 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
       ? rawRetainerName
       : undefined;
   const storageLocationLabel =
-    slot.location && (slot.quantity > 0 || slot.location === 'equipped')
+    !isPreviewSlot && slot.location && (slot.quantity > 0 || slot.location === 'equipped')
       ? cleanRetainerName
         ? `Retainer: ${cleanRetainerName}`
         : STORAGE_LOCATION_NAMES[slot.location] || ''
       : '';
+
+  if (questUnlockInfo) {
+    const unlockTooltip = (
+      <div
+        ref={tooltipRef}
+        role="tooltip"
+        style={{
+          top: `${coords.top}px`,
+          left: `${coords.left}px`,
+          opacity: coords.ready ? 1 : 0,
+        }}
+        className={`fixed z-[120] w-[340px] max-w-[calc(100vw-24px)] pointer-events-none rounded-2xl border transition-opacity duration-150 overflow-hidden ${
+          isDarkMode
+            ? 'bg-[#080C15]/98 text-slate-100 border-sky-500/45 shadow-[0_16px_48px_rgba(0,0,0,0.85)] backdrop-blur-2xl'
+            : 'bg-white/98 text-slate-900 border-sky-300 shadow-2xl backdrop-blur-xl'
+        }`}
+      >
+        <div
+          className={`px-3.5 py-2 border-b flex items-center justify-between gap-2 ${
+            isDarkMode ? 'bg-[#05080F] border-sky-500/30' : 'bg-sky-50/70 border-sky-200'
+          }`}
+        >
+          <span
+            className={`text-[9px] font-bold uppercase px-1.5 py-0.5 rounded border ${
+              isDarkMode
+                ? 'bg-sky-950/80 text-sky-300 border-sky-500/40'
+                : 'bg-sky-100 text-sky-900 border-sky-300'
+            }`}
+          >
+            Quest Unlock
+          </span>
+          <span className={`text-[10px] font-medium ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+            {questUnlockInfo.unlockType}
+          </span>
+        </div>
+
+        <div className="p-3.5 space-y-2.5">
+          <div className="flex items-start gap-3">
+            <FFXIVItemIcon
+              icon={effectiveIcon}
+              name={item.name}
+              itemId={0}
+              sizeClassName="w-11 h-11 flex-shrink-0"
+            />
+            <div className="min-w-0 flex-1">
+              <h4 className={`font-bold text-sm leading-snug ${isDarkMode ? 'text-sky-200' : 'text-sky-900'}`}>
+                {questUnlockInfo.title}
+              </h4>
+              <p className={`text-[11px] mt-1 leading-relaxed ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>
+                {questUnlockInfo.summary}
+              </p>
+            </div>
+          </div>
+
+          {questUnlockInfo.details.length > 0 && (
+            <div
+              className={`p-2.5 rounded-xl border text-[11px] leading-relaxed ${
+                isDarkMode
+                  ? 'bg-[#0C1322]/90 border-cyan-950/80 text-slate-300'
+                  : 'bg-slate-50 border-slate-200 text-slate-700'
+              }`}
+            >
+              {questUnlockInfo.details[0]}
+            </div>
+          )}
+        </div>
+
+        <div
+          className={`px-3.5 py-2 border-t flex items-center justify-between gap-2 text-[11px] ${
+            isDarkMode ? 'bg-[#05080F] border-cyan-950/80' : 'bg-slate-50 border-slate-200'
+          }`}
+        >
+          <span className={isDarkMode ? 'text-slate-400' : 'text-slate-600'}>
+            {questUnlockInfo.badgeLabel}
+          </span>
+          <span className={`text-[10px] font-medium ${isDarkMode ? 'text-cyan-400/80' : 'text-sky-600'}`}>
+            Click for Unlock Details &rarr;
+          </span>
+        </div>
+      </div>
+    );
+
+    return createPortal(unlockTooltip, document.body);
+  }
 
   const tooltipContent = (
     <div
@@ -798,74 +948,85 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
             {/* Slot, Role & Equippable Classes */}
             <div className="flex items-center justify-between gap-2 border-b pb-1.5 border-slate-200/60 dark:border-cyan-950/80">
               <span className={`text-[10px] font-bold uppercase tracking-wider ${isDarkMode ? 'text-indigo-300' : 'text-indigo-900'}`}>
-                {gearProfile.slotLabel} · Lv {gearProfile.equipLevel}
+                {gearProfile.isSoulCrystal
+                  ? `${gearProfile.slotLabel} · ${gearProfile.roleLabel}`
+                  : `${gearProfile.slotLabel} · Lv ${gearProfile.equipLevel}`}
               </span>
               <span className={`text-[10px] font-mono font-semibold truncate ${isDarkMode ? 'text-amber-300' : 'text-amber-800'}`}>
                 {gearProfile.classJobAbbrs}
               </span>
             </div>
 
-            {/* Defense / Magic Defense OR Weapon Damage / Delay */}
-            <div className="grid grid-cols-2 gap-2 font-mono text-xs">
-              {gearProfile.isWeapon ? (
-                <>
-                  <div className={`px-2 py-1 rounded border ${isDarkMode ? 'bg-[#05080F] border-cyan-950/80' : 'bg-white border-slate-200'}`}>
-                    <span className={`text-[9px] font-sans uppercase block ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                      Physical / Magic Dmg
-                    </span>
-                    <span className={`font-bold ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
-                      {gearProfile.physicalDamage}
-                    </span>
-                  </div>
-                  <div className={`px-2 py-1 rounded border text-right ${isDarkMode ? 'bg-[#05080F] border-cyan-950/80' : 'bg-white border-slate-200'}`}>
-                    <span className={`text-[9px] font-sans uppercase block ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                      Auto-Attack · Delay
-                    </span>
-                    <span className={`font-bold ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
-                      {gearProfile.autoAttack} · {gearProfile.delaySeconds}s
-                    </span>
-                  </div>
-                </>
-              ) : gearProfile.isShield ? (
-                <>
-                  <div className={`px-2 py-1 rounded border ${isDarkMode ? 'bg-[#05080F] border-cyan-950/80' : 'bg-white border-slate-200'}`}>
-                    <span className={`text-[9px] font-sans uppercase block ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                      Block Strength / Rate
-                    </span>
-                    <span className={`font-bold ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
-                      {gearProfile.blockStrength} / {gearProfile.blockRate}
-                    </span>
-                  </div>
-                  <div className={`px-2 py-1 rounded border text-right ${isDarkMode ? 'bg-[#05080F] border-cyan-950/80' : 'bg-white border-slate-200'}`}>
-                    <span className={`text-[9px] font-sans uppercase block ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                      Def / Magic Def
-                    </span>
-                    <span className={`font-bold ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
-                      {gearProfile.defense} / {gearProfile.magicDefense}
-                    </span>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <div className={`px-2 py-1 rounded border ${isDarkMode ? 'bg-[#05080F] border-cyan-950/80' : 'bg-white border-slate-200'}`}>
-                    <span className={`text-[9px] font-sans uppercase block ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                      Defense
-                    </span>
-                    <span className={`font-bold ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
-                      {gearProfile.defense}
-                    </span>
-                  </div>
-                  <div className={`px-2 py-1 rounded border text-right ${isDarkMode ? 'bg-[#05080F] border-cyan-950/80' : 'bg-white border-slate-200'}`}>
-                    <span className={`text-[9px] font-sans uppercase block ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                      Magic Defense
-                    </span>
-                    <span className={`font-bold ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
-                      {gearProfile.magicDefense}
-                    </span>
-                  </div>
-                </>
+            {/* Defense / Magic Defense OR Weapon Damage / Delay (hidden for Soul Crystals or statless gear) */}
+            {!gearProfile.isSoulCrystal &&
+              ((gearProfile.isWeapon && (gearProfile.physicalDamage || gearProfile.magicDamage)) ||
+                (gearProfile.isShield && gearProfile.blockStrength) ||
+                (!gearProfile.isWeapon &&
+                  !gearProfile.isShield &&
+                  ((gearProfile.defense ?? 0) > 0 || (gearProfile.magicDefense ?? 0) > 0))) && (
+                <div className="grid grid-cols-2 gap-2 font-mono text-xs">
+                  {gearProfile.isWeapon ? (
+                    <>
+                      <div className={`px-2 py-1 rounded border ${isDarkMode ? 'bg-[#05080F] border-cyan-950/80' : 'bg-white border-slate-200'}`}>
+                        <span className={`text-[9px] font-sans uppercase block ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                          Physical / Magic Dmg
+                        </span>
+                        <span className={`font-bold ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
+                          {gearProfile.physicalDamage ?? gearProfile.magicDamage}
+                        </span>
+                      </div>
+                      <div className={`px-2 py-1 rounded border text-right ${isDarkMode ? 'bg-[#05080F] border-cyan-950/80' : 'bg-white border-slate-200'}`}>
+                        <span className={`text-[9px] font-sans uppercase block ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                          Auto-Attack · Delay
+                        </span>
+                        <span className={`font-bold ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
+                          {gearProfile.autoAttack ?? '—'} · {gearProfile.delaySeconds ?? '—'}s
+                        </span>
+                      </div>
+                    </>
+                  ) : gearProfile.isShield ? (
+                    <>
+                      <div className={`px-2 py-1 rounded border ${isDarkMode ? 'bg-[#05080F] border-cyan-950/80' : 'bg-white border-slate-200'}`}>
+                        <span className={`text-[9px] font-sans uppercase block ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                          Block Strength / Rate
+                        </span>
+                        <span className={`font-bold ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
+                          {gearProfile.blockStrength} / {gearProfile.blockRate}
+                        </span>
+                      </div>
+                      {(gearProfile.defense ?? 0) > 0 || (gearProfile.magicDefense ?? 0) > 0 ? (
+                        <div className={`px-2 py-1 rounded border text-right ${isDarkMode ? 'bg-[#05080F] border-cyan-950/80' : 'bg-white border-slate-200'}`}>
+                          <span className={`text-[9px] font-sans uppercase block ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                            Def / Magic Def
+                          </span>
+                          <span className={`font-bold ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
+                            {gearProfile.defense ?? 0} / {gearProfile.magicDefense ?? 0}
+                          </span>
+                        </div>
+                      ) : null}
+                    </>
+                  ) : (
+                    <>
+                      <div className={`px-2 py-1 rounded border ${isDarkMode ? 'bg-[#05080F] border-cyan-950/80' : 'bg-white border-slate-200'}`}>
+                        <span className={`text-[9px] font-sans uppercase block ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                          Defense
+                        </span>
+                        <span className={`font-bold ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
+                          {gearProfile.defense ?? 0}
+                        </span>
+                      </div>
+                      <div className={`px-2 py-1 rounded border text-right ${isDarkMode ? 'bg-[#05080F] border-cyan-950/80' : 'bg-white border-slate-200'}`}>
+                        <span className={`text-[9px] font-sans uppercase block ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                          Magic Defense
+                        </span>
+                        <span className={`font-bold ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
+                          {gearProfile.magicDefense ?? 0}
+                        </span>
+                      </div>
+                    </>
+                  )}
+                </div>
               )}
-            </div>
 
             {/* Primary & Secondary Attribute Bonuses */}
             {(gearProfile.primaryStats.length > 0 || gearProfile.secondaryStats.length > 0) && (

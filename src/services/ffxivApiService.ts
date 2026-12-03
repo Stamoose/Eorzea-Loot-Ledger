@@ -1,10 +1,11 @@
-import { FFXIVItem, InventorySlot, ItemCategory, StorageLocation, VerdictType } from '../types/ffxiv';
+import { CraftingUtility, FFXIVItem, InventorySlot, ItemCategory, StorageLocation, VerdictType } from '../types/ffxiv';
 import { FFXIV_DATABASE } from '../data/ffxivDatabase';
 import { apiFetch } from './apiConfig';
 import { identifyRelicWeapon } from '../utils/relicWeaponData';
-import { classifyFFXIVItem, getAuthenticCategory, isActualEquippableGear, isExplicitlyNonUniqueItem, isGenuineMateriaOrCatalyst, isVendorUnsellableItem } from '../utils/itemClassificationHelper';
+import { cacheNpcSellPrice, classifyFFXIVItem, getAuthenticCategory, getNpcSellPrice, hasCachedNpcSellPriceEntry, isActualEquippableGear, isExplicitlyNonUniqueItem, isGenuineMateriaOrCatalyst, isNonItemQuestUnlock, isVendorUnsellableItem } from '../utils/itemClassificationHelper';
 import { registerFfxivSortMeta } from '../utils/ffxivBagSorter';
 import { lookupCatalogCrossReference, stripFFXIVDescriptionMarkup } from '../utils/catalogCrossReference';
+import { extractGarlandActualStats, extractXivapiActualStats, isSoulCrystalItem } from '../utils/actualGearStats';
 
 // Fast O(1) indexed lookup maps
 const ffxivDbById = new Map<number, FFXIVItem>();
@@ -81,6 +82,11 @@ function saveToLocalCache(item: FFXIVItem) {
     }
     itemMemoryCache.set(item.id, item);
   }
+}
+
+export function getCachedItemMetadata(itemId?: number | null): FFXIVItem | null {
+  if (!itemId || itemId <= 0) return null;
+  return itemMemoryCache.get(itemId) || null;
 }
 
 // Detect legacy generic placeholder icons that should never override real item icons
@@ -1307,7 +1313,11 @@ export function resolveItemSynchronous(
     !hasUntradableKeyword,
     isHQ
   );
-  const isTradable = !hasUntradableKeyword && !cls.isUntradable && !cls.relicInfo;
+  const cachedTradable = getCachedItemTradability(itemId, cleanName);
+  const isTradable =
+    cachedTradable !== null
+      ? cachedTradable && !cls.isUntradable
+      : !hasUntradableKeyword && !cls.isUntradable && !cls.relicInfo;
 
   let fallbackVerdict: any = 'raid_exchange';
   let fallbackVerdictLabel = 'In-game Item';
@@ -1390,7 +1400,23 @@ export function resolveItemSynchronous(
       marketBoard: {
         isTradable: relicInfo ? false : isTradable,
         marketEstimateGil: 0,
-        vendorSellPrice: 0,
+        vendorSellPrice: getNpcSellPrice({
+          id: itemId,
+          name: cleanName,
+          category,
+          utility: {
+            expansion: expAndPatch.expansion,
+            verdict: fallbackVerdict,
+            verdictLabel: fallbackVerdictLabel,
+            verdictReason: fallbackVerdictReason,
+            isUntradable: !isTradable,
+            marketBoard: {
+              isTradable: relicInfo ? false : isTradable,
+              marketEstimateGil: 0,
+              vendorSellPrice: 0,
+            },
+          },
+        }),
         isLiveUniversalis: false,
       },
     },
@@ -1711,6 +1737,262 @@ export async function fetchLiveItemData(itemId: number, itemName?: string, dataC
     console.warn(`Failed live sync for item ${itemId}:`, e);
     return null;
   }
+}
+
+const inflightNpcSellPriceRequests = new Map<number, Promise<number>>();
+const resolvedZeroNpcPriceIds = new Set<number>();
+
+/**
+ * Fetches an item's NPC vendor sell price (`PriceLow`) from backend item metadata,
+ * XIVAPI, or GarlandTools when missing from local cache, and caches it for the session.
+ */
+export async function fetchItemNpcSellPrice(itemId: number, itemName?: string): Promise<number> {
+  if (itemName && isVendorUnsellableItem(itemName)) {
+    return 0;
+  }
+  if (!itemId || itemId <= 0) {
+    return getNpcSellPrice({ id: itemId, name: itemName });
+  }
+
+  const localPrice = getNpcSellPrice({ id: itemId, name: itemName });
+  if (localPrice > 0) return localPrice;
+  if (resolvedZeroNpcPriceIds.has(itemId)) return 0;
+
+  const existing = inflightNpcSellPriceRequests.get(itemId);
+  if (existing) return existing;
+
+  const task = (async () => {
+    let resolvedPrice = 0;
+
+    // 1. Backend /api/item/:id proxy (returns XIVAPI/GarlandTools PriceLow)
+    try {
+      const res = await apiFetch(`/api/item/${itemId}`);
+      if (res.ok) {
+        const data = await res.json();
+        const candidate = Number(
+          data?.vendorSellPrice ?? data?.PriceLow ?? data?.utility?.marketBoard?.vendorSellPrice ?? 0
+        );
+        if (Number.isFinite(candidate) && candidate > 0) {
+          resolvedPrice = Math.round(candidate);
+        }
+      }
+    } catch {
+      // Fall through to public XIVAPI / GarlandTools lookup
+    }
+
+    // 2. Direct XIVAPI v2 Item sheet PriceLow lookup
+    if (resolvedPrice <= 0) {
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 4500);
+        const res = await fetch(
+          `https://v2.xivapi.com/api/sheet/Item/${itemId}?fields=PriceLow,Name`,
+          { headers: { Accept: 'application/json' }, signal: controller.signal }
+        );
+        clearTimeout(timer);
+        if (res.ok) {
+          const data = await res.json();
+          const priceLow = Number(data?.fields?.PriceLow ?? 0);
+          if (Number.isFinite(priceLow) && priceLow > 0) {
+            resolvedPrice = Math.round(priceLow);
+          }
+        }
+      } catch {
+        // Fall through to GarlandTools / XIVAPI v1
+      }
+    }
+
+    // 3. GarlandTools direct item doc sell_price fallback
+    if (resolvedPrice <= 0) {
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 4500);
+        const res = await fetch(`https://www.garlandtools.org/db/doc/item/en/3/${itemId}.json`, {
+          signal: controller.signal,
+        });
+        clearTimeout(timer);
+        if (res.ok) {
+          const data = await res.json();
+          const sellPrice = Number(data?.item?.sell_price ?? 0);
+          if (Number.isFinite(sellPrice) && sellPrice > 0) {
+            resolvedPrice = Math.round(sellPrice);
+          }
+        }
+      } catch {
+        // Ignore Garland fallback errors
+      }
+    }
+
+    // 4. XIVAPI v1 PriceLow fallback
+    if (resolvedPrice <= 0) {
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 4500);
+        const res = await fetch(`https://xivapi.com/Item/${itemId}?columns=ID,PriceLow`, {
+          headers: { Accept: 'application/json' },
+          signal: controller.signal,
+        });
+        clearTimeout(timer);
+        if (res.ok) {
+          const data = await res.json();
+          const priceLow = Number(data?.PriceLow ?? 0);
+          if (Number.isFinite(priceLow) && priceLow > 0) {
+            resolvedPrice = Math.round(priceLow);
+          }
+        }
+      } catch {
+        // Ignore XIVAPI v1 errors
+      }
+    }
+
+    if (resolvedPrice > 0) {
+      cacheNpcSellPrice(itemId, itemName, resolvedPrice);
+    } else {
+      resolvedZeroNpcPriceIds.add(itemId);
+    }
+
+    return resolvedPrice;
+  })().finally(() => {
+    inflightNpcSellPriceRequests.delete(itemId);
+  });
+
+  inflightNpcSellPriceRequests.set(itemId, task);
+  return task;
+}
+
+const inflightBatchNpcPriceIds = new Set<number>();
+
+/**
+ * Batch pre-fetches missing NPC vendor sell prices (`PriceLow`) for visible items,
+ * persisting resolved values (and confirmed 0s) in localStorage so subsequent loads
+ * display `NPC: X Gil` and `Vendor > MB` badges immediately.
+ */
+export async function batchFetchNpcSellPrices(
+  items: Array<{ id: number; name?: string }>
+): Promise<Record<number, number>> {
+  const result: Record<number, number> = {};
+  if (!Array.isArray(items) || items.length === 0) return result;
+
+  const nameById = new Map<number, string>();
+  const targetIds: number[] = [];
+  const seen = new Set<number>();
+
+  for (const entry of items) {
+    const id = Number(entry?.id || 0);
+    if (!Number.isInteger(id) || id <= 0 || id >= 500000 || seen.has(id)) continue;
+    seen.add(id);
+
+    const itemName = entry?.name || '';
+    if (itemName && isVendorUnsellableItem(itemName)) continue;
+
+    const existing = getNpcSellPrice({ id, name: itemName });
+    if (existing > 0) continue;
+
+    if (
+      resolvedZeroNpcPriceIds.has(id) ||
+      hasCachedNpcSellPriceEntry(id) ||
+      inflightBatchNpcPriceIds.has(id)
+    ) {
+      continue;
+    }
+
+    if (itemName) nameById.set(id, itemName);
+    targetIds.push(id);
+  }
+
+  if (targetIds.length === 0) return result;
+
+  targetIds.forEach((id) => inflightBatchNpcPriceIds.add(id));
+
+  try {
+    const CHUNK_SIZE = 50;
+    for (let i = 0; i < targetIds.length; i += CHUNK_SIZE) {
+      const chunk = targetIds.slice(i, i + CHUNK_SIZE);
+      const unresolvedInChunk = new Set<number>(chunk);
+
+      // 1. Try backend batch item resolver first (fast if cached on server)
+      try {
+        const res = await apiFetch('/api/items/resolve', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ids: chunk }),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data && data.items && typeof data.items === 'object') {
+            Object.entries(data.items).forEach(([idStr, rawItem]: [string, any]) => {
+              const id = Number(idStr);
+              if (id > 0 && rawItem && typeof rawItem.isUntradable === 'boolean') {
+                cacheItemTradability(id, !rawItem.isUntradable);
+              }
+              const price = Number(
+                rawItem?.vendorSellPrice ??
+                  rawItem?.PriceLow ??
+                  rawItem?.utility?.marketBoard?.vendorSellPrice ??
+                  0
+              );
+              if (Number.isFinite(price) && price > 0) {
+                const rounded = Math.round(price);
+                const resolvedName =
+                  typeof rawItem?.name === 'string' && rawItem.name
+                    ? rawItem.name
+                    : nameById.get(id);
+                cacheNpcSellPrice(id, resolvedName, rounded);
+                result[id] = rounded;
+                unresolvedInChunk.delete(id);
+              }
+            });
+          }
+        }
+      } catch {
+        // Fall through to direct XIVAPI v2 batch PriceLow lookup
+      }
+
+      // 2. Direct XIVAPI v2 multi-row lookup for any IDs missing vendorSellPrice
+      const remaining = Array.from(unresolvedInChunk);
+      if (remaining.length > 0) {
+        try {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 6500);
+          const res = await fetch(
+            `https://v2.xivapi.com/api/sheet/Item?rows=${remaining.join(',')}&fields=PriceLow,Name,IsUntradable`,
+            { headers: { Accept: 'application/json' }, signal: controller.signal }
+          );
+          clearTimeout(timer);
+          if (res.ok) {
+            const data = await res.json();
+            const rows = Array.isArray(data?.rows) ? data.rows : [];
+            rows.forEach((row: any) => {
+              const rowId = Number(row?.row_id || 0);
+              if (!rowId) return;
+              if (row?.fields && typeof row.fields.IsUntradable === 'boolean') {
+                cacheItemTradability(rowId, !row.fields.IsUntradable);
+              }
+              const rawPrice = Number(row?.fields?.PriceLow ?? 0);
+              const rowName =
+                typeof row?.fields?.Name === 'string' && row.fields.Name
+                  ? row.fields.Name
+                  : nameById.get(rowId);
+              if (Number.isFinite(rawPrice) && rawPrice > 0) {
+                const rounded = Math.round(rawPrice);
+                cacheNpcSellPrice(rowId, rowName, rounded);
+                result[rowId] = rounded;
+              } else if (row?.fields && 'PriceLow' in row.fields && rawPrice === 0) {
+                resolvedZeroNpcPriceIds.add(rowId);
+                cacheNpcSellPrice(rowId, rowName, 0);
+              }
+            });
+          }
+        } catch {
+          // Ignore transient XIVAPI v2 batch errors
+        }
+      }
+    }
+  } finally {
+    targetIds.forEach((id) => inflightBatchNpcPriceIds.delete(id));
+  }
+
+  return result;
 }
 
 const CRAFT_JOB_BY_ID: Record<number, string> = {
@@ -2558,12 +2840,16 @@ export async function enrichInventoryItems(
       if (bestIlvl > 1 && !isSuspectPoisonedIlvl400(bestIlvl, item.name)) {
         verifiedIlvlItemIds.add(realId);
       }
+      const currentVendorPrice = getNpcSellPrice(item);
+      const dbVendorPrice = getNpcSellPrice(dbMatch);
+      const bestVendorPrice = Math.max(currentVendorPrice, dbVendorPrice);
       const isMismatched =
         isPlaceholderName ||
         item.icon !== bestIcon ||
         item.category !== dbMatch.category ||
         itemHasPoisoned400 ||
-        (bestIlvl > 1 && item.itemLevel !== bestIlvl);
+        (bestIlvl > 1 && item.itemLevel !== bestIlvl) ||
+        (currentVendorPrice === 0 && bestVendorPrice > 0);
 
       if (isMismatched) {
         hasImmediateFixes = true;
@@ -2595,6 +2881,7 @@ export async function enrichInventoryItems(
                   ...(item.utility?.marketBoard || {}),
                   isTradable: untradable ? false : (dbMatch.utility.marketBoard?.isTradable ?? true),
                   marketEstimateGil: keepLive ? (item.utility?.marketBoard?.marketEstimateGil || 0) : 0,
+                  vendorSellPrice: bestVendorPrice,
                   isLiveUniversalis: keepLive,
                 };
               })(),
@@ -3213,7 +3500,7 @@ export async function resolveItemIconAndIdByName(
   rawName: string
 ): Promise<ResolvedItemIconAndId | null> {
   const cleanName = normalizeLookupItemName(rawName);
-  if (!cleanName || cleanName.length < 2 || cleanName.startsWith('Item #')) {
+  if (!cleanName || cleanName.length < 2 || cleanName.startsWith('Item #') || isNonItemQuestUnlock(cleanName)) {
     return null;
   }
 
@@ -3437,3 +3724,731 @@ export async function batchResolveItemIconsAndIdsByName(
 
   return results;
 }
+
+const ITEM_TRADABILITY_CACHE_KEY = 'ffxiv_item_tradability_cache_v1';
+const ITEM_TRADABILITY_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const MAX_TRADABILITY_CACHE_ENTRIES = 2500;
+const memoryTradabilityCache = new Map<number, { isTradable: boolean; cachedAt: number }>();
+let tradabilityCacheHydrated = false;
+
+function hydrateTradabilityCache(): void {
+  if (tradabilityCacheHydrated) return;
+  tradabilityCacheHydrated = true;
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  try {
+    const raw = window.localStorage.getItem(ITEM_TRADABILITY_CACHE_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw) as Record<string, { t: boolean; ts: number }>;
+    if (!parsed || typeof parsed !== 'object') return;
+    const now = Date.now();
+    Object.entries(parsed).forEach(([idKey, entry]) => {
+      const id = Number(idKey);
+      if (
+        Number.isInteger(id) &&
+        id > 0 &&
+        entry &&
+        typeof entry.t === 'boolean' &&
+        typeof entry.ts === 'number' &&
+        now - entry.ts < ITEM_TRADABILITY_TTL_MS
+      ) {
+        memoryTradabilityCache.set(id, { isTradable: entry.t, cachedAt: entry.ts });
+      }
+    });
+  } catch {
+    // Ignore malformed localStorage cache
+  }
+}
+
+function persistTradabilityCache(): void {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  try {
+    const entries = Array.from(memoryTradabilityCache.entries())
+      .sort((a, b) => b[1].cachedAt - a[1].cachedAt)
+      .slice(0, MAX_TRADABILITY_CACHE_ENTRIES);
+    const out: Record<string, { t: boolean; ts: number }> = {};
+    for (const [id, entry] of entries) {
+      out[String(id)] = { t: entry.isTradable, ts: entry.cachedAt };
+    }
+    window.localStorage.setItem(ITEM_TRADABILITY_CACHE_KEY, JSON.stringify(out));
+  } catch {
+    // Ignore quota errors
+  }
+}
+
+export function getCachedItemTradability(
+  itemId?: number,
+  itemName?: string
+): boolean | null {
+  if (itemId && itemId > 0) {
+    const dbMatch = ffxivDbById.get(itemId);
+    if (dbMatch) {
+      return !(dbMatch.utility?.isUntradable || dbMatch.utility?.marketBoard?.isTradable === false);
+    }
+    hydrateTradabilityCache();
+    const cached = memoryTradabilityCache.get(itemId);
+    if (cached) {
+      if (Date.now() - cached.cachedAt < ITEM_TRADABILITY_TTL_MS) {
+        return cached.isTradable;
+      }
+      memoryTradabilityCache.delete(itemId);
+    }
+  }
+  const cleanName = itemName?.trim().toLowerCase();
+  if (cleanName && !cleanName.startsWith('item #')) {
+    const dbNameMatch = ffxivDbByName.get(cleanName);
+    if (dbNameMatch) {
+      return !(dbNameMatch.utility?.isUntradable || dbNameMatch.utility?.marketBoard?.isTradable === false);
+    }
+  }
+  return null;
+}
+
+export function cacheItemTradability(itemId: number, isTradable: boolean): void {
+  if (!Number.isInteger(itemId) || itemId <= 0) return;
+  hydrateTradabilityCache();
+  const existing = memoryTradabilityCache.get(itemId);
+  if (existing && existing.isTradable === isTradable && Date.now() - existing.cachedAt < 60 * 60 * 1000) {
+    return;
+  }
+  memoryTradabilityCache.set(itemId, { isTradable, cachedAt: Date.now() });
+  persistTradabilityCache();
+}
+
+export interface ResolvedItemTradabilityMeta {
+  itemId: number;
+  isUntradable: boolean;
+  vendorSellPrice?: number;
+  resolvedItem?: Partial<FFXIVItem>;
+}
+
+const inflightTradabilityMetaRequests = new Map<number, Promise<ResolvedItemTradabilityMeta | null>>();
+
+/**
+ * Resolves authoritative FFXIV `IsUntradable` status and item metadata from
+ * `/api/item/:id`, XIVAPI v2, or GarlandTools for items not yet cached locally.
+ */
+export async function fetchItemTradabilityAndMetadata(
+  itemId: number,
+  itemName?: string
+): Promise<ResolvedItemTradabilityMeta | null> {
+  if (!Number.isInteger(itemId) || itemId <= 0) return null;
+  if (itemName && isNonItemQuestUnlock(itemName)) return null;
+
+  const existing = inflightTradabilityMetaRequests.get(itemId);
+  if (existing) return existing;
+
+  const task = (async (): Promise<ResolvedItemTradabilityMeta | null> => {
+    // 1. Backend /api/item/:id proxy (XIVAPI v2 + GarlandTools + server cache)
+    try {
+      const res = await apiFetch(`/api/item/${itemId}`);
+      if (res.ok) {
+        const data = await res.json();
+        if (data && typeof data.isUntradable === 'boolean') {
+          const isUntradable = Boolean(data.isUntradable);
+          const vendorSellPrice = Number(data.vendorSellPrice ?? 0) || 0;
+          cacheItemTradability(itemId, !isUntradable);
+          if (vendorSellPrice > 0) {
+            cacheNpcSellPrice(itemId, data.name || itemName, Math.round(vendorSellPrice));
+          }
+          const existing = itemMemoryCache.get(itemId);
+          if (existing || data.name) {
+            const baseItem = existing || resolveItemSynchronous(itemId, data.name || itemName || `Item #${itemId}`, Boolean(data.canBeHQ), data.icon);
+            saveToLocalCache({
+              ...baseItem,
+              ...data,
+              id: itemId,
+              utility: {
+                ...baseItem.utility,
+                ...(data.utility || {}),
+                isUntradable,
+                marketBoard: {
+                  ...baseItem.utility.marketBoard,
+                  ...(data.utility?.marketBoard || {}),
+                  isTradable: !isUntradable,
+                  vendorSellPrice: vendorSellPrice > 0 ? Math.round(vendorSellPrice) : baseItem.utility.marketBoard?.vendorSellPrice || 0,
+                },
+              },
+            });
+          }
+          return {
+            itemId,
+            isUntradable,
+            vendorSellPrice,
+            resolvedItem: data,
+          };
+        }
+      }
+    } catch {
+      // Fall through to direct XIVAPI v2 / GarlandTools lookup
+    }
+
+    // 2. Direct XIVAPI v2 lookup
+    try {
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => controller.abort(), 4500);
+      const res = await fetch(
+        `https://v2.xivapi.com/api/sheet/Item/${itemId}?fields=Name,Icon,LevelItem.value,LevelEquip,EquipSlotCategory.row_id,Rarity,ItemUICategory.Name,PriceLow,CanBeHq,Description,IsUntradable,IsUnique,ClassJobCategory.Name,DefensePhys,DefenseMag,DamagePhys,DamageMag,Delayms,Block,BlockRate,MateriaSlotCount,IsAdvancedMeldingPermitted,Desynth,BaseParam[].Name,BaseParamValue`,
+        { headers: { Accept: 'application/json' }, signal: controller.signal }
+      );
+      window.clearTimeout(timer);
+      if (res.ok) {
+        const data = await res.json();
+        const f = data?.fields;
+        if (f && typeof f.IsUntradable === 'boolean') {
+          const isUntradable = Boolean(f.IsUntradable);
+          const priceLow = Number(f.PriceLow ?? 0) || 0;
+          const resolvedName = typeof f.Name === 'string' && f.Name ? f.Name : itemName || `Item #${itemId}`;
+          const iconPath = f.Icon?.path_hr1 || f.Icon?.path || '';
+          const iconUrl = iconPath
+            ? `https://v2.xivapi.com/api/asset?path=${encodeURIComponent(iconPath)}&format=png`
+            : '';
+          const cleanedDesc = stripFFXIVDescriptionMarkup(f.Description || '');
+          const uiCatName = f.ItemUICategory?.fields?.Name || undefined;
+          const category = mapItemUICategoryToAppCategory(uiCatName, resolvedName, cleanedDesc);
+          const equipSlotId = Number(f.EquipSlotCategory?.row_id || f.EquipSlotCategory?.value || 0);
+          const equipLevel = equipSlotId > 0 ? Number(f.LevelEquip || 0) : 0;
+          const rawIlvl = Number(f.LevelItem?.value ?? f.LevelItem ?? 0);
+          const isGearForIlvl = isActualEquippableGear(resolvedName, category, equipLevel, cleanedDesc);
+          const itemLevel = isGearForIlvl || equipSlotId > 0 ? rawIlvl : 0;
+          const isSoulCrystal = isSoulCrystalItem({ name: resolvedName, uiCategory: uiCatName });
+          const actualStats = extractXivapiActualStats(f, isSoulCrystal);
+          const classJobCategory =
+            typeof f.ClassJobCategory?.fields?.Name === 'string' && f.ClassJobCategory.fields.Name.trim()
+              ? f.ClassJobCategory.fields.Name.trim()
+              : undefined;
+          const vendorSellPrice = isVendorUnsellableItem(
+            resolvedName,
+            category,
+            undefined,
+            undefined,
+            isUntradable,
+            cleanedDesc
+          )
+            ? 0
+            : Math.round(priceLow);
+
+          cacheItemTradability(itemId, !isUntradable);
+          if (vendorSellPrice > 0) {
+            cacheNpcSellPrice(itemId, resolvedName, vendorSellPrice);
+          }
+
+          const resolvedPartial: Partial<FFXIVItem> = {
+            id: itemId,
+            name: resolvedName,
+            icon: iconUrl || undefined,
+            itemLevel,
+            equipLevel,
+            uiCategory: uiCatName,
+            classJobCategory,
+            category,
+            description: cleanedDesc || undefined,
+            canBeHQ: Boolean(f.CanBeHq),
+            actualStats,
+            rarity: f.Rarity === 7 ? 'relic' : f.Rarity >= 3 ? 'rare' : 'common',
+            utility: {
+              isUntradable,
+              isUnique: isExplicitlyNonUniqueItem(resolvedName, itemId) ? false : Boolean(f.IsUnique),
+              marketBoard: {
+                isTradable: !isUntradable,
+                marketEstimateGil: 0,
+                vendorSellPrice,
+              },
+            } as FFXIVItem['utility'],
+          };
+          const baseFallback = resolveItemSynchronous(itemId, resolvedName, Boolean(f.CanBeHq), iconUrl);
+          saveToLocalCache({
+            ...baseFallback,
+            ...resolvedPartial,
+            icon: iconUrl || baseFallback.icon,
+            description: cleanedDesc || baseFallback.description,
+            utility: {
+              ...baseFallback.utility,
+              ...resolvedPartial.utility,
+              marketBoard: {
+                ...baseFallback.utility.marketBoard,
+                ...resolvedPartial.utility?.marketBoard,
+              },
+            },
+          });
+
+          return {
+            itemId,
+            isUntradable,
+            vendorSellPrice,
+            resolvedItem: resolvedPartial,
+          };
+        }
+      }
+    } catch {
+      // Fall through to GarlandTools
+    }
+
+    // 3. Direct GarlandTools fallback
+    try {
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => controller.abort(), 4500);
+      const res = await fetch(`https://www.garlandtools.org/db/doc/item/en/3/${itemId}.json`, {
+        signal: controller.signal,
+      });
+      window.clearTimeout(timer);
+      if (res.ok) {
+        const data = await res.json();
+        const it = data?.item;
+        if (it && it.name) {
+          const isUntradable = it.unlistable === 1 || it.tradeable === 0;
+          const sellPrice = Math.round(Number(it.sell_price ?? 0) || 0);
+          cacheItemTradability(itemId, !isUntradable);
+          if (sellPrice > 0) {
+            cacheNpcSellPrice(itemId, it.name, sellPrice);
+          }
+          const isSoulCrystal = isSoulCrystalItem({
+            name: it.name,
+            uiCategory: Number(it.category) === 62 ? 'Soul Crystal' : undefined,
+          });
+          const actualStats = extractGarlandActualStats(it, isSoulCrystal);
+          const classJobCategory =
+            typeof it.jobCategories === 'string' && it.jobCategories.trim() ? it.jobCategories.trim() : undefined;
+          const resolvedPartial: Partial<FFXIVItem> = {
+            id: itemId,
+            name: it.name,
+            uiCategory: Number(it.category) === 62 ? 'Soul Crystal' : undefined,
+            classJobCategory,
+            equipLevel: Number(it.slot) > 0 ? Number(it.elvl || 1) : undefined,
+            itemLevel: Number(it.slot) > 0 ? Number(it.ilvl || 1) : undefined,
+            description: stripFFXIVDescriptionMarkup(it.description || '') || undefined,
+            actualStats,
+            utility: {
+              isUntradable,
+              isUnique: isExplicitlyNonUniqueItem(it.name, itemId) ? false : it.unique === 1,
+              marketBoard: {
+                isTradable: !isUntradable,
+                marketEstimateGil: 0,
+                vendorSellPrice: sellPrice,
+              },
+            } as FFXIVItem['utility'],
+          };
+          const baseFallback = resolveItemSynchronous(itemId, it.name, Boolean(it.hq));
+          saveToLocalCache({
+            ...baseFallback,
+            ...resolvedPartial,
+            description: resolvedPartial.description || baseFallback.description,
+            utility: {
+              ...baseFallback.utility,
+              ...resolvedPartial.utility,
+              marketBoard: {
+                ...baseFallback.utility.marketBoard,
+                ...resolvedPartial.utility?.marketBoard,
+              },
+            },
+          });
+          return {
+            itemId,
+            isUntradable,
+            vendorSellPrice: sellPrice,
+            resolvedItem: resolvedPartial,
+          };
+        }
+      }
+    } catch {
+      // Ignore GarlandTools fallback failure
+    }
+
+    return null;
+  })().finally(() => {
+    inflightTradabilityMetaRequests.delete(itemId);
+  });
+
+  inflightTradabilityMetaRequests.set(itemId, task);
+  return task;
+}
+
+const prefetchedRewardMetadataKeys = new Set<string>();
+
+/**
+ * Background-fetches and caches item IDs, icons, NPC sell prices, and `IsUntradable`
+ * metadata for batches of items (such as visible quest reward badges when expanding a zone).
+ */
+export async function prefetchItemMetadataBatch(
+  entries: Array<{ id?: number; name: string }>
+): Promise<void> {
+  if (!Array.isArray(entries) || entries.length === 0) return;
+
+  const missingIdNames: string[] = [];
+  const candidateById = new Map<number, string>();
+
+  for (const entry of entries) {
+    const cleanName = normalizeLookupItemName(entry?.name || '');
+    if (!cleanName || cleanName.length < 2 || cleanName.startsWith('Item #') || isNonItemQuestUnlock(cleanName)) continue;
+
+    const dedupeKey = `${entry.id || 0}:${cleanName.toLowerCase()}`;
+    if (prefetchedRewardMetadataKeys.has(dedupeKey)) continue;
+    prefetchedRewardMetadataKeys.add(dedupeKey);
+
+    let resolvedId = entry.id && entry.id > 0 ? entry.id : 0;
+    if (!resolvedId) {
+      const cachedNameIcon = getCachedItemIconAndIdByName(cleanName);
+      if (cachedNameIcon?.itemId && cachedNameIcon.itemId > 0) {
+        resolvedId = cachedNameIcon.itemId;
+      }
+    }
+
+    if (resolvedId > 0) {
+      if (getCachedItemTradability(resolvedId, cleanName) === null || !itemMemoryCache.has(resolvedId)) {
+        candidateById.set(resolvedId, cleanName);
+      }
+    } else if (getCachedItemTradability(undefined, cleanName) === null) {
+      missingIdNames.push(cleanName);
+    }
+  }
+
+  // 1. Resolve missing item IDs & icons in batches
+  if (missingIdNames.length > 0) {
+    const NAME_BATCH = 12;
+    for (let i = 0; i < missingIdNames.length; i += NAME_BATCH) {
+      const slice = missingIdNames.slice(i, i + NAME_BATCH);
+      const resolvedMap = await batchResolveItemIconsAndIdsByName(slice).catch(() => ({} as Record<string, ResolvedItemIconAndId>));
+      Object.values(resolvedMap).forEach((res) => {
+        if (res?.itemId > 0) {
+          if (getCachedItemTradability(res.itemId, res.name) === null || !itemMemoryCache.has(res.itemId)) {
+            candidateById.set(res.itemId, res.name);
+          }
+        }
+      });
+    }
+  }
+
+  const idsToFetch = Array.from(candidateById.keys()).filter((id) => id > 0 && id < 500000);
+  if (idsToFetch.length === 0) return;
+
+  const CHUNK_SIZE = 40;
+  for (let i = 0; i < idsToFetch.length; i += CHUNK_SIZE) {
+    const chunk = idsToFetch.slice(i, i + CHUNK_SIZE);
+    const unresolvedIds = new Set<number>(chunk);
+
+    // 2. Try backend /api/items/resolve batch endpoint first
+    try {
+      const res = await apiFetch('/api/items/resolve', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ids: chunk }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data && data.items && typeof data.items === 'object') {
+          Object.entries(data.items).forEach(([idStr, rawItem]: [string, any]) => {
+            const id = Number(idStr);
+            if (!id || !rawItem || !rawItem.name || rawItem.name.startsWith('Item #')) return;
+            if (typeof rawItem.isUntradable === 'boolean') {
+              cacheItemTradability(id, !rawItem.isUntradable);
+              unresolvedIds.delete(id);
+            }
+            const price = Number(rawItem.vendorSellPrice ?? rawItem.PriceLow ?? 0);
+            if (Number.isFinite(price) && price > 0) {
+              cacheNpcSellPrice(id, rawItem.name, Math.round(price));
+            }
+            const isUntradable = Boolean(rawItem.isUntradable);
+            const fallbackItem = resolveItemSynchronous(id, rawItem.name, false, rawItem.icon);
+            saveToLocalCache({
+              ...fallbackItem,
+              ...rawItem,
+              id,
+              utility: {
+                ...fallbackItem.utility,
+                ...(rawItem.utility || {}),
+                isUntradable,
+                marketBoard: {
+                  ...fallbackItem.utility.marketBoard,
+                  ...(rawItem.utility?.marketBoard || {}),
+                  isTradable: !isUntradable,
+                  vendorSellPrice:
+                    Number.isFinite(price) && price > 0
+                      ? Math.round(price)
+                      : fallbackItem.utility.marketBoard?.vendorSellPrice || 0,
+                },
+              },
+            });
+          });
+        }
+      }
+    } catch {
+      // Fall through to direct XIVAPI v2 batch lookup
+    }
+
+    // 3. Direct XIVAPI v2 multi-row fallback for any remaining IDs
+    const remaining = Array.from(unresolvedIds);
+    if (remaining.length > 0) {
+      try {
+        const controller = new AbortController();
+        const timer = window.setTimeout(() => controller.abort(), 6500);
+        const res = await fetch(
+          `https://v2.xivapi.com/api/sheet/Item?rows=${remaining.join(',')}&fields=Name,Icon,LevelItem.value,LevelEquip,EquipSlotCategory.row_id,Rarity,ItemUICategory.Name,PriceLow,CanBeHq,Description,IsUntradable,IsUnique,ClassJobCategory.Name,DefensePhys,DefenseMag,DamagePhys,DamageMag,Delayms,Block,BlockRate,MateriaSlotCount,IsAdvancedMeldingPermitted,Desynth,BaseParam[].Name,BaseParamValue`,
+          { headers: { Accept: 'application/json' }, signal: controller.signal }
+        );
+        window.clearTimeout(timer);
+        if (res.ok) {
+          const data = await res.json();
+          const rows = Array.isArray(data?.rows) ? data.rows : [];
+          rows.forEach((row: any) => {
+            const rowId = Number(row?.row_id || 0);
+            const f = row?.fields;
+            if (!rowId || !f) return;
+            const resolvedName =
+              typeof f.Name === 'string' && f.Name ? f.Name : candidateById.get(rowId) || `Item #${rowId}`;
+            const isUntradable = Boolean(f.IsUntradable);
+            if (typeof f.IsUntradable === 'boolean') {
+              cacheItemTradability(rowId, !isUntradable);
+            }
+            const iconPath = f.Icon?.path_hr1 || f.Icon?.path || '';
+            const iconUrl = iconPath
+              ? `https://v2.xivapi.com/api/asset?path=${encodeURIComponent(iconPath)}&format=png`
+              : '';
+            const cleanedDesc = stripFFXIVDescriptionMarkup(f.Description || '');
+            const uiCatName = f.ItemUICategory?.fields?.Name || undefined;
+            const category = mapItemUICategoryToAppCategory(uiCatName, resolvedName, cleanedDesc);
+            const equipSlotId = Number(f.EquipSlotCategory?.row_id || f.EquipSlotCategory?.value || 0);
+            const equipLevel = equipSlotId > 0 ? Number(f.LevelEquip || 0) : 0;
+            const rawIlvl = Number(f.LevelItem?.value ?? f.LevelItem ?? 0);
+            const isGearForIlvl = isActualEquippableGear(resolvedName, category, equipLevel, cleanedDesc);
+            const itemLevel = isGearForIlvl || equipSlotId > 0 ? rawIlvl : 0;
+            const isSoulCrystal = isSoulCrystalItem({ name: resolvedName, uiCategory: uiCatName });
+            const actualStats = extractXivapiActualStats(f, isSoulCrystal);
+            const classJobCategory =
+              typeof f.ClassJobCategory?.fields?.Name === 'string' && f.ClassJobCategory.fields.Name.trim()
+                ? f.ClassJobCategory.fields.Name.trim()
+                : undefined;
+            const priceLow = Number(f.PriceLow ?? 0) || 0;
+            const vendorSellPrice = isVendorUnsellableItem(
+              resolvedName,
+              category,
+              undefined,
+              undefined,
+              isUntradable,
+              cleanedDesc
+            )
+              ? 0
+              : Math.round(priceLow);
+            if (vendorSellPrice > 0) {
+              cacheNpcSellPrice(rowId, resolvedName, vendorSellPrice);
+            }
+            const baseFallback = resolveItemSynchronous(rowId, resolvedName, Boolean(f.CanBeHq), iconUrl);
+            saveToLocalCache({
+              ...baseFallback,
+              id: rowId,
+              name: resolvedName,
+              icon: iconUrl || baseFallback.icon,
+              itemLevel,
+              equipLevel,
+              uiCategory: uiCatName,
+              classJobCategory,
+              category,
+              description: cleanedDesc || baseFallback.description,
+              canBeHQ: Boolean(f.CanBeHq),
+              actualStats,
+              rarity: f.Rarity === 7 ? 'relic' : f.Rarity >= 3 ? 'rare' : 'common',
+              utility: {
+                ...baseFallback.utility,
+                isUntradable,
+                isUnique: isExplicitlyNonUniqueItem(resolvedName, rowId) ? false : Boolean(f.IsUnique),
+                marketBoard: {
+                  ...baseFallback.utility.marketBoard,
+                  isTradable: !isUntradable,
+                  vendorSellPrice,
+                },
+              },
+            });
+          });
+        }
+      } catch {
+        // Ignore transient XIVAPI batch errors
+      }
+    }
+  }
+}
+
+const memoryRecipeCache = new Map<number, CraftingUtility[]>();
+const inflightRecipeRequests = new Map<number, Promise<CraftingUtility[]>>();
+
+export function getCachedItemRecipes(itemId?: number | null): CraftingUtility[] | null {
+  if (!itemId || itemId <= 0) return null;
+  return memoryRecipeCache.get(itemId) ?? null;
+}
+
+export async function fetchItemRecipesCached(itemId: number): Promise<CraftingUtility[]> {
+  if (!Number.isInteger(itemId) || itemId <= 0) return [];
+  const cached = memoryRecipeCache.get(itemId);
+  if (cached !== undefined) return cached;
+
+  const existing = inflightRecipeRequests.get(itemId);
+  if (existing) return existing;
+
+  const task = (async (): Promise<CraftingUtility[]> => {
+    try {
+      const res = await apiFetch(`/api/item/${itemId}/recipes`);
+      if (!res.ok) throw new Error(`Recipe lookup failed: ${res.status}`);
+      const data = await res.json();
+      const recipes: CraftingUtility[] = Array.isArray(data?.recipes) ? data.recipes : [];
+      if (memoryRecipeCache.size > 1500) {
+        const firstKey = memoryRecipeCache.keys().next().value;
+        if (firstKey !== undefined) memoryRecipeCache.delete(firstKey);
+      }
+      memoryRecipeCache.set(itemId, recipes);
+      return recipes;
+    } catch {
+      return [];
+    } finally {
+      inflightRecipeRequests.delete(itemId);
+    }
+  })();
+
+  inflightRecipeRequests.set(itemId, task);
+  return task;
+}
+
+/**
+ * Synchronously enriches an FFXIVItem using local static databases (`ffxivDbById` / `ffxivDbByName`),
+ * in-memory API metadata cache (`itemMemoryCache`), and catalog cross-references
+ * (Raid tokens/gear, Currency exchanges, Relic weapon/DoH/DoL projects) so inspection
+ * modals render completely populated on frame 1.
+ */
+export function enrichItemSynchronously(item: FFXIVItem, isHQ: boolean = false): FFXIVItem {
+  const needsIconOrId =
+    !item.id || item.id <= 0 || !item.icon || isGenericPlaceholderIcon(item.icon);
+  const cachedIconMeta = needsIconOrId && item.name ? getCachedItemIconAndIdByName(item.name) : null;
+  const resolvedId = item.id && item.id > 0 ? item.id : cachedIconMeta?.itemId || 0;
+
+  const localDbItem =
+    (resolvedId > 0 ? ffxivDbById.get(resolvedId) : undefined) ||
+    (item.name && !item.name.startsWith('Item #')
+      ? ffxivDbByName.get(item.name.toLowerCase().trim())
+      : undefined) ||
+    null;
+
+  const cachedApiMeta = resolvedId > 0 ? getCachedItemMetadata(resolvedId) : null;
+  const crossRef = lookupCatalogCrossReference(resolvedId, item.name);
+
+  const hasValidName = Boolean(item.name && !item.name.startsWith('Item #'));
+  const resolvedName = hasValidName
+    ? item.name
+    : cachedApiMeta?.name && !cachedApiMeta.name.startsWith('Item #')
+    ? cachedApiMeta.name
+    : localDbItem?.name || cachedIconMeta?.name || item.name;
+
+  const resolvedIcon =
+    item.icon && !isGenericPlaceholderIcon(item.icon)
+      ? item.icon
+      : cachedIconMeta?.iconUrl ||
+        (cachedApiMeta?.icon && !isGenericPlaceholderIcon(cachedApiMeta.icon) ? cachedApiMeta.icon : '') ||
+        (localDbItem?.icon && !isGenericPlaceholderIcon(localDbItem.icon) ? localDbItem.icon : '') ||
+        item.icon;
+
+  const hasGenericDescription =
+    !item.description ||
+    item.description.startsWith('Tracked in-game item') ||
+    item.description.includes('Obtained as a quest reward or unlock');
+  const resolvedDescription = !hasGenericDescription
+    ? item.description
+    : cachedApiMeta?.description ||
+      localDbItem?.description ||
+      crossRef?.descriptionFallback ||
+      item.description;
+
+  const mergedQuests =
+    item.utility?.quests && item.utility.quests.length > 0
+      ? item.utility.quests
+      : localDbItem?.utility?.quests && localDbItem.utility.quests.length > 0
+      ? localDbItem.utility.quests
+      : crossRef?.quests;
+
+  const mergedTradeIns =
+    item.utility?.tradeIns && item.utility.tradeIns.length > 0
+      ? item.utility.tradeIns
+      : localDbItem?.utility?.tradeIns && localDbItem.utility.tradeIns.length > 0
+      ? localDbItem.utility.tradeIns
+      : crossRef?.tradeIns;
+
+  const mergedCrafting =
+    item.utility?.crafting && item.utility.crafting.length > 0
+      ? item.utility.crafting
+      : localDbItem?.utility?.crafting && localDbItem.utility.crafting.length > 0
+      ? localDbItem.utility.crafting
+      : cachedApiMeta?.utility?.crafting;
+
+  const mergedDesynth = item.utility?.desynthesis || localDbItem?.utility?.desynthesis || cachedApiMeta?.utility?.desynthesis;
+  const mergedGc = item.utility?.grandCompany || localDbItem?.utility?.grandCompany || cachedApiMeta?.utility?.grandCompany;
+
+  const bestVendorPrice = Math.max(
+    getNpcSellPrice(item),
+    localDbItem ? getNpcSellPrice(localDbItem) : 0,
+    cachedApiMeta ? getNpcSellPrice(cachedApiMeta) : 0
+  );
+
+  const cachedTradable = getCachedItemTradability(resolvedId, resolvedName);
+  const explicitUntradable = Boolean(
+    item.utility?.isUntradable ||
+      item.utility?.marketBoard?.isTradable === false ||
+      cachedApiMeta?.utility?.isUntradable ||
+      localDbItem?.utility?.isUntradable ||
+      crossRef?.isUntradable ||
+      cachedTradable === false
+  );
+
+  const resolvedUiCategory = item.uiCategory || cachedApiMeta?.uiCategory || localDbItem?.uiCategory;
+  const resolvedClassJob =
+    item.classJobCategory || cachedApiMeta?.classJobCategory || localDbItem?.classJobCategory;
+  const resolvedActualStats =
+    item.actualStats || cachedApiMeta?.actualStats || localDbItem?.actualStats;
+  const resolvedEquipLevel =
+    item.equipLevel && item.equipLevel > 0
+      ? item.equipLevel
+      : cachedApiMeta?.equipLevel || localDbItem?.equipLevel || item.equipLevel;
+  const resolvedItemLevel =
+    item.itemLevel && item.itemLevel > 1
+      ? item.itemLevel
+      : (cachedApiMeta?.itemLevel && cachedApiMeta.itemLevel > 1
+          ? cachedApiMeta.itemLevel
+          : localDbItem?.itemLevel) || item.itemLevel;
+
+  const mergedMarketBoard = {
+    isTradable: !explicitUntradable && (item.utility?.marketBoard?.isTradable ?? true),
+    marketEstimateGil: item.utility?.marketBoard?.marketEstimateGil || 0,
+    ...localDbItem?.utility?.marketBoard,
+    ...cachedApiMeta?.utility?.marketBoard,
+    ...item.utility?.marketBoard,
+    ...(explicitUntradable ? { isTradable: false, marketEstimateGil: 0 } : {}),
+    ...(bestVendorPrice > 0 ? { vendorSellPrice: bestVendorPrice } : {}),
+  };
+
+  return {
+    ...item,
+    id: resolvedId || (localDbItem?.id ?? item.id),
+    name: resolvedName,
+    icon: resolvedIcon,
+    canBeHQ: Boolean(isHQ || item.canBeHQ || cachedApiMeta?.canBeHQ || localDbItem?.canBeHQ),
+    itemLevel: resolvedItemLevel,
+    equipLevel: resolvedEquipLevel,
+    ...(resolvedUiCategory ? { uiCategory: resolvedUiCategory } : {}),
+    ...(resolvedClassJob ? { classJobCategory: resolvedClassJob } : {}),
+    ...(resolvedActualStats ? { actualStats: resolvedActualStats } : {}),
+    ...(resolvedDescription ? { description: resolvedDescription } : {}),
+    ...(item.rarity === 'common' && localDbItem?.rarity && localDbItem.rarity !== 'common'
+      ? { rarity: localDbItem.rarity }
+      : {}),
+    utility: {
+      ...localDbItem?.utility,
+      ...cachedApiMeta?.utility,
+      ...item.utility,
+      ...(crossRef?.expansion && !item.utility?.expansion ? { expansion: crossRef.expansion } : {}),
+      ...(crossRef?.patchVersion && !item.utility?.patchVersion ? { patchVersion: crossRef.patchVersion } : {}),
+      ...(mergedQuests ? { quests: mergedQuests } : {}),
+      ...(mergedTradeIns ? { tradeIns: mergedTradeIns } : {}),
+      ...(mergedCrafting ? { crafting: mergedCrafting } : {}),
+      ...(mergedDesynth ? { desynthesis: mergedDesynth } : {}),
+      ...(mergedGc ? { grandCompany: mergedGc } : {}),
+      ...(explicitUntradable ? { isUntradable: true } : {}),
+      marketBoard: mergedMarketBoard,
+    },
+  };
+}
+
+
+

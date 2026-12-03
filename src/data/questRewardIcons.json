@@ -1,0 +1,4713 @@
+{
+  "Potion": {
+    "itemId": 4551,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020601_hr1.tex&format=png"
+  },
+  "Weathered Hatchet": {
+    "itemId": 2545,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F038000%2F038103_hr1.tex&format=png"
+  },
+  "Bronze Hatchet": {
+    "itemId": 2546,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F038000%2F038101_hr1.tex&format=png"
+  },
+  "Bronze Scythe": {
+    "itemId": 2560,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F038000%2F038151_hr1.tex&format=png"
+  },
+  "Recruit's Scythe": {
+    "itemId": 2561,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F038000%2F038151_hr1.tex&format=png"
+  },
+  "Initiate's Hatchet": {
+    "itemId": 2549,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F038000%2F038102_hr1.tex&format=png"
+  },
+  "Novice's Scythe": {
+    "itemId": 2564,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F038000%2F038152_hr1.tex&format=png"
+  },
+  "Steel Hatchet": {
+    "itemId": 2552,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F038000%2F038102_hr1.tex&format=png"
+  },
+  "Plumed Steel Hatchet": {
+    "itemId": 2553,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F038000%2F038106_hr1.tex&format=png"
+  },
+  "Apprentice's Scythe": {
+    "itemId": 2567,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F038000%2F038155_hr1.tex&format=png"
+  },
+  "Cobalt Hatchet": {
+    "itemId": 2555,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F038000%2F038102_hr1.tex&format=png"
+  },
+  "Rauni": {
+    "itemId": 2558,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F038000%2F038111_hr1.tex&format=png"
+  },
+  "Braised Pipira": {
+    "itemId": 4657,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024311_hr1.tex&format=png"
+  },
+  "Raisins": {
+    "itemId": 4728,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024058_hr1.tex&format=png"
+  },
+  "Marmot Steak": {
+    "itemId": 4639,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024355_hr1.tex&format=png"
+  },
+  "Grade 1 Dark Matter": {
+    "itemId": 5594,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020401_hr1.tex&format=png"
+  },
+  "Feathered Harpoon": {
+    "itemId": 1823,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F031000%2F031811_hr1.tex&format=png"
+  },
+  "Maple Shortbow": {
+    "itemId": 1891,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F032000%2F032201_hr1.tex&format=png"
+  },
+  "Bone Harpoon": {
+    "itemId": 1820,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F031000%2F031810_hr1.tex&format=png"
+  },
+  "Maple Wand": {
+    "itemId": 1958,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F032000%2F032401_hr1.tex&format=png"
+  },
+  "Square Maple Shield": {
+    "itemId": 2219,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F030000%2F030017_hr1.tex&format=png"
+  },
+  "Initiate's Awl": {
+    "itemId": 2434,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035452_hr1.tex&format=png"
+  },
+  "Shark Fin Soup": {
+    "itemId": 9333,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024115_hr1.tex&format=png"
+  },
+  "Brass Spear": {
+    "itemId": 1824,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F031000%2F031815_hr1.tex&format=png"
+  },
+  "Iron Lance": {
+    "itemId": 1827,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F031000%2F031803_hr1.tex&format=png"
+  },
+  "Iron Head Knife": {
+    "itemId": 2422,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035406_hr1.tex&format=png"
+  },
+  "Steel Round Knife": {
+    "itemId": 2424,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035405_hr1.tex&format=png"
+  },
+  "Apprentice's Awl": {
+    "itemId": 2438,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035454_hr1.tex&format=png"
+  },
+  "Mythril Round Knife": {
+    "itemId": 2426,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035410_hr1.tex&format=png"
+  },
+  "Pinga": {
+    "itemId": 2429,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035411_hr1.tex&format=png"
+  },
+  "Plumed Maple Shortbow": {
+    "itemId": 1893,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F032000%2F032203_hr1.tex&format=png"
+  },
+  "Ash Shortbow": {
+    "itemId": 1895,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F032000%2F032202_hr1.tex&format=png"
+  },
+  "Bacon Bread": {
+    "itemId": 9331,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024012_hr1.tex&format=png"
+  },
+  "Elm Velocity Bow": {
+    "itemId": 1899,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F032000%2F032209_hr1.tex&format=png"
+  },
+  "Wrapped Elm Longbow": {
+    "itemId": 1905,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F032000%2F032208_hr1.tex&format=png"
+  },
+  "Ash Cavalry Bow": {
+    "itemId": 1915,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F032000%2F032212_hr1.tex&format=png"
+  },
+  "Haddock Dip": {
+    "itemId": 9334,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024258_hr1.tex&format=png"
+  },
+  "Bacon Broth": {
+    "itemId": 9335,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024103_hr1.tex&format=png"
+  },
+  "Level 50 Weapon Coffer (IL 110)": {
+    "itemId": 31701,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026557_hr1.tex&format=png"
+  },
+  "Maple Crook": {
+    "itemId": 1997,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F032000%2F032607_hr1.tex&format=png"
+  },
+  "Ash Wand": {
+    "itemId": 1961,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F032000%2F032402_hr1.tex&format=png"
+  },
+  "Square Ash Shield": {
+    "itemId": 2233,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F030000%2F030019_hr1.tex&format=png"
+  },
+  "Elm Crook": {
+    "itemId": 2002,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F032000%2F032609_hr1.tex&format=png"
+  },
+  "Weathered Daggers": {
+    "itemId": 7952,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F033000%2F033801_hr1.tex&format=png"
+  },
+  "Chanterelle Saute": {
+    "itemId": 4689,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024205_hr1.tex&format=png"
+  },
+  "Weathered Head Knife": {
+    "itemId": 2416,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035404_hr1.tex&format=png"
+  },
+  "Amateur's Awl": {
+    "itemId": 2430,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035451_hr1.tex&format=png"
+  },
+  "Bronze Daggers": {
+    "itemId": 9184,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F033000%2F033802_hr1.tex&format=png"
+  },
+  "Ether": {
+    "itemId": 4555,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020621_hr1.tex&format=png"
+  },
+  "Bronze Baselards": {
+    "itemId": 8660,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F033000%2F033804_hr1.tex&format=png"
+  },
+  "Weathered Shortbow": {
+    "itemId": 1889,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F032000%2F032204_hr1.tex&format=png"
+  },
+  "Weathered Spear": {
+    "itemId": 1819,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F031000%2F031816_hr1.tex&format=png"
+  },
+  "Weathered Cane": {
+    "itemId": 1995,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F032000%2F032611_hr1.tex&format=png"
+  },
+  "Bronze Head Knife": {
+    "itemId": 2417,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035401_hr1.tex&format=png"
+  },
+  "Recruit's Awl": {
+    "itemId": 2432,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035451_hr1.tex&format=png"
+  },
+  "Initiate's Head Knife": {
+    "itemId": 2420,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035403_hr1.tex&format=png"
+  },
+  "Weathered Saw": {
+    "itemId": 2314,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035001_hr1.tex&format=png"
+  },
+  "Amateur's Claw Hammer": {
+    "itemId": 2328,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035051_hr1.tex&format=png"
+  },
+  "Bronze Saw": {
+    "itemId": 2315,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035002_hr1.tex&format=png"
+  },
+  "Recruit's Claw Hammer": {
+    "itemId": 2330,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035051_hr1.tex&format=png"
+  },
+  "Initiate's Saw": {
+    "itemId": 2318,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035004_hr1.tex&format=png"
+  },
+  "Brass Knives": {
+    "itemId": 8661,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F033000%2F033806_hr1.tex&format=png"
+  },
+  "Iron Daggers": {
+    "itemId": 8662,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F033000%2F033808_hr1.tex&format=png"
+  },
+  "Iron Pugiones": {
+    "itemId": 8663,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F033000%2F033811_hr1.tex&format=png"
+  },
+  "Steel Knives": {
+    "itemId": 8664,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F033000%2F033818_hr1.tex&format=png"
+  },
+  "Antidote": {
+    "itemId": 4564,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020641_hr1.tex&format=png"
+  },
+  "Initiate's Claw Hammer": {
+    "itemId": 2332,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035052_hr1.tex&format=png"
+  },
+  "Iron Chocobotail Saw": {
+    "itemId": 2320,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035005_hr1.tex&format=png"
+  },
+  "Unicorn Whistle": {
+    "itemId": 6269,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026039_hr1.tex&format=png"
+  },
+  "Maple Log": {
+    "itemId": 5380,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F022000%2F022408_hr1.tex&format=png"
+  },
+  "Hempen Kurta": {
+    "itemId": 2961,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F042000%2F042233_hr1.tex&format=png"
+  },
+  "Zodiac Glass": {
+    "itemId": 8659,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025939_hr1.tex&format=png"
+  },
+  "Hempen Dalmatica of Gathering": {
+    "itemId": 2959,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F042000%2F042016_hr1.tex&format=png"
+  },
+  "Animal Skin": {
+    "itemId": 5291,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F021000%2F021819_hr1.tex&format=png"
+  },
+  "Soul of the Ninja": {
+    "itemId": 7886,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026037_hr1.tex&format=png"
+  },
+  "Ninja Chainmail": {
+    "itemId": 7890,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F048000%2F048057_hr1.tex&format=png"
+  },
+  "Koga Garb Coffer (IL 90)": {
+    "itemId": 20647,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026509_hr1.tex&format=png"
+  },
+  "Carnation": {
+    "itemId": 5540,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025003_hr1.tex&format=png"
+  },
+  "Aetheryte Ticket": {
+    "itemId": 7569,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025918_hr1.tex&format=png"
+  },
+  "Rock Salt": {
+    "itemId": 5518,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F022000%2F022617_hr1.tex&format=png"
+  },
+  "Amateur's Culinary Knife": {
+    "itemId": 2507,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035751_hr1.tex&format=png"
+  },
+  "Bronze Bastard Sword": {
+    "itemId": 1602,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F030000%2F030502_hr1.tex&format=png"
+  },
+  "Bronze Skillet": {
+    "itemId": 2494,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035701_hr1.tex&format=png"
+  },
+  "Recruit's Culinary Knife": {
+    "itemId": 2509,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035751_hr1.tex&format=png"
+  },
+  "Initiate's Skillet": {
+    "itemId": 2497,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035703_hr1.tex&format=png"
+  },
+  "Initiate's Culinary Knife": {
+    "itemId": 2511,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035752_hr1.tex&format=png"
+  },
+  "Ash Macuahuitl": {
+    "itemId": 1604,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F030000%2F030417_hr1.tex&format=png"
+  },
+  "Bronze Hoplon": {
+    "itemId": 2226,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F030000%2F030021_hr1.tex&format=png"
+  },
+  "Brass Bastard Sword": {
+    "itemId": 1607,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F030000%2F030504_hr1.tex&format=png"
+  },
+  "Carnage Sword": {
+    "itemId": 1611,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F030000%2F030506_hr1.tex&format=png"
+  },
+  "Iron Lantern Shield": {
+    "itemId": 2241,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F030000%2F030015_hr1.tex&format=png"
+  },
+  "Iron Spatha": {
+    "itemId": 1622,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F030000%2F030402_hr1.tex&format=png"
+  },
+  "Iron Scutum": {
+    "itemId": 2242,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F030000%2F030013_hr1.tex&format=png"
+  },
+  "Elm Macuahuitl": {
+    "itemId": 1627,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F030000%2F030419_hr1.tex&format=png"
+  },
+  "Bull Hoplon": {
+    "itemId": 2257,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F030000%2F030025_hr1.tex&format=png"
+  },
+  "Bomb Frypan": {
+    "itemId": 2499,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035706_hr1.tex&format=png"
+  },
+  "White Skillet": {
+    "itemId": 2501,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035708_hr1.tex&format=png"
+  },
+  "Apprentice's Culinary Knife": {
+    "itemId": 2515,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035754_hr1.tex&format=png"
+  },
+  "Cobalt Skillet": {
+    "itemId": 2503,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035710_hr1.tex&format=png"
+  },
+  "Chantico": {
+    "itemId": 2506,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035713_hr1.tex&format=png"
+  },
+  "Weathered Skillet": {
+    "itemId": 2493,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035704_hr1.tex&format=png"
+  },
+  "Level 18 Weapon Coffer": {
+    "itemId": 31329,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026557_hr1.tex&format=png"
+  },
+  "Weathered Doming Hammer": {
+    "itemId": 2366,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035203_hr1.tex&format=png"
+  },
+  "Copper Ore": {
+    "itemId": 5106,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F021000%2F021209_hr1.tex&format=png"
+  },
+  "Amateur's Pliers": {
+    "itemId": 2380,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035251_hr1.tex&format=png"
+  },
+  "Bronze Doming Hammer": {
+    "itemId": 2367,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035201_hr1.tex&format=png"
+  },
+  "Recruit's Pliers": {
+    "itemId": 2382,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035251_hr1.tex&format=png"
+  },
+  "Iron Doming Hammer": {
+    "itemId": 2370,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035202_hr1.tex&format=png"
+  },
+  "Initiate's Pliers": {
+    "itemId": 2384,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035252_hr1.tex&format=png"
+  },
+  "Wrapped Iron Raising Hammer": {
+    "itemId": 2373,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035206_hr1.tex&format=png"
+  },
+  "Steel Doming Hammer": {
+    "itemId": 2374,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035207_hr1.tex&format=png"
+  },
+  "Apprentice's Pliers": {
+    "itemId": 2387,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035255_hr1.tex&format=png"
+  },
+  "Cobalt Doming Hammer": {
+    "itemId": 2376,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035207_hr1.tex&format=png"
+  },
+  "Kurdalegon": {
+    "itemId": 2379,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035210_hr1.tex&format=png"
+  },
+  "Weathered Shortsword": {
+    "itemId": 1601,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F030000%2F030405_hr1.tex&format=png"
+  },
+  "Weathered Cross-pein Hammer": {
+    "itemId": 2340,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035106_hr1.tex&format=png"
+  },
+  "Amateur's File": {
+    "itemId": 2355,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035151_hr1.tex&format=png"
+  },
+  "Bronze Cross-pein Hammer": {
+    "itemId": 2341,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035101_hr1.tex&format=png"
+  },
+  "Recruit's File": {
+    "itemId": 2357,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035151_hr1.tex&format=png"
+  },
+  "Iron Cross-pein Hammer": {
+    "itemId": 2344,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035102_hr1.tex&format=png"
+  },
+  "Initiate's File": {
+    "itemId": 2359,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035152_hr1.tex&format=png"
+  },
+  "Heavy Crowsbeak Hammer": {
+    "itemId": 2347,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035107_hr1.tex&format=png"
+  },
+  "Steel Crowsbeak Hammer": {
+    "itemId": 2349,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035057_hr1.tex&format=png"
+  },
+  "Apprentice's File": {
+    "itemId": 2362,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035153_hr1.tex&format=png"
+  },
+  "Cobalt Cross-pein Hammer": {
+    "itemId": 2351,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035108_hr1.tex&format=png"
+  },
+  "Vulcan": {
+    "itemId": 2354,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035111_hr1.tex&format=png"
+  },
+  "Weathered War Axe": {
+    "itemId": 1749,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F031000%2F031409_hr1.tex&format=png"
+  },
+  "Bronze War Axe": {
+    "itemId": 1750,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F031000%2F031401_hr1.tex&format=png"
+  },
+  "Cloud Axe": {
+    "itemId": 1752,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F031000%2F031407_hr1.tex&format=png"
+  },
+  "Iron War Axe": {
+    "itemId": 1754,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F031000%2F031402_hr1.tex&format=png"
+  },
+  "Inferno Axe": {
+    "itemId": 1758,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F031000%2F031408_hr1.tex&format=png"
+  },
+  "Thunderstorm Axe": {
+    "itemId": 1766,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F031000%2F031413_hr1.tex&format=png"
+  },
+  "Spiked Steel Labrys": {
+    "itemId": 1769,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F031000%2F031422_hr1.tex&format=png"
+  },
+  "Dawn Wristguards": {
+    "itemId": 4102,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F055000%2F055641_hr1.tex&format=png"
+  },
+  "Weathered Scepter": {
+    "itemId": 2055,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F032000%2F032806_hr1.tex&format=png"
+  },
+  "Bone Staff": {
+    "itemId": 2106,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F033000%2F033001_hr1.tex&format=png"
+  },
+  "Copper Scepter": {
+    "itemId": 2057,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F032000%2F032801_hr1.tex&format=png"
+  },
+  "Brass Cudgel": {
+    "itemId": 2059,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F032000%2F032812_hr1.tex&format=png"
+  },
+  "Staghorn Staff": {
+    "itemId": 2111,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F033000%2F033003_hr1.tex&format=png"
+  },
+  "Toothed Staghorn Staff": {
+    "itemId": 2118,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F033000%2F033003_hr1.tex&format=png"
+  },
+  "Silver Scepter": {
+    "itemId": 2069,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F032000%2F032803_hr1.tex&format=png"
+  },
+  "Book of Skylight": {
+    "itemId": 9506,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025932_hr1.tex&format=png"
+  },
+  "Zodium": {
+    "itemId": 9507,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025916_hr1.tex&format=png"
+  },
+  "Zodiac Scroll": {
+    "itemId": 9508,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025934_hr1.tex&format=png"
+  },
+  "Flawless Alexandrite": {
+    "itemId": 9509,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F021000%2F021278_hr1.tex&format=png"
+  },
+  "Postmoogle Cap": {
+    "itemId": 10111,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F041000%2F041228_hr1.tex&format=png"
+  },
+  "Lavender": {
+    "itemId": 5539,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025002_hr1.tex&format=png"
+  },
+  "Kirin Fife": {
+    "itemId": 10080,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026039_hr1.tex&format=png"
+  },
+  "Gold Saucer Ticket": {
+    "itemId": 10085,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026173_hr1.tex&format=png"
+  },
+  "Silver Battle Fork": {
+    "itemId": 1836,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F031000%2F031827_hr1.tex&format=png"
+  },
+  "Steel Spear": {
+    "itemId": 1845,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F031000%2F031828_hr1.tex&format=png"
+  },
+  "Whispering Ash Wand": {
+    "itemId": 1965,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F032000%2F032402_hr1.tex&format=png"
+  },
+  "Walnut Cane": {
+    "itemId": 2015,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F032000%2F032604_hr1.tex&format=png"
+  },
+  "Glamour Prism": {
+    "itemId": 21800,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026235_hr1.tex&format=png"
+  },
+  "Gridanian Ring": {
+    "itemId": 4428,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F054000%2F054410_hr1.tex&format=png"
+  },
+  "Monoa Mask": {
+    "itemId": 2651,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F040000%2F040403_hr1.tex&format=png"
+  },
+  "Weathered Grimoire": {
+    "itemId": 2142,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F033000%2F033401_hr1.tex&format=png"
+  },
+  "Leather Grimoire": {
+    "itemId": 2143,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F033000%2F033402_hr1.tex&format=png"
+  },
+  "Engraved Leather Grimoire": {
+    "itemId": 2145,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F033000%2F033402_hr1.tex&format=png"
+  },
+  "Hard Leather Grimoire": {
+    "itemId": 2147,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F033000%2F033405_hr1.tex&format=png"
+  },
+  "Engraved Hard Leather Grimoire": {
+    "itemId": 2149,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F033000%2F033405_hr1.tex&format=png"
+  },
+  "Yew Picatrix": {
+    "itemId": 2151,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F033000%2F033407_hr1.tex&format=png"
+  },
+  "Engraved Goatskin Grimoire": {
+    "itemId": 2160,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F033000%2F033410_hr1.tex&format=png"
+  },
+  "Hi-Potion": {
+    "itemId": 4552,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020602_hr1.tex&format=png"
+  },
+  "Eye Drops": {
+    "itemId": 4565,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020642_hr1.tex&format=png"
+  },
+  "Orange Juice": {
+    "itemId": 4745,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024401_hr1.tex&format=png"
+  },
+  "Flatbread": {
+    "itemId": 4696,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024006_hr1.tex&format=png"
+  },
+  "Frumenty": {
+    "itemId": 4716,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024102_hr1.tex&format=png"
+  },
+  "Amateur's Kurta": {
+    "itemId": 3014,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F042000%2F042233_hr1.tex&format=png"
+  },
+  "Mutton Stew": {
+    "itemId": 4673,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024107_hr1.tex&format=png"
+  },
+  "Glamour Dispeller": {
+    "itemId": 7621,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026228_hr1.tex&format=png"
+  },
+  "Allagan Catalyst": {
+    "itemId": 9376,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F027000%2F027604_hr1.tex&format=png"
+  },
+  "Wind-up Gentleman": {
+    "itemId": 10073,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F059000%2F059515_hr1.tex&format=png"
+  },
+  "Manderville Coatee": {
+    "itemId": 10143,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F042000%2F042416_hr1.tex&format=png"
+  },
+  "Manderville Bottoms": {
+    "itemId": 10144,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F045000%2F045534_hr1.tex&format=png"
+  },
+  "Emote: Most Gentlemanly": {
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F246000%2F246279_hr1.tex&format=png"
+  },
+  "Wind-up Airship": {
+    "itemId": 6213,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F059000%2F059445_hr1.tex&format=png"
+  },
+  "Vesper Bay Aetheryte Ticket": {
+    "itemId": 30362,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025918_hr1.tex&format=png"
+  },
+  "Weathered Hora": {
+    "itemId": 1680,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F031000%2F031004_hr1.tex&format=png"
+  },
+  "Rusty Needle": {
+    "itemId": 2442,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035501_hr1.tex&format=png"
+  },
+  "Moko Grass": {
+    "itemId": 5341,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F021000%2F021654_hr1.tex&format=png"
+  },
+  "Crosscut Saw": {
+    "itemId": 2322,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035007_hr1.tex&format=png"
+  },
+  "Apprentice's Claw Hammer": {
+    "itemId": 2336,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035053_hr1.tex&format=png"
+  },
+  "Mythril Chocobotail Saw": {
+    "itemId": 2324,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035011_hr1.tex&format=png"
+  },
+  "Ullikummi": {
+    "itemId": 2327,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035012_hr1.tex&format=png"
+  },
+  "Lominsan Ring": {
+    "itemId": 4427,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F054000%2F054407_hr1.tex&format=png"
+  },
+  "Ul'dahn Ring": {
+    "itemId": 4429,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F054000%2F054414_hr1.tex&format=png"
+  },
+  "Bone Hora": {
+    "itemId": 1681,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F031000%2F031005_hr1.tex&format=png"
+  },
+  "Ramhorn Claws": {
+    "itemId": 1683,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F031000%2F031052_hr1.tex&format=png"
+  },
+  "Hard Leather Himantes": {
+    "itemId": 1685,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F031000%2F031008_hr1.tex&format=png"
+  },
+  "Goatskin Cesti": {
+    "itemId": 1688,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F031000%2F031009_hr1.tex&format=png"
+  },
+  "Toadskin Cesti": {
+    "itemId": 1697,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F031000%2F031012_hr1.tex&format=png"
+  },
+  "Steel Claws": {
+    "itemId": 1699,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F031000%2F031019_hr1.tex&format=png"
+  },
+  "Weathered Alembic": {
+    "itemId": 2467,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035604_hr1.tex&format=png"
+  },
+  "Muddy Water": {
+    "itemId": 5488,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F022000%2F022637_hr1.tex&format=png"
+  },
+  "Amateur's Mortar": {
+    "itemId": 2481,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035651_hr1.tex&format=png"
+  },
+  "Bronze Alembic": {
+    "itemId": 2468,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035601_hr1.tex&format=png"
+  },
+  "Recruit's Mortar": {
+    "itemId": 2483,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035651_hr1.tex&format=png"
+  },
+  "Initiate's Alembic": {
+    "itemId": 2471,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035602_hr1.tex&format=png"
+  },
+  "Initiate's Mortar": {
+    "itemId": 2485,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035652_hr1.tex&format=png"
+  },
+  "Conical Alembic": {
+    "itemId": 2473,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035605_hr1.tex&format=png"
+  },
+  "Amateur's Spinning Wheel": {
+    "itemId": 2456,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035551_hr1.tex&format=png"
+  },
+  "Copper Needle": {
+    "itemId": 2443,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035501_hr1.tex&format=png"
+  },
+  "Recruit's Spinning Wheel": {
+    "itemId": 2458,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035551_hr1.tex&format=png"
+  },
+  "Brass Needle": {
+    "itemId": 2446,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035506_hr1.tex&format=png"
+  },
+  "Elm Spinning Wheel": {
+    "itemId": 2460,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035553_hr1.tex&format=png"
+  },
+  "Silver Needle": {
+    "itemId": 2448,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035507_hr1.tex&format=png"
+  },
+  "Weathered Pickaxe": {
+    "itemId": 2519,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F038000%2F038003_hr1.tex&format=png"
+  },
+  "Bronze Pickaxe": {
+    "itemId": 2520,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F038000%2F038001_hr1.tex&format=png"
+  },
+  "Ravager's Armor Coffer (IL 210)": {
+    "itemId": 20657,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026509_hr1.tex&format=png"
+  },
+  "Bronze Sledgehammer": {
+    "itemId": 2534,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F038000%2F038051_hr1.tex&format=png"
+  },
+  "Recruit's Sledgehammer": {
+    "itemId": 2535,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F038000%2F038051_hr1.tex&format=png"
+  },
+  "Iron Pickaxe": {
+    "itemId": 2523,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F038000%2F038002_hr1.tex&format=png"
+  },
+  "Novice's Sledgehammer": {
+    "itemId": 2538,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F038000%2F038052_hr1.tex&format=png"
+  },
+  "Steel Pickaxe": {
+    "itemId": 2526,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F038000%2F038006_hr1.tex&format=png"
+  },
+  "Weathered Chaser Hammer": {
+    "itemId": 2391,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035301_hr1.tex&format=png"
+  },
+  "Amateur's Grinding Wheel": {
+    "itemId": 2405,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035352_hr1.tex&format=png"
+  },
+  "Bronze Chaser Hammer": {
+    "itemId": 2392,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035302_hr1.tex&format=png"
+  },
+  "Recruit's Grinding Wheel": {
+    "itemId": 2407,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035352_hr1.tex&format=png"
+  },
+  "Iron Chaser Hammer": {
+    "itemId": 2395,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035303_hr1.tex&format=png"
+  },
+  "Initiate's Grinding Wheel": {
+    "itemId": 2409,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035351_hr1.tex&format=png"
+  },
+  "Steel Chaser Hammer": {
+    "itemId": 2398,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035306_hr1.tex&format=png"
+  },
+  "Standard Spectrum Dye": {
+    "itemId": 52254,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F022000%2F022811_hr1.tex&format=png"
+  },
+  "Voice of the Just": {
+    "itemId": 4196,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F055000%2F055213_hr1.tex&format=png"
+  },
+  "Steel Dolabra": {
+    "itemId": 2527,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F038000%2F038012_hr1.tex&format=png"
+  },
+  "Apprentice's Sledgehammer": {
+    "itemId": 2541,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F038000%2F038053_hr1.tex&format=png"
+  },
+  "Cobalt Dolabra": {
+    "itemId": 2529,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F038000%2F038005_hr1.tex&format=png"
+  },
+  "Mammon": {
+    "itemId": 2532,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F038000%2F038013_hr1.tex&format=png"
+  },
+  "Silver Alembic": {
+    "itemId": 2475,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035607_hr1.tex&format=png"
+  },
+  "Apprentice's Mortar": {
+    "itemId": 2489,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035655_hr1.tex&format=png"
+  },
+  "Electrum Alembic": {
+    "itemId": 2477,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035602_hr1.tex&format=png"
+  },
+  "Paracelsus": {
+    "itemId": 2480,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035610_hr1.tex&format=png"
+  },
+  "Worm Fang Needle": {
+    "itemId": 2449,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035508_hr1.tex&format=png"
+  },
+  "Apprentice's Spinning Wheel": {
+    "itemId": 2463,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035552_hr1.tex&format=png"
+  },
+  "Thousand Needle": {
+    "itemId": 2452,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035508_hr1.tex&format=png"
+  },
+  "Clotho": {
+    "itemId": 2455,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035511_hr1.tex&format=png"
+  },
+  "Steel Ornamental Hammer": {
+    "itemId": 2399,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035306_hr1.tex&format=png"
+  },
+  "Apprentice's Grinding Wheel": {
+    "itemId": 2412,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035353_hr1.tex&format=png"
+  },
+  "Mythril Lapidary Hammer": {
+    "itemId": 2401,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035211_hr1.tex&format=png"
+  },
+  "Urcaguary": {
+    "itemId": 2404,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035310_hr1.tex&format=png"
+  },
+  "Phoenix Down": {
+    "itemId": 4570,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020650_hr1.tex&format=png"
+  },
+  "Dress Shoes": {
+    "itemId": 3760,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F046000%2F046329_hr1.tex&format=png"
+  },
+  "Chocobo Whistle": {
+    "itemId": 6001,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026012_hr1.tex&format=png"
+  },
+  "Chigoe Larva": {
+    "itemId": 6176,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F059000%2F059415_hr1.tex&format=png"
+  },
+  "Cotton Robe": {
+    "itemId": 3062,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F042000%2F042053_hr1.tex&format=png"
+  },
+  "Level 24 Weapon Coffer": {
+    "itemId": 31331,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026557_hr1.tex&format=png"
+  },
+  "Lentils and Chestnuts": {
+    "itemId": 4674,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024106_hr1.tex&format=png"
+  },
+  "Level 28 Weapon Coffer": {
+    "itemId": 31332,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026557_hr1.tex&format=png"
+  },
+  "Hi-Potion of Intelligence": {
+    "itemId": 4602,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020668_hr1.tex&format=png"
+  },
+  "Hi-Potion of Mind": {
+    "itemId": 4603,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020669_hr1.tex&format=png"
+  },
+  "Goobbue Sproutling": {
+    "itemId": 6202,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F059000%2F059436_hr1.tex&format=png"
+  },
+  "Hi-Ether": {
+    "itemId": 4556,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020622_hr1.tex&format=png"
+  },
+  "Mugwort Carp": {
+    "itemId": 4663,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024314_hr1.tex&format=png"
+  },
+  "Echo Drops": {
+    "itemId": 4566,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020643_hr1.tex&format=png"
+  },
+  "Spine Drops": {
+    "itemId": 4568,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020645_hr1.tex&format=png"
+  },
+  "Meteor Survivor Ring": {
+    "itemId": 6138,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F054000%2F054510_hr1.tex&format=png"
+  },
+  "Level 36 Weapon Coffer": {
+    "itemId": 31334,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026557_hr1.tex&format=png"
+  },
+  "Level 40 Weapon Coffer": {
+    "itemId": 31335,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026557_hr1.tex&format=png"
+  },
+  "Emote: Imperial Salute": {
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F246000%2F246266_hr1.tex&format=png"
+  },
+  "Level 45 Weapon Coffer": {
+    "itemId": 31336,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026557_hr1.tex&format=png"
+  },
+  "Cactuar Cutting": {
+    "itemId": 6194,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F059000%2F059429_hr1.tex&format=png"
+  },
+  "Level 49 Weapon Coffer": {
+    "itemId": 31337,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026557_hr1.tex&format=png"
+  },
+  "Soul of the Warrior": {
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026005_hr1.tex&format=png"
+  },
+  "Fighter's Cuirass": {
+    "itemId": 3222,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F043000%2F043089_hr1.tex&format=png"
+  },
+  "Warrior's Armor Coffer (IL 90)": {
+    "itemId": 20644,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026509_hr1.tex&format=png"
+  },
+  "Soul of the Paladin": {
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026003_hr1.tex&format=png"
+  },
+  "Gallant Surcoat": {
+    "itemId": 3220,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F043000%2F043091_hr1.tex&format=png"
+  },
+  "Valor Armor Coffer (IL 90)": {
+    "itemId": 20642,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026509_hr1.tex&format=png"
+  },
+  "Soul of the Monk": {
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026004_hr1.tex&format=png"
+  },
+  "Temple Cyclas": {
+    "itemId": 3221,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F043000%2F043092_hr1.tex&format=png"
+  },
+  "Melee Attire Coffer (IL 90)": {
+    "itemId": 20643,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026509_hr1.tex&format=png"
+  },
+  "Soul of the Dragoon": {
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026006_hr1.tex&format=png"
+  },
+  "Drachen Mail": {
+    "itemId": 3223,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F043000%2F043088_hr1.tex&format=png"
+  },
+  "Wyrm's Armor Coffer (IL 90)": {
+    "itemId": 20645,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026509_hr1.tex&format=png"
+  },
+  "Soul of the Black Mage": {
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026009_hr1.tex&format=png"
+  },
+  "Wizard's Coat": {
+    "itemId": 3226,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F042000%2F042237_hr1.tex&format=png"
+  },
+  "Sorcerer's Attire Coffer (IL 90)": {
+    "itemId": 20649,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026509_hr1.tex&format=png"
+  },
+  "Soul of the White Mage": {
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026008_hr1.tex&format=png"
+  },
+  "Healer's Robe": {
+    "itemId": 3225,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F042000%2F042236_hr1.tex&format=png"
+  },
+  "Cleric's Attire Coffer (IL 90)": {
+    "itemId": 20648,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026509_hr1.tex&format=png"
+  },
+  "Soul of the Bard": {
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026007_hr1.tex&format=png"
+  },
+  "Choral Shirt": {
+    "itemId": 3224,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F043000%2F043090_hr1.tex&format=png"
+  },
+  "Bard's Attire Coffer (IL 90)": {
+    "itemId": 20646,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026509_hr1.tex&format=png"
+  },
+  "Soul of the Summoner": {
+    "itemId": 4549,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026010_hr1.tex&format=png"
+  },
+  "Evoker's Doublet": {
+    "itemId": 3227,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F042000%2F042330_hr1.tex&format=png"
+  },
+  "Summoner's Attire Coffer (IL 90)": {
+    "itemId": 20650,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026509_hr1.tex&format=png"
+  },
+  "Soul of the Scholar": {
+    "itemId": 4550,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026011_hr1.tex&format=png"
+  },
+  "Scholar's Gown": {
+    "itemId": 3228,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F042000%2F042325_hr1.tex&format=png"
+  },
+  "Argute Attire Coffer (IL 90)": {
+    "itemId": 20651,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026509_hr1.tex&format=png"
+  },
+  "Weathered Fishing Rod": {
+    "itemId": 2571,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F038000%2F038203_hr1.tex&format=png"
+  },
+  "Lugworm": {
+    "itemId": 2585,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F027000%2F027004_hr1.tex&format=png"
+  },
+  "Maple Fishing Rod": {
+    "itemId": 2572,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F038000%2F038202_hr1.tex&format=png"
+  },
+  "Crayfish Ball": {
+    "itemId": 2588,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F027000%2F027008_hr1.tex&format=png"
+  },
+  "Amateur's Fishing Rod": {
+    "itemId": 2573,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F038000%2F038202_hr1.tex&format=png"
+  },
+  "Bloodworm": {
+    "itemId": 2590,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F027000%2F027006_hr1.tex&format=png"
+  },
+  "Elm Fishing Rod": {
+    "itemId": 2574,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F038000%2F038201_hr1.tex&format=png"
+  },
+  "Rat Tail": {
+    "itemId": 2591,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F027000%2F027001_hr1.tex&format=png"
+  },
+  "Initiate's Fishing Rod": {
+    "itemId": 2575,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F038000%2F038212_hr1.tex&format=png"
+  },
+  "Floating Minnow": {
+    "itemId": 2611,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F027000%2F027051_hr1.tex&format=png"
+  },
+  "Yew Fishing Rod": {
+    "itemId": 2576,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F038000%2F038206_hr1.tex&format=png"
+  },
+  "Bass Ball": {
+    "itemId": 2595,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F027000%2F027010_hr1.tex&format=png"
+  },
+  "Staghorn Fishing Rod": {
+    "itemId": 2577,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F038000%2F038209_hr1.tex&format=png"
+  },
+  "Spoon Worm": {
+    "itemId": 2596,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F027000%2F027015_hr1.tex&format=png"
+  },
+  "Horn Fishing Rod": {
+    "itemId": 2579,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F038000%2F038209_hr1.tex&format=png"
+  },
+  "Honey Worm": {
+    "itemId": 2599,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F027000%2F027018_hr1.tex&format=png"
+  },
+  "Mahogany Fishing Rod": {
+    "itemId": 2580,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F038000%2F038210_hr1.tex&format=png"
+  },
+  "Stem Borer": {
+    "itemId": 2601,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F027000%2F027017_hr1.tex&format=png"
+  },
+  "Rosewood Fishing Rod": {
+    "itemId": 2581,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F038000%2F038210_hr1.tex&format=png"
+  },
+  "Krill Cage Feeder": {
+    "itemId": 2621,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F027000%2F027053_hr1.tex&format=png"
+  },
+  "Halcyon Rod": {
+    "itemId": 2584,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F038000%2F038213_hr1.tex&format=png"
+  },
+  "Northern Krill": {
+    "itemId": 2606,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F027000%2F027023_hr1.tex&format=png"
+  },
+  "Bravura": {
+    "itemId": 1816,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F031000%2F031440_hr1.tex&format=png"
+  },
+  "Curtana": {
+    "itemId": 1675,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F030000%2F030446_hr1.tex&format=png"
+  },
+  "Holy Shield": {
+    "itemId": 2306,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F030000%2F030056_hr1.tex&format=png"
+  },
+  "Sphairai": {
+    "itemId": 1746,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F031000%2F031034_hr1.tex&format=png"
+  },
+  "Gae Bolg": {
+    "itemId": 1885,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F031000%2F031842_hr1.tex&format=png"
+  },
+  "Stardust Rod": {
+    "itemId": 2140,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F033000%2F033012_hr1.tex&format=png"
+  },
+  "Thyrus": {
+    "itemId": 2052,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F032000%2F032626_hr1.tex&format=png"
+  },
+  "Artemis Bow": {
+    "itemId": 1955,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F032000%2F032238_hr1.tex&format=png"
+  },
+  "The Veil of Wiyu": {
+    "itemId": 2213,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F033000%2F033457_hr1.tex&format=png"
+  },
+  "Omnilex": {
+    "itemId": 2214,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F033000%2F033458_hr1.tex&format=png"
+  },
+  "Mysterious Map": {
+    "itemId": 7884,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025933_hr1.tex&format=png"
+  },
+  "Bohemian's Gloves": {
+    "itemId": 6046,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F044000%2F044208_hr1.tex&format=png"
+  },
+  "Guardian Corps Gauntlets": {
+    "itemId": 6042,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F044000%2F044207_hr1.tex&format=png"
+  },
+  "Bohemian's Trousers": {
+    "itemId": 6047,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F045000%2F045361_hr1.tex&format=png"
+  },
+  "Guardian Corps Skirt": {
+    "itemId": 6043,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F045000%2F045360_hr1.tex&format=png"
+  },
+  "Bohemian's Boots": {
+    "itemId": 6048,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F046000%2F046365_hr1.tex&format=png"
+  },
+  "Guardian Corps Boots": {
+    "itemId": 6044,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F046000%2F046364_hr1.tex&format=png"
+  },
+  "Bohemian's Coat": {
+    "itemId": 6045,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F042000%2F042342_hr1.tex&format=png"
+  },
+  "Guardian Corps Coat": {
+    "itemId": 6041,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F042000%2F042341_hr1.tex&format=png"
+  },
+  "Voidsent Blood": {
+    "itemId": 6154,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F022000%2F022601_hr1.tex&format=png"
+  },
+  "Rowena's Token": {
+    "itemId": 7004,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026171_hr1.tex&format=png"
+  },
+  "Filtered Water": {
+    "itemId": 6153,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F022000%2F022614_hr1.tex&format=png"
+  },
+  "Jandelaine's Token": {
+    "itemId": 7005,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025918_hr1.tex&format=png"
+  },
+  "Wind-up Shantotto": {
+    "itemId": 6217,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F059000%2F059456_hr1.tex&format=png"
+  },
+  "Wind-up Brickman": {
+    "itemId": 6985,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F059000%2F059455_hr1.tex&format=png"
+  },
+  "Thug's Mug": {
+    "itemId": 6112,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F040000%2F040138_hr1.tex&format=png"
+  },
+  "Wolf Pup": {
+    "itemId": 6196,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F059000%2F059450_hr1.tex&format=png"
+  },
+  "Coeurl Kitten": {
+    "itemId": 6180,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F059000%2F059452_hr1.tex&format=png"
+  },
+  "Emote: Throw": {
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F246000%2F246250_hr1.tex&format=png"
+  },
+  "Emote: Manderville Dance": {
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F246000%2F246272_hr1.tex&format=png"
+  },
+  "Elixir": {
+    "itemId": 4559,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020624_hr1.tex&format=png"
+  },
+  "Spiritbond Potion": {
+    "itemId": 7059,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020645_hr1.tex&format=png"
+  },
+  "Durability Draught": {
+    "itemId": 7060,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020644_hr1.tex&format=png"
+  },
+  "Level 50 Weapon Coffer (IL 90)": {
+    "itemId": 31696,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026557_hr1.tex&format=png"
+  },
+  "Green Beret": {
+    "itemId": 13258,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F041000%2F041292_hr1.tex&format=png"
+  },
+  "Clear Prism": {
+    "itemId": 7671,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026226_hr1.tex&format=png"
+  },
+  "La Noscean Orange Seeds": {
+    "itemId": 7725,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F027000%2F027457_hr1.tex&format=png"
+  },
+  "Lowland Grape Seeds": {
+    "itemId": 7726,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F027000%2F027457_hr1.tex&format=png"
+  },
+  "Emote: Harvest Dance": {
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F246000%2F246270_hr1.tex&format=png"
+  },
+  "Emote: Step Dance": {
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F246000%2F246269_hr1.tex&format=png"
+  },
+  "Emote: Ball Dance": {
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F246000%2F246271_hr1.tex&format=png"
+  },
+  "Tomato Pie": {
+    "itemId": 4714,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024156_hr1.tex&format=png"
+  },
+  "Venture": {
+    "itemId": 21072,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F065000%2F065049_hr1.tex&format=png"
+  },
+  "Sable Death Mask": {
+    "itemId": 8562,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F040000%2F040926_hr1.tex&format=png"
+  },
+  "Emote: Haurchefant": {
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F246000%2F246291_hr1.tex&format=png"
+  },
+  "Proto Ultima Heat Shielding": {
+    "itemId": 17521,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026502_hr1.tex&format=png"
+  },
+  "Mini Mole": {
+    "itemId": 6206,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F059000%2F059440_hr1.tex&format=png"
+  },
+  "Ixali Oaknot": {
+    "itemId": 21073,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F065000%2F065054_hr1.tex&format=png"
+  },
+  "Firebird Whistle": {
+    "itemId": 17008,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026039_hr1.tex&format=png"
+  },
+  "Bouillabaisse": {
+    "itemId": 4721,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024111_hr1.tex&format=png"
+  },
+  "Landtrap Salad": {
+    "itemId": 4688,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024151_hr1.tex&format=png"
+  },
+  "Palico": {
+    "itemId": 22601,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F059000%2F059692_hr1.tex&format=png"
+  },
+  "Indoor BBQ Spit": {
+    "itemId": 22571,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F053000%2F053217_hr1.tex&format=png"
+  },
+  "BBQ Spit": {
+    "itemId": 22583,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F052000%2F052262_hr1.tex&format=png"
+  },
+  "Krakka Root": {
+    "itemId": 8165,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025207_hr1.tex&format=png"
+  },
+  "Star-spangled Subligar": {
+    "itemId": 3323,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F045000%2F045134_hr1.tex&format=png"
+  },
+  "Mulled Tea": {
+    "itemId": 4750,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024405_hr1.tex&format=png"
+  },
+  "Flint Caviar": {
+    "itemId": 9332,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024259_hr1.tex&format=png"
+  },
+  "Eternity Cake": {
+    "itemId": 8791,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F052000%2F052529_hr1.tex&format=png"
+  },
+  "Magicked Prism (Wings)": {
+    "itemId": 9541,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F022000%2F022631_hr1.tex&format=png"
+  },
+  "Magicked Prism (Glassy Wings)": {
+    "itemId": 23855,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F022000%2F022631_hr1.tex&format=png"
+  },
+  "Yoshimitsu": {
+    "itemId": 7888,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F033000%2F033855_hr1.tex&format=png"
+  },
+  "Black Chocobo Whistle": {
+    "itemId": 12075,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026012_hr1.tex&format=png"
+  },
+  "Aether Compass": {
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025948_hr1.tex&format=png"
+  },
+  "Wind-up Alphinaud": {
+    "itemId": 10074,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F059000%2F059519_hr1.tex&format=png"
+  },
+  "Aether Current": {
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F060000%2F060033_hr1.tex&format=png"
+  },
+  "Manacutter Key": {
+    "itemId": 12073,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026014_hr1.tex&format=png"
+  },
+  "Wind-up Cid": {
+    "itemId": 12048,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F059000%2F059527_hr1.tex&format=png"
+  },
+  "Ultimate Kettle Nexus": {
+    "itemId": 13087,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F052000%2F052211_hr1.tex&format=png"
+  },
+  "Savant's Attire Coffer (IL 210)": {
+    "itemId": 20664,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026509_hr1.tex&format=png"
+  },
+  "Goetia Attire Coffer (IL 210)": {
+    "itemId": 20662,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026509_hr1.tex&format=png"
+  },
+  "Iga Garb Coffer (IL 210)": {
+    "itemId": 20660,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026509_hr1.tex&format=png"
+  },
+  "Dragonlancer's Armor Coffer (IL 210)": {
+    "itemId": 20658,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026509_hr1.tex&format=png"
+  },
+  "Soul of the Machinist": {
+    "itemId": 8574,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026042_hr1.tex&format=png"
+  },
+  "Steel-barreled Carbine": {
+    "itemId": 10462,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F034000%2F034607_hr1.tex&format=png"
+  },
+  "Toadskin Jacket": {
+    "itemId": 3100,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F043000%2F043085_hr1.tex&format=png"
+  },
+  "Toadskin Brais": {
+    "itemId": 3367,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F045000%2F045289_hr1.tex&format=png"
+  },
+  "Junior Machinist's Armor Coffer (IL 90)": {
+    "itemId": 20653,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026509_hr1.tex&format=png"
+  },
+  "Grade 5 Dark Matter": {
+    "itemId": 5598,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020403_hr1.tex&format=png"
+  },
+  "Machinist's Armor Coffer (IL 210)": {
+    "itemId": 20666,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026509_hr1.tex&format=png"
+  },
+  "Aoidos' Attire Coffer (IL 210)": {
+    "itemId": 20659,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026509_hr1.tex&format=png"
+  },
+  "Orison Attire Coffer (IL 210)": {
+    "itemId": 20661,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026509_hr1.tex&format=png"
+  },
+  "Thavnairian Onion": {
+    "itemId": 8166,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025203_hr1.tex&format=png"
+  },
+  "Grilled Sweetfish": {
+    "itemId": 12855,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024301_hr1.tex&format=png"
+  },
+  "Sauteed Porcini": {
+    "itemId": 12853,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024205_hr1.tex&format=png"
+  },
+  "Dhalmel Fricassee": {
+    "itemId": 12869,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024107_hr1.tex&format=png"
+  },
+  "Larimar": {
+    "itemId": 12541,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F021000%2F021324_hr1.tex&format=png"
+  },
+  "Han Lemon": {
+    "itemId": 8163,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025305_hr1.tex&format=png"
+  },
+  "Magicked Stable Broom": {
+    "itemId": 8168,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F059000%2F059471_hr1.tex&format=png"
+  },
+  "Stuffed Chocobo": {
+    "itemId": 6654,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F053000%2F053003_hr1.tex&format=png"
+  },
+  "Cockatrice Meatballs": {
+    "itemId": 12858,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024356_hr1.tex&format=png"
+  },
+  "Ishgardian Tea": {
+    "itemId": 12842,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024408_hr1.tex&format=png"
+  },
+  "Kaiser Roll": {
+    "itemId": 12849,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024002_hr1.tex&format=png"
+  },
+  "Broombush": {
+    "itemId": 7776,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F021000%2F021653_hr1.tex&format=png"
+  },
+  "Deep-fried Okeanis": {
+    "itemId": 12860,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024363_hr1.tex&format=png"
+  },
+  "Marron Glace": {
+    "itemId": 12847,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024076_hr1.tex&format=png"
+  },
+  "Morel Salad": {
+    "itemId": 12854,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024207_hr1.tex&format=png"
+  },
+  "Clam Chowder": {
+    "itemId": 12864,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024114_hr1.tex&format=png"
+  },
+  "Stuffed Chysahl": {
+    "itemId": 12868,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024159_hr1.tex&format=png"
+  },
+  "Commercial Engineering Manual": {
+    "itemId": 12667,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026153_hr1.tex&format=png"
+  },
+  "Mythrite Claw Hammer": {
+    "itemId": 11915,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035060_hr1.tex&format=png"
+  },
+  "Hardsilver Saw": {
+    "itemId": 11872,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035016_hr1.tex&format=png"
+  },
+  "Titanium Halfheart Saw": {
+    "itemId": 11873,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035019_hr1.tex&format=png"
+  },
+  "Craftsman's Competence Materia IV": {
+    "itemId": 5702,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020204_hr1.tex&format=png"
+  },
+  "Craftsman's Cunning Materia IV": {
+    "itemId": 5707,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020204_hr1.tex&format=png"
+  },
+  "Craftsman's Command Materia IV": {
+    "itemId": 5712,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020204_hr1.tex&format=png"
+  },
+  "Holy Cedar Spinning Wheel": {
+    "itemId": 11935,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035558_hr1.tex&format=png"
+  },
+  "Hardsilver Needle": {
+    "itemId": 11892,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035515_hr1.tex&format=png"
+  },
+  "Dragon Fang Needle": {
+    "itemId": 11893,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035518_hr1.tex&format=png"
+  },
+  "Mythrite File": {
+    "itemId": 11919,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035157_hr1.tex&format=png"
+  },
+  "Titanium Cross-pein Hammer": {
+    "itemId": 11876,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035115_hr1.tex&format=png"
+  },
+  "Titanium Lump Hammer": {
+    "itemId": 11877,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035117_hr1.tex&format=png"
+  },
+  "Soul of the Astrologian": {
+    "itemId": 8840,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026041_hr1.tex&format=png"
+  },
+  "Star Globe": {
+    "itemId": 10524,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F034000%2F034808_hr1.tex&format=png"
+  },
+  "Velveteen Cowl": {
+    "itemId": 3090,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F043000%2F043615_hr1.tex&format=png"
+  },
+  "Velveteen Tights": {
+    "itemId": 3355,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F045000%2F045088_hr1.tex&format=png"
+  },
+  "Astrologian's Attire Coffer (IL 90)": {
+    "itemId": 20654,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026509_hr1.tex&format=png"
+  },
+  "Welkin Attire Coffer (IL 210)": {
+    "itemId": 20667,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026509_hr1.tex&format=png"
+  },
+  "Tantra Attire Coffer (IL 210)": {
+    "itemId": 20656,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026509_hr1.tex&format=png"
+  },
+  "Creed Armor Coffer (IL 210)": {
+    "itemId": 20655,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026509_hr1.tex&format=png"
+  },
+  "Mythrite Pliers": {
+    "itemId": 11923,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035257_hr1.tex&format=png"
+  },
+  "Titanium Ball-pein Hammer": {
+    "itemId": 11880,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035218_hr1.tex&format=png"
+  },
+  "Titanium Raising Hammer": {
+    "itemId": 11881,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035216_hr1.tex&format=png"
+  },
+  "Mythrite Culinary Knife": {
+    "itemId": 11943,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035757_hr1.tex&format=png"
+  },
+  "Titanium Frypan": {
+    "itemId": 11900,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035719_hr1.tex&format=png"
+  },
+  "Mandragoras Frypan": {
+    "itemId": 11901,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035718_hr1.tex&format=png"
+  },
+  "Commercial Survival Manual": {
+    "itemId": 12668,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026152_hr1.tex&format=png"
+  },
+  "Mythrite Scythe": {
+    "itemId": 11951,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F038000%2F038157_hr1.tex&format=png"
+  },
+  "Titanium Hatchet": {
+    "itemId": 11908,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F038000%2F038117_hr1.tex&format=png"
+  },
+  "Hardsilver Hatchet": {
+    "itemId": 11909,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F038000%2F038115_hr1.tex&format=png"
+  },
+  "Hi-Cordial": {
+    "itemId": 12669,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020623_hr1.tex&format=png"
+  },
+  "Soul of the Dark Knight": {
+    "itemId": 8839,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026040_hr1.tex&format=png"
+  },
+  "Steel Claymore": {
+    "itemId": 10400,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F034000%2F034203_hr1.tex&format=png"
+  },
+  "Steel Cuirass": {
+    "itemId": 3102,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F048000%2F048003_hr1.tex&format=png"
+  },
+  "Padded Velveteen Trousers": {
+    "itemId": 3370,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F045000%2F045065_hr1.tex&format=png"
+  },
+  "Dark Knight's Armor Coffer (IL 90)": {
+    "itemId": 20652,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026509_hr1.tex&format=png"
+  },
+  "Chaos Armor Coffer (IL 210)": {
+    "itemId": 20665,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026509_hr1.tex&format=png"
+  },
+  "Mythrite Mortar": {
+    "itemId": 11939,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035657_hr1.tex&format=png"
+  },
+  "Hardsilver Alembic": {
+    "itemId": 11896,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035615_hr1.tex&format=png"
+  },
+  "Titanium Alembic": {
+    "itemId": 11897,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035614_hr1.tex&format=png"
+  },
+  "Astral Grinding Wheel": {
+    "itemId": 11927,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035357_hr1.tex&format=png"
+  },
+  "Hardsilver Texture Hammer": {
+    "itemId": 11884,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035316_hr1.tex&format=png"
+  },
+  "Hardsilver Lapidary Hammer": {
+    "itemId": 11885,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035315_hr1.tex&format=png"
+  },
+  "Mythrite Awl": {
+    "itemId": 11931,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035455_hr1.tex&format=png"
+  },
+  "Titanium Creasing Knife": {
+    "itemId": 11888,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035418_hr1.tex&format=png"
+  },
+  "Hardsilver Round Knife": {
+    "itemId": 11889,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035415_hr1.tex&format=png"
+  },
+  "Mythrite Sledgehammer": {
+    "itemId": 11947,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F038000%2F038057_hr1.tex&format=png"
+  },
+  "Hardsilver Dolabra": {
+    "itemId": 11904,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F038000%2F038017_hr1.tex&format=png"
+  },
+  "Titanium Pickaxe": {
+    "itemId": 11905,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F038000%2F038019_hr1.tex&format=png"
+  },
+  "Cedar Fishing Rod": {
+    "itemId": 11911,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F038000%2F038218_hr1.tex&format=png"
+  },
+  "Red Balloon": {
+    "itemId": 12708,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F027000%2F027025_hr1.tex&format=png"
+  },
+  "Dark Chestnut Fishing Rod": {
+    "itemId": 11912,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F038000%2F038220_hr1.tex&format=png"
+  },
+  "Magma Worm": {
+    "itemId": 12709,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F027000%2F027026_hr1.tex&format=png"
+  },
+  "Hallowed Chestnut Fishing Rod": {
+    "itemId": 11913,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F038000%2F038219_hr1.tex&format=png"
+  },
+  "Fiend Worm": {
+    "itemId": 12710,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F027000%2F027027_hr1.tex&format=png"
+  },
+  "Tarnished Gordian Bolt": {
+    "itemId": 12680,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F021000%2F021014_hr1.tex&format=png"
+  },
+  "Collectable Action": {
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F060000%2F060031_hr1.tex&format=png"
+  },
+  "Soul of the Crafter": {
+    "itemId": 10336,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026051_hr1.tex&format=png"
+  },
+  "Specialist Action": {
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F060000%2F060032_hr1.tex&format=png"
+  },
+  "Caller's Attire Coffer (IL 210)": {
+    "itemId": 20663,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026509_hr1.tex&format=png"
+  },
+  "Accompaniment Node": {
+    "itemId": 12064,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F059000%2F059542_hr1.tex&format=png"
+  },
+  "Yo-kai Watch": {
+    "itemId": 15222,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F055000%2F055750_hr1.tex&format=png"
+  },
+  "Yo-kai Medal": {
+    "itemId": 15167,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026981_hr1.tex&format=png"
+  },
+  "Yo-kai Medallium": {
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026995_hr1.tex&format=png"
+  },
+  "Max-Potion": {
+    "itemId": 13637,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020601_hr1.tex&format=png"
+  },
+  "Max-Ether": {
+    "itemId": 13638,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020621_hr1.tex&format=png"
+  },
+  "House Fortemps Kite Shield": {
+    "itemId": 13118,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F030000%2F030131_hr1.tex&format=png"
+  },
+  "Wind-up Haurchefant": {
+    "itemId": 13774,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F059000%2F059568_hr1.tex&format=png"
+  },
+  "Emote: Sundrop Dance": {
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F246000%2F246284_hr1.tex&format=png"
+  },
+  "Amatsu Hachigane": {
+    "itemId": 13330,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F040000%2F040703_hr1.tex&format=png"
+  },
+  "Amatsu Togi": {
+    "itemId": 13331,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F048000%2F048094_hr1.tex&format=png"
+  },
+  "Amatsu Tekko": {
+    "itemId": 13332,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F048000%2F048529_hr1.tex&format=png"
+  },
+  "Amatsu Haidate": {
+    "itemId": 13333,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F045000%2F045720_hr1.tex&format=png"
+  },
+  "Amatsu Sune-ate": {
+    "itemId": 13334,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F047000%2F047032_hr1.tex&format=png"
+  },
+  "Poro Roggo": {
+    "itemId": 14101,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F059000%2F059580_hr1.tex&format=png"
+  },
+  "Emote: Victory": {
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F246000%2F246286_hr1.tex&format=png"
+  },
+  "Emote: Battle Stance": {
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F246000%2F246285_hr1.tex&format=png"
+  },
+  "Wind-up Aymeric": {
+    "itemId": 15444,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F059000%2F059606_hr1.tex&format=png"
+  },
+  "Dragonsong Orchestrion Roll": {
+    "itemId": 15830,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "Alpine Coat": {
+    "itemId": 15854,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F042000%2F042529_hr1.tex&format=png"
+  },
+  "Emote: Moogle Dance": {
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F246000%2F246290_hr1.tex&format=png"
+  },
+  "Exponential Entropy Orchestrion Roll": {
+    "itemId": 16827,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "Rise Orchestrion Roll": {
+    "itemId": 16828,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "Sins of the Father, Sins of the Son Orchestrion Roll": {
+    "itemId": 16823,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "Locus Orchestrion Roll": {
+    "itemId": 16824,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "Metal Orchestrion Roll": {
+    "itemId": 16825,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "Metal - Brute Justice Mode Orchestrion Roll": {
+    "itemId": 16826,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "Grounded Orchestrion Roll": {
+    "itemId": 16818,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "Wind-up Moenbryda": {
+    "itemId": 16927,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F059000%2F059624_hr1.tex&format=png"
+  },
+  "Another Brick Orchestrion Roll": {
+    "itemId": 17635,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "Forever Lost Orchestrion Roll": {
+    "itemId": 17631,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "Steel Reason Orchestrion Roll": {
+    "itemId": 17629,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "Scion Adventurer's Monocle": {
+    "itemId": 17491,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F040000%2F040963_hr1.tex&format=png"
+  },
+  "Scion Adventurer's Jacket": {
+    "itemId": 17492,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F043000%2F043748_hr1.tex&format=png"
+  },
+  "Scion Adventurer's Bottoms": {
+    "itemId": 17493,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F045000%2F045855_hr1.tex&format=png"
+  },
+  "Scion Adventurer's Boots": {
+    "itemId": 17494,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F046000%2F046672_hr1.tex&format=png"
+  },
+  "He Who Continues the Attack Orchestrion Roll": {
+    "itemId": 17627,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "Imperial Will Orchestrion Roll": {
+    "itemId": 17628,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "Inspector's Eyeglasses": {
+    "itemId": 17717,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F040000%2F040966_hr1.tex&format=png"
+  },
+  "Emote: Spectacles": {
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F246000%2F246310_hr1.tex&format=png"
+  },
+  "Scholasticate Coat": {
+    "itemId": 17703,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F043000%2F043770_hr1.tex&format=png"
+  },
+  "Gigi": {
+    "itemId": 17529,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F059000%2F059630_hr1.tex&format=png"
+  },
+  "Promises Orchestrion Roll": {
+    "itemId": 17649,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "Shadow of the Body Orchestrion Roll": {
+    "itemId": 17650,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "Redbill Scarf": {
+    "itemId": 17679,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F054000%2F054957_hr1.tex&format=png"
+  },
+  "Singing Cluster": {
+    "itemId": 16064,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020027_hr1.tex&format=png"
+  },
+  "Emote: Moonlift Dance": {
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F246000%2F246308_hr1.tex&format=png"
+  },
+  "Wondrous Tails": {
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025987_hr1.tex&format=png"
+  },
+  "Newborn Soulstone": {
+    "itemId": 16932,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026501_hr1.tex&format=png"
+  },
+  "Anima": {
+    "itemId": 17530,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F059000%2F059631_hr1.tex&format=png"
+  },
+  "Quicksand Orchestrion Roll": {
+    "itemId": 17634,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "Constellation Attire Coffer (IL 290)": {
+    "itemId": 20286,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026509_hr1.tex&format=png"
+  },
+  "Seventh Heaven Attire Coffer (IL 290)": {
+    "itemId": 20279,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026509_hr1.tex&format=png"
+  },
+  "Pacifist's Attire Coffer (IL 290)": {
+    "itemId": 20276,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026509_hr1.tex&format=png"
+  },
+  "Larch Spinning Wheel": {
+    "itemId": 19522,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035561_hr1.tex&format=png"
+  },
+  "Dzo Horn Needle": {
+    "itemId": 19532,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035523_hr1.tex&format=png"
+  },
+  "Persimmon Spinning Wheel": {
+    "itemId": 19564,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035563_hr1.tex&format=png"
+  },
+  "Craftsman's Competence Materia V": {
+    "itemId": 5703,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020253_hr1.tex&format=png"
+  },
+  "Craftsman's Cunning Materia V": {
+    "itemId": 5708,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020253_hr1.tex&format=png"
+  },
+  "Craftsman's Command Materia V": {
+    "itemId": 5713,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020253_hr1.tex&format=png"
+  },
+  "High Steel Mortar": {
+    "itemId": 19523,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035660_hr1.tex&format=png"
+  },
+  "Doman Iron Alembic": {
+    "itemId": 19533,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035622_hr1.tex&format=png"
+  },
+  "Doman Steel Mortar": {
+    "itemId": 19565,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035662_hr1.tex&format=png"
+  },
+  "High Steel Claw Hammer": {
+    "itemId": 19517,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035063_hr1.tex&format=png"
+  },
+  "Doman Iron Halfheart Saw": {
+    "itemId": 19527,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035025_hr1.tex&format=png"
+  },
+  "Doman Steel Claw Hammer": {
+    "itemId": 19559,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035065_hr1.tex&format=png"
+  },
+  "Heavens' Eye Materia V": {
+    "itemId": 5668,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020258_hr1.tex&format=png"
+  },
+  "Quickarm Materia V": {
+    "itemId": 5718,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020259_hr1.tex&format=png"
+  },
+  "Yugiri and Gosetsu Sketch": {
+    "itemId": 20306,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F051000%2F051356_hr1.tex&format=png"
+  },
+  "Emote: Eastern Bow": {
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F246000%2F246315_hr1.tex&format=png"
+  },
+  "Grilled Turban": {
+    "itemId": 19822,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F029000%2F029112_hr1.tex&format=png"
+  },
+  "Persimmon Leaf Sushi": {
+    "itemId": 19815,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F021000%2F021005_hr1.tex&format=png"
+  },
+  "Yol Whistle": {
+    "itemId": 20555,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026039_hr1.tex&format=png"
+  },
+  "Morin Khuur": {
+    "itemId": 20307,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F053000%2F053163_hr1.tex&format=png"
+  },
+  "Mol Banner": {
+    "itemId": 20639,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F051000%2F051357_hr1.tex&format=png"
+  },
+  "Tiger Skin": {
+    "itemId": 20001,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F021000%2F021834_hr1.tex&format=png"
+  },
+  "Shorlog": {
+    "itemId": 19817,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024351_hr1.tex&format=png"
+  },
+  "Scion Rogue's Bandana": {
+    "itemId": 20568,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F041000%2F041658_hr1.tex&format=png"
+  },
+  "High Steel Sledgehammer": {
+    "itemId": 19525,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F038000%2F038060_hr1.tex&format=png"
+  },
+  "Doman Iron Pickaxe": {
+    "itemId": 19535,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F038000%2F038026_hr1.tex&format=png"
+  },
+  "Doman Steel Sledgehammer": {
+    "itemId": 19567,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F038000%2F038062_hr1.tex&format=png"
+  },
+  "Gatherer's Guerdon Materia V": {
+    "itemId": 5688,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020255_hr1.tex&format=png"
+  },
+  "Gatherer's Guile Materia V": {
+    "itemId": 5693,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020255_hr1.tex&format=png"
+  },
+  "Gatherer's Grasp Materia V": {
+    "itemId": 5698,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020255_hr1.tex&format=png"
+  },
+  "Soul of the Samurai": {
+    "itemId": 17741,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026055_hr1.tex&format=png"
+  },
+  "Mythrite Uchigatana": {
+    "itemId": 20388,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F036000%2F036427_hr1.tex&format=png"
+  },
+  "Nameless Armor Coffer (IL 115)": {
+    "itemId": 20620,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026509_hr1.tex&format=png"
+  },
+  "Myochin Attire Coffer (IL 290)": {
+    "itemId": 20287,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026509_hr1.tex&format=png"
+  },
+  "Chivalrous Armor Coffer (IL 290)": {
+    "itemId": 20275,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026509_hr1.tex&format=png"
+  },
+  "Soul of the Red Mage": {
+    "itemId": 17740,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026056_hr1.tex&format=png"
+  },
+  "Mythrite Rapier": {
+    "itemId": 20389,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F036000%2F036747_hr1.tex&format=png"
+  },
+  "Red Attire Coffer (IL 115)": {
+    "itemId": 20621,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026509_hr1.tex&format=png"
+  },
+  "Duelist's Attire Coffer (IL 290)": {
+    "itemId": 20288,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026509_hr1.tex&format=png"
+  },
+  "Seventh Hell Attire Coffer (IL 290)": {
+    "itemId": 20280,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026509_hr1.tex&format=png"
+  },
+  "High Steel Pliers": {
+    "itemId": 19519,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035260_hr1.tex&format=png"
+  },
+  "Doman Iron Raising Hammer": {
+    "itemId": 19529,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035222_hr1.tex&format=png"
+  },
+  "Doman Steel Pliers": {
+    "itemId": 19561,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035262_hr1.tex&format=png"
+  },
+  "Stiperstone Grinding Wheel": {
+    "itemId": 19520,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035360_hr1.tex&format=png"
+  },
+  "Durium Texture Hammer": {
+    "itemId": 19530,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035322_hr1.tex&format=png"
+  },
+  "Polished Slate Grinding Wheel": {
+    "itemId": 19562,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035362_hr1.tex&format=png"
+  },
+  "High Steel Culinary Knife": {
+    "itemId": 19524,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035760_hr1.tex&format=png"
+  },
+  "Doman Iron Frypan": {
+    "itemId": 19534,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035725_hr1.tex&format=png"
+  },
+  "Doman Steel Culinary Knife": {
+    "itemId": 19566,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035762_hr1.tex&format=png"
+  },
+  "High Steel Awl": {
+    "itemId": 19521,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035454_hr1.tex&format=png"
+  },
+  "Doman Iron Head Knife": {
+    "itemId": 19531,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035422_hr1.tex&format=png"
+  },
+  "Doman Steel Awl": {
+    "itemId": 19563,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035454_hr1.tex&format=png"
+  },
+  "High Steel File": {
+    "itemId": 19518,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035160_hr1.tex&format=png"
+  },
+  "Doman Iron Lump Hammer": {
+    "itemId": 19528,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035123_hr1.tex&format=png"
+  },
+  "Doman Steel File": {
+    "itemId": 19560,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F035000%2F035162_hr1.tex&format=png"
+  },
+  "High Steel Scythe": {
+    "itemId": 19526,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F038000%2F038160_hr1.tex&format=png"
+  },
+  "Doman Iron Hatchet": {
+    "itemId": 19536,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F038000%2F038122_hr1.tex&format=png"
+  },
+  "Doman Steel Scythe": {
+    "itemId": 19568,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F038000%2F038162_hr1.tex&format=png"
+  },
+  "Channeler's Attire Coffer (IL 290)": {
+    "itemId": 20281,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026509_hr1.tex&format=png"
+  },
+  "Warrior's Stew": {
+    "itemId": 19837,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024107_hr1.tex&format=png"
+  },
+  "Jhammel Moussaka": {
+    "itemId": 19830,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024112_hr1.tex&format=png"
+  },
+  "Baklava": {
+    "itemId": 19811,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024083_hr1.tex&format=png"
+  },
+  "Head Bandage": {
+    "itemId": 20627,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F041000%2F041395_hr1.tex&format=png"
+  },
+  "Storyteller's Attire Coffer (IL 290)": {
+    "itemId": 20278,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026509_hr1.tex&format=png"
+  },
+  "Muudhorn Fishing Rod": {
+    "itemId": 19516,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F038000%2F038224_hr1.tex&format=png"
+  },
+  "Salmon Roe": {
+    "itemId": 20613,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F027000%2F027031_hr1.tex&format=png"
+  },
+  "Pine Fishing Rod": {
+    "itemId": 19537,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F038000%2F038226_hr1.tex&format=png"
+  },
+  "Nightcrawler": {
+    "itemId": 20614,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F027000%2F027032_hr1.tex&format=png"
+  },
+  "Gazelle Horn Fishing Rod": {
+    "itemId": 19558,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F038000%2F038225_hr1.tex&format=png"
+  },
+  "Silkworm": {
+    "itemId": 20616,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F027000%2F027034_hr1.tex&format=png"
+  },
+  "Brutal Armor Coffer (IL 290)": {
+    "itemId": 20277,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026509_hr1.tex&format=png"
+  },
+  "Gunner's Attire Coffer (IL 290)": {
+    "itemId": 20285,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026509_hr1.tex&format=png"
+  },
+  "Trueblood Attire Coffer (IL 290)": {
+    "itemId": 20303,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026509_hr1.tex&format=png"
+  },
+  "Abyss Armor Coffer (IL 290)": {
+    "itemId": 20284,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026509_hr1.tex&format=png"
+  },
+  "Spearfishing Gig": {
+    "itemId": 17726,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F038000%2F038255_hr1.tex&format=png"
+  },
+  "Spearfishing": {
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F060000%2F060039_hr1.tex&format=png"
+  },
+  "Orator's Attire Coffer (IL 290)": {
+    "itemId": 20282,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026509_hr1.tex&format=png"
+  },
+  "Kage-kakushi Attire Coffer (IL 290)": {
+    "itemId": 20283,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026509_hr1.tex&format=png"
+  },
+  "Emote: Box": {
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F246000%2F246323_hr1.tex&format=png"
+  },
+  "The Measure of Our Reach Orchestrion Roll": {
+    "itemId": 21317,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "The Measure of His Reach Orchestrion Roll": {
+    "itemId": 21278,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "Dai-ryumyaku Weapon Coffer (IL 370)": {
+    "itemId": 26891,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026557_hr1.tex&format=png"
+  },
+  "Dress-up Raubahn": {
+    "itemId": 21066,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F059000%2F059676_hr1.tex&format=png"
+  },
+  "Protagonist's Theme Orchestrion Roll": {
+    "itemId": 21294,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "Background Story Orchestrion Roll": {
+    "itemId": 21295,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "Baked Onion Soup": {
+    "itemId": 12861,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024116_hr1.tex&format=png"
+  },
+  "Stuffed Cabbage Rolls": {
+    "itemId": 12866,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024206_hr1.tex&format=png"
+  },
+  "Emerald Soup": {
+    "itemId": 12863,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024101_hr1.tex&format=png"
+  },
+  "Dhalmel Gratin": {
+    "itemId": 12867,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024112_hr1.tex&format=png"
+  },
+  "Iroha Orchestrion Roll": {
+    "itemId": 22470,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "Emote: Greeting": {
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F246000%2F246336_hr1.tex&format=png"
+  },
+  "Green Tea Set": {
+    "itemId": 9738,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F053000%2F053058_hr1.tex&format=png"
+  },
+  "Cyan's Theme Orchestrion Roll": {
+    "itemId": 22469,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "Ala Mhigan Salt Crystal": {
+    "itemId": 19907,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F022000%2F022617_hr1.tex&format=png"
+  },
+  "Emote: Ponder": {
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F246000%2F246129_hr1.tex&format=png"
+  },
+  "World Map Orchestrion Roll": {
+    "itemId": 23326,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "A Chapel Orchestrion Roll": {
+    "itemId": 23327,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "Cracked Cluster": {
+    "itemId": 18030,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020020_hr1.tex&format=png"
+  },
+  "Cracked Crystal": {
+    "itemId": 18031,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020019_hr1.tex&format=png"
+  },
+  "Namazu Bell": {
+    "itemId": 23360,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F054000%2F054990_hr1.tex&format=png"
+  },
+  "Beet Soup": {
+    "itemId": 12862,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024103_hr1.tex&format=png"
+  },
+  "Emote: Endure": {
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F246000%2F246131_hr1.tex&format=png"
+  },
+  "Emote: Hum": {
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F246000%2F246347_hr1.tex&format=png"
+  },
+  "Yanxian Merchant's Haori": {
+    "itemId": 24288,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F043000%2F043847_hr1.tex&format=png"
+  },
+  "Deltascape Orchestrion Roll": {
+    "itemId": 24309,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "Wind-up Alpha": {
+    "itemId": 23990,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F059000%2F059704_hr1.tex&format=png"
+  },
+  "Ending Orchestrion Roll": {
+    "itemId": 24311,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "A Dream in Flight Orchestrion Roll": {
+    "itemId": 24310,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "Lucian Prince's Fingerless Glove": {
+    "itemId": 24609,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F044000%2F044658_hr1.tex&format=png"
+  },
+  "Lucian Prince's Bottoms": {
+    "itemId": 24610,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F045000%2F045772_hr1.tex&format=png"
+  },
+  "Lucian Prince's Jacket": {
+    "itemId": 24608,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F043000%2F043848_hr1.tex&format=png"
+  },
+  "Lucian Prince's Boots": {
+    "itemId": 24611,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F049000%2F049195_hr1.tex&format=png"
+  },
+  "Emote: Gratuity": {
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F246000%2F246353_hr1.tex&format=png"
+  },
+  "Four Lords": {
+    "itemId": 24510,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F051000%2F051391_hr1.tex&format=png"
+  },
+  "Emote: Manderville Mambo": {
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F246000%2F246357_hr1.tex&format=png"
+  },
+  "Tempura Platter": {
+    "itemId": 19826,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024323_hr1.tex&format=png"
+  },
+  "Nomad Meat Pie": {
+    "itemId": 19839,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024354_hr1.tex&format=png"
+  },
+  "Scion Traveler's Attire Coffer": {
+    "itemId": 27969,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026509_hr1.tex&format=png"
+  },
+  "Alma's Theme Orchestrion Roll": {
+    "itemId": 25072,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "Staff Credits Orchestrion Roll": {
+    "itemId": 25071,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "Mhachi Demimatter": {
+    "itemId": 16783,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020404_hr1.tex&format=png"
+  },
+  "Soul of the Blue Mage": {
+    "itemId": 22747,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026058_hr1.tex&format=png"
+  },
+  "Rainmaker": {
+    "itemId": 22746,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F039000%2F039903_hr1.tex&format=png"
+  },
+  "True Blue Attire Coffer (IL 1)": {
+    "itemId": 24587,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026509_hr1.tex&format=png"
+  },
+  "The Spirit of the Whalaqee": {
+    "itemId": 24551,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F039000%2F039902_hr1.tex&format=png"
+  },
+  "Magus's Attire Coffer (IL 130)": {
+    "itemId": 24588,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026509_hr1.tex&format=png"
+  },
+  "Azulmagia": {
+    "itemId": 24796,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F039000%2F039901_hr1.tex&format=png"
+  },
+  "Fabled Kamuy Fife": {
+    "itemId": 24625,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026039_hr1.tex&format=png"
+  },
+  "Battledance Materia VII": {
+    "itemId": 25190,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020273_hr1.tex&format=png"
+  },
+  "Savage Aim Materia VII": {
+    "itemId": 25188,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020274_hr1.tex&format=png"
+  },
+  "Savage Might Materia VII": {
+    "itemId": 25189,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020274_hr1.tex&format=png"
+  },
+  "Heavens' Eye Materia VII": {
+    "itemId": 25187,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020274_hr1.tex&format=png"
+  },
+  "Piety Materia VII": {
+    "itemId": 25186,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020273_hr1.tex&format=png"
+  },
+  "Craftsman's Cunning Materia VIII": {
+    "itemId": 26736,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020276_hr1.tex&format=png"
+  },
+  "Craftsman's Command Materia VIII": {
+    "itemId": 26737,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020276_hr1.tex&format=png"
+  },
+  "Craftsman's Competence Materia VIII": {
+    "itemId": 26735,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020276_hr1.tex&format=png"
+  },
+  "Gatherer's Guerdon Materia VIII": {
+    "itemId": 26732,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020277_hr1.tex&format=png"
+  },
+  "Gatherer's Guile Materia VIII": {
+    "itemId": 26733,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020277_hr1.tex&format=png"
+  },
+  "Gatherer's Grasp Materia VIII": {
+    "itemId": 26734,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020277_hr1.tex&format=png"
+  },
+  "Paella": {
+    "itemId": 27877,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024031_hr1.tex&format=png"
+  },
+  "Soul of the Dancer": {
+    "itemId": 25217,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026062_hr1.tex&format=png"
+  },
+  "High Steel Chakrams": {
+    "itemId": 27358,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F036000%2F036207_hr1.tex&format=png"
+  },
+  "Softstepper's Attire Coffer (IL 255)": {
+    "itemId": 27267,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026509_hr1.tex&format=png"
+  },
+  "Quickarm Materia VII": {
+    "itemId": 25197,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020275_hr1.tex&format=png"
+  },
+  "Quicktongue Materia VII": {
+    "itemId": 25198,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020275_hr1.tex&format=png"
+  },
+  "Soul of the Gunbreaker": {
+    "itemId": 25216,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026061_hr1.tex&format=png"
+  },
+  "High Steel Gunblade": {
+    "itemId": 27357,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F036000%2F036005_hr1.tex&format=png"
+  },
+  "Outsider's Attire Coffer (IL 255)": {
+    "itemId": 27266,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026509_hr1.tex&format=png"
+  },
+  "Masala Chai": {
+    "itemId": 27872,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024410_hr1.tex&format=png"
+  },
+  "Risotto al Nero": {
+    "itemId": 27873,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024028_hr1.tex&format=png"
+  },
+  "Shadowbringers Orchestrion Roll": {
+    "itemId": 27903,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "White Oak Weapon Coffer (IL 385)": {
+    "itemId": 26824,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026557_hr1.tex&format=png"
+  },
+  "White Oak Chest Gear Coffer (IL 385)": {
+    "itemId": 26826,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026559_hr1.tex&format=png"
+  },
+  "White Oak Leg Gear Coffer (IL 385)": {
+    "itemId": 26828,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026561_hr1.tex&format=png"
+  },
+  "White Oak Foot Gear Coffer (IL 385)": {
+    "itemId": 26829,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026562_hr1.tex&format=png"
+  },
+  "White Oak Hand Gear Coffer (IL 385)": {
+    "itemId": 26827,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026560_hr1.tex&format=png"
+  },
+  "White Oak Head Gear Coffer (IL 385)": {
+    "itemId": 26825,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026558_hr1.tex&format=png"
+  },
+  "Deepgold Head Gear Coffer (IL 395)": {
+    "itemId": 26836,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026558_hr1.tex&format=png"
+  },
+  "Deepgold Weapon Coffer (IL 395)": {
+    "itemId": 26835,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026557_hr1.tex&format=png"
+  },
+  "Crystarium Helm": {
+    "itemId": 26740,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F040000%2F040339_hr1.tex&format=png"
+  },
+  "Crystarium Tabard": {
+    "itemId": 26741,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F043000%2F043454_hr1.tex&format=png"
+  },
+  "Crystarium Gauntlets": {
+    "itemId": 26742,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F048000%2F048782_hr1.tex&format=png"
+  },
+  "Crystarium Greaves": {
+    "itemId": 26743,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F047000%2F047144_hr1.tex&format=png"
+  },
+  "Deepgold Chest Gear Coffer (IL 395)": {
+    "itemId": 26837,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026559_hr1.tex&format=png"
+  },
+  "Deepgold Leg Gear Coffer (IL 395)": {
+    "itemId": 26839,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026561_hr1.tex&format=png"
+  },
+  "Deepgold Hand Gear Coffer (IL 395)": {
+    "itemId": 26838,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026560_hr1.tex&format=png"
+  },
+  "Deepgold Ring Coffer (IL 395)": {
+    "itemId": 26845,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026567_hr1.tex&format=png"
+  },
+  "Sandwich Basket": {
+    "itemId": 27295,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F053000%2F053313_hr1.tex&format=png"
+  },
+  "Bluespirit Head Gear Coffer (IL 403)": {
+    "itemId": 26847,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026558_hr1.tex&format=png"
+  },
+  "Bluespirit Leg Gear Coffer (IL 403)": {
+    "itemId": 26850,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026561_hr1.tex&format=png"
+  },
+  "Bluespirit Hand Gear Coffer (IL 403)": {
+    "itemId": 26849,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026560_hr1.tex&format=png"
+  },
+  "Bluespirit Foot Gear Coffer (IL 403)": {
+    "itemId": 26851,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026562_hr1.tex&format=png"
+  },
+  "Bluespirit Weapon Coffer (IL 403)": {
+    "itemId": 26846,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026557_hr1.tex&format=png"
+  },
+  "Bluespirit Chest Gear Coffer (IL 403)": {
+    "itemId": 26848,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026559_hr1.tex&format=png"
+  },
+  "Baked Megapiranha": {
+    "itemId": 27869,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024311_hr1.tex&format=png"
+  },
+  "Purple Carrot Juice": {
+    "itemId": 27854,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024416_hr1.tex&format=png"
+  },
+  "White Oak Bracelet Coffer (IL 385)": {
+    "itemId": 26833,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026566_hr1.tex&format=png"
+  },
+  "Spaghetti al Nero": {
+    "itemId": 27857,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024027_hr1.tex&format=png"
+  },
+  "White Oak Earring Coffer (IL 385)": {
+    "itemId": 26831,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026564_hr1.tex&format=png"
+  },
+  "White Oak Ring Coffer (IL 385)": {
+    "itemId": 26834,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026567_hr1.tex&format=png"
+  },
+  "White Oak Necklace Coffer (IL 385)": {
+    "itemId": 26832,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026565_hr1.tex&format=png"
+  },
+  "Caramels": {
+    "itemId": 27855,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024089_hr1.tex&format=png"
+  },
+  "Grilled Rail": {
+    "itemId": 27853,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024352_hr1.tex&format=png"
+  },
+  "Broad Bean Soup": {
+    "itemId": 27856,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024101_hr1.tex&format=png"
+  },
+  "Deepgold Bracelet Coffer (IL 395)": {
+    "itemId": 26844,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026566_hr1.tex&format=png"
+  },
+  "Deepgold Foot Gear Coffer (IL 395)": {
+    "itemId": 26840,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026562_hr1.tex&format=png"
+  },
+  "Deepgold Earring Coffer (IL 395)": {
+    "itemId": 26842,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026564_hr1.tex&format=png"
+  },
+  "Deepgold Necklace Coffer (IL 395)": {
+    "itemId": 26843,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026565_hr1.tex&format=png"
+  },
+  "Broad Bean Salad": {
+    "itemId": 27858,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024207_hr1.tex&format=png"
+  },
+  "Baguette": {
+    "itemId": 27860,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024030_hr1.tex&format=png"
+  },
+  "Nut Bake": {
+    "itemId": 27863,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024083_hr1.tex&format=png"
+  },
+  "Pixie Apple Pie": {
+    "itemId": 27862,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024079_hr1.tex&format=png"
+  },
+  "Grilled Platinum Bream": {
+    "itemId": 27859,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024301_hr1.tex&format=png"
+  },
+  "Bluespirit Necklace Coffer (IL 403)": {
+    "itemId": 26854,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026565_hr1.tex&format=png"
+  },
+  "Bluespirit Bracelet Coffer (IL 403)": {
+    "itemId": 26855,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026566_hr1.tex&format=png"
+  },
+  "Bluespirit Earring Coffer (IL 403)": {
+    "itemId": 26853,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026564_hr1.tex&format=png"
+  },
+  "Bluespirit Ring Coffer (IL 403)": {
+    "itemId": 26856,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026567_hr1.tex&format=png"
+  },
+  "Mushroom Skewer": {
+    "itemId": 27868,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024201_hr1.tex&format=png"
+  },
+  "Roast Ovim": {
+    "itemId": 27867,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024361_hr1.tex&format=png"
+  },
+  "The Great Serpent of Ronka": {
+    "itemId": 26791,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F059000%2F059737_hr1.tex&format=png"
+  },
+  "Blood Tomato Juice": {
+    "itemId": 27861,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024405_hr1.tex&format=png"
+  },
+  "Titanbronze Hand Gear Coffer (IL 409)": {
+    "itemId": 26860,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026560_hr1.tex&format=png"
+  },
+  "Titanbronze Ring Coffer (IL 409)": {
+    "itemId": 26867,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026567_hr1.tex&format=png"
+  },
+  "Titanbronze Foot Gear Coffer (IL 409)": {
+    "itemId": 26862,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026562_hr1.tex&format=png"
+  },
+  "Titanbronze Earring Coffer (IL 409)": {
+    "itemId": 26864,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026564_hr1.tex&format=png"
+  },
+  "Sausage Links": {
+    "itemId": 27866,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024365_hr1.tex&format=png"
+  },
+  "Titanbronze Necklace Coffer (IL 409)": {
+    "itemId": 26865,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026565_hr1.tex&format=png"
+  },
+  "Ovim Cordon Bleu": {
+    "itemId": 27879,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024363_hr1.tex&format=png"
+  },
+  "Titanbronze Bracelet Coffer (IL 409)": {
+    "itemId": 26866,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026566_hr1.tex&format=png"
+  },
+  "Dwarven Mythril Foot Gear Coffer (IL 415)": {
+    "itemId": 26873,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026562_hr1.tex&format=png"
+  },
+  "Dwarven Mythril Head Gear Coffer (IL 415)": {
+    "itemId": 26869,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026558_hr1.tex&format=png"
+  },
+  "Dwarven Mythril Ring Coffer (IL 415)": {
+    "itemId": 26878,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026567_hr1.tex&format=png"
+  },
+  "Dwarven Mythril Hand Gear Coffer (IL 415)": {
+    "itemId": 26871,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026560_hr1.tex&format=png"
+  },
+  "Dwarven Mythril Earring Coffer (IL 415)": {
+    "itemId": 26875,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026564_hr1.tex&format=png"
+  },
+  "Emote: Lali-ho": {
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F246000%2F246358_hr1.tex&format=png"
+  },
+  "Dwarven Mythril Bracelet Coffer (IL 415)": {
+    "itemId": 26877,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026566_hr1.tex&format=png"
+  },
+  "Mist Spinach Saute": {
+    "itemId": 27875,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024152_hr1.tex&format=png"
+  },
+  "Lemonade": {
+    "itemId": 27880,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024404_hr1.tex&format=png"
+  },
+  "Jellied Harcot": {
+    "itemId": 27881,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024082_hr1.tex&format=png"
+  },
+  "Dwarven Mythril Necklace Coffer (IL 415)": {
+    "itemId": 26876,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026565_hr1.tex&format=png"
+  },
+  "Titanbronze Head Gear Coffer (IL 409)": {
+    "itemId": 26858,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026558_hr1.tex&format=png"
+  },
+  "Titanbronze Chest Gear Coffer (IL 409)": {
+    "itemId": 26859,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026559_hr1.tex&format=png"
+  },
+  "Titanbronze Leg Gear Coffer (IL 409)": {
+    "itemId": 26861,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026561_hr1.tex&format=png"
+  },
+  "Titanbronze Weapon Coffer (IL 409)": {
+    "itemId": 26857,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026557_hr1.tex&format=png"
+  },
+  "Espresso con Panna": {
+    "itemId": 27874,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024407_hr1.tex&format=png"
+  },
+  "Dwarven Mythril Weapon Coffer (IL 415)": {
+    "itemId": 26868,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026557_hr1.tex&format=png"
+  },
+  "Dwarven Mythril Chest Gear Coffer (IL 415)": {
+    "itemId": 26870,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026559_hr1.tex&format=png"
+  },
+  "Dwarven Mythril Leg Gear Coffer (IL 415)": {
+    "itemId": 26872,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026561_hr1.tex&format=png"
+  },
+  "Oysters on the Half Shell": {
+    "itemId": 27882,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024316_hr1.tex&format=png"
+  },
+  "Wind-up G'raha Tia": {
+    "itemId": 23992,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F059000%2F059706_hr1.tex&format=png"
+  },
+  "Tomorrow and Tomorrow Orchestrion Roll": {
+    "itemId": 27904,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "Crystarium Weapon Coffer (IL 500)": {
+    "itemId": 35716,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026557_hr1.tex&format=png"
+  },
+  "Pain in Pleasure Orchestrion Roll": {
+    "itemId": 28886,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "Significance (Nothing) Orchestrion Roll": {
+    "itemId": 28894,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "Voice of no Return (Guitar) Orchestrion Roll": {
+    "itemId": 28897,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "Oyster Confit": {
+    "itemId": 14139,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024320_hr1.tex&format=png"
+  },
+  "Blood Tomato Salad": {
+    "itemId": 27864,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024151_hr1.tex&format=png"
+  },
+  "Mushroom Saute": {
+    "itemId": 27865,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024202_hr1.tex&format=png"
+  },
+  "Blood Bouillabaisse": {
+    "itemId": 27876,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024111_hr1.tex&format=png"
+  },
+  "Coffee Biscuit": {
+    "itemId": 27878,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024007_hr1.tex&format=png"
+  },
+  "Mask of Azuro": {
+    "itemId": 28647,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F040000%2F040551_hr1.tex&format=png"
+  },
+  "Wind-up Mystel": {
+    "itemId": 30868,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F059000%2F059781_hr1.tex&format=png"
+  },
+  "Crumbling Lies (Front) Orchestrion Roll": {
+    "itemId": 30257,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "Blue Fields Orchestrion Roll": {
+    "itemId": 30247,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "Kukuru Rusk": {
+    "itemId": 27889,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024090_hr1.tex&format=png"
+  },
+  "Exquisite Beef Stew": {
+    "itemId": 27892,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024110_hr1.tex&format=png"
+  },
+  "Versatile Lure": {
+    "itemId": 29717,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F027000%2F027051_hr1.tex&format=png"
+  },
+  "Skysteel Prototype Coffer": {
+    "itemId": 29679,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026509_hr1.tex&format=png"
+  },
+  "Chicken Egg": {
+    "itemId": 4772,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025252_hr1.tex&format=png"
+  },
+  "Level 21 Weapon Coffer": {
+    "itemId": 31330,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026557_hr1.tex&format=png"
+  },
+  "Level 34 Weapon Coffer": {
+    "itemId": 31333,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026557_hr1.tex&format=png"
+  },
+  "Mended Imperial Pot Helm": {
+    "itemId": 6223,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F040000%2F040128_hr1.tex&format=png"
+  },
+  "Mended Imperial Short Robe": {
+    "itemId": 6224,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F042000%2F042345_hr1.tex&format=png"
+  },
+  "Cooking Sherry": {
+    "itemId": 6151,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025057_hr1.tex&format=png"
+  },
+  "Level 50 Weapon Coffer (IL 70)": {
+    "itemId": 31691,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026557_hr1.tex&format=png"
+  },
+  "Buffalo Calf": {
+    "itemId": 6193,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F059000%2F059428_hr1.tex&format=png"
+  },
+  "Triple Cream Coffee": {
+    "itemId": 9330,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024407_hr1.tex&format=png"
+  },
+  "Mejillones al Ajillo": {
+    "itemId": 28720,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024326_hr1.tex&format=png"
+  },
+  "Arros Negre": {
+    "itemId": 28721,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024032_hr1.tex&format=png"
+  },
+  "Crab Cakes": {
+    "itemId": 30481,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024329_hr1.tex&format=png"
+  },
+  "Chili Crab": {
+    "itemId": 30482,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024328_hr1.tex&format=png"
+  },
+  "Ehll Tou Whistle": {
+    "itemId": 30866,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026039_hr1.tex&format=png"
+  },
+  "Sapphire Weapon Bust": {
+    "itemId": 30382,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F053000%2F053355_hr1.tex&format=png"
+  },
+  "Forgotten Fragment of Caution": {
+    "itemId": 30884,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020043_hr1.tex&format=png"
+  },
+  "Forgotten Fragment of Preparation": {
+    "itemId": 30885,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020043_hr1.tex&format=png"
+  },
+  "Forgotten Fragment of Skill": {
+    "itemId": 30886,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020043_hr1.tex&format=png"
+  },
+  "Forgotten Fragment of Ingenuity": {
+    "itemId": 30887,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020043_hr1.tex&format=png"
+  },
+  "Forgotten Fragment of Care": {
+    "itemId": 30888,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020043_hr1.tex&format=png"
+  },
+  "Forgotten Fragment of Awakening": {
+    "itemId": 30889,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020043_hr1.tex&format=png"
+  },
+  "Forgotten Fragment of Support": {
+    "itemId": 30890,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020043_hr1.tex&format=png"
+  },
+  "Forgotten Fragment of Violence": {
+    "itemId": 30891,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020043_hr1.tex&format=png"
+  },
+  "Forgotten Fragment of Resolve": {
+    "itemId": 30892,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020043_hr1.tex&format=png"
+  },
+  "Forgotten Fragment of Compassion": {
+    "itemId": 30893,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020043_hr1.tex&format=png"
+  },
+  "Field Notes on Misija": {
+    "itemId": 30357,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026603_hr1.tex&format=png"
+  },
+  "Field Notes on Menenius": {
+    "itemId": 30359,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026603_hr1.tex&format=png"
+  },
+  "Field Notes on Gunnhildr": {
+    "itemId": 30361,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026603_hr1.tex&format=png"
+  },
+  "Amusement Park Orchestrion Roll": {
+    "itemId": 31677,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "Broken Heart Orchestrion Roll": {
+    "itemId": 31676,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "Sohm Al Tart": {
+    "itemId": 12846,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024077_hr1.tex&format=png"
+  },
+  "Magicked Prism (House Fortemps)": {
+    "itemId": 30129,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F022000%2F022630_hr1.tex&format=png"
+  },
+  "Magicked Prism (House Durendaire)": {
+    "itemId": 30128,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F022000%2F022630_hr1.tex&format=png"
+  },
+  "Mirage Gear Coffer (IL 400)": {
+    "itemId": 32866,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026509_hr1.tex&format=png"
+  },
+  "Predatrice": {
+    "itemId": 32644,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F039000%2F039905_hr1.tex&format=png"
+  },
+  "New Foundations Orchestrion Roll": {
+    "itemId": 33109,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "Magicked Prism (Temple Knights)": {
+    "itemId": 30130,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F022000%2F022630_hr1.tex&format=png"
+  },
+  "Magicked Prism (House Dzemael)": {
+    "itemId": 30126,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F022000%2F022630_hr1.tex&format=png"
+  },
+  "Magicked Prism (Ishgard)": {
+    "itemId": 30125,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F022000%2F022630_hr1.tex&format=png"
+  },
+  "Brightlily Seeds": {
+    "itemId": 20795,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F027000%2F027464_hr1.tex&format=png"
+  },
+  "Forgotten Fragment of Observation": {
+    "itemId": 32162,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020044_hr1.tex&format=png"
+  },
+  "Field Notes on Lilja": {
+    "itemId": 32191,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026603_hr1.tex&format=png"
+  },
+  "Field Notes on Bwagi": {
+    "itemId": 32192,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026603_hr1.tex&format=png"
+  },
+  "Field Notes on Mikoto": {
+    "itemId": 32193,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026603_hr1.tex&format=png"
+  },
+  "Field Notes on Misija, Part II": {
+    "itemId": 32194,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026603_hr1.tex&format=png"
+  },
+  "Field Notes on Gunnhildr, Part II": {
+    "itemId": 32195,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026603_hr1.tex&format=png"
+  },
+  "Field Notes on Rostik": {
+    "itemId": 32200,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026603_hr1.tex&format=png"
+  },
+  "Bozjan Gold Coin": {
+    "itemId": 32180,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026325_hr1.tex&format=png"
+  },
+  "And Love You Shall Find Orchestrion Roll": {
+    "itemId": 33846,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "G-Warrior MG": {
+    "itemId": 33327,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F053000%2F053397_hr1.tex&format=png"
+  },
+  "Voice of no Return (Normal) Orchestrion Roll": {
+    "itemId": 33908,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "The Color of Depression Orchestrion Roll": {
+    "itemId": 33909,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "Widespread Illness Orchestrion Roll": {
+    "itemId": 33910,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "Possessed by Disease Orchestrion Roll": {
+    "itemId": 33911,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "Faltering Prayer (Dawn Breeze) Orchestrion Roll": {
+    "itemId": 33912,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "Weight of the World (Instrumental) Orchestrion Roll": {
+    "itemId": 33845,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "Landerwaffe Flute": {
+    "itemId": 33218,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026038_hr1.tex&format=png"
+  },
+  "Emote: Shush": {
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F246000%2F246387_hr1.tex&format=png"
+  },
+  "Soul of the Sage": {
+    "itemId": 33355,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026064_hr1.tex&format=png"
+  },
+  "Bookwyrm's Attire Coffer (IL 385)": {
+    "itemId": 35873,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026509_hr1.tex&format=png"
+  },
+  "Stonegold Milpreves": {
+    "itemId": 35778,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F037000%2F037030_hr1.tex&format=png"
+  },
+  "Soul of the Reaper": {
+    "itemId": 33354,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026063_hr1.tex&format=png"
+  },
+  "Muzhik Attire Coffer (IL 385)": {
+    "itemId": 35872,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026509_hr1.tex&format=png"
+  },
+  "Deepgold War Scythe": {
+    "itemId": 35760,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F037000%2F037231_hr1.tex&format=png"
+  },
+  "Magicked Card": {
+    "itemId": 33689,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F027000%2F027672_hr1.tex&format=png"
+  },
+  "Forgotten Fragment of History": {
+    "itemId": 33768,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020045_hr1.tex&format=png"
+  },
+  "Forgotten Fragment of Rage": {
+    "itemId": 33769,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020045_hr1.tex&format=png"
+  },
+  "Forgotten Fragment of Ferocity": {
+    "itemId": 33770,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020045_hr1.tex&format=png"
+  },
+  "Field Notes on Cid": {
+    "itemId": 33814,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026603_hr1.tex&format=png"
+  },
+  "Field Notes on Fran": {
+    "itemId": 33815,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026603_hr1.tex&format=png"
+  },
+  "Field Notes on Hien": {
+    "itemId": 33816,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026603_hr1.tex&format=png"
+  },
+  "Field Notes on Noah": {
+    "itemId": 33817,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026603_hr1.tex&format=png"
+  },
+  "Forgotten Fragment of Moonlight": {
+    "itemId": 33771,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020045_hr1.tex&format=png"
+  },
+  "Forgotten Fragment of Hope": {
+    "itemId": 33772,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020045_hr1.tex&format=png"
+  },
+  "Forgotten Fragment of Artistry": {
+    "itemId": 33773,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020045_hr1.tex&format=png"
+  },
+  "Forgotten Fragment of Desperation": {
+    "itemId": 33774,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020045_hr1.tex&format=png"
+  },
+  "Forgotten Fragment of Tenacity": {
+    "itemId": 33775,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020045_hr1.tex&format=png"
+  },
+  "Forgotten Fragment of Inspiration": {
+    "itemId": 33776,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020045_hr1.tex&format=png"
+  },
+  "Bozjan Platinum Coin": {
+    "itemId": 33796,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026329_hr1.tex&format=png"
+  },
+  "Coconut Cod Chowder": {
+    "itemId": 36057,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024105_hr1.tex&format=png"
+  },
+  "Battledance Materia IX": {
+    "itemId": 33921,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020281_hr1.tex&format=png"
+  },
+  "Savage Aim Materia IX": {
+    "itemId": 33919,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020284_hr1.tex&format=png"
+  },
+  "Savage Might Materia IX": {
+    "itemId": 33920,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020284_hr1.tex&format=png"
+  },
+  "Salted Thavnairian Cod": {
+    "itemId": 36056,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024315_hr1.tex&format=png"
+  },
+  "Piety Materia IX": {
+    "itemId": 33917,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020281_hr1.tex&format=png"
+  },
+  "Heavens' Eye Materia IX": {
+    "itemId": 33918,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020284_hr1.tex&format=png"
+  },
+  "Happiness Juice": {
+    "itemId": 36046,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024405_hr1.tex&format=png"
+  },
+  "Giant Haddock Dip": {
+    "itemId": 36053,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024258_hr1.tex&format=png"
+  },
+  "Tsai tou Vounou": {
+    "itemId": 36060,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024417_hr1.tex&format=png"
+  },
+  "Carrot Nibbles": {
+    "itemId": 36047,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024165_hr1.tex&format=png"
+  },
+  "Yakow Moussaka": {
+    "itemId": 36054,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024112_hr1.tex&format=png"
+  },
+  "Sideritis Cookie": {
+    "itemId": 36061,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024051_hr1.tex&format=png"
+  },
+  "Quicktongue Materia IX": {
+    "itemId": 33929,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020282_hr1.tex&format=png"
+  },
+  "Quickarm Materia IX": {
+    "itemId": 33928,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020282_hr1.tex&format=png"
+  },
+  "Horse Chestnut Leg Gear Coffer (IL 515)": {
+    "itemId": 35670,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026561_hr1.tex&format=png"
+  },
+  "Horse Chestnut Ring Coffer (IL 515)": {
+    "itemId": 35675,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026567_hr1.tex&format=png"
+  },
+  "Horse Chestnut Necklace Coffer (IL 515)": {
+    "itemId": 35673,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026565_hr1.tex&format=png"
+  },
+  "Reunion Cheese": {
+    "itemId": 24282,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024452_hr1.tex&format=png"
+  },
+  "Horse Chestnut Earring Coffer (IL 515)": {
+    "itemId": 35672,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026564_hr1.tex&format=png"
+  },
+  "Horse Chestnut Bracelet Coffer (IL 515)": {
+    "itemId": 35674,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026566_hr1.tex&format=png"
+  },
+  "Zurek": {
+    "itemId": 36037,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024104_hr1.tex&format=png"
+  },
+  "Pewter Ring Coffer (IL 525)": {
+    "itemId": 35685,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026567_hr1.tex&format=png"
+  },
+  "Amra Salad": {
+    "itemId": 36038,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024166_hr1.tex&format=png"
+  },
+  "Pewter Earring Coffer (IL 525)": {
+    "itemId": 35682,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026564_hr1.tex&format=png"
+  },
+  "Pewter Necklace Coffer (IL 525)": {
+    "itemId": 35683,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026565_hr1.tex&format=png"
+  },
+  "Island Miq'abob": {
+    "itemId": 36040,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024351_hr1.tex&format=png"
+  },
+  "King Crab Cake": {
+    "itemId": 36041,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024329_hr1.tex&format=png"
+  },
+  "Ukha": {
+    "itemId": 36042,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024109_hr1.tex&format=png"
+  },
+  "Glory Be Soup": {
+    "itemId": 36045,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024106_hr1.tex&format=png"
+  },
+  "Phrygian Ring Coffer (IL 533)": {
+    "itemId": 35695,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026567_hr1.tex&format=png"
+  },
+  "Phrygian Earring Coffer (IL 533)": {
+    "itemId": 35692,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026564_hr1.tex&format=png"
+  },
+  "Phrygian Necklace Coffer (IL 533)": {
+    "itemId": 35693,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026565_hr1.tex&format=png"
+  },
+  "Phrygian Bracelet Coffer (IL 533)": {
+    "itemId": 35694,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026566_hr1.tex&format=png"
+  },
+  "Wine-dark Soup": {
+    "itemId": 36044,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024123_hr1.tex&format=png"
+  },
+  "Lentil Curry": {
+    "itemId": 36051,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024035_hr1.tex&format=png"
+  },
+  "Karniyarik": {
+    "itemId": 36049,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024162_hr1.tex&format=png"
+  },
+  "Hamsa Curry": {
+    "itemId": 36048,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024040_hr1.tex&format=png"
+  },
+  "Ironwood Ring Coffer (IL 539)": {
+    "itemId": 35705,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026567_hr1.tex&format=png"
+  },
+  "Ironwood Earring Coffer (IL 539)": {
+    "itemId": 35702,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026564_hr1.tex&format=png"
+  },
+  "Ironwood Necklace Coffer (IL 539)": {
+    "itemId": 35703,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026565_hr1.tex&format=png"
+  },
+  "Spicy Shakshouka": {
+    "itemId": 36050,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024262_hr1.tex&format=png"
+  },
+  "Elpis Deipnon": {
+    "itemId": 36062,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024356_hr1.tex&format=png"
+  },
+  "Skyr": {
+    "itemId": 36052,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025056_hr1.tex&format=png"
+  },
+  "The Noodles of Elpis": {
+    "itemId": 36058,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024019_hr1.tex&format=png"
+  },
+  "Baked Alien Soup": {
+    "itemId": 36063,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024116_hr1.tex&format=png"
+  },
+  "Chondrite Ring Coffer (IL 545)": {
+    "itemId": 35715,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026567_hr1.tex&format=png"
+  },
+  "Philosopher's Sandwich": {
+    "itemId": 36055,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024038_hr1.tex&format=png"
+  },
+  "Chondrite Earring Coffer (IL 545)": {
+    "itemId": 35712,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026564_hr1.tex&format=png"
+  },
+  "Sykon Salad": {
+    "itemId": 36064,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024151_hr1.tex&format=png"
+  },
+  "Chondrite Bracelet Coffer (IL 545)": {
+    "itemId": 35714,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026566_hr1.tex&format=png"
+  },
+  "Giant Popoto Pancakes": {
+    "itemId": 36059,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024072_hr1.tex&format=png"
+  },
+  "Sykon Compote": {
+    "itemId": 36065,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024076_hr1.tex&format=png"
+  },
+  "Sykon Bavarois": {
+    "itemId": 36066,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024073_hr1.tex&format=png"
+  },
+  "Horse Chestnut Weapon Coffer (IL 515)": {
+    "itemId": 35666,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026557_hr1.tex&format=png"
+  },
+  "Horse Chestnut Chest Gear Coffer (IL 515)": {
+    "itemId": 35668,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026559_hr1.tex&format=png"
+  },
+  "Horse Chestnut Foot Gear Coffer (IL 515)": {
+    "itemId": 35671,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026562_hr1.tex&format=png"
+  },
+  "Horse Chestnut Head Gear Coffer (IL 515)": {
+    "itemId": 35667,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026558_hr1.tex&format=png"
+  },
+  "Amra Lassi": {
+    "itemId": 36039,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024454_hr1.tex&format=png"
+  },
+  "Horse Chestnut Hand Gear Coffer (IL 515)": {
+    "itemId": 35669,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026560_hr1.tex&format=png"
+  },
+  "Archon Loaf": {
+    "itemId": 36036,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024037_hr1.tex&format=png"
+  },
+  "Pewter Weapon Coffer (IL 525)": {
+    "itemId": 35676,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026557_hr1.tex&format=png"
+  },
+  "Pewter Chest Gear Coffer (IL 525)": {
+    "itemId": 35678,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026559_hr1.tex&format=png"
+  },
+  "Northsea Coat": {
+    "itemId": 35851,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F043000%2F043967_hr1.tex&format=png"
+  },
+  "Pewter Leg Gear Coffer (IL 525)": {
+    "itemId": 35680,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026561_hr1.tex&format=png"
+  },
+  "Pewter Foot Gear Coffer (IL 525)": {
+    "itemId": 35681,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026562_hr1.tex&format=png"
+  },
+  "Pewter Hand Gear Coffer (IL 525)": {
+    "itemId": 35679,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026560_hr1.tex&format=png"
+  },
+  "Pewter Head Gear Coffer (IL 525)": {
+    "itemId": 35677,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026558_hr1.tex&format=png"
+  },
+  "Phrygian Weapon Coffer (IL 533)": {
+    "itemId": 35686,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026557_hr1.tex&format=png"
+  },
+  "Phrygian Chest Gear Coffer (IL 533)": {
+    "itemId": 35688,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026559_hr1.tex&format=png"
+  },
+  "Phrygian Leg Gear Coffer (IL 533)": {
+    "itemId": 35690,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026561_hr1.tex&format=png"
+  },
+  "Phrygian Foot Gear Coffer (IL 533)": {
+    "itemId": 35691,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026562_hr1.tex&format=png"
+  },
+  "Phrygian Hand Gear Coffer (IL 533)": {
+    "itemId": 35689,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026560_hr1.tex&format=png"
+  },
+  "Phrygian Head Gear Coffer (IL 533)": {
+    "itemId": 35687,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026558_hr1.tex&format=png"
+  },
+  "Ironwood Weapon Coffer (IL 539)": {
+    "itemId": 35696,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026557_hr1.tex&format=png"
+  },
+  "Sophist's Robe": {
+    "itemId": 35852,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F043000%2F043977_hr1.tex&format=png"
+  },
+  "Sophist's Podea": {
+    "itemId": 36160,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F046000%2F046052_hr1.tex&format=png"
+  },
+  "Sophist's Hupodema": {
+    "itemId": 36161,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F049000%2F049382_hr1.tex&format=png"
+  },
+  "Ironwood Chest Gear Coffer (IL 539)": {
+    "itemId": 35698,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026559_hr1.tex&format=png"
+  },
+  "Ironwood Leg Gear Coffer (IL 539)": {
+    "itemId": 35700,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026561_hr1.tex&format=png"
+  },
+  "Ironwood Foot Gear Coffer (IL 539)": {
+    "itemId": 35701,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026562_hr1.tex&format=png"
+  },
+  "Ironwood Hand Gear Coffer (IL 539)": {
+    "itemId": 35699,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026560_hr1.tex&format=png"
+  },
+  "Ironwood Head Gear Coffer (IL 539)": {
+    "itemId": 35697,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026558_hr1.tex&format=png"
+  },
+  "Chondrite Weapon Coffer (IL 545)": {
+    "itemId": 35706,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026557_hr1.tex&format=png"
+  },
+  "Chondrite Chest Gear Coffer (IL 545)": {
+    "itemId": 35708,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026559_hr1.tex&format=png"
+  },
+  "Chondrite Leg Gear Coffer (IL 545)": {
+    "itemId": 35710,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026561_hr1.tex&format=png"
+  },
+  "Chondrite Foot Gear Coffer (IL 545)": {
+    "itemId": 35711,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026562_hr1.tex&format=png"
+  },
+  "Chondrite Hand Gear Coffer (IL 545)": {
+    "itemId": 35709,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026560_hr1.tex&format=png"
+  },
+  "Chondrite Head Gear Coffer (IL 545)": {
+    "itemId": 35707,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026558_hr1.tex&format=png"
+  },
+  "Argos Horn": {
+    "itemId": 36002,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026038_hr1.tex&format=png"
+  },
+  "Wind-up Herois": {
+    "itemId": 35989,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F059000%2F059841_hr1.tex&format=png"
+  },
+  "Endwalker – Footfalls Orchestrion Roll": {
+    "itemId": 36370,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "Flow Orchestrion Roll": {
+    "itemId": 36371,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "Golden Dhyata": {
+    "itemId": 35985,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F059000%2F059837_hr1.tex&format=png"
+  },
+  "Chondrite Necklace Coffer (IL 545)": {
+    "itemId": 35713,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026565_hr1.tex&format=png"
+  },
+  "Pewter Bracelet Coffer (IL 525)": {
+    "itemId": 35684,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026566_hr1.tex&format=png"
+  },
+  "Borscht": {
+    "itemId": 36043,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024103_hr1.tex&format=png"
+  },
+  "Ironwood Bracelet Coffer (IL 539)": {
+    "itemId": 35704,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026566_hr1.tex&format=png"
+  },
+  "Armor Identification Key": {
+    "itemId": 6008,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026014_hr1.tex&format=png"
+  },
+  "Fantasia": {
+    "itemId": 6221,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020629_hr1.tex&format=png"
+  },
+  "Appointed Attire Coffer": {
+    "itemId": 37493,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026509_hr1.tex&format=png"
+  },
+  "Wayfarer's Tabard": {
+    "itemId": 37078,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F042000%2F042850_hr1.tex&format=png"
+  },
+  "Wayfarer's Fingerless Gloves": {
+    "itemId": 37079,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F044000%2F044998_hr1.tex&format=png"
+  },
+  "Wayfarer's Boots": {
+    "itemId": 37080,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F049000%2F049480_hr1.tex&format=png"
+  },
+  "Wayfarer's Earcuff": {
+    "itemId": 37081,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F055000%2F055496_hr1.tex&format=png"
+  },
+  "Wayfarer's Necklace": {
+    "itemId": 37082,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F055000%2F055057_hr1.tex&format=png"
+  },
+  "Lunar Envoy's Weapon Coffer (IL 630)": {
+    "itemId": 44274,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026557_hr1.tex&format=png"
+  },
+  "Flow Together Orchestrion Roll": {
+    "itemId": 37414,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "Isle Farmhand's Work Shirt": {
+    "itemId": 38212,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F042000%2F042867_hr1.tex&format=png"
+  },
+  "Isle Farmhand's Cotton Gloves": {
+    "itemId": 38213,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F056000%2F056011_hr1.tex&format=png"
+  },
+  "Isle Farmhand's Widebottoms": {
+    "itemId": 38214,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F047000%2F047897_hr1.tex&format=png"
+  },
+  "Isle Farmhand's Cutoffs": {
+    "itemId": 38216,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F047000%2F047898_hr1.tex&format=png"
+  },
+  "Isle Farmhand's Boots": {
+    "itemId": 38215,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F049000%2F049494_hr1.tex&format=png"
+  },
+  "Crowned Pie": {
+    "itemId": 4713,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024057_hr1.tex&format=png"
+  },
+  "Somewhere in the World (Ambitions Writhe) Orchestrion Roll": {
+    "itemId": 39594,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "Yakaku Kamidome": {
+    "itemId": 39509,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F056000%2F056564_hr1.tex&format=png"
+  },
+  "Yakaku Dogi": {
+    "itemId": 39510,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F042000%2F042945_hr1.tex&format=png"
+  },
+  "Yakaku Koshita": {
+    "itemId": 39511,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F047000%2F047974_hr1.tex&format=png"
+  },
+  "Yakaku Geta": {
+    "itemId": 39512,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F049000%2F049568_hr1.tex&format=png"
+  },
+  "Yakaku Fundoshi": {
+    "itemId": 39513,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F047000%2F047977_hr1.tex&format=png"
+  },
+  "Calamari Ripieni": {
+    "itemId": 37282,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024331_hr1.tex&format=png"
+  },
+  "Emote: Ear Wiggle": {
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F246000%2F246405_hr1.tex&format=png"
+  },
+  "Leafman Head": {
+    "itemId": 39629,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F056000%2F056567_hr1.tex&format=png"
+  },
+  "Anden III Horn": {
+    "itemId": 39488,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026038_hr1.tex&format=png"
+  },
+  "Isle Shepherd's Headdress": {
+    "itemId": 39247,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F056000%2F056529_hr1.tex&format=png"
+  },
+  "Isle Shepherd's Tunic": {
+    "itemId": 39248,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F042000%2F042908_hr1.tex&format=png"
+  },
+  "Isle Shepherd's Wristdress": {
+    "itemId": 39249,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F056000%2F056047_hr1.tex&format=png"
+  },
+  "Isle Shepherd's Bottoms": {
+    "itemId": 39250,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F047000%2F047939_hr1.tex&format=png"
+  },
+  "Isle Shepherd's Sandals": {
+    "itemId": 39251,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F049000%2F049534_hr1.tex&format=png"
+  },
+  "Splendorous Coffer": {
+    "itemId": 38809,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026509_hr1.tex&format=png"
+  },
+  "Konpeito": {
+    "itemId": 23185,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024085_hr1.tex&format=png"
+  },
+  "Another Moon Orchestrion Roll": {
+    "itemId": 40701,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "Knapsack": {
+    "itemId": 41469,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F058000%2F058037_hr1.tex&format=png"
+  },
+  "Wind-up PuPu": {
+    "itemId": 36861,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F059000%2F059854_hr1.tex&format=png"
+  },
+  "Forever at Your Side": {
+    "itemId": 40660,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F051000%2F051514_hr1.tex&format=png"
+  },
+  "Baronial Hat": {
+    "itemId": 40426,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F056000%2F056569_hr1.tex&format=png"
+  },
+  "Baronial Jacket": {
+    "itemId": 40427,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F042000%2F042950_hr1.tex&format=png"
+  },
+  "Baronial Wristwraps": {
+    "itemId": 40428,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F056000%2F056084_hr1.tex&format=png"
+  },
+  "Baronial Culottes": {
+    "itemId": 40429,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F047000%2F047980_hr1.tex&format=png"
+  },
+  "Baronial Longboots": {
+    "itemId": 40430,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F049000%2F049573_hr1.tex&format=png"
+  },
+  "Phantasmal Attire Coffer (IL 530)": {
+    "itemId": 40355,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026509_hr1.tex&format=png"
+  },
+  "Blue-eyes": {
+    "itemId": 40345,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F039000%2F039907_hr1.tex&format=png"
+  },
+  "End of an Era Framer's Kit": {
+    "itemId": 40500,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026625_hr1.tex&format=png"
+  },
+  "Hyper Hustle Trophy": {
+    "itemId": 41114,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F052000%2F052796_hr1.tex&format=png"
+  },
+  "Ballroom Etiquette - The Lop Hop": {
+    "itemId": 41457,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026435_hr1.tex&format=png"
+  },
+  "Twelvefold Blessings Framer's Kit": {
+    "itemId": 41369,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026625_hr1.tex&format=png"
+  },
+  "One among Wonders Orchestrion Roll": {
+    "itemId": 37415,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "Recreationisle Shirt": {
+    "itemId": 41581,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F042000%2F042994_hr1.tex&format=png"
+  },
+  "Recreationisle Dive Watch": {
+    "itemId": 41582,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F056000%2F056121_hr1.tex&format=png"
+  },
+  "Recreationisle Halfslops": {
+    "itemId": 41583,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F057000%2F057522_hr1.tex&format=png"
+  },
+  "Recreationisle Shoes": {
+    "itemId": 41584,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F049000%2F049616_hr1.tex&format=png"
+  },
+  "Garlean Cheese": {
+    "itemId": 36081,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024458_hr1.tex&format=png"
+  },
+  "Apocryphal Bahamut Horn": {
+    "itemId": 41489,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026038_hr1.tex&format=png"
+  },
+  "Metian Attire Coffer": {
+    "itemId": 41559,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026509_hr1.tex&format=png"
+  },
+  "Torgal Whistle": {
+    "itemId": 41487,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026039_hr1.tex&format=png"
+  },
+  "Torgal Pup": {
+    "itemId": 41478,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F059000%2F059898_hr1.tex&format=png"
+  },
+  "UFO Identification Key": {
+    "itemId": 36908,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026014_hr1.tex&format=png"
+  },
+  "A Gentleman to Walk with Me Orchestrion Roll": {
+    "itemId": 41658,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "Wayfarer's Barding": {
+    "itemId": 41470,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F058000%2F058788_hr1.tex&format=png"
+  },
+  "Tataru's Bespoke Framer's Kit": {
+    "itemId": 41370,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026625_hr1.tex&format=png"
+  },
+  "Gleaner's Coat": {
+    "itemId": 41596,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F042000%2F042997_hr1.tex&format=png"
+  },
+  "Gleaner's Work Gloves": {
+    "itemId": 41597,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F056000%2F056137_hr1.tex&format=png"
+  },
+  "Gleaner's Breeches": {
+    "itemId": 41598,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F057000%2F057538_hr1.tex&format=png"
+  },
+  "Gleaner's Longboots": {
+    "itemId": 41599,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F049000%2F049632_hr1.tex&format=png"
+  },
+  "Acqua Pazza": {
+    "itemId": 44076,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024335_hr1.tex&format=png"
+  },
+  "Battledance Materia XI": {
+    "itemId": 41761,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020291_hr1.tex&format=png"
+  },
+  "Savage Aim Materia XI": {
+    "itemId": 41759,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020297_hr1.tex&format=png"
+  },
+  "Savage Might Materia XI": {
+    "itemId": 41760,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020297_hr1.tex&format=png"
+  },
+  "Mesquite Juice": {
+    "itemId": 44097,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024409_hr1.tex&format=png"
+  },
+  "Piety Materia XI": {
+    "itemId": 41757,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020291_hr1.tex&format=png"
+  },
+  "Fruit and Aloe Jelly": {
+    "itemId": 44100,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024228_hr1.tex&format=png"
+  },
+  "Heavens' Eye Materia XI": {
+    "itemId": 41758,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020297_hr1.tex&format=png"
+  },
+  "Driftwood Catfish Pie": {
+    "itemId": 44095,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024052_hr1.tex&format=png"
+  },
+  "Roast Rroneek": {
+    "itemId": 44092,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024366_hr1.tex&format=png"
+  },
+  "Soul of the Viper": {
+    "itemId": 41456,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026068_hr1.tex&format=png"
+  },
+  "Weathered Snakebite Attire Coffer (IL 515)": {
+    "itemId": 43537,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026509_hr1.tex&format=png"
+  },
+  "Weathered Twinfangs": {
+    "itemId": 41808,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F037000%2F037435_hr1.tex&format=png"
+  },
+  "Soul of the Pictomancer": {
+    "itemId": 41455,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026069_hr1.tex&format=png"
+  },
+  "Weathered Painter's Attire Coffer (IL 515)": {
+    "itemId": 43538,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026509_hr1.tex&format=png"
+  },
+  "Weathered Round Brush": {
+    "itemId": 41809,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F037000%2F037640_hr1.tex&format=png"
+  },
+  "Mountain Chromite Weapon Coffer (IL 645)": {
+    "itemId": 43476,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026557_hr1.tex&format=png"
+  },
+  "Mountain Chromite Chest Gear Coffer (IL 645)": {
+    "itemId": 43478,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026559_hr1.tex&format=png"
+  },
+  "Mountain Chromite Foot Gear Coffer (IL 645)": {
+    "itemId": 43481,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026562_hr1.tex&format=png"
+  },
+  "Mountain Chromite Hand Gear Coffer (IL 645)": {
+    "itemId": 43479,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026560_hr1.tex&format=png"
+  },
+  "Mezcal-marinated Swampmonk": {
+    "itemId": 44074,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024352_hr1.tex&format=png"
+  },
+  "Ruthenium Weapon Coffer (IL 655)": {
+    "itemId": 43486,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026557_hr1.tex&format=png"
+  },
+  "Ruthenium Chest Gear Coffer (IL 655)": {
+    "itemId": 43488,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026559_hr1.tex&format=png"
+  },
+  "Ruthenium Leg Gear Coffer (IL 655)": {
+    "itemId": 43490,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026561_hr1.tex&format=png"
+  },
+  "Ruthenium Foot Gear Coffer (IL 655)": {
+    "itemId": 43491,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026562_hr1.tex&format=png"
+  },
+  "Ruthenium Hand Gear Coffer (IL 655)": {
+    "itemId": 43489,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026560_hr1.tex&format=png"
+  },
+  "Ruthenium Head Gear Coffer (IL 655)": {
+    "itemId": 43487,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026558_hr1.tex&format=png"
+  },
+  "Maple Teriyaki": {
+    "itemId": 44084,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024204_hr1.tex&format=png"
+  },
+  "Dark Mahogany Weapon Coffer (IL 663)": {
+    "itemId": 43496,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026557_hr1.tex&format=png"
+  },
+  "Dark Mahogany Chest Gear Coffer (IL 663)": {
+    "itemId": 43498,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026559_hr1.tex&format=png"
+  },
+  "Dark Mahogany Leg Gear Coffer (IL 663)": {
+    "itemId": 43500,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026561_hr1.tex&format=png"
+  },
+  "Xibruq Pibil": {
+    "itemId": 44112,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F053000%2F053479_hr1.tex&format=png"
+  },
+  "Dark Mahogany Foot Gear Coffer (IL 663)": {
+    "itemId": 43501,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026562_hr1.tex&format=png"
+  },
+  "Dark Mahogany Hand Gear Coffer (IL 663)": {
+    "itemId": 43499,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026560_hr1.tex&format=png"
+  },
+  "Dark Mahogany Head Gear Coffer (IL 663)": {
+    "itemId": 43497,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026558_hr1.tex&format=png"
+  },
+  "Dawntrail Orchestrion Roll": {
+    "itemId": 44324,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "Sweetmuffin": {
+    "itemId": 44085,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024004_hr1.tex&format=png"
+  },
+  "Wild Banana Blend": {
+    "itemId": 44102,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024419_hr1.tex&format=png"
+  },
+  "Acacia Weapon Coffer (IL 669)": {
+    "itemId": 43506,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026557_hr1.tex&format=png"
+  },
+  "Acacia Chest Gear Coffer (IL 669)": {
+    "itemId": 43508,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026559_hr1.tex&format=png"
+  },
+  "Acacia Leg Gear Coffer (IL 669)": {
+    "itemId": 43510,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026561_hr1.tex&format=png"
+  },
+  "Acacia Foot Gear Coffer (IL 669)": {
+    "itemId": 43511,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026562_hr1.tex&format=png"
+  },
+  "Creamy Hot Chocolate": {
+    "itemId": 44086,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024407_hr1.tex&format=png"
+  },
+  "Tart Turali Tart": {
+    "itemId": 44101,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024095_hr1.tex&format=png"
+  },
+  "Tender Shortcake": {
+    "itemId": 44089,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024226_hr1.tex&format=png"
+  },
+  "Ra'Kaznar Weapon Coffer (IL 675)": {
+    "itemId": 43516,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026557_hr1.tex&format=png"
+  },
+  "Ra'Kaznar Chest Gear Coffer (IL 675)": {
+    "itemId": 43518,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026559_hr1.tex&format=png"
+  },
+  "Ra'Kaznar Leg Gear Coffer (IL 675)": {
+    "itemId": 43520,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026561_hr1.tex&format=png"
+  },
+  "Ra'Kaznar Hand Gear Coffer (IL 675)": {
+    "itemId": 43519,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026560_hr1.tex&format=png"
+  },
+  "Ra'Kaznar Foot Gear Coffer (IL 675)": {
+    "itemId": 43521,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026562_hr1.tex&format=png"
+  },
+  "Ra'Kaznar Head Gear Coffer (IL 675)": {
+    "itemId": 43517,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026558_hr1.tex&format=png"
+  },
+  "Alpaca Whistle": {
+    "itemId": 43592,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026039_hr1.tex&format=png"
+  },
+  "Smile Orchestrion Roll": {
+    "itemId": 44325,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "Quickarm Materia XI": {
+    "itemId": 41768,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020293_hr1.tex&format=png"
+  },
+  "Quicktongue Materia XI": {
+    "itemId": 41769,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F020000%2F020293_hr1.tex&format=png"
+  },
+  "Wachumeqimeqi Balloon": {
+    "itemId": 44972,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F052000%2F052824_hr1.tex&format=png"
+  },
+  "Jhinga Biryani": {
+    "itemId": 38929,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024031_hr1.tex&format=png"
+  },
+  "Gateau au Chocolat": {
+    "itemId": 44088,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024071_hr1.tex&format=png"
+  },
+  "Salmon Jerky": {
+    "itemId": 44077,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024334_hr1.tex&format=png"
+  },
+  "Jhinga Curry": {
+    "itemId": 38930,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024333_hr1.tex&format=png"
+  },
+  "Turali Pineapple Ponzecake": {
+    "itemId": 44099,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024068_hr1.tex&format=png"
+  },
+  "Nasi Goreng": {
+    "itemId": 44078,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024047_hr1.tex&format=png"
+  },
+  "Mountain Chromite Leg Gear Coffer (IL 645)": {
+    "itemId": 43480,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026561_hr1.tex&format=png"
+  },
+  "Tacos Al Pastor": {
+    "itemId": 44105,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024045_hr1.tex&format=png"
+  },
+  "Turali Corn": {
+    "itemId": 43981,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025352_hr1.tex&format=png"
+  },
+  "Shrimp Cocktail": {
+    "itemId": 44079,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024336_hr1.tex&format=png"
+  },
+  "Spaghetti al Olio e Peperoncino": {
+    "itemId": 44093,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024016_hr1.tex&format=png"
+  },
+  "Acacia Bracelet Coffer (IL 669)": {
+    "itemId": 43514,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026566_hr1.tex&format=png"
+  },
+  "Acacia Hand Gear Coffer (IL 669)": {
+    "itemId": 43509,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026560_hr1.tex&format=png"
+  },
+  "Mountain Chromite Ring Coffer (IL 645)": {
+    "itemId": 43485,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026567_hr1.tex&format=png"
+  },
+  "Mountain Chromite Bracelet Coffer (IL 645)": {
+    "itemId": 43484,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026566_hr1.tex&format=png"
+  },
+  "Mountain Chromite Earring Coffer (IL 645)": {
+    "itemId": 43482,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026564_hr1.tex&format=png"
+  },
+  "Ruthenium Ring Coffer (IL 655)": {
+    "itemId": 43495,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026567_hr1.tex&format=png"
+  },
+  "Ruthenium Earring Coffer (IL 655)": {
+    "itemId": 43492,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026564_hr1.tex&format=png"
+  },
+  "Royal Toast": {
+    "itemId": 44082,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024008_hr1.tex&format=png"
+  },
+  "Turali Aloe": {
+    "itemId": 43989,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025213_hr1.tex&format=png"
+  },
+  "Banana Ponzecake": {
+    "itemId": 44083,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024227_hr1.tex&format=png"
+  },
+  "Mountain Chromite Necklace Coffer (IL 645)": {
+    "itemId": 43483,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026565_hr1.tex&format=png"
+  },
+  "Mountain Chromite Head Gear Coffer (IL 645)": {
+    "itemId": 43477,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026558_hr1.tex&format=png"
+  },
+  "Boiled Alpaca Steak": {
+    "itemId": 44073,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024355_hr1.tex&format=png"
+  },
+  "Omelette Rice": {
+    "itemId": 44081,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024253_hr1.tex&format=png"
+  },
+  "Grilled Urqotrout": {
+    "itemId": 44094,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024301_hr1.tex&format=png"
+  },
+  "Ruthenium Bracelet Coffer (IL 655)": {
+    "itemId": 43494,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026566_hr1.tex&format=png"
+  },
+  "Ruthenium Necklace Coffer (IL 655)": {
+    "itemId": 43493,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026565_hr1.tex&format=png"
+  },
+  "Pastoral Pleasures Orchestrion Roll": {
+    "itemId": 44318,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "Dark Mahogany Ring Coffer (IL 663)": {
+    "itemId": 43505,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026567_hr1.tex&format=png"
+  },
+  "Dark Mahogany Necklace Coffer (IL 663)": {
+    "itemId": 43503,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026565_hr1.tex&format=png"
+  },
+  "Dark Mahogany Bracelet Coffer (IL 663)": {
+    "itemId": 43504,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026566_hr1.tex&format=png"
+  },
+  "Dark Mahogany Earring Coffer (IL 663)": {
+    "itemId": 43502,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026564_hr1.tex&format=png"
+  },
+  "Wild Ja Tiika Bananas": {
+    "itemId": 43990,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025333_hr1.tex&format=png"
+  },
+  "Life Bound by Honor Orchestrion Roll": {
+    "itemId": 44319,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "Acacia Earring Coffer (IL 669)": {
+    "itemId": 43512,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026564_hr1.tex&format=png"
+  },
+  "Acacia Ring Coffer (IL 669)": {
+    "itemId": 43515,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026567_hr1.tex&format=png"
+  },
+  "Acacia Head Gear Coffer (IL 669)": {
+    "itemId": 43507,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026558_hr1.tex&format=png"
+  },
+  "Acacia Necklace Coffer (IL 669)": {
+    "itemId": 43513,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026565_hr1.tex&format=png"
+  },
+  "Ra'Kaznar Ring Coffer (IL 675)": {
+    "itemId": 43525,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026567_hr1.tex&format=png"
+  },
+  "Ra'Kaznar Earring Coffer (IL 675)": {
+    "itemId": 43522,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026564_hr1.tex&format=png"
+  },
+  "Desertwalkers Orchestrion Roll": {
+    "itemId": 44320,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "Ra'Kaznar Necklace Coffer (IL 675)": {
+    "itemId": 43523,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026565_hr1.tex&format=png"
+  },
+  "Ra'Kaznar Bracelet Coffer (IL 675)": {
+    "itemId": 43524,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026566_hr1.tex&format=png"
+  },
+  "The Cornservant": {
+    "itemId": 43578,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F059000%2F059916_hr1.tex&format=png"
+  },
+  "Emote: Pose of the Unbound": {
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F246000%2F246431_hr1.tex&format=png"
+  },
+  "Bright Bustle Orchestrion Roll": {
+    "itemId": 45018,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "Emote: Ohokaliy": {
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F246000%2F246434_hr1.tex&format=png"
+  },
+  "The Grand Duchy of Jeuno Orchestrion Roll": {
+    "itemId": 45023,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "Dawnblazer Attire Coffer": {
+    "itemId": 44660,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026509_hr1.tex&format=png"
+  },
+  "Wind-up Themis": {
+    "itemId": 44493,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F059000%2F059938_hr1.tex&format=png"
+  },
+  "Where Dæmons Abide Orchestrion Roll": {
+    "itemId": 45021,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "Cosmic Prototype Coffer": {
+    "itemId": 48750,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026509_hr1.tex&format=png"
+  },
+  "The Deathservant": {
+    "itemId": 44491,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F059000%2F059936_hr1.tex&format=png"
+  },
+  "Tacos de Carne Asada": {
+    "itemId": 44104,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024046_hr1.tex&format=png"
+  },
+  "Vana'diel March #2 Orchestrion Roll": {
+    "itemId": 48197,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "The Promise of Tomorrow Orchestrion Roll": {
+    "itemId": 46148,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "Seikret Horn": {
+    "itemId": 46833,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026038_hr1.tex&format=png"
+  },
+  "Outdoor Hunter's Grill": {
+    "itemId": 46161,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F053000%2F053720_hr1.tex&format=png"
+  },
+  "Hunter's Camp Chair": {
+    "itemId": 47476,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F053000%2F053726_hr1.tex&format=png"
+  },
+  "Luminous Oil": {
+    "itemId": 47342,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F022000%2F022654_hr1.tex&format=png"
+  },
+  "What Angel Wakes Me (Scions & Sinners: Instrumental) Orchestrion Roll": {
+    "itemId": 46152,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "Sacramental Spirits": {
+    "itemId": 46255,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025057_hr1.tex&format=png"
+  },
+  "Sacramental Spices": {
+    "itemId": 46256,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F027000%2F027613_hr1.tex&format=png"
+  },
+  "Sacramental Grain": {
+    "itemId": 46257,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025356_hr1.tex&format=png"
+  },
+  "Sacramental Light": {
+    "itemId": 46258,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026101_hr1.tex&format=png"
+  },
+  "Sacramental Lilies": {
+    "itemId": 46259,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F054000%2F054268_hr1.tex&format=png"
+  },
+  "Dark City Treno (Dawntrail) Orchestrion Roll": {
+    "itemId": 50779,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "The Ring's Reprieve Orchestrion Roll": {
+    "itemId": 50792,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "Rroneek Steak": {
+    "itemId": 44091,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024360_hr1.tex&format=png"
+  },
+  "Stuffed Peppers": {
+    "itemId": 44103,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F024000%2F024372_hr1.tex&format=png"
+  },
+  "Ballroom Etiquette - Trial by Taco": {
+    "itemId": 52294,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026435_hr1.tex&format=png"
+  },
+  "Ballroom Etiquette - Geographic Guesswork": {
+    "itemId": 52290,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026435_hr1.tex&format=png"
+  },
+  "Tradewinds Tunic": {
+    "itemId": 52634,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F057000%2F057396_hr1.tex&format=png"
+  },
+  "Tradewinds Wristgloves": {
+    "itemId": 52635,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F056000%2F056465_hr1.tex&format=png"
+  },
+  "Tradewinds Gaskins": {
+    "itemId": 52636,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F057000%2F057482_hr1.tex&format=png"
+  },
+  "Tradewinds Shoes": {
+    "itemId": 52637,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F057000%2F057975_hr1.tex&format=png"
+  },
+  "Wings of Legacy": {
+    "itemId": 52259,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026089_hr1.tex&format=png"
+  },
+  "Successor's Hood": {
+    "itemId": 52428,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F056000%2F056956_hr1.tex&format=png"
+  },
+  "Successor's Tunic": {
+    "itemId": 52429,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F057000%2F057393_hr1.tex&format=png"
+  },
+  "Successor's Fingerless Gloves": {
+    "itemId": 52430,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F056000%2F056462_hr1.tex&format=png"
+  },
+  "Successor's Breeches": {
+    "itemId": 52431,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F057000%2F057479_hr1.tex&format=png"
+  },
+  "Successor's Highboots": {
+    "itemId": 52432,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F057000%2F057972_hr1.tex&format=png"
+  },
+  "Fifth Ode: A Time for Prayer Orchestrion Roll": {
+    "itemId": 52345,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "Happily Ever After Orchestrion Roll": {
+    "itemId": 52346,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "One Last Time Orchestrion Roll": {
+    "itemId": 52347,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "Main Theme from FINAL FANTASY XI Orchestrion Roll": {
+    "itemId": 52349,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "Echoes of Vana'diel Framer's Kit": {
+    "itemId": 51993,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026625_hr1.tex&format=png"
+  },
+  "Night Stallion Activation Key": {
+    "itemId": 52260,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026014_hr1.tex&format=png"
+  },
+  "Oglop": {
+    "itemId": 46784,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F059000%2F059962_hr1.tex&format=png"
+  },
+  "Pulper of Inquiry Orchestrion Roll": {
+    "itemId": 52361,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F025000%2F025945_hr1.tex&format=png"
+  },
+  "Budvi": {
+    "itemId": 52282,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F059000%2F059992_hr1.tex&format=png"
+  },
+  "Galactic Way Miniature": {
+    "itemId": 51275,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F053000%2F053557_hr1.tex&format=png"
+  },
+  "Big Bang Ticket (Auxesia)": {
+    "itemId": 48095,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026175_hr1.tex&format=png"
+  },
+  "Soul of the Beastmaster": {
+    "itemId": 47474,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026085_hr1.tex&format=png"
+  },
+  "Beast Herder's Hand Axe": {
+    "itemId": 47470,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F039000%2F039932_hr1.tex&format=png"
+  },
+  "Beast Herder's Hoplon": {
+    "itemId": 47472,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F030000%2F030025_hr1.tex&format=png"
+  },
+  "Beast Herder's Coffer (IL 1)": {
+    "itemId": 52649,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026509_hr1.tex&format=png"
+  },
+  "Cu Sith Gourd": {
+    "itemId": 49805,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026693_hr1.tex&format=png"
+  },
+  "Beast Tender's Hand Axe": {
+    "itemId": 50732,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F039000%2F039930_hr1.tex&format=png"
+  },
+  "Beast Tender's Hoplon": {
+    "itemId": 50733,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F030000%2F030023_hr1.tex&format=png"
+  },
+  "Beast Handler's Tabar": {
+    "itemId": 50734,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F039000%2F039926_hr1.tex&format=png"
+  },
+  "Beast Handler's Pelta": {
+    "itemId": 50735,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F030000%2F030024_hr1.tex&format=png"
+  },
+  "Beast Whisperer's Hand Axe": {
+    "itemId": 50736,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F039000%2F039927_hr1.tex&format=png"
+  },
+  "Beast Whisperer's Round Shield": {
+    "itemId": 50737,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F030000%2F030011_hr1.tex&format=png"
+  },
+  "Beast Tamer's Tabar": {
+    "itemId": 50738,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F039000%2F039928_hr1.tex&format=png"
+  },
+  "Beast Tamer's Hoplon": {
+    "itemId": 50739,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F039000%2F039951_hr1.tex&format=png"
+  },
+  "Beast Tamer's Coffer (IL 30)": {
+    "itemId": 52650,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026509_hr1.tex&format=png"
+  },
+  "Beastwarden's Hand Axe": {
+    "itemId": 50740,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F039000%2F039929_hr1.tex&format=png"
+  },
+  "Beastwarden's Buckler": {
+    "itemId": 50741,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F039000%2F039952_hr1.tex&format=png"
+  },
+  "Beastwarden's Coffer (IL 40)": {
+    "itemId": 52651,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026509_hr1.tex&format=png"
+  },
+  "Beastmaster's Hand Axe": {
+    "itemId": 50742,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F039000%2F039931_hr1.tex&format=png"
+  },
+  "Beastmaster's Hoplon": {
+    "itemId": 50743,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F039000%2F039953_hr1.tex&format=png"
+  },
+  "Beastmaster's Coffer (IL 90)": {
+    "itemId": 52652,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026509_hr1.tex&format=png"
+  },
+  "Cu Sith Horn": {
+    "itemId": 52263,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F026000%2F026038_hr1.tex&format=png"
+  },
+  "Phantom Philleter": {
+    "itemId": 52582,
+    "icon": "https://v2.xivapi.com/api/asset?path=ui%2Ficon%2F039000%2F039718_hr1.tex&format=png"
+  }
+}

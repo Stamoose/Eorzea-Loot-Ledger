@@ -28,8 +28,11 @@ import {
 } from '../data/completionistMatrixData';
 import { EXPANSION_ORDER, ExpansionName } from '../data/relicSeriesData';
 import { RAID_TIER_CATALOG, RaidCurrencyDefinition, RaidTierDefinition, RaidTurnInOption } from '../data/raidGearData';
+import { identifyRelicTool, RelicToolInfo } from './relicWeaponData';
+import { QuestCatalogEntry, QuestRequiredItem } from '../data/questCatalogData';
 
 const STORAGE_KEY_COMPLETIONIST = 'ffxiv_completionist_matrix_v1';
+const STORAGE_KEY_QUEST_SYNC_PREFIX = 'ffxiv_synced_quests_v1';
 
 export interface CompletionistProgressState {
   dohDolToolSteps: Record<string, Record<string, number>>;
@@ -349,79 +352,7 @@ export interface DetectedDohDolTool {
   jobCode: string;
   step: number;
   locationLabel: string;
-}
-
-function matchJobCodeFromToolName(name: string): string | null {
-  for (const job of DOH_DOL_JOBS) {
-    const keywords = TOOL_KEYWORDS_BY_JOB[job.code] || [];
-    for (const kw of keywords) {
-      if (new RegExp(`\\b${kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(name)) {
-        return job.code;
-      }
-    }
-  }
-  return null;
-}
-
-function identifyDohDolRelicTool(name: string): {
-  seriesId: DohDolRelicSeriesDefinition['id'];
-  jobCode: string;
-  step: number;
-} | null {
-  if (!name || /\breplica\b|\bcoffer\b|\bcomponent\b/i.test(name)) return null;
-  const trimmed = name.trim();
-  const jobCode = matchJobCodeFromToolName(trimmed);
-  if (!jobCode) return null;
-
-  // 1. Cosmic & Stellar Tools (Dawntrail)
-  if (/^Stellar /i.test(trimmed)) {
-    const step = /v1\.[12]/i.test(trimmed) ? 5 : 4;
-    return { seriesId: 'dt-cosmic', jobCode, step };
-  }
-  if (/^Cosmic /i.test(trimmed)) {
-    if (/Prototype v0\.[5-8]/i.test(trimmed)) return { seriesId: 'dt-cosmic', jobCode, step: 2 };
-    if (/Prototype v0\.[1-4]/i.test(trimmed)) return { seriesId: 'dt-cosmic', jobCode, step: 1 };
-    return { seriesId: 'dt-cosmic', jobCode, step: 3 };
-  }
-
-  // 2. Splendorous Tools (Endwalker) — check longest/most-specific prefixes first
-  if (/^(Lodestar|Vrandtic Visionary's) /i.test(trimmed)) {
-    return { seriesId: 'ew-splendorous', jobCode, step: 6 };
-  }
-  if (/^Brilliant /i.test(trimmed)) {
-    return { seriesId: 'ew-splendorous', jobCode, step: 5 };
-  }
-  if (/^Chora-Zoi's Crystalline /i.test(trimmed)) {
-    return { seriesId: 'ew-splendorous', jobCode, step: 4 };
-  }
-  if (/^Crystalline /i.test(trimmed)) {
-    return { seriesId: 'ew-splendorous', jobCode, step: 3 };
-  }
-  if (/^Augmented Splendorous /i.test(trimmed)) {
-    return { seriesId: 'ew-splendorous', jobCode, step: 2 };
-  }
-  if (/^Splendorous /i.test(trimmed)) {
-    return { seriesId: 'ew-splendorous', jobCode, step: 1 };
-  }
-
-  // 3. Skysteel Tools (Shadowbringers)
-  if (/^Skybuilders' /i.test(trimmed)) {
-    return { seriesId: 'shb-skysteel', jobCode, step: 5 };
-  }
-  if (/^Augmented Dragonsung /i.test(trimmed)) {
-    return { seriesId: 'shb-skysteel', jobCode, step: 4 };
-  }
-  if (/^Dragonsung /i.test(trimmed)) {
-    return { seriesId: 'shb-skysteel', jobCode, step: 3 };
-  }
-  if (/^Skysteel .+ \+1$/i.test(trimmed)) {
-    return { seriesId: 'shb-skysteel', jobCode, step: 2 };
-  }
-  if (/^Skysteel /i.test(trimmed)) {
-    return { seriesId: 'shb-skysteel', jobCode, step: 1 };
-  }
-
-  return null;
+  info?: RelicToolInfo;
 }
 
 export function detectDohDolRelicTools(
@@ -431,8 +362,8 @@ export function detectDohDolRelicTools(
 
   for (const slot of inventory) {
     if (!slot || !slot.item?.name) continue;
-    const match = identifyDohDolRelicTool(slot.item.name);
-    if (!match) continue;
+    const match = identifyRelicTool(slot.item.name);
+    if (!match || match.isReplica) continue;
 
     const formattedLabel = formatSlotLocationLabel(slot);
     const locationLabel = formattedLabel.startsWith('Retainer: ')
@@ -447,6 +378,7 @@ export function detectDohDolRelicTools(
       jobCode: match.jobCode,
       step: match.step,
       locationLabel,
+      info: match,
     });
   }
 
@@ -772,3 +704,241 @@ export function scanRoleGearCompletion(
     ownedBooksInBag,
   };
 }
+
+// ============================================================================
+// 4. MSQ & SIDE QUEST DALAMUD RELAY BITMASK SYNC & TURN-IN DETECTION
+// ============================================================================
+
+export interface SyncedQuestState {
+  characterKey: string;
+  completedQuestIds: number[];
+  updatedAt: number;
+  characterName?: string;
+  world?: string;
+}
+
+export function getQuestCharacterKey(characterName?: string, world?: string): string {
+  const cleanName = String(characterName || '').trim().toLowerCase();
+  const cleanWorld = String(world || '').trim().toLowerCase();
+  if (!cleanName) return 'default';
+  return cleanWorld ? `${cleanName}@${cleanWorld}` : cleanName;
+}
+
+export function loadSyncedQuestState(
+  characterName?: string,
+  world?: string
+): SyncedQuestState {
+  const characterKey = getQuestCharacterKey(characterName, world);
+  try {
+    const raw = localStorage.getItem(`${STORAGE_KEY_QUEST_SYNC_PREFIX}:${characterKey}`);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && Array.isArray(parsed.completedQuestIds)) {
+        const ids = Array.from(
+          new Set<number>(
+            parsed.completedQuestIds
+              .map((n: unknown) => Number(n))
+              .filter((n: number) => Number.isFinite(n) && n > 0)
+          )
+        ).sort((a, b) => a - b);
+        return {
+          characterKey,
+          completedQuestIds: ids,
+          updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : 0,
+          characterName:
+            typeof parsed.characterName === 'string' ? parsed.characterName : characterName,
+          world: typeof parsed.world === 'string' ? parsed.world : world,
+        };
+      }
+    }
+  } catch (e) {
+    console.error('Failed to load synced quest state:', e);
+  }
+  return {
+    characterKey,
+    completedQuestIds: [],
+    updatedAt: 0,
+    characterName,
+    world,
+  };
+}
+
+export function saveSyncedQuestState(state: SyncedQuestState): void {
+  try {
+    const key = state.characterKey || getQuestCharacterKey(state.characterName, state.world);
+    localStorage.setItem(
+      `${STORAGE_KEY_QUEST_SYNC_PREFIX}:${key}`,
+      JSON.stringify({
+        characterKey: key,
+        completedQuestIds: state.completedQuestIds,
+        updatedAt: state.updatedAt || Date.now(),
+        characterName: state.characterName,
+        world: state.world,
+      })
+    );
+  } catch (e) {
+    console.error('Failed to save synced quest state:', e);
+  }
+}
+
+export function extractCompletedQuestIdsFromPayload(payloadData: any): {
+  questIds: number[];
+  hasQuestPayload: boolean;
+} {
+  if (!payloadData || typeof payloadData !== 'object') {
+    return { questIds: [], hasQuestPayload: false };
+  }
+
+  const rawArray =
+    payloadData.completedQuestIds ??
+    payloadData.CompletedQuestIds ??
+    payloadData.questIds ??
+    payloadData.QuestIds ??
+    payloadData.unlockedQuestIds ??
+    payloadData.UnlockedQuestIds ??
+    payloadData.data?.completedQuestIds ??
+    payloadData.data?.CompletedQuestIds ??
+    payloadData.data?.questIds ??
+    payloadData.data?.QuestIds;
+
+  if (Array.isArray(rawArray)) {
+    const questIds = Array.from(
+      new Set<number>(
+        rawArray
+          .map((id: unknown) => Math.floor(Number(id)))
+          .filter((id: number) => Number.isFinite(id) && id > 0)
+      )
+    ).sort((a, b) => a - b);
+    return { questIds, hasQuestPayload: true };
+  }
+
+  // Optional hex bitmask support (offset 65536 = bit 0, LSB-first per byte)
+  const rawBitmaskHex =
+    payloadData.completedQuestBitmaskHex ??
+    payloadData.questBitmaskHex ??
+    payloadData.data?.completedQuestBitmaskHex ??
+    payloadData.data?.questBitmaskHex;
+
+  if (typeof rawBitmaskHex === 'string' && rawBitmaskHex.trim().length > 0) {
+    const cleanHex = rawBitmaskHex.trim().replace(/^0x/i, '');
+    const ids: number[] = [];
+    for (let byteIdx = 0; byteIdx * 2 + 1 < cleanHex.length; byteIdx++) {
+      const byteVal = parseInt(cleanHex.slice(byteIdx * 2, byteIdx * 2 + 2), 16);
+      if (!Number.isFinite(byteVal) || byteVal === 0) continue;
+      for (let bit = 0; bit < 8; bit++) {
+        if ((byteVal & (1 << bit)) !== 0) {
+          ids.push(65536 + byteIdx * 8 + bit);
+        }
+      }
+    }
+    return { questIds: ids, hasQuestPayload: true };
+  }
+
+  return { questIds: [], hasQuestPayload: false };
+}
+
+export interface DetectedQuestTurnInMatch {
+  reqItem: QuestRequiredItem;
+  ownedQty: number;
+  locations: LocationQuantity[];
+  sampleSlot: InventorySlot;
+}
+
+export function detectQuestTurnInItemsInInventory(
+  inventory: InventorySlot[],
+  quests: QuestCatalogEntry[],
+  completedQuestSet: Set<number>
+): Map<number, DetectedQuestTurnInMatch[]> {
+  const result = new Map<number, DetectedQuestTurnInMatch[]>();
+  if (!inventory || inventory.length === 0 || !quests || quests.length === 0) {
+    return result;
+  }
+
+  const slotsByItemId = new Map<number, InventorySlot[]>();
+  const slotsByName = new Map<string, InventorySlot[]>();
+
+  for (const slot of inventory) {
+    if (!slot || !slot.item?.name) continue;
+    const qty = Number(slot.quantity) || 0;
+    if (qty <= 0) continue;
+    const cleanId = slot.itemId > 1000000 ? slot.itemId % 1000000 : slot.itemId;
+    if (cleanId > 0) {
+      const list = slotsByItemId.get(cleanId);
+      if (list) list.push(slot);
+      else slotsByItemId.set(cleanId, [slot]);
+    }
+    const nKey = slot.item.name.trim().toLowerCase();
+    if (nKey) {
+      const list = slotsByName.get(nKey);
+      if (list) list.push(slot);
+      else slotsByName.set(nKey, [slot]);
+    }
+  }
+
+  const buildLocationsFromSlots = (slots: InventorySlot[]): {
+    ownedQty: number;
+    locations: LocationQuantity[];
+  } => {
+    let ownedQty = 0;
+    const locMap = new Map<string, LocationQuantity>();
+    for (const slot of slots) {
+      const qty = Number(slot.quantity) || 0;
+      if (qty <= 0) continue;
+      ownedQty += qty;
+      const cleanRName = cleanRetainerDisplayName(slot.retainerName);
+      const isRetainerEquipped = slot.location === 'retainer_equipped';
+      const locKey = isRetainerEquipped
+        ? `retainer_equipped_${cleanRName || slot.retainerId || 'unknown'}`
+        : cleanRName
+          ? `retainer_${cleanRName}`
+          : slot.location;
+      const existing = locMap.get(locKey);
+      if (existing) {
+        existing.quantity += qty;
+      } else {
+        locMap.set(locKey, {
+          location: slot.location,
+          label: formatSlotLocationLabel(slot),
+          quantity: qty,
+          isRetainer: Boolean(cleanRName) || slot.location.startsWith('retainer_'),
+          retainerId: slot.retainerId,
+          retainerName: cleanRName,
+          containerLabel: slot.containerLabel,
+          slotIndex: slot.slotIndex,
+        });
+      }
+    }
+    return { ownedQty, locations: Array.from(locMap.values()) };
+  };
+
+  for (const quest of quests) {
+    if (completedQuestSet.has(quest.id)) continue;
+    if (!quest.reqItems || quest.reqItems.length === 0) continue;
+
+    const matches: DetectedQuestTurnInMatch[] = [];
+    for (const reqItem of quest.reqItems) {
+      const byId = reqItem.itemId > 0 ? slotsByItemId.get(reqItem.itemId) : undefined;
+      const byName =
+        !byId && reqItem.name ? slotsByName.get(reqItem.name.trim().toLowerCase()) : undefined;
+      const matchedSlots = byId || byName;
+      if (!matchedSlots || matchedSlots.length === 0) continue;
+
+      const { ownedQty, locations } = buildLocationsFromSlots(matchedSlots);
+      if (ownedQty <= 0) continue;
+
+      matches.push({
+        reqItem,
+        ownedQty,
+        locations,
+        sampleSlot: matchedSlots[0],
+      });
+    }
+
+    if (matches.length > 0) {
+      result.set(quest.id, matches);
+    }
+  }
+
+  return result;
+}
+

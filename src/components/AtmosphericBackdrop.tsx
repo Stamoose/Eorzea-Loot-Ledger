@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 
 interface AtmosphericBackdropProps {
-  activeTab: 'inventory' | 'gear' | 'glamour' | 'relic_planner' | 'raid_gear' | 'encyclopedia' | 'compendium' | 'analytics';
+  activeTab: 'inventory' | 'gear' | 'glamour' | 'titles' | 'relic_planner' | 'raid_gear' | 'encyclopedia' | 'compendium' | 'field_ops' | 'gold_saucer' | 'quests' | 'analytics';
   isDarkMode: boolean;
   opacity?: number; // 0 to 100
   scoped?: boolean;
@@ -58,14 +58,14 @@ export const AtmosphericBackdrop: React.FC<AtmosphericBackdropProps> = ({
       aria-hidden="true"
       className={`${
         scoped ? 'absolute inset-0 overflow-clip' : 'fixed inset-0 overflow-hidden'
-      } pointer-events-none z-0 select-none`}
+      } pointer-events-none z-0 select-none transform-gpu`}
     >
       <div
         className={`${
           scoped
             ? 'sticky top-13 sm:top-14 h-[calc(100vh-3.25rem)] sm:h-[calc(100vh-3.5rem)] w-full overflow-hidden'
             : 'absolute inset-0 overflow-hidden'
-        } transition-opacity duration-300 ease-out ${opacityClass}`}
+        } pointer-events-none select-none transform-gpu transition-opacity duration-300 ease-out ${opacityClass}`}
       >
         {/* Full-Page Unified Procedural Vector Linework Backgrounds */}
         {activeTab === 'inventory' && <InventoryVaultArt />}
@@ -74,6 +74,10 @@ export const AtmosphericBackdrop: React.FC<AtmosphericBackdropProps> = ({
         {activeTab === 'relic_planner' && <RelicForgeArt />}
         {activeTab === 'raid_gear' && <RaidArenaColosseumArt />}
         {activeTab === 'encyclopedia' && <GubalLibraryArt />}
+        {activeTab === 'quests' && <GubalLibraryArt />}
+        {activeTab === 'titles' && <HallOfHonorsArt />}
+        {activeTab === 'field_ops' && <FieldOperationsArt />}
+        {activeTab === 'gold_saucer' && <GoldSaucerCasinoArt />}
         {activeTab === 'analytics' && <AstrologianObservatoryArt />}
 
         {/* Atmospheric Soft Depth Vignette (centered on main content pane) */}
@@ -1114,6 +1118,233 @@ function EorzeanAtlasArt() {
     </div>
   );
 }
+
+/** 10. Titles & Achievements: Warm Copper / Burnt Orange Hall of Honors & Triumphal Laurel Matrix **/
+function HallOfHonorsArt() {
+  const embers = useMemo(() => {
+    return Array.from({ length: 44 }).map((_, i) => ({
+      id: i,
+      x: (i * 29 + 13) % 100,
+      y: (i * 41 + 9) % 100,
+      size: (i % 3) + 1.2,
+      opacity: 0.22 + (i % 4) * 0.1,
+    }));
+  }, []);
+
+  return (
+    <div className="absolute inset-0 w-full h-full pointer-events-none select-none transform-gpu">
+      <svg
+        className="w-full h-full object-cover"
+        viewBox="0 0 1920 1080"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+        preserveAspectRatio="xMidYMid slice"
+      >
+        <defs>
+          <radialGradient id="honorsCopperGlowFull" cx="50%" cy="42%" r="65%">
+            <stop offset="0%" stopColor="#ea580c" stopOpacity="0.30" />
+            <stop offset="35%" stopColor="#c2410c" stopOpacity="0.18" />
+            <stop offset="70%" stopColor="#431407" stopOpacity="0.09" />
+            <stop offset="100%" stopColor="#06080E" stopOpacity="0" />
+          </radialGradient>
+          <radialGradient id="honorsCrestGlow" cx="50%" cy="22%" r="36%">
+            <stop offset="0%" stopColor="#fb923c" stopOpacity="0.18" />
+            <stop offset="60%" stopColor="#9a3412" stopOpacity="0.06" />
+            <stop offset="100%" stopColor="#06080E" stopOpacity="0" />
+          </radialGradient>
+        </defs>
+
+        <circle cx="960" cy="460" r="880" fill="url(#honorsCopperGlowFull)" />
+        <circle cx="960" cy="240" r="460" fill="url(#honorsCrestGlow)" />
+
+        {/* Architectural Triumphal Rotunda, Radial Medallion & Burnt-Orange Grid */}
+        <g stroke="#fb923c" opacity="0.32" strokeWidth="1.2" fill="none">
+          {/* Concentric Honor Medallion Rings */}
+          <circle cx="960" cy="480" r="470" stroke="#ea580c" strokeWidth="1.5" strokeDasharray="14 8" />
+          <circle cx="960" cy="480" r="350" stroke="#f97316" strokeWidth="1.2" />
+          <circle cx="960" cy="480" r="220" stroke="#fdba74" strokeWidth="1" strokeDasharray="6 6" />
+
+          {/* Triumphal Column Ribs & Perspective Vault Grid */}
+          <line x1="220" y1="120" x2="220" y2="1080" stroke="#c2410c" strokeWidth="1.4" />
+          <line x1="540" y1="220" x2="540" y2="1080" stroke="#ea580c" strokeDasharray="6 6" strokeWidth="1.1" />
+          <line x1="960" y1="60" x2="960" y2="1080" stroke="#fb923c" strokeDasharray="8 6" strokeWidth="1.3" opacity="0.6" />
+          <line x1="1380" y1="220" x2="1380" y2="1080" stroke="#ea580c" strokeDasharray="6 6" strokeWidth="1.1" />
+          <line x1="1700" y1="120" x2="1700" y2="1080" stroke="#c2410c" strokeWidth="1.4" />
+
+          {/* Sweeping Gallery Arches & Horizontal Plinth Grid */}
+          <path d="M 0 380 Q 960 90 1920 380" stroke="#f97316" strokeWidth="1.5" />
+          <path d="M 0 520 Q 960 230 1920 520" stroke="#fb923c" strokeDasharray="8 6" strokeWidth="1.1" />
+          <line x1="0" y1="740" x2="1920" y2="740" stroke="#ea580c" strokeWidth="1.2" />
+          <line x1="0" y1="880" x2="1920" y2="880" stroke="#9a3412" strokeWidth="1.4" />
+
+          {/* Heraldic Crown & Medallion Crests */}
+          <polygon points="960,180 1055,310 960,440 865,310" stroke="#fb923c" strokeWidth="1.5" />
+          <polygon points="960,220 1020,310 960,400 900,310" stroke="#fdba74" strokeDasharray="4 4" strokeWidth="1" />
+          <circle cx="960" cy="310" r="16" stroke="#f97316" strokeWidth="1.4" />
+        </g>
+
+        {/* Warm Copper & Burnt Orange Sparks */}
+        {embers.map((e) => (
+          <circle
+            key={e.id}
+            cx={`${e.x}%`}
+            cy={`${e.y}%`}
+            r={e.size}
+            fill={e.id % 3 === 0 ? '#f97316' : e.id % 3 === 1 ? '#fb923c' : '#fdba74'}
+            opacity={e.opacity}
+          />
+        ))}
+      </svg>
+    </div>
+  );
+}
+
+/** 11. Field Operations: Static Electric Lime / Aether Green Ley-Line & Topographical Expedition Matrix **/
+function FieldOperationsArt() {
+  const spores = useMemo(() => {
+    return Array.from({ length: 42 }).map((_, i) => ({
+      id: i,
+      x: (i * 31 + 17) % 100,
+      y: (i * 43 + 11) % 100,
+      size: (i % 3) + 1.1,
+      opacity: 0.2 + (i % 4) * 0.08,
+    }));
+  }, []);
+
+  return (
+    <div className="absolute inset-0 w-full h-full pointer-events-none select-none transform-gpu">
+      <svg
+        className="w-full h-full object-cover"
+        viewBox="0 0 1920 1080"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+        preserveAspectRatio="xMidYMid slice"
+      >
+        <defs>
+          <radialGradient id="fieldOpsLimeGlowFull" cx="50%" cy="38%" r="65%">
+            <stop offset="0%" stopColor="#84cc16" stopOpacity="0.26" />
+            <stop offset="35%" stopColor="#65a30d" stopOpacity="0.14" />
+            <stop offset="72%" stopColor="#365314" stopOpacity="0.07" />
+            <stop offset="100%" stopColor="#06080E" stopOpacity="0" />
+          </radialGradient>
+          <radialGradient id="fieldOpsAetherNodeGlow" cx="50%" cy="22%" r="34%">
+            <stop offset="0%" stopColor="#a3e635" stopOpacity="0.16" />
+            <stop offset="65%" stopColor="#4d7c0f" stopOpacity="0.05" />
+            <stop offset="100%" stopColor="#06080E" stopOpacity="0" />
+          </radialGradient>
+        </defs>
+
+        <circle cx="960" cy="440" r="880" fill="url(#fieldOpsLimeGlowFull)" />
+        <circle cx="960" cy="240" r="460" fill="url(#fieldOpsAetherNodeGlow)" />
+
+        <g stroke="#a3e635" opacity="0.26" strokeWidth="1.2" fill="none">
+          {/* Concentric Field Radar & Ley-Line Horizon Rings */}
+          <circle cx="960" cy="500" r="480" stroke="#84cc16" strokeWidth="1.4" strokeDasharray="14 8" />
+          <circle cx="960" cy="500" r="350" stroke="#a3e635" strokeWidth="1.1" />
+          <circle cx="960" cy="500" r="210" stroke="#bef264" strokeWidth="1" strokeDasharray="6 6" />
+
+          {/* Topographical Contour Paths */}
+          <path d="M 0 360 Q 480 210 960 320 T 1920 280" stroke="#84cc16" strokeWidth="1.3" />
+          <path d="M 0 540 Q 480 410 960 510 T 1920 460" stroke="#a3e635" strokeDasharray="8 6" strokeWidth="1.1" />
+          <path d="M 0 760 Q 480 640 960 730 T 1920 690" stroke="#65a30d" strokeWidth="1.2" />
+
+          {/* Meridian & Tactical Survey Grid */}
+          <line x1="240" y1="80" x2="240" y2="1080" stroke="#4d7c0f" strokeWidth="1.2" />
+          <line x1="960" y1="40" x2="960" y2="1080" stroke="#84cc16" strokeDasharray="6 6" strokeWidth="1.2" opacity="0.55" />
+          <line x1="1680" y1="80" x2="1680" y2="1080" stroke="#4d7c0f" strokeWidth="1.2" />
+
+          {/* Central Expedition Waymark */}
+          <polygon points="960,190 1045,305 960,420 875,305" stroke="#a3e635" strokeWidth="1.4" />
+          <circle cx="960" cy="305" r="14" stroke="#84cc16" strokeWidth="1.3" />
+        </g>
+
+        {spores.map((s) => (
+          <circle
+            key={s.id}
+            cx={`${s.x}%`}
+            cy={`${s.y}%`}
+            r={s.size}
+            fill={s.id % 3 === 0 ? '#84cc16' : s.id % 3 === 1 ? '#a3e635' : '#bef264'}
+            opacity={s.opacity}
+          />
+        ))}
+      </svg>
+    </div>
+  );
+}
+
+/** 12. Triple Triad & Gold Saucer: Static Royal Magenta / Fuchsia Pavilion & Card Lattice **/
+function GoldSaucerCasinoArt() {
+  const sparks = useMemo(() => {
+    return Array.from({ length: 42 }).map((_, i) => ({
+      id: i,
+      x: (i * 29 + 13) % 100,
+      y: (i * 41 + 19) % 100,
+      size: (i % 3) + 1.1,
+      opacity: 0.2 + (i % 4) * 0.08,
+    }));
+  }, []);
+
+  return (
+    <div className="absolute inset-0 w-full h-full pointer-events-none select-none transform-gpu">
+      <svg
+        className="w-full h-full object-cover"
+        viewBox="0 0 1920 1080"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+        preserveAspectRatio="xMidYMid slice"
+      >
+        <defs>
+          <radialGradient id="goldSaucerFuchsiaGlowFull" cx="50%" cy="38%" r="65%">
+            <stop offset="0%" stopColor="#d946ef" stopOpacity="0.26" />
+            <stop offset="35%" stopColor="#a21caf" stopOpacity="0.15" />
+            <stop offset="72%" stopColor="#4a044e" stopOpacity="0.08" />
+            <stop offset="100%" stopColor="#06080E" stopOpacity="0" />
+          </radialGradient>
+          <radialGradient id="goldSaucerCrownGlow" cx="50%" cy="22%" r="34%">
+            <stop offset="0%" stopColor="#f0abfc" stopOpacity="0.16" />
+            <stop offset="65%" stopColor="#86198f" stopOpacity="0.05" />
+            <stop offset="100%" stopColor="#06080E" stopOpacity="0" />
+          </radialGradient>
+        </defs>
+
+        <circle cx="960" cy="440" r="880" fill="url(#goldSaucerFuchsiaGlowFull)" />
+        <circle cx="960" cy="240" r="460" fill="url(#goldSaucerCrownGlow)" />
+
+        <g stroke="#e879f9" opacity="0.26" strokeWidth="1.2" fill="none">
+          {/* Concentric Wonder Square Wheel Rings */}
+          <circle cx="960" cy="500" r="480" stroke="#d946ef" strokeWidth="1.4" strokeDasharray="14 8" />
+          <circle cx="960" cy="500" r="350" stroke="#e879f9" strokeWidth="1.1" />
+          <circle cx="960" cy="500" r="210" stroke="#f5d0fe" strokeWidth="1" strokeDasharray="6 6" />
+
+          {/* Sweeping Pavilion Arches */}
+          <path d="M 0 380 Q 960 90 1920 380" stroke="#d946ef" strokeWidth="1.4" />
+          <path d="M 0 540 Q 960 260 1920 540" stroke="#e879f9" strokeDasharray="8 6" strokeWidth="1.1" />
+
+          {/* Triple Triad 3x3 Center Lattice */}
+          <rect x="810" y="210" width="300" height="300" rx="12" stroke="#e879f9" strokeWidth="1.2" opacity="0.45" />
+          <line x1="910" y1="210" x2="910" y2="510" stroke="#d946ef" opacity="0.4" />
+          <line x1="1010" y1="210" x2="1010" y2="510" stroke="#d946ef" opacity="0.4" />
+          <line x1="810" y1="310" x2="1110" y2="310" stroke="#d946ef" opacity="0.4" />
+          <line x1="810" y1="410" x2="1110" y2="410" stroke="#d946ef" opacity="0.4" />
+          <polygon points="960,295 1025,360 960,425 895,360" stroke="#f0abfc" strokeWidth="1.3" />
+        </g>
+
+        {sparks.map((s) => (
+          <circle
+            key={s.id}
+            cx={`${s.x}%`}
+            cy={`${s.y}%`}
+            r={s.size}
+            fill={s.id % 3 === 0 ? '#d946ef' : s.id % 3 === 1 ? '#e879f9' : '#f5d0fe'}
+            opacity={s.opacity}
+          />
+        ))}
+      </svg>
+    </div>
+  );
+}
+
 
 
 

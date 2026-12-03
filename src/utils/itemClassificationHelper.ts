@@ -338,8 +338,14 @@ export function isRelicMaterialByName(name: string): boolean {
     n.includes('pyros crystal') ||
     n.includes('hydatos crystal') ||
     n.includes('protean crystal') ||
+    n.includes("pazuzu's feather") ||
     n.includes('pazuzu feather') ||
+    n.includes("louhi's ice") ||
     n.includes('louhi ice') ||
+    n.includes("penthesilea's flame") ||
+    n.includes('penthesilea flame') ||
+    n.includes('crystalline scale') ||
+    n.includes('eureka fragment') ||
     n.includes('arcanite') ||
     n.includes('alexandrite') ||
     n.includes('mahatma')
@@ -1247,7 +1253,21 @@ function internalClassifyFFXIVItem(
       specificSource = 'Resistance Relic (Bozja / Raids)';
       specificAction = 'Give to Zlatan in Gangos';
       detail = 'Gathered from Bozjan Southern Front, Zadnor, or Alliance Raids for Resistance relic steps.';
-    } else if (n.includes('anemos crystal') || n.includes('pagos crystal') || n.includes('pyros crystal') || n.includes('hydatos crystal') || n.includes('protean crystal') || n.includes('louhi ice') || n.includes('pazuzu feather')) {
+    } else if (
+      n.includes('anemos crystal') ||
+      n.includes('pagos crystal') ||
+      n.includes('pyros crystal') ||
+      n.includes('hydatos crystal') ||
+      n.includes('protean crystal') ||
+      n.includes("louhi's ice") ||
+      n.includes('louhi ice') ||
+      n.includes("pazuzu's feather") ||
+      n.includes('pazuzu feather') ||
+      n.includes("penthesilea's flame") ||
+      n.includes('penthesilea flame') ||
+      n.includes('crystalline scale') ||
+      n.includes('eureka fragment')
+    ) {
       specificSource = 'Eureka Relic (Level 70)';
       specificAction = 'Exchange with Gerolt (Kugane / Eureka)';
       detail = 'Harvested in The Forbidden Land, Eureka to forge and upgrade Level 70 Eureka Relic weapons and armor.';
@@ -2807,4 +2827,384 @@ export function isVendorUnsellableItem(
   }
 
   return false;
+}
+
+const MATERIA_VENDOR_SELL_BY_GRADE: Readonly<Record<string, number>> = {
+  XII: 250,
+  XI: 117,
+  X: 64,
+  IX: 44,
+  VIII: 42,
+  VII: 40,
+  VI: 36,
+  V: 32,
+  IV: 24,
+  III: 16,
+  II: 10,
+  I: 6,
+};
+
+const KNOWN_NPC_SELL_PRICES_BY_NAME: Readonly<Record<string, number>> = {
+  'phoenix down': 1,
+  'boiled egg': 1,
+  'gysahl greens': 2,
+  'allagan tin piece': 25,
+  'allagan bronze piece': 100,
+  'allagan silver piece': 500,
+  'allagan gold piece': 2500,
+  'allagan platinum piece': 10000,
+  'clear demimateria i': 200,
+  'clear demimateria ii': 1000,
+  'clear demimateria iii': 5000,
+};
+
+const KNOWN_NPC_SELL_PRICES_BY_ID: Readonly<Record<number, number>> = {
+  4570: 1, // Phoenix Down
+};
+
+const NPC_SELL_PRICE_STORAGE_KEY = 'ffxiv_npc_sell_price_cache_v1';
+const NPC_ZERO_PRICE_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days for confirmed PriceLow === 0
+
+interface StoredNpcSellEntry {
+  p: number;
+  t?: number;
+}
+
+const liveNpcSellPriceById = new Map<number, number>();
+const liveNpcSellPriceByName = new Map<string, number>();
+const confirmedZeroNpcSellById = new Map<number, number>();
+let npcSellCacheHydrated = false;
+
+function hydrateNpcSellPriceCache(): void {
+  if (npcSellCacheHydrated) return;
+  npcSellCacheHydrated = true;
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  try {
+    const raw = window.localStorage.getItem(NPC_SELL_PRICE_STORAGE_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw) as Record<string, StoredNpcSellEntry | number>;
+    if (!parsed || typeof parsed !== 'object') return;
+    const now = Date.now();
+    Object.entries(parsed).forEach(([idKey, val]) => {
+      const id = Number(idKey);
+      if (!Number.isInteger(id) || id <= 0) return;
+      if (typeof val === 'number') {
+        if (Number.isFinite(val) && val > 0) {
+          liveNpcSellPriceById.set(id, Math.round(val));
+        }
+      } else if (val && typeof val === 'object') {
+        const p = Number(val.p);
+        if (Number.isFinite(p) && p > 0) {
+          liveNpcSellPriceById.set(id, Math.round(p));
+        } else if (p === 0 && typeof val.t === 'number' && now - val.t < NPC_ZERO_PRICE_TTL_MS) {
+          confirmedZeroNpcSellById.set(id, val.t);
+        }
+      }
+    });
+  } catch {
+    // Ignore malformed storage data
+  }
+}
+
+function persistNpcSellPriceCache(): void {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  try {
+    const now = Date.now();
+    const out: Record<string, StoredNpcSellEntry> = {};
+    liveNpcSellPriceById.forEach((p, id) => {
+      if (p > 0) out[String(id)] = { p };
+    });
+    confirmedZeroNpcSellById.forEach((t, id) => {
+      if (!liveNpcSellPriceById.has(id) && now - t < NPC_ZERO_PRICE_TTL_MS) {
+        out[String(id)] = { p: 0, t };
+      }
+    });
+    window.localStorage.setItem(NPC_SELL_PRICE_STORAGE_KEY, JSON.stringify(out));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function hasCachedNpcSellPriceEntry(itemId?: number): boolean {
+  if (!itemId || itemId <= 0) return false;
+  hydrateNpcSellPriceCache();
+  if (liveNpcSellPriceById.has(itemId)) return true;
+  const zeroTs = confirmedZeroNpcSellById.get(itemId);
+  if (typeof zeroTs === 'number' && Date.now() - zeroTs < NPC_ZERO_PRICE_TTL_MS) {
+    return true;
+  }
+  return false;
+}
+
+export function cacheNpcSellPrice(itemId?: number, itemName?: string, price?: number): void {
+  hydrateNpcSellPriceCache();
+  const numPrice = typeof price === 'number' && Number.isFinite(price) && price > 0 ? Math.round(price) : 0;
+  let dirty = false;
+  if (numPrice > 0) {
+    if (typeof itemId === 'number' && itemId > 0) {
+      liveNpcSellPriceById.set(itemId, numPrice);
+      confirmedZeroNpcSellById.delete(itemId);
+      dirty = true;
+    }
+    const key = (itemName || '').replace(/\s*\(hq\)\s*$/i, '').trim().toLowerCase();
+    if (key && !key.startsWith('item #')) {
+      liveNpcSellPriceByName.set(key, numPrice);
+    }
+  } else if (price === 0 && typeof itemId === 'number' && itemId > 0 && !liveNpcSellPriceById.has(itemId)) {
+    confirmedZeroNpcSellById.set(itemId, Date.now());
+    dirty = true;
+  }
+  if (dirty) {
+    persistNpcSellPriceCache();
+  }
+}
+
+export type NpcSellPriceInput =
+  | (Omit<Partial<FFXIVItem>, 'utility'> & {
+      itemId?: number;
+      vendorSellPrice?: number;
+      utility?: Partial<FFXIVItem['utility']>;
+    })
+  | null
+  | undefined;
+
+/**
+ * Resolves the single-unit NPC vendor sell value (Gil) for an FFXIV item.
+ * 1. Returns 0 immediately for known unsellable items (Tomestone, Raid, Relic, etc.).
+ * 2. Returns cached vendorSellPrice if > 0 (or localStorage/session-resolved XIVAPI PriceLow).
+ * 3. Falls back to authentic FFXIV vendor sell prices (e.g. Materia I–XII, Phoenix Down, Allagan Pieces).
+ */
+export function getNpcSellPrice(item: NpcSellPriceInput): number {
+  if (!item) return 0;
+  hydrateNpcSellPriceCache();
+
+  const rawName = (item.name || '').trim();
+  const cleanName = rawName.replace(/\s*\(hq\)\s*$/i, '').trim();
+  const nameLower = cleanName.toLowerCase();
+  const id = Number(item.id || item.itemId || 0);
+
+  if (
+    isVendorUnsellableItem(
+      cleanName,
+      item.category,
+      undefined,
+      undefined,
+      Boolean(item.utility?.isUntradable || item.utility?.marketBoard?.isTradable === false),
+      item.description
+    )
+  ) {
+    return 0;
+  }
+
+  const cachedPrice = Number(
+    item.utility?.marketBoard?.vendorSellPrice ?? item.vendorSellPrice ?? 0
+  );
+  if (Number.isFinite(cachedPrice) && cachedPrice > 0) {
+    return Math.round(cachedPrice);
+  }
+
+  if (id > 0 && liveNpcSellPriceById.has(id)) {
+    return liveNpcSellPriceById.get(id)!;
+  }
+  if (nameLower && liveNpcSellPriceByName.has(nameLower)) {
+    return liveNpcSellPriceByName.get(nameLower)!;
+  }
+
+  if (id > 0 && KNOWN_NPC_SELL_PRICES_BY_ID[id]) {
+    return KNOWN_NPC_SELL_PRICES_BY_ID[id];
+  }
+
+  if (nameLower && KNOWN_NPC_SELL_PRICES_BY_NAME[nameLower]) {
+    return KNOWN_NPC_SELL_PRICES_BY_NAME[nameLower];
+  }
+
+  if (cleanName && !nameLower.includes('demimateria') && !nameLower.includes('material')) {
+    const materiaMatch = cleanName.match(/\bmateria\s+(XII|XI|X|IX|VIII|VII|VI|V|IV|III|II|I)$/i);
+    if (materiaMatch) {
+      const grade = materiaMatch[1].toUpperCase();
+      if (MATERIA_VENDOR_SELL_BY_GRADE[grade]) {
+        return MATERIA_VENDOR_SELL_BY_GRADE[grade];
+      }
+    }
+  }
+
+  return 0;
+}
+
+export interface QuestUnlockInfo {
+  unlockType: string;
+  badgeLabel: string;
+  title: string;
+  summary: string;
+  details: string[];
+  questName?: string;
+  zone?: string;
+}
+
+const STANDALONE_SYSTEM_UNLOCK_NAMES = new Set<string>([
+  'aether current',
+  'aether currents',
+  'flying',
+  'flight',
+  'mount speed',
+  'aether compass',
+  'challenge log',
+  'sightseeing log',
+  'fishing log',
+  'crafting log',
+  'gathering log',
+  'wondrous tails',
+  'aetherial reduction',
+  'advanced materia melding',
+  'materia melding',
+  'desynthesis',
+  'glamour',
+  'dyeing',
+  'chocobo raising',
+]);
+
+/**
+ * Resolves metadata and explanatory copy when a quest reward is a character/system unlock
+ * (such as "Aether Current" or "Emote: Battle Stance") rather than a physical inventory item.
+ */
+export function getQuestUnlockInfo(
+  name: string,
+  context?: {
+    zone?: string;
+    questName?: string;
+    uiCategory?: string;
+    description?: string;
+    id?: number;
+  }
+): QuestUnlockInfo | null {
+  const cleanName = (name || '').trim();
+  if (!cleanName) return null;
+  const lower = cleanName.toLowerCase();
+
+  // Extract zone hint from context or description if present (e.g. "... in Amh Araeng toward ...")
+  const zoneFromContext = context?.zone?.trim();
+
+  // 1. Aether Current
+  if (/^aether currents?(?:\s*\(.+\))?$/i.test(cleanName)) {
+    const zoneText = zoneFromContext ? ` in ${zoneFromContext}` : '';
+    return {
+      unlockType: 'Zone Flight Unlock',
+      badgeLabel: 'Aether Current',
+      title: cleanName,
+      summary: `Attunes an Aether Current${zoneText} toward unlocking flying mounts in this region.`,
+      details: [
+        'Not a physical inventory item — automatically registered in Travel → Aether Currents upon quest completion.',
+        'Collect all field Aether Currents using your Aether Compass and complete every Aether Current quest in the zone to enable flight.',
+      ],
+      questName: context?.questName,
+      zone: zoneFromContext,
+    };
+  }
+
+  // 2. Emote unlocks (e.g. "Emote: Battle Stance", "New Emote: /battlestance")
+  const emoteMatch = cleanName.match(/^(?:new\s+)?emote:\s*(.+)$/i);
+  if (emoteMatch && emoteMatch[1]) {
+    const emoteLabel = emoteMatch[1].trim();
+    return {
+      unlockType: 'Character Emote',
+      badgeLabel: 'Permanent Character Unlock',
+      title: cleanName,
+      summary: `Permanently unlocks the "${emoteLabel}" emote for your character.`,
+      details: [
+        'Not a physical inventory item — added directly to Character → Actions & Traits → Emotes upon quest completion.',
+        `Once unlocked, you can trigger "${emoteLabel}" anytime from the Emotes menu or via text command.`,
+      ],
+      questName: context?.questName,
+      zone: zoneFromContext,
+    };
+  }
+
+  // 3. Action / Trait / Skill / Spell unlocks
+  const actionMatch = cleanName.match(/^(?:job\s+)?(action|trait|skill|spell):\s*(.+)$/i);
+  if (actionMatch && actionMatch[2]) {
+    const kind = actionMatch[1].charAt(0).toUpperCase() + actionMatch[1].slice(1).toLowerCase();
+    const abilityLabel = actionMatch[2].trim();
+    return {
+      unlockType: `Job ${kind}`,
+      badgeLabel: 'Permanent Ability Unlock',
+      title: cleanName,
+      summary: `Permanently unlocks the "${abilityLabel}" ${kind.toLowerCase()} in your Actions & Traits menu.`,
+      details: [
+        'Not a physical inventory item — automatically learned upon completing the quest.',
+        'Open Character → Actions & Traits to assign it to your hotbars.',
+      ],
+      questName: context?.questName,
+      zone: zoneFromContext,
+    };
+  }
+
+  // 4. Title unlocks
+  const titleMatch = cleanName.match(/^title:\s*(.+)$/i);
+  if (titleMatch && titleMatch[1]) {
+    const titleLabel = titleMatch[1].trim();
+    return {
+      unlockType: 'Character Title',
+      badgeLabel: 'Permanent Profile Unlock',
+      title: cleanName,
+      summary: `Permanently unlocks the "${titleLabel}" title for your character profile.`,
+      details: [
+        'Not a physical inventory item — equippable anytime under Character → Character Profile → Titles.',
+      ],
+      questName: context?.questName,
+      zone: zoneFromContext,
+    };
+  }
+
+  // 5. Colon-prefixed Feature / System / Duty / Hairstyle / Fashion Accessory unlocks
+  const prefixUnlockMatch = cleanName.match(
+    /^(feature|system|unlock|duty|dungeon|trial|raid|hairstyle|fashion accessory):\s*(.+)$/i
+  );
+  if (prefixUnlockMatch && prefixUnlockMatch[2]) {
+    const kind = prefixUnlockMatch[1].charAt(0).toUpperCase() + prefixUnlockMatch[1].slice(1).toLowerCase();
+    const label = prefixUnlockMatch[2].trim();
+    return {
+      unlockType: `${kind} Unlock`,
+      badgeLabel: 'Permanent Feature Unlock',
+      title: cleanName,
+      summary: `Permanently unlocks "${label}" (${kind.toLowerCase()}) for your character.`,
+      details: [
+        'Not a physical inventory item — granted directly to your character or Duty Finder upon quest completion.',
+      ],
+      questName: context?.questName,
+      zone: zoneFromContext,
+    };
+  }
+
+  // 6. Standalone named system/feature unlocks or explicit Quest Unlock category
+  if (
+    STANDALONE_SYSTEM_UNLOCK_NAMES.has(lower) ||
+    context?.uiCategory === 'Quest Unlock'
+  ) {
+    return {
+      unlockType: 'System / Feature Unlock',
+      badgeLabel: 'Permanent Character Unlock',
+      title: cleanName,
+      summary: `Permanently unlocks "${cleanName}" for your character upon quest completion.`,
+      details: [
+        'Not a physical inventory item — this reward activates directly on your character rather than entering your bags.',
+      ],
+      questName: context?.questName,
+      zone: zoneFromContext,
+    };
+  }
+
+  return null;
+}
+
+export function isNonItemQuestUnlock(
+  name: string,
+  item?: { id?: number; uiCategory?: string; description?: string } | null
+): boolean {
+  return Boolean(
+    getQuestUnlockInfo(name, {
+      id: item?.id,
+      uiCategory: item?.uiCategory,
+      description: item?.description,
+    })
+  );
 }

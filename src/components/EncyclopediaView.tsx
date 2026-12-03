@@ -19,6 +19,7 @@ import { RoleGearSetMatrix } from './RoleGearSetMatrix';
 import { ItemHoverTooltip } from './ItemHoverTooltip';
 import { useViewDensity, ViewDensityMode } from '../contexts/ViewDensityContext';
 import { ViewDensitySwitcher } from './ViewDensitySwitcher';
+import { ThemedSelect } from './ThemedSelect';
 import {
   CURRENCY_CHEAT_SHEET_DATA,
   CurrencyExchangeItem,
@@ -1048,59 +1049,57 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
           />
         </div>
 
-        <select
-          aria-label="Filter by Expansion"
+        <ThemedSelect
+          ariaLabel="Filter by Expansion"
+          accentColor="amber"
           value={selectedVendorExpansion}
-          onChange={(e) => handleSelectExpansionFilter(e.target.value as 'All' | CollectibleExpansion)}
-          className="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-[#07090E] border border-cyan-950/80 focus:border-cyan-400/70 text-slate-200 outline-none cursor-pointer max-w-full min-w-0"
-        >
-          <option value="All">All Expansions</option>
-          {EXPANSION_FILTER_OPTIONS.map((exp) => (
-            <option key={exp} value={exp}>
-              {exp}
-            </option>
-          ))}
-        </select>
+          onChange={(val) => handleSelectExpansionFilter(val as 'All' | CollectibleExpansion)}
+          triggerClassName="px-2.5 font-semibold"
+          options={[
+            { value: 'All', label: 'All Expansions' },
+            ...EXPANSION_FILTER_OPTIONS.map((exp) => ({ value: exp, label: exp })),
+          ]}
+        />
 
-        <select
-          aria-label="Filter by Currency"
+        <ThemedSelect
+          ariaLabel="Filter by Currency"
+          accentColor="amber"
           value={selectedCurrencyCat}
-          onChange={(e) => setSelectedCurrencyCat(e.target.value)}
-          className="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-[#07090E] border border-cyan-950/80 focus:border-cyan-400/70 text-slate-200 outline-none cursor-pointer max-w-full sm:max-w-[200px] min-w-0"
-        >
-          <option value="all">All Currencies</option>
-          {availableCurrencyCategories.map((cat) => (
-            <option key={cat.id} value={cat.id}>
-              {cat.shortName}
-            </option>
-          ))}
-        </select>
+          onChange={setSelectedCurrencyCat}
+          className="sm:max-w-[200px]"
+          triggerClassName="px-2.5 font-semibold"
+          options={[
+            { value: 'all', label: 'All Currencies' },
+            ...availableCurrencyCategories.map((cat) => ({
+              value: cat.id,
+              label: cat.shortName,
+            })),
+          ]}
+        />
 
-        <select
-          aria-label="Filter by Role"
+        <ThemedSelect
+          ariaLabel="Filter by Role"
+          accentColor="amber"
           value={selectedVendorRole}
-          onChange={(e) => setSelectedVendorRole(e.target.value as CollectibleRoleFilter)}
-          className="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-[#07090E] border border-cyan-950/80 focus:border-cyan-400/70 text-slate-200 outline-none cursor-pointer max-w-full min-w-0"
-        >
-          {ROLE_FILTER_OPTIONS.map((roleOpt) => (
-            <option key={roleOpt} value={roleOpt}>
-              {roleOpt}
-            </option>
-          ))}
-        </select>
+          onChange={(val) => setSelectedVendorRole(val as CollectibleRoleFilter)}
+          triggerClassName="px-2.5 font-semibold"
+          options={ROLE_FILTER_OPTIONS.map((roleOpt) => ({
+            value: roleOpt,
+            label: roleOpt,
+          }))}
+        />
 
-        <select
-          aria-label="Filter by Type"
+        <ThemedSelect
+          ariaLabel="Filter by Type"
+          accentColor="amber"
           value={selectedVendorCategory}
-          onChange={(e) => setSelectedVendorCategory(e.target.value as 'All' | CollectibleCategory)}
-          className="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-[#07090E] border border-cyan-950/80 focus:border-cyan-400/70 text-slate-200 outline-none cursor-pointer max-w-full min-w-0"
-        >
-          {COLLECTIBLE_CATEGORY_FILTERS.map((catFilter) => (
-            <option key={catFilter} value={catFilter}>
-              {catFilter === 'All' ? 'All Types' : catFilter}
-            </option>
-          ))}
-        </select>
+          onChange={(val) => setSelectedVendorCategory(val as 'All' | CollectibleCategory)}
+          triggerClassName="px-2.5 font-semibold"
+          options={COLLECTIBLE_CATEGORY_FILTERS.map((catFilter) => ({
+            value: catFilter,
+            label: catFilter === 'All' ? 'All Types' : catFilter,
+          }))}
+        />
 
         <button
           type="button"

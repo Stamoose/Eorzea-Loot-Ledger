@@ -10,6 +10,7 @@ import {
   Calendar,
   Tag,
   ShieldCheck,
+  FileText,
 } from 'lucide-react';
 import {
   AppReleaseInfo,
@@ -315,24 +316,38 @@ export function UpdateNotificationModal({
                 <p className="text-xs text-slate-400 max-w-sm mx-auto">
                   {releaseInfo?.statusMessage
                     ? 'No release artifacts have been published on GitHub yet for Stamoose/Eorzea-Loot-Ledger.'
-                    : 'Click below to check GitHub Releases for newer desktop builds and patch notes.'}
+                    : 'Click below to check GitHub Releases for newer desktop builds, or view the latest patch notes on GitHub.'}
                 </p>
               </div>
 
-              <div className="pt-2 flex flex-col items-center gap-2">
-                <button
-                  id="update-modal-manual-recheck"
-                  onClick={onManualCheck}
-                  disabled={isButtonDisabled}
-                  className="inline-flex items-center justify-center gap-2 py-2 px-4 rounded-xl border border-slate-700 bg-slate-800/70 hover:bg-slate-700 disabled:hover:bg-slate-800/70 text-xs font-medium text-slate-300 transition disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 text-cyan-400 ${isChecking ? 'animate-spin' : ''}`} />
-                  {isChecking
-                    ? 'Checking GitHub Releases...'
-                    : cooldownSeconds > 0
-                    ? `Check for Updates Now (${cooldownSeconds}s)`
-                    : 'Check for Updates Now'}
-                </button>
+              <div className="pt-2 flex flex-col items-center gap-2.5">
+                <div className="flex flex-wrap items-center justify-center gap-2.5">
+                  <button
+                    id="update-modal-manual-recheck"
+                    onClick={onManualCheck}
+                    disabled={isButtonDisabled}
+                    className="inline-flex items-center justify-center gap-2 py-2 px-4 rounded-xl border border-slate-700 bg-slate-800/70 hover:bg-slate-700 disabled:hover:bg-slate-800/70 text-xs font-medium text-slate-200 transition disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 text-cyan-400 ${isChecking ? 'animate-spin' : ''}`} />
+                    {isChecking
+                      ? 'Checking GitHub Releases...'
+                      : cooldownSeconds > 0
+                      ? `Check for Updates Now (${cooldownSeconds}s)`
+                      : 'Check for Updates Now'}
+                  </button>
+
+                  <a
+                    id="update-modal-view-patch-notes"
+                    href={githubReleasesUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center justify-center gap-1.5 py-2 px-3.5 rounded-xl border border-cyan-500/30 bg-cyan-950/30 hover:bg-cyan-900/40 hover:border-cyan-400/50 text-xs font-medium text-cyan-200 hover:text-cyan-100 transition"
+                  >
+                    <FileText className="w-3.5 h-3.5 text-cyan-400" />
+                    View Patch Notes
+                    <ExternalLink className="w-3 h-3 opacity-80" />
+                  </a>
+                </div>
                 <p
                   id="update-modal-last-checked"
                   className="text-[11px] text-slate-400"
@@ -344,7 +359,19 @@ export function UpdateNotificationModal({
           )}
 
           <div className="border-t border-slate-800/80 pt-3 flex items-center justify-between text-[11px] text-slate-400">
-            <span>Repository: Stamoose/Eorzea-Loot-Ledger</span>
+            <span className="inline-flex items-center gap-1.5">
+              <span>Repository:</span>
+              <a
+                id="update-modal-repo-link"
+                href="https://github.com/Stamoose/Eorzea-Loot-Ledger"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-cyan-400/90 hover:text-amber-300 underline decoration-cyan-500/35 hover:decoration-amber-400/70 underline-offset-2 transition-colors"
+              >
+                Stamoose/Eorzea-Loot-Ledger
+                <ExternalLink className="w-3 h-3" />
+              </a>
+            </span>
             <button
               onClick={onClose}
               className="text-slate-400 hover:text-slate-200 transition cursor-pointer"

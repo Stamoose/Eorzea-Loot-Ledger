@@ -1,8 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   X,
   Sparkles,
-  ExternalLink,
   Coins,
   MapPin,
   Hammer,
@@ -15,32 +14,59 @@ import {
   Clock,
   Shield,
   Layers,
+  Globe,
 } from 'lucide-react';
 import { CraftingUtility, FFXIVItem, InventorySlot, StorageLocation, VerdictType } from '../types/ffxiv';
 import { FFXIVItemIcon } from './FFXIVItemIcon';
 import { checkItemSafeToDiscard } from '../utils/relicProgressManager';
-import { classifyFFXIVItem, isExplicitlyNonUniqueItem, isVendorUnsellableItem, shouldShowItemLevel } from '../utils/itemClassificationHelper';
+import { classifyFFXIVItem, getNpcSellPrice, getQuestUnlockInfo, isExplicitlyNonUniqueItem, isVendorUnsellableItem, shouldShowItemLevel } from '../utils/itemClassificationHelper';
 import { apiFetch } from '../services/apiConfig';
+import { getItemLocations, getLocationBadgeStyle } from '../utils/locationHelper';
 import {
+  cacheItemTradability,
+  enrichItemSynchronously,
+  fetchItemNpcSellPrice,
+  fetchItemRecipesCached,
+  fetchItemTradabilityAndMetadata,
   getCachedItemIconAndIdByName,
+  getCachedItemMetadata,
+  getCachedItemRecipes,
+  getCachedItemTradability,
   isGenericPlaceholderIcon,
   resolveItemIconAndIdByName,
 } from '../services/ffxivApiService';
+import {
+  MarketPriceScope,
+  UNIVERSALIS_NA_REGION,
+  inferDataCenterForWorld,
+  computeOutlierFilteredSaleAverage,
+  fetchUniversalisMarketDetail,
+  getCachedUniversalisMarketDetail,
+  getCachedUniversalisPrice,
+  getEffectiveMarketPriceInfo,
+  resolveValidWorldName,
+} from '../services/universalisService';
 import { ItemUsageIndicator, isValidMeldableMateria } from './ItemUsageIndicator';
 import {
   getMateriaStatProfile,
   getGearStatProfile,
   getConsumableBuffProfile,
 } from '../utils/ffxivStatCalculator';
+import { isSoulCrystalItem } from '../utils/actualGearStats';
 import { getSynthesizedCraftingSources } from './ItemHoverTooltip';
+
+type InspectorMarketScope = 'home' | 'dc' | 'all_na';
 
 interface ItemUtilityModalProps {
   isOpen: boolean;
   onClose: () => void;
   item: FFXIVItem | null;
   inventorySlot?: InventorySlot | null;
+  inventory?: InventorySlot[];
   onUpdateInventorySlot?: (updatedSlot: InventorySlot) => void;
   currentWorld: string;
+  currentDataCenter?: string;
+  marketScope?: MarketPriceScope;
   isDarkMode: boolean;
 }
 
@@ -86,280 +112,1161 @@ function formatShortExpansion(expansion?: string): string {
   }
 }
 
+function formatRelativeSaleTime(timestamp?: number): string {
+  if (!timestamp || !Number.isFinite(timestamp) || timestamp <= 0) return '—';
+  const tsMs = timestamp > 1e12 ? timestamp : timestamp * 1000;
+  const diffSec = Math.max(0, Math.floor((Date.now() - tsMs) / 1000));
+  if (diffSec < 60) return diffSec < 10 ? 'just now' : `${diffSec}s ago`;
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHours = Math.floor(diffMin / 60);
+  if (diffHours < 24) return `${diffHours}h ago`;
+  const diffDays = Math.floor(diffHours / 24);
+  if (diffDays < 30) return `${diffDays}d ago`;
+  const diffMonths = Math.floor(diffDays / 30);
+  return `${diffMonths}mo ago`;
+}
+
+function formatCompactGil(value: number): string {
+  if (!Number.isFinite(value) || value <= 0) return '0';
+  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
+  if (value >= 10_000) return `${Math.round(value / 1_000)}k`;
+  if (value >= 1_000) return `${(value / 1_000).toFixed(1).replace(/\.0$/, '')}k`;
+  return Math.round(value).toLocaleString();
+}
+
+interface InitialItemModalSnapshot {
+  effectiveItem: FFXIVItem | null;
+  isUnlockItem: boolean;
+  initialTradability: boolean | null;
+  needsMetadataLookup: boolean;
+  initialRecipes: CraftingUtility[] | null;
+  initialMarketData: any | null;
+  needsInitialMarketFetch: boolean;
+}
+
+function computeInitialItemModalState(
+  item: FFXIVItem | null,
+  inventorySlot: InventorySlot | null | undefined,
+  activeMarketTarget: string,
+  isDarkMode: boolean
+): InitialItemModalSnapshot {
+  if (!item) {
+    return {
+      effectiveItem: null,
+      isUnlockItem: false,
+      initialTradability: null,
+      needsMetadataLookup: false,
+      initialRecipes: [],
+      initialMarketData: null,
+      needsInitialMarketFetch: false,
+    };
+  }
+
+  const isOwnedSlot = Boolean(
+    inventorySlot && (inventorySlot.quantity > 0 || inventorySlot.location === 'equipped')
+  );
+  const isUnlockItem =
+    !isOwnedSlot &&
+    Boolean(
+      getQuestUnlockInfo(item.name, {
+        uiCategory: item.uiCategory,
+        description: item.description,
+        id: item.id,
+      })
+    );
+  if (isUnlockItem) {
+    return {
+      effectiveItem: item,
+      isUnlockItem: true,
+      initialTradability: false,
+      needsMetadataLookup: false,
+      initialRecipes: [],
+      initialMarketData: null,
+      needsInitialMarketFetch: false,
+    };
+  }
+
+  const effectiveItem = enrichItemSynchronously(item, Boolean(inventorySlot?.isHQ));
+
+  const initialCls = classifyFFXIVItem(
+    effectiveItem.name,
+    effectiveItem.uiCategory || effectiveItem.category,
+    effectiveItem.itemLevel,
+    effectiveItem.equipLevel,
+    effectiveItem.utility?.marketBoard?.isTradable,
+    inventorySlot?.isHQ || false,
+    isDarkMode,
+    effectiveItem.utility?.patchVersion,
+    effectiveItem.description
+  );
+  const cachedMb =
+    effectiveItem.id > 0
+      ? getCachedUniversalisPrice(effectiveItem.id, activeMarketTarget) ||
+        getCachedUniversalisPrice(effectiveItem.id, UNIVERSALIS_NA_REGION)
+      : null;
+  const initialMarketData =
+    effectiveItem.id > 0
+      ? getCachedUniversalisMarketDetail(effectiveItem.id, activeMarketTarget)
+      : null;
+  const cachedDbTradable = getCachedItemTradability(effectiveItem.id, effectiveItem.name);
+
+  let initialTradability: boolean | null = null;
+  if (
+    initialCls.isUntradable ||
+    effectiveItem.utility?.isUntradable === true ||
+    effectiveItem.utility?.marketBoard?.isTradable === false ||
+    cachedMb?.isTradable === false ||
+    cachedDbTradable === false ||
+    initialMarketData?.unavailableReason === 'not_on_market' ||
+    initialMarketData?.isTradable === false
+  ) {
+    initialTradability = false;
+  } else if (
+    effectiveItem.utility?.marketBoard?.isLiveUniversalis === true ||
+    cachedMb?.isTradable === true ||
+    cachedDbTradable === true ||
+    Boolean(initialMarketData && !initialMarketData.error)
+  ) {
+    initialTradability = true;
+  }
+
+  const needsNameLookup = Boolean(
+    effectiveItem.id && effectiveItem.id > 0 && (!effectiveItem.name || effectiveItem.name.startsWith('Item #'))
+  );
+  const needsIconOrIdLookup = Boolean(
+    (!effectiveItem.id ||
+      effectiveItem.id <= 0 ||
+      !effectiveItem.icon ||
+      isGenericPlaceholderIcon(effectiveItem.icon)) &&
+      effectiveItem.name &&
+      !effectiveItem.name.startsWith('Item #')
+  );
+  const needsTradabilityLookup = Boolean(
+    effectiveItem.id && effectiveItem.id > 0 && cachedDbTradable === null && initialTradability === null
+  );
+  const needsStatsFetch = Boolean(
+    effectiveItem.id > 0 &&
+      !effectiveItem.actualStats &&
+      !getCachedItemMetadata(effectiveItem.id)?.actualStats &&
+      (initialCls.authenticCategory === 'Gear & Glamour' ||
+        isSoulCrystalItem(effectiveItem, inventorySlot?.armorySlot))
+  );
+
+  const initialRecipes =
+    effectiveItem.id > 0 ? getCachedItemRecipes(effectiveItem.id) : [];
+  const needsInitialMarketFetch = Boolean(
+    effectiveItem.id > 0 && initialTradability !== false && !initialMarketData
+  );
+
+  return {
+    effectiveItem,
+    isUnlockItem: false,
+    initialTradability,
+    needsMetadataLookup:
+      needsNameLookup || needsIconOrIdLookup || needsTradabilityLookup || needsStatsFetch,
+    initialRecipes,
+    initialMarketData,
+    needsInitialMarketFetch,
+  };
+}
+
+function mergeResolvedItemMeta(
+  baseItem: FFXIVItem,
+  meta: { isUntradable: boolean; vendorSellPrice?: number; resolvedItem?: Partial<FFXIVItem> }
+): FFXIVItem {
+  const partial = meta.resolvedItem || {};
+  const resolvedVendor = Number(meta.vendorSellPrice ?? 0) || 0;
+  const prevVendor = getNpcSellPrice(baseItem);
+  const bestVendor = Math.max(prevVendor, resolvedVendor);
+  const nextUntradable = Boolean(meta.isUntradable || baseItem.utility?.isUntradable);
+
+  return {
+    ...baseItem,
+    ...(partial.name && !partial.name.startsWith('Item #') ? { name: partial.name } : {}),
+    ...(partial.icon &&
+    !isGenericPlaceholderIcon(partial.icon) &&
+    isGenericPlaceholderIcon(baseItem.icon)
+      ? { icon: partial.icon }
+      : {}),
+    ...(typeof partial.itemLevel === 'number' &&
+    partial.itemLevel > 0 &&
+    (!baseItem.itemLevel || baseItem.itemLevel <= 1)
+      ? { itemLevel: partial.itemLevel }
+      : {}),
+    ...(typeof partial.equipLevel === 'number' &&
+    partial.equipLevel > 0 &&
+    !baseItem.equipLevel
+      ? { equipLevel: partial.equipLevel }
+      : {}),
+    ...(partial.uiCategory && !baseItem.uiCategory ? { uiCategory: partial.uiCategory } : {}),
+    ...(partial.classJobCategory && !baseItem.classJobCategory
+      ? { classJobCategory: partial.classJobCategory }
+      : {}),
+    ...(partial.actualStats ? { actualStats: partial.actualStats } : {}),
+    ...(partial.description &&
+    (!baseItem.description ||
+      baseItem.description.startsWith('Tracked in-game item') ||
+      baseItem.description.includes('Obtained as a quest reward or unlock'))
+      ? { description: partial.description }
+      : {}),
+    utility: {
+      ...baseItem.utility,
+      ...(partial.utility || {}),
+      isUntradable: nextUntradable,
+      marketBoard: {
+        ...baseItem.utility?.marketBoard,
+        ...(partial.utility?.marketBoard || {}),
+        isTradable: !nextUntradable,
+        marketEstimateGil: nextUntradable
+          ? 0
+          : baseItem.utility?.marketBoard?.marketEstimateGil || 0,
+        vendorSellPrice:
+          bestVendor > 0
+            ? bestVendor
+            : baseItem.utility?.marketBoard?.vendorSellPrice || 0,
+      },
+    },
+  };
+}
+
 export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
   isOpen,
   onClose,
   item,
   inventorySlot,
+  inventory = [],
   onUpdateInventorySlot,
   currentWorld,
+  currentDataCenter,
+  marketScope = 'all_na',
   isDarkMode,
 }) => {
+  const homeWorld = (currentWorld || '').trim() || 'Excalibur';
+  const homeDataCenter =
+    (currentDataCenter || '').trim() || inferDataCenterForWorld(homeWorld) || 'Primal';
+  const defaultScope: InspectorMarketScope = marketScope === 'home' ? 'home' : 'all_na';
+  const initialMarketTarget = defaultScope === 'home' ? homeWorld : UNIVERSALIS_NA_REGION;
+
+  const itemIdentityKey = item
+    ? `${inventorySlot?.id || ''}:${item.id || ''}:${item.name}`
+    : '';
+
   const [activeTab, setActiveTab] = useState<'utility' | 'quests' | 'crafting' | 'tradeins' | 'market'>('utility');
-  
-  // Real-time resolved item state (e.g. replaces placeholder Item #14436 with real FFXIV name)
-  const [displayItem, setDisplayItem] = useState<FFXIVItem | null>(item);
+  const [modalMarketScope, setModalMarketScope] = useState<InspectorMarketScope>(defaultScope);
+  const [marketFeedTab, setMarketFeedTab] = useState<'listings' | 'history'>('listings');
+  const [hoveredSaleIdx, setHoveredSaleIdx] = useState<number | null>(null);
 
-  // Local state for slot metadata display
-  const [quantity, setQuantity] = useState<number>(inventorySlot?.quantity || 1);
-  const [isHQ, setIsHQ] = useState<boolean>(inventorySlot?.isHQ || false);
-  const [location, setLocation] = useState<StorageLocation>(inventorySlot?.location || 'inventory_1');
-
-  // Market board live data state
-  const [marketData, setMarketData] = useState<any>(null);
-  const [isMarketLoading, setIsMarketLoading] = useState(false);
-
-  // Real XIVAPI Recipe state (never populated with synthetic/placeholder recipes)
-  const [liveRecipes, setLiveRecipes] = useState<CraftingUtility[] | null>(null);
-
-  useEffect(() => {
-    if (!item) {
-      setDisplayItem(null);
-      return;
-    }
-    const needsIconOrId =
-      !item.id || item.id <= 0 || !item.icon || isGenericPlaceholderIcon(item.icon);
-    const cached = needsIconOrId && item.name ? getCachedItemIconAndIdByName(item.name) : null;
-    if (cached) {
-      setDisplayItem({
-        ...item,
-        id: item.id && item.id > 0 ? item.id : cached.itemId || 0,
-        icon: item.icon && !isGenericPlaceholderIcon(item.icon) ? item.icon : cached.iconUrl,
-      });
-    } else {
-      setDisplayItem(item);
-    }
-  }, [item, isOpen]);
-
-  // If item has placeholder name (Item #...) or missing/zero id/icon (generated upgrade options), resolve via API
-  useEffect(() => {
-    let isMounted = true;
-    if (!isOpen || !item) return;
-
-    if (item.id && item.id > 0 && (!item.name || item.name.startsWith('Item #'))) {
-      apiFetch(`/api/item/${item.id}`)
-        .then((res) => {
-          if (!res.ok) throw new Error(`Item resolve failed: ${res.status}`);
-          return res.json();
-        })
-        .then((resolved) => {
-          if (isMounted && resolved && resolved.name && !resolved.name.startsWith('Item #')) {
-            const enriched: FFXIVItem = {
-              ...item,
-              ...resolved,
-              utility: {
-                ...item.utility,
-                ...(resolved.utility || {}),
-                marketBoard: {
-                  ...item.utility?.marketBoard,
-                  ...(resolved.utility?.marketBoard || {}),
-                },
-              },
-            };
-            setDisplayItem(enriched);
-            if (inventorySlot && onUpdateInventorySlot) {
-              onUpdateInventorySlot({
-                ...inventorySlot,
-                item: enriched,
-                lastUpdated: new Date().toISOString(),
-              });
-            }
-          }
-        })
-        .catch((err) => {
-          console.warn('[Item Modal] Failed to live resolve item name:', err);
-        });
-    } else if (
-      (!item.id || item.id <= 0 || !item.icon || isGenericPlaceholderIcon(item.icon)) &&
-      item.name &&
-      !item.name.startsWith('Item #')
-    ) {
-      resolveItemIconAndIdByName(item.name)
-        .then((resolved) => {
-          if (!isMounted || !resolved) return;
-          setDisplayItem((prev) => {
-            const base = prev || item;
-            return {
-              ...base,
-              id: base.id && base.id > 0 ? base.id : resolved.itemId || 0,
-              icon: base.icon && !isGenericPlaceholderIcon(base.icon) ? base.icon : resolved.iconUrl,
-            };
-          });
-        })
-        .catch(() => {
-          // Ignore resolution failure
-        });
-    }
-
-    return () => {
-      isMounted = false;
-    };
-  }, [isOpen, item?.id, item?.name, item?.icon, inventorySlot?.id]);
-
-  useEffect(() => {
+  // Synchronous state reset when `item` identity changes on an already-mounted modal instance
+  const [prevItemIdentity, setPrevItemIdentity] = useState<string>(itemIdentityKey);
+  if (itemIdentityKey !== prevItemIdentity) {
+    setPrevItemIdentity(itemIdentityKey);
     setActiveTab('utility');
-    if (inventorySlot) {
-      setQuantity(inventorySlot.quantity);
-      setIsHQ(inventorySlot.isHQ);
-      setLocation(inventorySlot.location);
-    } else {
-      setQuantity(1);
-      setIsHQ(false);
-      setLocation('inventory_1');
-    }
-  }, [inventorySlot, item]);
+    setModalMarketScope(defaultScope);
+    setMarketFeedTab('listings');
+    setHoveredSaleIdx(null);
+  }
 
-  // Fetch live market data only for tradable items when modal opens
+  // Synchronously compute base item state & all cached local DB cross-references on frame 1
+  const baseSnapshot = useMemo(
+    () => computeInitialItemModalState(item, inventorySlot, initialMarketTarget, isDarkMode),
+    [item, inventorySlot, initialMarketTarget, isDarkMode]
+  );
+
+  // Async resolution overrides keyed by identity/scope so previous items never flash
+  const [metaOverride, setMetaOverride] = useState<{
+    key: string;
+    item: FFXIVItem;
+    tradability: boolean | null;
+    loading: boolean;
+  } | null>(null);
+
+  const [recipesOverride, setRecipesOverride] = useState<{
+    key: string;
+    recipes: CraftingUtility[] | null;
+  } | null>(null);
+
+  const activeMarketTarget =
+    modalMarketScope === 'home'
+      ? homeWorld
+      : modalMarketScope === 'dc'
+      ? homeDataCenter
+      : UNIVERSALIS_NA_REGION;
+  const activeScopeDisplayLabel =
+    modalMarketScope === 'home'
+      ? homeWorld
+      : modalMarketScope === 'dc'
+      ? homeDataCenter
+      : 'All NA';
+
+  const marketScopeKey = `${itemIdentityKey}|${activeMarketTarget}`;
+  const [marketOverride, setMarketOverride] = useState<{
+    key: string;
+    data: any;
+    loading: boolean;
+    tradability: boolean | null;
+    livePricePatch?: {
+      isTradable: boolean;
+      liveUnitPrice: number;
+      lowestListingWorld?: string;
+      resolvedVendor: number;
+    };
+  } | null>(null);
+
+  // Up-to-120ms initial settle gate so live Universalis / metadata fetches pop in populated without layout pop-in
+  const needsInitialSettleWait = useMemo(() => {
+    if (!isOpen || !baseSnapshot.effectiveItem) return false;
+    if (baseSnapshot.isUnlockItem) return false;
+    if (baseSnapshot.needsMetadataLookup) return true;
+    if (baseSnapshot.effectiveItem.id > 0 && baseSnapshot.initialRecipes === null) return true;
+    if (baseSnapshot.needsInitialMarketFetch) return true;
+    return false;
+  }, [isOpen, baseSnapshot]);
+
+  const [settledIdentityKey, setSettledIdentityKey] = useState<string>(() =>
+    needsInitialSettleWait ? '' : itemIdentityKey
+  );
+
+  // Close cleanly on Escape even during the <=120ms settle window
   useEffect(() => {
-    let isMounted = true;
-    const activeItem = displayItem || item;
-    if (!activeItem || !isOpen) {
-      return;
-    }
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
 
-    const activeClassification = classifyFFXIVItem(
-      activeItem.name,
-      activeItem.uiCategory || activeItem.category,
-      activeItem.itemLevel,
-      activeItem.equipLevel,
-      activeItem.utility?.marketBoard?.isTradable,
-      inventorySlot?.isHQ || false,
-      isDarkMode,
-      activeItem.utility?.patchVersion,
-      activeItem.description
-    );
+  const currentItem = useMemo<FFXIVItem | null>(() => {
+    let resolved =
+      metaOverride && metaOverride.key === itemIdentityKey
+        ? metaOverride.item
+        : baseSnapshot.effectiveItem;
+    if (!resolved) return null;
 
     if (
-      activeClassification.isUntradable ||
-      activeItem.utility?.marketBoard?.isTradable === false ||
-      !activeItem.id ||
-      activeItem.id <= 0
+      marketOverride &&
+      marketOverride.key === marketScopeKey &&
+      marketOverride.livePricePatch
     ) {
-      setMarketData(null);
-      setIsMarketLoading(false);
+      const patch = marketOverride.livePricePatch;
+      const prevVendor = getNpcSellPrice(resolved);
+      const bestVendor = Math.max(prevVendor, patch.resolvedVendor);
+      resolved = {
+        ...resolved,
+        utility: {
+          ...resolved.utility,
+          isUntradable: !patch.isTradable,
+          marketBoard: {
+            ...resolved.utility?.marketBoard,
+            isTradable: patch.isTradable,
+            marketEstimateGil: patch.isTradable ? patch.liveUnitPrice : 0,
+            marketWorldName: patch.isTradable ? patch.lowestListingWorld : undefined,
+            vendorSellPrice:
+              bestVendor > 0
+                ? bestVendor
+                : resolved.utility?.marketBoard?.vendorSellPrice || 0,
+            isLiveUniversalis: patch.isTradable && patch.liveUnitPrice > 0,
+          },
+        },
+      };
+    }
+
+    return resolved;
+  }, [metaOverride, itemIdentityKey, baseSnapshot.effectiveItem, marketOverride, marketScopeKey]);
+
+  const resolvedTradability = useMemo<boolean | null>(() => {
+    if (marketOverride && marketOverride.key === marketScopeKey && marketOverride.tradability !== null) {
+      return marketOverride.tradability;
+    }
+    if (metaOverride && metaOverride.key === itemIdentityKey && metaOverride.tradability !== null) {
+      return metaOverride.tradability;
+    }
+    return baseSnapshot.initialTradability;
+  }, [marketOverride, marketScopeKey, metaOverride, itemIdentityKey, baseSnapshot.initialTradability]);
+
+  const isMetadataLoading =
+    metaOverride && metaOverride.key === itemIdentityKey
+      ? metaOverride.loading
+      : baseSnapshot.needsMetadataLookup;
+
+  const liveRecipes = useMemo<CraftingUtility[] | null>(() => {
+    if (recipesOverride && recipesOverride.key === itemIdentityKey) {
+      return recipesOverride.recipes;
+    }
+    return baseSnapshot.initialRecipes;
+  }, [recipesOverride, itemIdentityKey, baseSnapshot.initialRecipes]);
+
+  const cachedDetailForActiveScope = useMemo(
+    () =>
+      currentItem && currentItem.id > 0
+        ? getCachedUniversalisMarketDetail(currentItem.id, activeMarketTarget)
+        : null,
+    [currentItem, activeMarketTarget]
+  );
+
+  const marketData = useMemo(() => {
+    if (marketOverride && marketOverride.key === marketScopeKey) {
+      return marketOverride.data;
+    }
+    if (activeMarketTarget === initialMarketTarget && baseSnapshot.initialMarketData) {
+      return baseSnapshot.initialMarketData;
+    }
+    return cachedDetailForActiveScope;
+  }, [
+    marketOverride,
+    marketScopeKey,
+    activeMarketTarget,
+    initialMarketTarget,
+    baseSnapshot.initialMarketData,
+    cachedDetailForActiveScope,
+  ]);
+
+  const isMarketLoading = Boolean(
+    marketOverride && marketOverride.key === marketScopeKey
+      ? marketOverride.loading
+      : currentItem &&
+          currentItem.id > 0 &&
+          resolvedTradability !== false &&
+          !baseSnapshot.isUnlockItem &&
+          !marketData
+  );
+
+  const quantity = inventorySlot?.quantity || 1;
+  const isHQ = inventorySlot?.isHQ || false;
+  const location: StorageLocation = inventorySlot?.location || 'inventory_1';
+
+  // Resolve missing item metadata/name/icon/stats/vendor price + recipes + initial market data with <=120ms settle gate
+  useEffect(() => {
+    let isMounted = true;
+    const baseItem = baseSnapshot.effectiveItem;
+    if (!isOpen || !baseItem || !itemIdentityKey) {
       return;
     }
 
-    setMarketData(null);
-    setIsMarketLoading(true);
-    apiFetch(`/api/market/price?itemId=${activeItem.id}&world=${encodeURIComponent(currentWorld)}`)
-      .then(async (res) => {
-        const data = await res.json().catch(() => null);
-        if (!res.ok) {
-          throw new Error(data?.error || `Market fetch failed: ${res.status}`);
+    if (baseSnapshot.isUnlockItem) {
+      setSettledIdentityKey(itemIdentityKey);
+      return;
+    }
+
+    const settleTimer = needsInitialSettleWait
+      ? window.setTimeout(() => {
+          if (isMounted) {
+            setSettledIdentityKey(itemIdentityKey);
+          }
+        }, 120)
+      : null;
+
+    if (!needsInitialSettleWait) {
+      setSettledIdentityKey(itemIdentityKey);
+    }
+
+    const resolveAllInitial = async () => {
+      let workingItem = baseItem;
+      let workingTradability = baseSnapshot.initialTradability;
+
+      // Step A: Resolve metadata/ID/name/icon/stats/vendor price if needed
+      const resolveMetaTask = async () => {
+        if (!baseSnapshot.needsMetadataLookup && (!workingItem.id || getNpcSellPrice(workingItem) > 0)) {
+          return;
         }
-        return data;
-      })
-      .then((data) => {
-        if (!isMounted) return;
-        setMarketData(data);
-        if (data && !data.error) {
-          const liveUnitPrice = Math.round(
-            Number(data.minPrice) ||
-              (Array.isArray(data.listings) && data.listings[0]?.pricePerUnit) ||
-              Number(data.currentAveragePrice) ||
-              0
-          );
-          const isRealTradable = data.unavailableReason !== 'not_on_market' && data.isTradable !== false;
-          if (inventorySlot && onUpdateInventorySlot && (liveUnitPrice > 0 || !isRealTradable)) {
-            const nextItem: FFXIVItem = {
-              ...activeItem,
-              utility: {
-                ...activeItem.utility,
-                isUntradable: !isRealTradable,
-                marketBoard: {
-                  ...activeItem.utility?.marketBoard,
-                  isTradable: isRealTradable,
-                  marketEstimateGil: isRealTradable ? liveUnitPrice : 0,
-                  isLiveUniversalis: isRealTradable && liveUnitPrice > 0,
+        try {
+          if (workingItem.id && workingItem.id > 0 && (!workingItem.name || workingItem.name.startsWith('Item #'))) {
+            const res = await apiFetch(`/api/item/${workingItem.id}`);
+            if (!res.ok) throw new Error(`Item resolve failed: ${res.status}`);
+            const resolved = await res.json();
+            if (!isMounted) return;
+            if (resolved && resolved.name && !resolved.name.startsWith('Item #')) {
+              const hasUntradableFlag = typeof resolved.isUntradable === 'boolean';
+              const resolvedUntradable = Boolean(resolved.isUntradable);
+              if (hasUntradableFlag) {
+                cacheItemTradability(workingItem.id, !resolvedUntradable);
+                workingTradability = !resolvedUntradable;
+              }
+              workingItem = {
+                ...workingItem,
+                ...resolved,
+                utility: {
+                  ...workingItem.utility,
+                  ...(resolved.utility || {}),
+                  ...(hasUntradableFlag ? { isUntradable: resolvedUntradable } : {}),
+                  marketBoard: {
+                    ...workingItem.utility?.marketBoard,
+                    ...(resolved.utility?.marketBoard || {}),
+                    ...(hasUntradableFlag ? { isTradable: !resolvedUntradable } : {}),
+                  },
                 },
-              },
-            };
-            setDisplayItem(nextItem);
-            onUpdateInventorySlot({
-              ...inventorySlot,
-              item: nextItem,
+              };
+              if (!hasUntradableFlag) {
+                const meta = await fetchItemTradabilityAndMetadata(workingItem.id, workingItem.name).catch(() => null);
+                if (meta && isMounted) {
+                  workingTradability = !meta.isUntradable;
+                  workingItem = mergeResolvedItemMeta(workingItem, meta);
+                }
+              } else if (getNpcSellPrice(workingItem) === 0) {
+                const priceLow = await fetchItemNpcSellPrice(workingItem.id, workingItem.name).catch(() => 0);
+                if (priceLow > 0 && isMounted) {
+                  workingItem = mergeResolvedItemMeta(workingItem, {
+                    isUntradable: resolvedUntradable,
+                    vendorSellPrice: priceLow,
+                  });
+                }
+              }
+              if (inventorySlot && onUpdateInventorySlot && isMounted) {
+                onUpdateInventorySlot({
+                  ...inventorySlot,
+                  item: workingItem,
+                  lastUpdated: new Date().toISOString(),
+                });
+              }
+            }
+          } else if (
+            (!workingItem.id || workingItem.id <= 0 || !workingItem.icon || isGenericPlaceholderIcon(workingItem.icon)) &&
+            workingItem.name &&
+            !workingItem.name.startsWith('Item #')
+          ) {
+            const resolved = await resolveItemIconAndIdByName(workingItem.name).catch(() => null);
+            if (!isMounted) return;
+            if (resolved && resolved.itemId > 0) {
+              workingItem = {
+                ...workingItem,
+                id: workingItem.id > 0 ? workingItem.id : resolved.itemId,
+                icon:
+                  workingItem.icon && !isGenericPlaceholderIcon(workingItem.icon)
+                    ? workingItem.icon
+                    : resolved.iconUrl,
+              };
+              const meta = await fetchItemTradabilityAndMetadata(workingItem.id, workingItem.name).catch(() => null);
+              if (meta && isMounted) {
+                workingTradability = !meta.isUntradable;
+                workingItem = mergeResolvedItemMeta(workingItem, meta);
+              }
+            }
+          } else if (workingItem.id && workingItem.id > 0) {
+            if (baseSnapshot.needsMetadataLookup) {
+              const meta = await fetchItemTradabilityAndMetadata(workingItem.id, workingItem.name).catch(() => null);
+              if (meta && isMounted) {
+                workingTradability = !meta.isUntradable;
+                workingItem = mergeResolvedItemMeta(workingItem, meta);
+                if (inventorySlot && onUpdateInventorySlot) {
+                  onUpdateInventorySlot({
+                    ...inventorySlot,
+                    item: workingItem,
+                    lastUpdated: new Date().toISOString(),
+                  });
+                }
+              }
+            } else if (getNpcSellPrice(workingItem) === 0) {
+              const priceLow = await fetchItemNpcSellPrice(workingItem.id, workingItem.name).catch(() => 0);
+              if (priceLow > 0 && isMounted) {
+                workingItem = mergeResolvedItemMeta(workingItem, {
+                  isUntradable: workingTradability === false,
+                  vendorSellPrice: priceLow,
+                });
+              }
+            }
+          }
+        } catch (err) {
+          console.warn('[Item Modal] Metadata resolution warning:', err);
+        } finally {
+          if (isMounted) {
+            setMetaOverride({
+              key: itemIdentityKey,
+              item: workingItem,
+              tradability: workingTradability === null ? false : workingTradability,
+              loading: false,
             });
           }
         }
-      })
-      .catch((err) => {
-        console.warn('Market fetch error:', err);
-        if (isMounted) {
-          setMarketData({ error: err?.message || 'Market Board data unavailable' });
+      };
+
+      // Step B: Resolve real XIVAPI recipes (cached/deduplicated)
+      const resolveRecipesTask = async () => {
+        if (!workingItem.id || workingItem.id <= 0) {
+          if (isMounted) {
+            setRecipesOverride({ key: itemIdentityKey, recipes: [] });
+          }
+          return;
         }
-      })
-      .finally(() => {
-        if (isMounted) setIsMarketLoading(false);
-      });
+        if (baseSnapshot.initialRecipes !== null) return;
+        const recipes = await fetchItemRecipesCached(workingItem.id);
+        if (isMounted) {
+          setRecipesOverride({ key: itemIdentityKey, recipes });
+        }
+      };
+
+      await resolveMetaTask();
+      if (!isMounted) return;
+
+      // Re-check recipes if ID was resolved from name lookup
+      const recipesTask =
+        workingItem.id > 0 && getCachedItemRecipes(workingItem.id) === null
+          ? resolveRecipesTask()
+          : Promise.resolve();
+
+      // Step C: Initial Market Board fetch for initialMarketTarget
+      const initialScopeKey = `${itemIdentityKey}|${initialMarketTarget}`;
+      const cls = classifyFFXIVItem(
+        workingItem.name,
+        workingItem.uiCategory || workingItem.category,
+        workingItem.itemLevel,
+        workingItem.equipLevel,
+        workingItem.utility?.marketBoard?.isTradable,
+        Boolean(inventorySlot?.isHQ),
+        isDarkMode,
+        workingItem.utility?.patchVersion,
+        workingItem.description
+      );
+      const isBlockedFromMarket =
+        cls.isUntradable ||
+        workingItem.utility?.isUntradable === true ||
+        workingItem.utility?.marketBoard?.isTradable === false ||
+        workingTradability === false ||
+        getCachedItemTradability(workingItem.id, workingItem.name) === false ||
+        !workingItem.id ||
+        workingItem.id <= 0;
+
+      const marketTask = (async () => {
+        if (isBlockedFromMarket) return;
+        if (getCachedUniversalisMarketDetail(workingItem.id, initialMarketTarget)) return;
+        try {
+          const data = await fetchUniversalisMarketDetail(workingItem.id, initialMarketTarget);
+          if (!isMounted || !data) return;
+          const isHQItem = Boolean(inventorySlot?.isHQ);
+          const listingsArr = Array.isArray(data.listings) ? data.listings : [];
+          const historyArr = Array.isArray(data.recentHistory) ? data.recentHistory : [];
+          const sortedHistory = [...historyArr].sort(
+            (a: any, b: any) => Number(b?.timestamp || 0) - Number(a?.timestamp || 0)
+          );
+          const matchingListing =
+            listingsArr.find(
+              (l: any) => Number(l?.pricePerUnit) > 0 && (isHQItem ? Boolean(l?.hq) : !l?.hq)
+            ) || listingsArr.find((l: any) => Number(l?.pricePerUnit) > 0);
+          const liveUnitPrice = Math.round(
+            Number(matchingListing?.pricePerUnit) ||
+              Number(isHQItem ? data.minPriceHQ || data.minPrice : data.minPriceNQ || data.minPrice) ||
+              Number(data.currentAveragePrice) ||
+              0
+          );
+          const lowestListingWorld =
+            resolveValidWorldName(matchingListing?.worldName) ||
+            resolveValidWorldName(listingsArr[0]?.worldName) ||
+            resolveValidWorldName(sortedHistory[0]?.worldName) ||
+            resolveValidWorldName(data.worldName) ||
+            resolveValidWorldName(initialMarketTarget) ||
+            undefined;
+          const isRealTradable = data.unavailableReason !== 'not_on_market' && data.isTradable !== false;
+          cacheItemTradability(workingItem.id, isRealTradable);
+
+          setMarketOverride({
+            key: initialScopeKey,
+            data,
+            loading: false,
+            tradability: isRealTradable,
+            livePricePatch:
+              liveUnitPrice > 0 || !isRealTradable || Boolean(lowestListingWorld)
+                ? {
+                    isTradable: isRealTradable,
+                    liveUnitPrice,
+                    lowestListingWorld,
+                    resolvedVendor: getNpcSellPrice(workingItem),
+                  }
+                : undefined,
+          });
+        } catch (err: any) {
+          if (isMounted) {
+            setMarketOverride({
+              key: initialScopeKey,
+              data: { error: err?.message || 'Market Board data unavailable' },
+              loading: false,
+              tradability: null,
+            });
+          }
+        }
+      })();
+
+      await Promise.allSettled([recipesTask, marketTask]);
+      if (isMounted) {
+        if (settleTimer !== null) window.clearTimeout(settleTimer);
+        setSettledIdentityKey(itemIdentityKey);
+      }
+    };
+
+    resolveAllInitial();
 
     return () => {
       isMounted = false;
+      if (settleTimer !== null) {
+        window.clearTimeout(settleTimer);
+      }
     };
-  }, [displayItem?.id, item?.id, isOpen, currentWorld, isDarkMode, inventorySlot?.isHQ]);
+  }, [
+    isOpen,
+    itemIdentityKey,
+    initialMarketTarget,
+    needsInitialSettleWait,
+    baseSnapshot,
+    inventorySlot,
+    onUpdateInventorySlot,
+    isDarkMode,
+  ]);
 
-  // Reset activeTab away from Market Board if the selected item is untradable
+  // Fetch Market Board data when user switches scope inside the already-open modal (Home | DC | All NA)
   useEffect(() => {
-    const activeItem = displayItem || item;
-    if (!activeItem) return;
-    const activeCls = classifyFFXIVItem(
-      activeItem.name,
-      activeItem.uiCategory || activeItem.category,
-      activeItem.itemLevel,
-      activeItem.equipLevel,
-      activeItem.utility?.marketBoard?.isTradable,
-      inventorySlot?.isHQ || false,
+    if (!isOpen || !currentItem || activeMarketTarget === initialMarketTarget) return;
+    if (baseSnapshot.isUnlockItem || !currentItem.id || currentItem.id <= 0) return;
+
+    const cached = getCachedUniversalisMarketDetail(currentItem.id, activeMarketTarget);
+    if (cached) return;
+
+    const cls = classifyFFXIVItem(
+      currentItem.name,
+      currentItem.uiCategory || currentItem.category,
+      currentItem.itemLevel,
+      currentItem.equipLevel,
+      currentItem.utility?.marketBoard?.isTradable,
+      Boolean(inventorySlot?.isHQ),
       isDarkMode,
-      activeItem.utility?.patchVersion,
-      activeItem.description
+      currentItem.utility?.patchVersion,
+      currentItem.description
     );
-    const canTrade =
-      !activeCls.isUntradable &&
-      activeItem.utility?.marketBoard?.isTradable !== false &&
-      marketData?.unavailableReason !== 'not_on_market' &&
-      marketData?.isTradable !== false;
-    if (!canTrade && activeTab === 'market') {
-      setActiveTab('utility');
-    }
-  }, [displayItem, item, inventorySlot?.isHQ, isDarkMode, marketData, activeTab]);
-
-  // Fetch real XIVAPI Recipe records (ItemResult or Ingredient[]) for the active item
-  useEffect(() => {
-    let isMounted = true;
-    const activeItem = displayItem || item;
-    if (!isOpen || !activeItem || !activeItem.id || activeItem.id <= 0) {
-      setLiveRecipes(null);
+    if (
+      cls.isUntradable ||
+      currentItem.utility?.isUntradable === true ||
+      currentItem.utility?.marketBoard?.isTradable === false ||
+      resolvedTradability === false ||
+      getCachedItemTradability(currentItem.id, currentItem.name) === false
+    ) {
       return;
     }
 
-    setLiveRecipes(null);
-    apiFetch(`/api/item/${activeItem.id}/recipes`)
-      .then((res) => {
-        if (!res.ok) throw new Error(`Recipe lookup failed: ${res.status}`);
-        return res.json();
-      })
+    let isMounted = true;
+    const reqScopeKey = `${itemIdentityKey}|${activeMarketTarget}`;
+    setMarketOverride({
+      key: reqScopeKey,
+      data: null,
+      loading: true,
+      tradability: null,
+    });
+
+    fetchUniversalisMarketDetail(currentItem.id, activeMarketTarget)
       .then((data) => {
-        if (!isMounted) return;
-        const recipes: CraftingUtility[] = Array.isArray(data?.recipes) ? data.recipes : [];
-        setLiveRecipes(recipes);
-        if (recipes.length === 0 && activeTab === 'crafting') {
-          setActiveTab('utility');
-        }
+        if (!isMounted || !data) return;
+        const isHQItem = Boolean(inventorySlot?.isHQ);
+        const listingsArr = Array.isArray(data.listings) ? data.listings : [];
+        const historyArr = Array.isArray(data.recentHistory) ? data.recentHistory : [];
+        const sortedHistory = [...historyArr].sort(
+          (a: any, b: any) => Number(b?.timestamp || 0) - Number(a?.timestamp || 0)
+        );
+        const matchingListing =
+          listingsArr.find(
+            (l: any) => Number(l?.pricePerUnit) > 0 && (isHQItem ? Boolean(l?.hq) : !l?.hq)
+          ) || listingsArr.find((l: any) => Number(l?.pricePerUnit) > 0);
+        const liveUnitPrice = Math.round(
+          Number(matchingListing?.pricePerUnit) ||
+            Number(isHQItem ? data.minPriceHQ || data.minPrice : data.minPriceNQ || data.minPrice) ||
+            Number(data.currentAveragePrice) ||
+            0
+        );
+        const lowestListingWorld =
+          resolveValidWorldName(matchingListing?.worldName) ||
+          resolveValidWorldName(listingsArr[0]?.worldName) ||
+          resolveValidWorldName(sortedHistory[0]?.worldName) ||
+          resolveValidWorldName(data.worldName) ||
+          resolveValidWorldName(activeMarketTarget) ||
+          undefined;
+        const isRealTradable = data.unavailableReason !== 'not_on_market' && data.isTradable !== false;
+        setMarketOverride({
+          key: reqScopeKey,
+          data,
+          loading: false,
+          tradability: isRealTradable,
+          livePricePatch:
+            liveUnitPrice > 0 || !isRealTradable || Boolean(lowestListingWorld)
+              ? {
+                  isTradable: isRealTradable,
+                  liveUnitPrice,
+                  lowestListingWorld,
+                  resolvedVendor: getNpcSellPrice(currentItem),
+                }
+              : undefined,
+        });
       })
-      .catch(() => {
+      .catch((err) => {
         if (isMounted) {
-          setLiveRecipes([]);
+          setMarketOverride({
+            key: reqScopeKey,
+            data: { error: err?.message || 'Market Board data unavailable' },
+            loading: false,
+            tradability: null,
+          });
         }
       });
 
     return () => {
       isMounted = false;
     };
-  }, [isOpen, displayItem?.id, item?.id]);
+  }, [
+    isOpen,
+    activeMarketTarget,
+    initialMarketTarget,
+    itemIdentityKey,
+    currentItem,
+    baseSnapshot.isUnlockItem,
+    inventorySlot?.isHQ,
+    isDarkMode,
+    resolvedTradability,
+  ]);
 
-  if (!isOpen || (!item && !displayItem)) return null;
+  // Synchronous useMemo derivations for all local DB cross-referencing & display sections
+  const classification = useMemo(() => {
+    if (!currentItem) return null;
+    return classifyFFXIVItem(
+      currentItem.name,
+      currentItem.uiCategory || currentItem.category,
+      currentItem.itemLevel,
+      currentItem.equipLevel,
+      currentItem.utility?.marketBoard?.isTradable,
+      isHQ,
+      isDarkMode,
+      currentItem.utility?.patchVersion,
+      currentItem.description
+    );
+  }, [currentItem, isHQ, isDarkMode]);
 
-  const currentItem = displayItem || item!;
+  const isOwnedInInventory = Boolean(
+    inventorySlot && (inventorySlot.quantity > 0 || inventorySlot.location === 'equipped')
+  );
+
+  const questUnlockInfo = useMemo(() => {
+    if (!currentItem || isOwnedInInventory) return null;
+    return getQuestUnlockInfo(currentItem.name, {
+      uiCategory: currentItem.uiCategory,
+      description: currentItem.description,
+      id: currentItem.id,
+    });
+  }, [currentItem, isOwnedInInventory]);
+
+  const storageLocations = useMemo(() => {
+    if (!currentItem || questUnlockInfo || inventory.length === 0) return [];
+    return getItemLocations(inventory, currentItem.id, currentItem.name);
+  }, [inventory, currentItem, questUnlockInfo]);
+
+  const totalOwnedAcrossStorage = useMemo(
+    () => storageLocations.reduce((sum, loc) => sum + (Number(loc.quantity) || 0), 0),
+    [storageLocations]
+  );
+
+  const safeDiscardResult = useMemo(
+    () => (currentItem ? checkItemSafeToDiscard(currentItem.id) : { isSafe: false, reason: '' }),
+    [currentItem]
+  );
+
+  const isNonUniqueOverride = useMemo(
+    () => (currentItem ? isExplicitlyNonUniqueItem(currentItem.name, currentItem.id) : false),
+    [currentItem]
+  );
+
+  const isUniqueItem = Boolean(
+    currentItem &&
+      classification &&
+      !isNonUniqueOverride &&
+      (classification.isUnique || currentItem.utility?.isUnique)
+  );
+
+  const effectiveStackSize = isUniqueItem
+    ? 1
+    : isNonUniqueOverride
+    ? Math.max(999, currentItem?.stackSize || 999)
+    : currentItem?.stackSize || 1;
+  const effectiveQuantity = isOwnedInInventory
+    ? isUniqueItem
+      ? 1
+      : Math.max(1, quantity || 1)
+    : 1;
+
+  const cachedScopeMb = useMemo(
+    () =>
+      currentItem && currentItem.id > 0
+        ? getCachedUniversalisPrice(currentItem.id, activeMarketTarget) ||
+          getCachedUniversalisPrice(currentItem.id, UNIVERSALIS_NA_REGION)
+        : null,
+    [currentItem, activeMarketTarget]
+  );
+
+  const cachedItemTradable = useMemo(
+    () => (currentItem ? getCachedItemTradability(currentItem.id, currentItem.name) : null),
+    [currentItem]
+  );
+
+  const isExplicitlyUntradable = Boolean(
+    questUnlockInfo ||
+      classification?.isUntradable ||
+      currentItem?.utility?.isUntradable === true ||
+      currentItem?.utility?.marketBoard?.isTradable === false ||
+      marketData?.unavailableReason === 'not_on_market' ||
+      marketData?.isTradable === false ||
+      cachedScopeMb?.isTradable === false ||
+      cachedItemTradable === false ||
+      resolvedTradability === false
+  );
+
+  const isMarketTradable = Boolean(
+    currentItem &&
+      !isExplicitlyUntradable &&
+      (resolvedTradability === true ||
+        cachedItemTradable === true ||
+        cachedScopeMb?.isTradable === true ||
+        Boolean(currentItem.utility?.marketBoard?.isLiveUniversalis) ||
+        Boolean(
+          marketData &&
+            !marketData.error &&
+            marketData.unavailableReason !== 'not_on_market' &&
+            marketData.isTradable !== false
+        ))
+  );
+
+  const isTradabilityPending =
+    !questUnlockInfo &&
+    !isExplicitlyUntradable &&
+    !isMarketTradable &&
+    (isMetadataLoading || isMarketLoading);
+
+  const isSoulCrystal = Boolean(
+    currentItem &&
+      classification &&
+      (isSoulCrystalItem(currentItem, inventorySlot?.armorySlot) ||
+        classification.sourceBadge === 'Soul Crystal')
+  );
+  const isCofferItem = Boolean(currentItem && /\bcoffer\b/i.test(currentItem.name || ''));
+
+  const materiaProfile = useMemo(
+    () => (currentItem ? getMateriaStatProfile(currentItem.name) : null),
+    [currentItem]
+  );
+
+  const gearProfile = useMemo(() => {
+    if (!currentItem || !classification) return null;
+    if (classification.authenticCategory !== 'Gear & Glamour' && !isSoulCrystal) return null;
+    const classifiedItem =
+      currentItem.category !== classification.authenticCategory
+        ? { ...currentItem, category: classification.authenticCategory }
+        : currentItem;
+    return getGearStatProfile(classifiedItem, isHQ, inventorySlot?.armorySlot);
+  }, [currentItem, classification, isSoulCrystal, isHQ, inventorySlot?.armorySlot]);
+
+  const consumableProfile = useMemo(() => {
+    if (!currentItem || !classification || materiaProfile || gearProfile) return null;
+    const classifiedItem =
+      currentItem.category !== classification.authenticCategory
+        ? { ...currentItem, category: classification.authenticCategory }
+        : currentItem;
+    return getConsumableBuffProfile(classifiedItem, isHQ);
+  }, [currentItem, classification, materiaProfile, gearProfile, isHQ]);
+
+  const synthesizedCrafting = useMemo(() => {
+    if (!currentItem || !classification) return null;
+    return getSynthesizedCraftingSources(
+      inventorySlot || {
+        id: `modal-${currentItem.id}`,
+        itemId: currentItem.id,
+        item: currentItem,
+        quantity,
+        isHQ,
+        location,
+        lastUpdated: '',
+      },
+      classification
+    );
+  }, [currentItem, classification, inventorySlot, quantity, isHQ, location]);
+
+  const effectiveRecipes = useMemo<CraftingUtility[]>(() => {
+    if (liveRecipes !== null && liveRecipes.length > 0) return liveRecipes;
+    if (currentItem?.utility?.crafting && currentItem.utility.crafting.length > 0) {
+      return currentItem.utility.crafting;
+    }
+    return liveRecipes || [];
+  }, [liveRecipes, currentItem]);
+
+  const effectiveVendorSellPrice = useMemo(() => {
+    if (!currentItem || !classification) return 0;
+    const isNpcUnsellable = isVendorUnsellableItem(
+      currentItem.name,
+      classification.authenticCategory,
+      classification.sourceCategory,
+      classification.sourceBadge,
+      isExplicitlyUntradable,
+      currentItem.description
+    );
+    return isNpcUnsellable ? 0 : getNpcSellPrice(currentItem);
+  }, [currentItem, classification, isExplicitlyUntradable]);
+
+  const estimatedGcSeals = useMemo(() => {
+    if (!currentItem || !classification || isSoulCrystal || isCofferItem) return 0;
+    return (
+      currentItem.utility?.grandCompany?.sealValue ||
+      (classification.authenticCategory === 'Gear & Glamour' &&
+      currentItem.itemLevel >= 50 &&
+      !classification.relicInfo
+        ? Math.round(280 + currentItem.itemLevel * 2.85)
+        : 0)
+    );
+  }, [currentItem, classification, isSoulCrystal, isCofferItem]);
+
+  const cachedUnitMarketGil = useMemo(() => {
+    if (!isMarketTradable || !currentItem) return 0;
+    if (marketData?.minPrice > 0) return Number(marketData.minPrice);
+    if (
+      currentItem.utility?.marketBoard?.isLiveUniversalis &&
+      (currentItem.utility?.marketBoard?.marketEstimateGil || 0) > 0
+    ) {
+      return currentItem.utility.marketBoard.marketEstimateGil || 0;
+    }
+    if (cachedScopeMb) {
+      return getEffectiveMarketPriceInfo(cachedScopeMb, isHQ, homeWorld).price;
+    }
+    return 0;
+  }, [isMarketTradable, currentItem, marketData, cachedScopeMb, isHQ, homeWorld]);
+
+  const marketChartData = useMemo(() => {
+    const listings: any[] = Array.isArray(marketData?.listings) ? marketData.listings : [];
+    const rawHistory: any[] = Array.isArray(marketData?.recentHistory) ? marketData.recentHistory : [];
+    const fifteenDaysAgoSec = Math.floor(Date.now() / 1000) - 15 * 24 * 60 * 60;
+    const validHistoryDesc = rawHistory
+      .filter((s: any) => {
+        if (
+          !s ||
+          typeof s.pricePerUnit !== 'number' ||
+          s.pricePerUnit <= 0 ||
+          typeof s.timestamp !== 'number' ||
+          s.timestamp <= 0
+        ) {
+          return false;
+        }
+        const tsSec = s.timestamp > 1e12 ? Math.floor(s.timestamp / 1000) : s.timestamp;
+        return tsSec >= fifteenDaysAgoSec;
+      })
+      .sort((a: any, b: any) => Number(b.timestamp) - Number(a.timestamp));
+    const chartSales = [...validHistoryDesc].reverse();
+    const recentSalesTable = validHistoryDesc.slice(0, 25);
+
+    const minPrice = Number(marketData?.minPrice) || (listings[0]?.pricePerUnit ?? 0);
+    const rawFallbackAvg =
+      Number(marketData?.averagePrice) || Number(marketData?.currentAveragePrice) || 0;
+    const {
+      averagePrice: recentAvgPrice,
+      excludedOutliers,
+    } = computeOutlierFilteredSaleAverage(chartSales, rawFallbackAvg);
+    const histogramEntries =
+      marketData?.stackSizeHistogram && typeof marketData.stackSizeHistogram === 'object'
+        ? Object.entries(marketData.stackSizeHistogram)
+        : null;
+    const histogramUnitsForSale = histogramEntries
+      ? histogramEntries.reduce(
+          (sum, [stackSize, count]) => sum + (Number(stackSize) || 0) * (Number(count) || 0),
+          0
+        )
+      : null;
+    const unitsForSale =
+      histogramUnitsForSale !== null &&
+      (histogramUnitsForSale > 0 || Number(marketData?.unitsForSale ?? 0) === 0)
+        ? histogramUnitsForSale
+        : typeof marketData?.unitsForSale === 'number'
+        ? marketData.unitsForSale
+        : listings.reduce((sum, l) => sum + (Number(l.quantity) || 0), 0);
+
+    const svgW = 560;
+    const svgH = 128;
+    const padLeft = 50;
+    const padRight = 14;
+    const padTop = 14;
+    const padBottom = 18;
+    const plotW = svgW - padLeft - padRight;
+    const plotH = svgH - padTop - padBottom;
+
+    const salePrices = chartSales.map((s: any) => Number(s.pricePerUnit));
+    const rawMinSale = salePrices.length > 0 ? Math.min(...salePrices) : 0;
+    const rawMaxSale = salePrices.length > 0 ? Math.max(...salePrices) : 0;
+    const spread = rawMaxSale - rawMinSale;
+    const yPad = spread > 0 ? Math.max(1, spread * 0.08) : Math.max(10, rawMaxSale * 0.06);
+    const yMin = Math.max(0, rawMinSale - yPad);
+    const yMax = rawMaxSale + yPad;
+    const yRange = Math.max(1, yMax - yMin);
+
+    const chartPoints = chartSales.map((s: any, idx: number) => {
+      const x =
+        chartSales.length === 1
+          ? padLeft + plotW / 2
+          : padLeft + (idx / (chartSales.length - 1)) * plotW;
+      const y = padTop + plotH - ((Number(s.pricePerUnit) - yMin) / yRange) * plotH;
+      return {
+        sale: s,
+        x,
+        y,
+        xPct: (x / svgW) * 100,
+        yPct: (y / svgH) * 100,
+      };
+    });
+
+    const linePath =
+      chartPoints.length > 1
+        ? chartPoints
+            .map((pt, idx) => `${idx === 0 ? 'M' : 'L'} ${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`)
+            .join(' ')
+        : '';
+    const areaPath =
+      chartPoints.length > 1
+        ? `${linePath} L ${chartPoints[chartPoints.length - 1].x.toFixed(1)} ${(padTop + plotH).toFixed(1)} L ${chartPoints[0].x.toFixed(1)} ${(padTop + plotH).toFixed(1)} Z`
+        : '';
+    const avgLineY =
+      recentAvgPrice > 0
+        ? padTop + plotH - ((recentAvgPrice - yMin) / yRange) * plotH
+        : null;
+
+    return {
+      listings,
+      validHistoryDesc,
+      chartSales,
+      recentSalesTable,
+      minPrice,
+      recentAvgPrice,
+      excludedOutliers,
+      unitsForSale,
+      svgW,
+      svgH,
+      padLeft,
+      padRight,
+      padTop,
+      plotH,
+      rawMinSale,
+      rawMaxSale,
+      chartPoints,
+      linePath,
+      areaPath,
+      avgLineY,
+    };
+  }, [marketData]);
+
+  const effectiveActiveTab = useMemo(() => {
+    if (!currentItem) return 'utility' as const;
+    if (activeTab === 'market' && !isMarketTradable) return 'utility' as const;
+    if (activeTab === 'crafting' && effectiveRecipes.length === 0) return 'utility' as const;
+    if (activeTab === 'quests' && !(currentItem.utility?.quests && currentItem.utility.quests.length > 0)) {
+      return 'utility' as const;
+    }
+    if (activeTab === 'tradeins' && !(currentItem.utility?.tradeIns && currentItem.utility.tradeIns.length > 0)) {
+      return 'utility' as const;
+    }
+    return activeTab;
+  }, [activeTab, currentItem, isMarketTradable, effectiveRecipes.length]);
+
+  const isOverlaySettled = !needsInitialSettleWait || settledIdentityKey === itemIdentityKey;
+
+  if (!isOpen || !currentItem || !classification || !synthesizedCrafting || !isOverlaySettled) {
+    return null;
+  }
 
   const getVerdictStyle = (verdict: VerdictType) => {
     switch (verdict) {
@@ -416,107 +1323,29 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
 
   const verdictStyle = getVerdictStyle(currentItem.utility?.verdict || 'safe_vendor');
 
-  const classification = classifyFFXIVItem(
-    currentItem.name,
-    currentItem.uiCategory || currentItem.category,
-    currentItem.itemLevel,
-    currentItem.equipLevel,
-    currentItem.utility?.marketBoard?.isTradable,
-    isHQ,
-    isDarkMode,
-    currentItem.utility?.patchVersion,
-    currentItem.description
-  );
-
-  const isNonUniqueOverride = isExplicitlyNonUniqueItem(currentItem.name, currentItem.id);
-  const isUniqueItem = isNonUniqueOverride
-    ? false
-    : Boolean(classification.isUnique || currentItem.utility?.isUnique);
-  const effectiveStackSize = isUniqueItem
-    ? 1
-    : isNonUniqueOverride
-    ? Math.max(999, currentItem.stackSize || 999)
-    : (currentItem.stackSize || 1);
-  const effectiveQuantity = isUniqueItem ? 1 : Math.max(1, quantity || 1);
-
-  const isMarketTradable =
-    !classification.isUntradable &&
-    currentItem.utility?.marketBoard?.isTradable !== false &&
-    marketData?.unavailableReason !== 'not_on_market' &&
-    marketData?.isTradable !== false;
-
-  const hasItemLevel = shouldShowItemLevel(
-    currentItem.itemLevel,
-    classification.authenticCategory,
-    currentItem.name,
-    currentItem.equipLevel,
-    currentItem.description
-  );
-
-  const isNpcUnsellable = isVendorUnsellableItem(
-    currentItem.name,
-    classification.authenticCategory,
-    classification.sourceCategory,
-    classification.sourceBadge,
-    !isMarketTradable,
-    currentItem.description
-  );
-  const effectiveVendorSellPrice = isNpcUnsellable
-    ? 0
-    : (currentItem.utility?.marketBoard?.vendorSellPrice || 0);
-
-  const combinedSourceLabel = classification.relicInfo
-    ? `${classification.sourceBadge} · Step ${classification.relicInfo.badgeLabel.replace(/^[A-Za-z]+\s+/, '')}`
-    : classification.sourceBadge;
-
-  const materiaProfile = getMateriaStatProfile(currentItem.name);
-  const classifiedCurrentItem =
-    currentItem.category !== classification.authenticCategory
-      ? { ...currentItem, category: classification.authenticCategory }
-      : currentItem;
-  const gearProfile =
-    classification.authenticCategory === 'Gear & Glamour'
-      ? getGearStatProfile(classifiedCurrentItem, isHQ, inventorySlot?.armorySlot)
-      : null;
-  const consumableProfile =
-    !materiaProfile && !gearProfile ? getConsumableBuffProfile(classifiedCurrentItem, isHQ) : null;
-
-  const synthesizedCrafting = getSynthesizedCraftingSources(
-    inventorySlot || {
-      id: `modal-${currentItem.id}`,
-      itemId: currentItem.id,
-      item: currentItem,
-      quantity,
-      isHQ,
-      location,
-      lastUpdated: '',
-    },
-    classification
-  );
-  const effectiveRecipes: CraftingUtility[] =
-    liveRecipes !== null
-      ? liveRecipes
-      : currentItem.utility.crafting && currentItem.utility.crafting.length > 0
-      ? currentItem.utility.crafting
-      : [];
-
-  // Estimate Grand Company Expert Delivery seal value for Rare/Dungeon/Tomestone/Crafted gear
-  const estimatedGcSeals =
-    currentItem.utility.grandCompany?.sealValue ||
-    (gearProfile && currentItem.itemLevel >= 50 && !classification.relicInfo
-      ? Math.round(280 + currentItem.itemLevel * 2.85)
-      : 0);
+  const hasItemLevel =
+    !questUnlockInfo &&
+    shouldShowItemLevel(
+      currentItem.itemLevel,
+      classification.authenticCategory,
+      currentItem.name,
+      currentItem.equipLevel,
+      currentItem.description
+    );
 
   return (
     <div
       id="item-utility-modal"
       role="dialog"
       aria-modal="true"
-      className="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm animate-fade-in app-no-drag"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm app-no-drag"
       style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
     >
       <div
-        className={`relative w-full max-w-3xl rounded-2xl shadow-2xl border overflow-hidden transition-all duration-300 max-h-[92vh] flex flex-col app-no-drag ${
+        className={`relative w-full max-w-3xl rounded-2xl shadow-2xl border overflow-hidden transition-colors duration-200 max-h-[92vh] flex flex-col app-no-drag ${
           isDarkMode ? 'bg-[#0B101B]/95 border-cyan-950/80 backdrop-blur-2xl text-slate-100 shadow-[0_0_50px_rgba(0,0,0,0.8)]' : 'bg-white border-slate-200 text-slate-900'
         }`}
         style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
@@ -535,7 +1364,7 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
                 itemId={currentItem.id}
                 category={classification.authenticCategory}
                 gearSlot={inventorySlot?.armorySlot}
-                isHQ={isHQ}
+                isHQ={Boolean(isHQ || /\s*\(hq\)\s*$/i.test(currentItem.name || ''))}
                 sizeClassName="w-14 h-14"
               />
               {hasItemLevel && (
@@ -552,7 +1381,22 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
             </div>
 
             <div>
-              {(() => {
+              {questUnlockInfo ? (
+                <div className="flex flex-wrap items-center gap-2 mb-1.5 min-h-[20px]">
+                  <span className={`text-xs font-medium ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                    Quest Unlock • {questUnlockInfo.unlockType}
+                  </span>
+                  <span
+                    className={`text-[10px] font-bold px-1.5 py-0.2 rounded border whitespace-nowrap ${
+                      isDarkMode
+                        ? 'bg-sky-950/80 text-sky-300 border-sky-500/40'
+                        : 'bg-sky-100 text-sky-900 border-sky-300'
+                    }`}
+                  >
+                    Quest Unlock
+                  </span>
+                </div>
+              ) : (() => {
                 const subCategoryLabel =
                   classification.sourceBadge === 'Materia' && !isValidMeldableMateria(currentItem.name)
                     ? 'Crafting Material'
@@ -576,24 +1420,25 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
                   expSegment,
                 ].filter(Boolean);
 
-                const nameLower = (currentItem.name || '').toLowerCase();
                 const descLower = (currentItem.description || '').toLowerCase();
                 const actionLower = (classification.actionLabel || '').toLowerCase();
                 const isCollectable =
                   /\bcollectable\b|\(collectable\)/i.test(currentItem.name || '') ||
                   descLower.includes('collectable') ||
                   actionLower.includes('collectable');
-                const isSoulCrystal = nameLower.includes('soul of the');
                 const isDesynthable =
-                  descLower.includes('desynth') ||
-                  actionLower.includes('desynth') ||
-                  (classification.authenticCategory === 'Gear & Glamour' &&
-                    (currentItem.itemLevel || 0) > 1 &&
-                    !isSoulCrystal &&
-                    classification.sourceCategory !== 'relic');
+                  !isSoulCrystal &&
+                  !isCofferItem &&
+                  currentItem.actualStats?.isDesynthable !== false &&
+                  (currentItem.actualStats?.isDesynthable === true ||
+                    descLower.includes('desynth') ||
+                    actionLower.includes('desynth') ||
+                    (classification.authenticCategory === 'Gear & Glamour' &&
+                      (currentItem.itemLevel || 0) > 1 &&
+                      classification.sourceCategory !== 'relic'));
 
                 return (
-                  <div className="flex flex-wrap items-center gap-2 mb-1.5">
+                  <div className="flex flex-wrap items-center gap-2 mb-1.5 min-h-[20px]">
                     <span className={`text-xs font-medium ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
                       {headerMetaParts.join(' • ')}
                     </span>
@@ -610,7 +1455,7 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
                       </span>
                     )}
 
-                    {!isMarketTradable && (
+                    {isExplicitlyUntradable && (
                       <span
                         className={`text-[10px] font-bold px-1.5 py-0.2 rounded border whitespace-nowrap ${
                           isDarkMode
@@ -649,14 +1494,18 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
                 );
               })()}
 
-              <h2 className="font-display text-xl font-bold tracking-[0.02em] text-slate-100 flex items-center gap-2">
-                <span>{currentItem.name}</span>
-                {isHQ && (
-                  <span className="text-xs px-1.5 py-0.5 rounded font-mono font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40">
-                    HQ
-                  </span>
-                )}
-              </h2>
+              {(() => {
+                const hasTrailingHqSuffix = /\s*\(hq\)\s*$/i.test(currentItem.name || '');
+                const cleanItemTitle =
+                  isHQ || hasTrailingHqSuffix
+                    ? (currentItem.name || '').replace(/\s*\(hq\)\s*$/i, '').trim()
+                    : currentItem.name;
+                return (
+                  <h2 className="font-display text-xl font-bold tracking-[0.02em] text-slate-100">
+                    {cleanItemTitle}
+                  </h2>
+                );
+              })()}
             </div>
           </div>
 
@@ -670,77 +1519,87 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
           </button>
         </div>
 
-        {/* Sub-Navigation Tabs (shown only when secondary detail tabs exist) */}
+        {/* Sub-Navigation Tabs (kept mounted for layout stability while metadata resolves) */}
         {(() => {
-          const hasQuestsTab = Boolean(currentItem.utility.quests && currentItem.utility.quests.length > 0);
-          const hasCraftingTab = Boolean(effectiveRecipes && effectiveRecipes.length > 0);
-          const hasTradeInsTab = Boolean(currentItem.utility.tradeIns && currentItem.utility.tradeIns.length > 0);
-          const hasSecondaryTabs = hasQuestsTab || hasCraftingTab || hasTradeInsTab || isMarketTradable;
-          if (!hasSecondaryTabs) return null;
+          const hasQuestsTab = !questUnlockInfo && Boolean(currentItem.utility.quests && currentItem.utility.quests.length > 0);
+          const hasCraftingTab = !questUnlockInfo && Boolean(effectiveRecipes && effectiveRecipes.length > 0);
+          const hasTradeInsTab = !questUnlockInfo && Boolean(currentItem.utility.tradeIns && currentItem.utility.tradeIns.length > 0);
+          const isResolvingMeta =
+            !questUnlockInfo &&
+            (isMetadataLoading || (liveRecipes === null && currentItem.id > 0));
 
           return (
-            <div className={`flex border-b px-6 overflow-x-auto gap-1.5 ${isDarkMode ? 'border-cyan-950/80 bg-[#07090E]/60' : 'border-slate-100 bg-white'}`}>
-              <button
-                onClick={() => setActiveTab('utility')}
-                className={`px-3 py-2.5 text-xs font-semibold border-b-2 transition-all whitespace-nowrap ${
-                  activeTab === 'utility'
-                    ? isDarkMode ? 'border-cyan-400 text-cyan-300 shadow-[0_2px_10px_rgba(6,182,212,0.3)]' : 'border-amber-600 text-amber-600'
-                    : isDarkMode ? 'border-transparent text-slate-400 hover:text-slate-200' : 'border-transparent text-slate-400 hover:text-slate-700'
-                }`}
-              >
-                ⭐ Utility & Verdict
-              </button>
-
-              {hasQuestsTab && (
+            <div className={`flex items-center justify-between border-b px-6 overflow-x-auto gap-3 shrink-0 ${isDarkMode ? 'border-cyan-950/80 bg-[#07090E]/60' : 'border-slate-100 bg-white'}`}>
+              <div className="flex items-center gap-1.5">
                 <button
-                  onClick={() => setActiveTab('quests')}
+                  onClick={() => setActiveTab('utility')}
                   className={`px-3 py-2.5 text-xs font-semibold border-b-2 transition-all whitespace-nowrap ${
-                    activeTab === 'quests'
+                    effectiveActiveTab === 'utility'
                       ? isDarkMode ? 'border-cyan-400 text-cyan-300 shadow-[0_2px_10px_rgba(6,182,212,0.3)]' : 'border-amber-600 text-amber-600'
                       : isDarkMode ? 'border-transparent text-slate-400 hover:text-slate-200' : 'border-transparent text-slate-400 hover:text-slate-700'
                   }`}
                 >
-                  📜 Quests & Relics ({currentItem.utility.quests!.length})
+                  {questUnlockInfo ? '✨ Quest Unlock' : '⭐ Utility & Verdict'}
                 </button>
-              )}
 
-              {hasCraftingTab && (
-                <button
-                  onClick={() => setActiveTab('crafting')}
-                  className={`px-3 py-2.5 text-xs font-semibold border-b-2 transition-all whitespace-nowrap ${
-                    activeTab === 'crafting'
-                      ? isDarkMode ? 'border-cyan-400 text-cyan-300 shadow-[0_2px_10px_rgba(6,182,212,0.3)]' : 'border-amber-600 text-amber-600'
-                      : isDarkMode ? 'border-transparent text-slate-400 hover:text-slate-200' : 'border-transparent text-slate-400 hover:text-slate-700'
-                  }`}
-                >
-                  🔨 Crafting Recipes ({effectiveRecipes.length})
-                </button>
-              )}
+                {hasQuestsTab && (
+                  <button
+                    onClick={() => setActiveTab('quests')}
+                    className={`px-3 py-2.5 text-xs font-semibold border-b-2 transition-all whitespace-nowrap ${
+                      effectiveActiveTab === 'quests'
+                        ? isDarkMode ? 'border-cyan-400 text-cyan-300 shadow-[0_2px_10px_rgba(6,182,212,0.3)]' : 'border-amber-600 text-amber-600'
+                        : isDarkMode ? 'border-transparent text-slate-400 hover:text-slate-200' : 'border-transparent text-slate-400 hover:text-slate-700'
+                    }`}
+                  >
+                    📜 Quests & Relics ({currentItem.utility.quests!.length})
+                  </button>
+                )}
 
-              {hasTradeInsTab && (
-                <button
-                  onClick={() => setActiveTab('tradeins')}
-                  className={`px-3 py-2.5 text-xs font-semibold border-b-2 transition-all whitespace-nowrap ${
-                    activeTab === 'tradeins'
-                      ? isDarkMode ? 'border-cyan-400 text-cyan-300 shadow-[0_2px_10px_rgba(6,182,212,0.3)]' : 'border-amber-600 text-amber-600'
-                      : isDarkMode ? 'border-transparent text-slate-400 hover:text-slate-200' : 'border-transparent text-slate-400 hover:text-slate-700'
-                  }`}
-                >
-                  🏪 Shops & Trade-ins ({currentItem.utility.tradeIns!.length})
-                </button>
-              )}
+                {hasCraftingTab && (
+                  <button
+                    onClick={() => setActiveTab('crafting')}
+                    className={`px-3 py-2.5 text-xs font-semibold border-b-2 transition-all whitespace-nowrap ${
+                      effectiveActiveTab === 'crafting'
+                        ? isDarkMode ? 'border-cyan-400 text-cyan-300 shadow-[0_2px_10px_rgba(6,182,212,0.3)]' : 'border-amber-600 text-amber-600'
+                        : isDarkMode ? 'border-transparent text-slate-400 hover:text-slate-200' : 'border-transparent text-slate-400 hover:text-slate-700'
+                    }`}
+                  >
+                    🔨 Crafting Recipes ({effectiveRecipes.length})
+                  </button>
+                )}
 
-              {isMarketTradable && (
-                <button
-                  onClick={() => setActiveTab('market')}
-                  className={`px-3 py-2.5 text-xs font-semibold border-b-2 transition-all whitespace-nowrap ${
-                    activeTab === 'market'
-                      ? isDarkMode ? 'border-cyan-400 text-cyan-300 shadow-[0_2px_10px_rgba(6,182,212,0.3)]' : 'border-amber-600 text-amber-600'
-                      : isDarkMode ? 'border-transparent text-slate-400 hover:text-slate-200' : 'border-transparent text-slate-400 hover:text-slate-700'
-                  }`}
-                >
-                  💰 Market Board
-                </button>
+                {hasTradeInsTab && (
+                  <button
+                    onClick={() => setActiveTab('tradeins')}
+                    className={`px-3 py-2.5 text-xs font-semibold border-b-2 transition-all whitespace-nowrap ${
+                      effectiveActiveTab === 'tradeins'
+                        ? isDarkMode ? 'border-cyan-400 text-cyan-300 shadow-[0_2px_10px_rgba(6,182,212,0.3)]' : 'border-amber-600 text-amber-600'
+                        : isDarkMode ? 'border-transparent text-slate-400 hover:text-slate-200' : 'border-transparent text-slate-400 hover:text-slate-700'
+                    }`}
+                  >
+                    🏪 Shops & Trade-ins ({currentItem.utility.tradeIns!.length})
+                  </button>
+                )}
+
+                {isMarketTradable && (
+                  <button
+                    onClick={() => setActiveTab('market')}
+                    className={`px-3 py-2.5 text-xs font-semibold border-b-2 transition-all whitespace-nowrap ${
+                      effectiveActiveTab === 'market'
+                        ? isDarkMode ? 'border-cyan-400 text-cyan-300 shadow-[0_2px_10px_rgba(6,182,212,0.3)]' : 'border-amber-600 text-amber-600'
+                        : isDarkMode ? 'border-transparent text-slate-400 hover:text-slate-200' : 'border-transparent text-slate-400 hover:text-slate-700'
+                    }`}
+                  >
+                    💰 Market Board
+                  </button>
+                )}
+              </div>
+
+              {isResolvingMeta && (
+                <span className={`inline-flex items-center gap-1.5 text-[11px] whitespace-nowrap shrink-0 ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                  <Clock className="w-3 h-3 animate-spin" />
+                  <span>Checking metadata…</span>
+                </span>
               )}
             </div>
           );
@@ -749,11 +1608,64 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
         {/* Modal Content */}
         <div className="p-6 overflow-y-auto space-y-6 flex-1">
           
-          {/* TAB 1: UTILITY & VERDICT */}
-          {activeTab === 'utility' && (
+          {/* TAB 1: UTILITY & VERDICT (or clean Quest Unlock state for non-item unlocks) */}
+          {effectiveActiveTab === 'utility' && questUnlockInfo && (
+            <div className="space-y-4">
+              <div
+                className={`p-5 rounded-xl border space-y-4 ${
+                  isDarkMode
+                    ? 'bg-[#091120] border-sky-500/40 text-slate-100'
+                    : 'bg-sky-50/70 border-sky-200 text-slate-900'
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3 border-sky-500/20">
+                  <div className="flex items-center gap-2">
+                    <Compass className="w-4 h-4 text-sky-400 shrink-0" />
+                    <span className={`text-xs font-bold uppercase tracking-wider ${isDarkMode ? 'text-sky-300' : 'text-sky-800'}`}>
+                      Quest Unlock
+                    </span>
+                  </div>
+                  <span
+                    className={`text-[11px] font-semibold px-2 py-0.5 rounded border ${
+                      isDarkMode
+                        ? 'bg-sky-950/80 text-sky-300 border-sky-500/40'
+                        : 'bg-sky-100 text-sky-800 border-sky-300'
+                    }`}
+                  >
+                    {questUnlockInfo.badgeLabel}
+                  </span>
+                </div>
+
+                <div className="space-y-2">
+                  <p className={`text-sm font-medium leading-relaxed ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
+                    {questUnlockInfo.summary}
+                  </p>
+
+                  {currentItem.utility?.sourceOrigin && (
+                    <p className={`text-xs ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
+                      Granted by: <span className={`font-semibold ${isDarkMode ? 'text-slate-200' : 'text-slate-800'}`}>{currentItem.utility.sourceOrigin.replace(/^Quest Completion:\s*/i, '')}</span>
+                    </p>
+                  )}
+                </div>
+
+                {questUnlockInfo.details.length > 0 && (
+                  <ul className={`space-y-2 pt-3 border-t text-xs leading-relaxed ${isDarkMode ? 'border-cyan-950/80 text-slate-300' : 'border-sky-200 text-slate-700'}`}>
+                    {questUnlockInfo.details.map((detail, idx) => (
+                      <li key={idx} className="flex items-start gap-2">
+                        <Sparkles className="w-3.5 h-3.5 text-sky-400 shrink-0 mt-0.5" />
+                        <span>{detail}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </div>
+          )}
+
+          {effectiveActiveTab === 'utility' && !questUnlockInfo && (
             <div className="space-y-5">
               {/* Relic Milestone Completed Alert (Safe to Discard) */}
-              {checkItemSafeToDiscard(currentItem.id).isSafe && (
+              {safeDiscardResult.isSafe && (
                 <div className={`p-4 rounded-xl border flex items-start gap-3 ${
                   isDarkMode
                     ? 'bg-emerald-950/40 border-emerald-500/50 text-emerald-200'
@@ -768,7 +1680,7 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
                       <h4 className="font-bold text-xs text-emerald-300">Safe to Discard / Desynthesize</h4>
                     </div>
                     <p className="text-xs mt-1 leading-relaxed opacity-90">
-                      {checkItemSafeToDiscard(currentItem.id).reason}
+                      {safeDiscardResult.reason}
                     </p>
                   </div>
                 </div>
@@ -850,7 +1762,14 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
                   style={{ fontVariantNumeric: 'tabular-nums' }}
                 >
                   {/* Header: Slot, Equip Level & Equippable Classes/Jobs */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-2.5 border-slate-200 dark:border-cyan-950/80">
+                  <div className={`flex flex-wrap items-center justify-between gap-2 ${
+                    gearProfile.isSoulCrystal ||
+                    (!gearProfile.hasCombatStats &&
+                      gearProfile.primaryStats.length === 0 &&
+                      gearProfile.secondaryStats.length === 0)
+                      ? ''
+                      : 'border-b pb-2.5 border-slate-200 dark:border-cyan-950/80'
+                  }`}>
                     <div className="flex items-center gap-2">
                       <Shield className="w-4 h-4 text-indigo-400" />
                       <span className={`text-xs font-bold uppercase tracking-wider ${isDarkMode ? 'text-indigo-300' : 'text-indigo-900'}`}>
@@ -863,115 +1782,113 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
                       </span>
                       <span className={isDarkMode ? 'text-slate-500' : 'text-slate-400'}>·</span>
                       <span className={isDarkMode ? 'text-slate-200 font-bold' : 'text-slate-800 font-bold'}>
-                        Lv {gearProfile.equipLevel} (ilvl {gearProfile.itemLevel})
+                        Lv {gearProfile.equipLevel}
+                        {!gearProfile.isSoulCrystal && gearProfile.itemLevel > 1
+                          ? ` (ilvl ${gearProfile.itemLevel})`
+                          : ''}
                       </span>
                     </div>
                   </div>
 
-                  {/* Performance Strip: Weapon Damage / Shield Block / Armor Defense / Accessory Materia Sockets */}
-                  <div className={gearProfile.isAccessory ? 'font-mono' : 'grid grid-cols-2 sm:grid-cols-3 gap-2.5 font-mono'}>
-                    {gearProfile.isWeapon ? (
-                      <>
-                        <div className={`p-2.5 rounded-lg border ${isDarkMode ? 'bg-[#060A12] border-cyan-950/80' : 'bg-white border-slate-200'}`}>
-                          <span className={`text-[10px] font-sans uppercase block ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                            Physical / Magic Damage
-                          </span>
-                          <div className={`text-base font-bold mt-0.5 ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
-                            {gearProfile.physicalDamage}
+                  {/* Performance Strip: Weapon Damage / Shield Block / Armor Defense / Accessory Materia Sockets (hidden for Soul Crystals) */}
+                  {!gearProfile.isSoulCrystal &&
+                    ((gearProfile.isWeapon && (gearProfile.physicalDamage || gearProfile.magicDamage)) ||
+                      (gearProfile.isShield && (gearProfile.blockStrength || gearProfile.defense || gearProfile.magicDefense || gearProfile.materiaSlots > 0)) ||
+                      (gearProfile.isAccessory && gearProfile.materiaSlots > 0) ||
+                      (!gearProfile.isWeapon &&
+                        !gearProfile.isShield &&
+                        !gearProfile.isAccessory &&
+                        ((gearProfile.defense ?? 0) > 0 ||
+                          (gearProfile.magicDefense ?? 0) > 0 ||
+                          gearProfile.materiaSlots > 0))) && (
+                    <div className={gearProfile.isAccessory || (!gearProfile.isWeapon && !gearProfile.isShield && (gearProfile.defense ?? 0) === 0 && (gearProfile.magicDefense ?? 0) === 0) ? 'font-mono' : 'grid grid-cols-2 sm:grid-cols-3 gap-2.5 font-mono'}>
+                      {gearProfile.isWeapon ? (
+                        <>
+                          <div className={`p-2.5 rounded-lg border ${isDarkMode ? 'bg-[#060A12] border-cyan-950/80' : 'bg-white border-slate-200'}`}>
+                            <span className={`text-[10px] font-sans uppercase block ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                              Physical / Magic Damage
+                            </span>
+                            <div className={`text-base font-bold mt-0.5 ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
+                              {gearProfile.physicalDamage ?? gearProfile.magicDamage}
+                            </div>
                           </div>
-                        </div>
-                        <div className={`p-2.5 rounded-lg border ${isDarkMode ? 'bg-[#060A12] border-cyan-950/80' : 'bg-white border-slate-200'}`}>
-                          <span className={`text-[10px] font-sans uppercase block ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                            Auto-Attack
-                          </span>
-                          <div className={`text-base font-bold mt-0.5 ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
-                            {gearProfile.autoAttack}
+                          <div className={`p-2.5 rounded-lg border ${isDarkMode ? 'bg-[#060A12] border-cyan-950/80' : 'bg-white border-slate-200'}`}>
+                            <span className={`text-[10px] font-sans uppercase block ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                              Auto-Attack
+                            </span>
+                            <div className={`text-base font-bold mt-0.5 ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
+                              {gearProfile.autoAttack ?? '—'}
+                            </div>
                           </div>
-                        </div>
-                        <div className={`p-2.5 rounded-lg border ${isDarkMode ? 'bg-[#060A12] border-cyan-950/80' : 'bg-white border-slate-200'}`}>
-                          <span className={`text-[10px] font-sans uppercase block ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                            Weapon Delay
-                          </span>
-                          <div className={`text-base font-bold mt-0.5 ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
-                            {gearProfile.delaySeconds}s
+                          <div className={`p-2.5 rounded-lg border ${isDarkMode ? 'bg-[#060A12] border-cyan-950/80' : 'bg-white border-slate-200'}`}>
+                            <span className={`text-[10px] font-sans uppercase block ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                              Weapon Delay
+                            </span>
+                            <div className={`text-base font-bold mt-0.5 ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
+                              {gearProfile.delaySeconds ? `${gearProfile.delaySeconds}s` : '—'}
+                            </div>
                           </div>
-                        </div>
-                      </>
-                    ) : gearProfile.isShield ? (
-                      <>
-                        <div className={`p-2.5 rounded-lg border ${isDarkMode ? 'bg-[#060A12] border-cyan-950/80' : 'bg-white border-slate-200'}`}>
-                          <span className={`text-[10px] font-sans uppercase block ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                            Block Strength
-                          </span>
-                          <div className={`text-base font-bold mt-0.5 ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
-                            {gearProfile.blockStrength}
+                        </>
+                      ) : gearProfile.isShield ? (
+                        <>
+                          <div className={`p-2.5 rounded-lg border ${isDarkMode ? 'bg-[#060A12] border-cyan-950/80' : 'bg-white border-slate-200'}`}>
+                            <span className={`text-[10px] font-sans uppercase block ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                              Block Strength
+                            </span>
+                            <div className={`text-base font-bold mt-0.5 ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
+                              {gearProfile.blockStrength ?? '—'}
+                            </div>
                           </div>
-                        </div>
-                        <div className={`p-2.5 rounded-lg border ${isDarkMode ? 'bg-[#060A12] border-cyan-950/80' : 'bg-white border-slate-200'}`}>
-                          <span className={`text-[10px] font-sans uppercase block ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                            Block Rate
-                          </span>
-                          <div className={`text-base font-bold mt-0.5 ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
-                            {gearProfile.blockRate}
+                          <div className={`p-2.5 rounded-lg border ${isDarkMode ? 'bg-[#060A12] border-cyan-950/80' : 'bg-white border-slate-200'}`}>
+                            <span className={`text-[10px] font-sans uppercase block ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                              Block Rate
+                            </span>
+                            <div className={`text-base font-bold mt-0.5 ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
+                              {gearProfile.blockRate ?? '—'}
+                            </div>
                           </div>
-                        </div>
-                        <div className={`p-2.5 rounded-lg border ${isDarkMode ? 'bg-[#060A12] border-cyan-950/80' : 'bg-white border-slate-200'}`}>
-                          <span className={`text-[10px] font-sans uppercase block ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                            Def / Magic Def
-                          </span>
-                          <div className={`text-base font-bold mt-0.5 ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
-                            {gearProfile.defense} / {gearProfile.magicDefense}
-                          </div>
-                        </div>
-                      </>
-                    ) : gearProfile.isAccessory ? (
-                      <div className={`px-3 py-2.5 rounded-lg border flex items-center justify-between gap-3 ${isDarkMode ? 'bg-[#060A12] border-cyan-950/80' : 'bg-white border-slate-200'}`}>
-                        <span className={`text-[10px] font-sans uppercase tracking-wider font-semibold ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                          Materia Sockets
-                        </span>
-                        <div className="flex items-center gap-2">
-                          {gearProfile.materiaSlots > 0 ? (
-                            <>
-                              <div className="flex items-center gap-1">
-                                {Array.from({ length: gearProfile.materiaSlots }).map((_, idx) => (
-                                  <span
-                                    key={idx}
-                                    className="w-3 h-3 rounded-full border border-emerald-400 bg-emerald-500/20 inline-block"
-                                  />
-                                ))}
-                              </div>
-                              <span className={`text-xs font-bold ${isDarkMode ? 'text-emerald-300' : 'text-emerald-700'}`}>
-                                {gearProfile.materiaSlots} {gearProfile.canPentameld ? '(Pentameld)' : 'Sockets'}
+                          {(gearProfile.defense ?? 0) > 0 || (gearProfile.magicDefense ?? 0) > 0 ? (
+                            <div className={`p-2.5 rounded-lg border ${isDarkMode ? 'bg-[#060A12] border-cyan-950/80' : 'bg-white border-slate-200'}`}>
+                              <span className={`text-[10px] font-sans uppercase block ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                                Def / Magic Def
                               </span>
-                            </>
+                              <div className={`text-base font-bold mt-0.5 ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
+                                {gearProfile.defense ?? 0} / {gearProfile.magicDefense ?? 0}
+                              </div>
+                            </div>
                           ) : (
-                            <span className="text-xs text-slate-400">0 Sockets</span>
+                            <div className={`p-2.5 rounded-lg border col-span-2 sm:col-span-1 ${isDarkMode ? 'bg-[#060A12] border-cyan-950/80' : 'bg-white border-slate-200'}`}>
+                              <span className={`text-[10px] font-sans uppercase block ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                                Materia Sockets
+                              </span>
+                              <div className="flex items-center gap-1.5 mt-1">
+                                {gearProfile.materiaSlots > 0 ? (
+                                  <>
+                                    <div className="flex items-center gap-1">
+                                      {Array.from({ length: gearProfile.materiaSlots }).map((_, idx) => (
+                                        <span
+                                          key={idx}
+                                          className="w-3 h-3 rounded-full border border-emerald-400 bg-emerald-500/20 inline-block"
+                                        />
+                                      ))}
+                                    </div>
+                                    <span className={`text-xs font-bold ${isDarkMode ? 'text-emerald-300' : 'text-emerald-700'}`}>
+                                      {gearProfile.materiaSlots} {gearProfile.canPentameld ? '(Pentameld)' : 'Sockets'}
+                                    </span>
+                                  </>
+                                ) : (
+                                  <span className="text-xs text-slate-400">0 Sockets</span>
+                                )}
+                              </div>
+                            </div>
                           )}
-                        </div>
-                      </div>
-                    ) : (
-                      <>
-                        <div className={`p-2.5 rounded-lg border ${isDarkMode ? 'bg-[#060A12] border-cyan-950/80' : 'bg-white border-slate-200'}`}>
-                          <span className={`text-[10px] font-sans uppercase block ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                            Defense
-                          </span>
-                          <div className={`text-base font-bold mt-0.5 ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
-                            {gearProfile.defense}
-                          </div>
-                        </div>
-                        <div className={`p-2.5 rounded-lg border ${isDarkMode ? 'bg-[#060A12] border-cyan-950/80' : 'bg-white border-slate-200'}`}>
-                          <span className={`text-[10px] font-sans uppercase block ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                            Magic Defense
-                          </span>
-                          <div className={`text-base font-bold mt-0.5 ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
-                            {gearProfile.magicDefense}
-                          </div>
-                        </div>
-                        <div className={`p-2.5 rounded-lg border col-span-2 sm:col-span-1 ${isDarkMode ? 'bg-[#060A12] border-cyan-950/80' : 'bg-white border-slate-200'}`}>
-                          <span className={`text-[10px] font-sans uppercase block ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                        </>
+                      ) : gearProfile.isAccessory || ((gearProfile.defense ?? 0) === 0 && (gearProfile.magicDefense ?? 0) === 0) ? (
+                        <div className={`px-3 py-2.5 rounded-lg border flex items-center justify-between gap-3 ${isDarkMode ? 'bg-[#060A12] border-cyan-950/80' : 'bg-white border-slate-200'}`}>
+                          <span className={`text-[10px] font-sans uppercase tracking-wider font-semibold ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
                             Materia Sockets
                           </span>
-                          <div className="flex items-center gap-1.5 mt-1">
+                          <div className="flex items-center gap-2">
                             {gearProfile.materiaSlots > 0 ? (
                               <>
                                 <div className="flex items-center gap-1">
@@ -991,12 +1908,56 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
                             )}
                           </div>
                         </div>
-                      </>
-                    )}
-                  </div>
+                      ) : (
+                        <>
+                          <div className={`p-2.5 rounded-lg border ${isDarkMode ? 'bg-[#060A12] border-cyan-950/80' : 'bg-white border-slate-200'}`}>
+                            <span className={`text-[10px] font-sans uppercase block ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                              Defense
+                            </span>
+                            <div className={`text-base font-bold mt-0.5 ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
+                              {gearProfile.defense ?? 0}
+                            </div>
+                          </div>
+                          <div className={`p-2.5 rounded-lg border ${isDarkMode ? 'bg-[#060A12] border-cyan-950/80' : 'bg-white border-slate-200'}`}>
+                            <span className={`text-[10px] font-sans uppercase block ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                              Magic Defense
+                            </span>
+                            <div className={`text-base font-bold mt-0.5 ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
+                              {gearProfile.magicDefense ?? 0}
+                            </div>
+                          </div>
+                          <div className={`p-2.5 rounded-lg border col-span-2 sm:col-span-1 ${isDarkMode ? 'bg-[#060A12] border-cyan-950/80' : 'bg-white border-slate-200'}`}>
+                            <span className={`text-[10px] font-sans uppercase block ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                              Materia Sockets
+                            </span>
+                            <div className="flex items-center gap-1.5 mt-1">
+                              {gearProfile.materiaSlots > 0 ? (
+                                <>
+                                  <div className="flex items-center gap-1">
+                                    {Array.from({ length: gearProfile.materiaSlots }).map((_, idx) => (
+                                      <span
+                                        key={idx}
+                                        className="w-3 h-3 rounded-full border border-emerald-400 bg-emerald-500/20 inline-block"
+                                      />
+                                    ))}
+                                  </div>
+                                  <span className={`text-xs font-bold ${isDarkMode ? 'text-emerald-300' : 'text-emerald-700'}`}>
+                                    {gearProfile.materiaSlots} {gearProfile.canPentameld ? '(Pentameld)' : 'Sockets'}
+                                  </span>
+                                </>
+                              ) : (
+                                <span className="text-xs text-slate-400">0 Sockets</span>
+                              )}
+                            </div>
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  )}
 
-                  {/* Primary & Secondary Attribute Bonuses */}
-                  {(gearProfile.primaryStats.length > 0 || gearProfile.secondaryStats.length > 0) && (
+                  {/* Primary & Secondary Attribute Bonuses (hidden for Soul Crystals) */}
+                  {!gearProfile.isSoulCrystal &&
+                    (gearProfile.primaryStats.length > 0 || gearProfile.secondaryStats.length > 0) && (
                     <div className="pt-1">
                       <span className={`text-[10px] font-bold uppercase tracking-wider block mb-2 ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
                         Equipment Attribute Bonuses
@@ -1126,9 +2087,9 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
                 </div>
               </div>
 
-              {/* 3. COMPACT 3-COLUMN SUMMARY STRIP: CURRENT STOCK · MARKET VALUE · GC / DESYNTH */}
+              {/* 3. COMPACT 3-COLUMN SUMMARY STRIP: CURRENT STOCK · MARKET VALUE · GC / DESYNTH (hide Desynth card for Soul Crystals) */}
               <div
-                className="grid grid-cols-1 sm:grid-cols-3 gap-3 font-mono"
+                className={`grid grid-cols-1 ${isSoulCrystal ? 'sm:grid-cols-2' : 'sm:grid-cols-3'} gap-3 font-mono`}
                 style={{ fontVariantNumeric: 'tabular-nums' }}
               >
                 {/* Col 1: Compact Stock & Location */}
@@ -1140,24 +2101,66 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
                   <span className={`text-[10px] font-sans font-bold uppercase tracking-wider ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
                     Current Stock
                   </span>
-                  <div className="flex items-baseline justify-between mt-1.5">
-                    <span className={`text-xs font-sans font-semibold truncate ${isDarkMode ? 'text-slate-200' : 'text-slate-800'}`}>
-                      {STORAGE_LOCATIONS.find((l) => l.id === location)?.label || 'Inventory'}
-                      {typeof inventorySlot?.slotIndex === 'number' ? ` (#${inventorySlot.slotIndex + 1})` : ''}
-                    </span>
-                    <span className={`text-base font-bold ${isDarkMode ? 'text-amber-300' : 'text-amber-700'}`}>
-                      {effectiveQuantity}
-                      {effectiveStackSize > 1 ? (
-                        <span className={`text-[11px] font-normal ${isDarkMode ? 'text-slate-500' : 'text-slate-400'}`}>
-                          /{effectiveStackSize}
+                  {isOwnedInInventory ? (
+                    <div className="mt-1.5 space-y-1">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span className={`text-xs font-sans font-semibold truncate ${isDarkMode ? 'text-slate-200' : 'text-slate-800'}`}>
+                          {inventorySlot?.retainerName
+                            ? `Retainer: ${inventorySlot.retainerName}`
+                            : STORAGE_LOCATIONS.find((l) => l.id === location)?.label || 'Inventory'}
+                          {typeof inventorySlot?.slotIndex === 'number' ? ` (#${inventorySlot.slotIndex + 1})` : ''}
                         </span>
-                      ) : (
-                        <span className={`text-[11px] font-sans font-normal ml-1 ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                          held
+                        <span className={`text-base font-bold shrink-0 ${isDarkMode ? 'text-amber-300' : 'text-amber-700'}`}>
+                          {effectiveQuantity}
+                          {effectiveStackSize > 1 ? (
+                            <span className={`text-[11px] font-normal ${isDarkMode ? 'text-slate-500' : 'text-slate-400'}`}>
+                              /{effectiveStackSize}
+                            </span>
+                          ) : (
+                            <span className={`text-[11px] font-sans font-normal ml-1 ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                              held
+                            </span>
+                          )}
                         </span>
+                      </div>
+                      {(storageLocations.length > 1 || totalOwnedAcrossStorage > effectiveQuantity) && (
+                        <div className={`text-[10px] font-sans truncate ${isDarkMode ? 'text-emerald-300/90' : 'text-emerald-700'}`}>
+                          {totalOwnedAcrossStorage.toLocaleString()} total across {storageLocations.length} location{storageLocations.length === 1 ? '' : 's'}
+                        </div>
                       )}
-                    </span>
-                  </div>
+                    </div>
+                  ) : totalOwnedAcrossStorage > 0 ? (
+                    <div className="mt-1.5 space-y-1">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-1 min-w-0">
+                          {storageLocations.slice(0, 2).map((loc) => (
+                            <span
+                              key={`${loc.location}-${loc.retainerName || ''}`}
+                              className={`px-1.5 py-0.5 rounded border text-[10px] font-sans font-medium truncate ${getLocationBadgeStyle(
+                                loc.location,
+                                Boolean(loc.isRetainer),
+                                isDarkMode
+                              )}`}
+                            >
+                              {loc.label} ({loc.quantity})
+                            </span>
+                          ))}
+                        </div>
+                        <span className={`text-base font-bold shrink-0 ${isDarkMode ? 'text-amber-300' : 'text-amber-700'}`}>
+                          {totalOwnedAcrossStorage.toLocaleString()}
+                          <span className={`text-[11px] font-sans font-normal ml-1 ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                            owned
+                          </span>
+                        </span>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex items-baseline justify-between mt-1.5">
+                      <span className={`text-xs font-sans font-semibold ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                        0 owned (Not in storage)
+                      </span>
+                    </div>
+                  )}
                 </div>
 
                 {/* Col 2: Market Board & NPC Value */}
@@ -1183,14 +2186,29 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
                     )}
                   </div>
                   <div className="mt-1.5 flex items-baseline justify-between">
-                    <span className={`text-sm font-bold ${isMarketTradable ? (isDarkMode ? 'text-emerald-300' : 'text-emerald-700') : (isDarkMode ? 'text-rose-300' : 'text-rose-700')}`}>
-                      {!isMarketTradable
-                        ? 'Untradable'
-                        : marketData?.minPrice > 0
-                        ? `~${(marketData.minPrice * effectiveQuantity).toLocaleString()} Gil`
-                        : currentItem.utility?.marketBoard?.isLiveUniversalis &&
-                          (currentItem.utility?.marketBoard?.marketEstimateGil || 0) > 0
-                        ? `~${((currentItem.utility.marketBoard.marketEstimateGil || 0) * effectiveQuantity).toLocaleString()} Gil`
+                    <span
+                      className={`text-sm font-bold ${
+                        isMarketTradable
+                          ? isDarkMode
+                            ? 'text-emerald-300'
+                            : 'text-emerald-700'
+                          : isTradabilityPending
+                          ? isDarkMode
+                            ? 'text-slate-300'
+                            : 'text-slate-600'
+                          : isDarkMode
+                          ? 'text-rose-300'
+                          : 'text-rose-700'
+                      }`}
+                    >
+                      {isTradabilityPending
+                        ? 'Checking status...'
+                        : !isMarketTradable
+                        ? resolvedTradability === false || isExplicitlyUntradable
+                          ? 'Untradable'
+                          : 'Not on Market Board'
+                        : cachedUnitMarketGil > 0
+                        ? `~${(cachedUnitMarketGil * effectiveQuantity).toLocaleString()} Gil`
                         : isMarketLoading
                         ? 'Checking live listings...'
                         : 'No active listings'}
@@ -1203,38 +2221,45 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
                   </div>
                 </div>
 
-                {/* Col 3: Grand Company Seals / Desynthesis */}
-                <div
-                  className={`p-3 rounded-xl border flex flex-col justify-between ${
-                    isDarkMode ? 'bg-[#111726] border-cyan-950/80' : 'bg-slate-50 border-slate-200'
-                  }`}
-                >
-                  <span className={`text-[10px] font-sans font-bold uppercase tracking-wider ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                    {estimatedGcSeals > 0 ? 'GC Expert Delivery' : 'Desynthesis / Salvage'}
-                  </span>
-                  <div className="mt-1.5 flex items-baseline justify-between">
-                    {estimatedGcSeals > 0 ? (
-                      <>
-                        <span className={`text-sm font-bold ${isDarkMode ? 'text-amber-300' : 'text-amber-700'}`}>
-                          {estimatedGcSeals.toLocaleString()} Seals
+                {/* Col 3: Grand Company Seals / Desynthesis (hidden for Soul Crystals) */}
+                {!isSoulCrystal && (
+                  <div
+                    className={`p-3 rounded-xl border flex flex-col justify-between ${
+                      isDarkMode ? 'bg-[#111726] border-cyan-950/80' : 'bg-slate-50 border-slate-200'
+                    }`}
+                  >
+                    <span className={`text-[10px] font-sans font-bold uppercase tracking-wider ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                      {estimatedGcSeals > 0 ? 'GC Expert Delivery' : 'Desynthesis / Salvage'}
+                    </span>
+                    <div className="mt-1.5 flex items-baseline justify-between">
+                      {estimatedGcSeals > 0 ? (
+                        <>
+                          <span className={`text-sm font-bold ${isDarkMode ? 'text-amber-300' : 'text-amber-700'}`}>
+                            {estimatedGcSeals.toLocaleString()} Seals
+                          </span>
+                          <span className={`text-[10px] font-sans truncate max-w-[110px] ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                            {synthesizedCrafting.desynthInfo ? synthesizedCrafting.desynthInfo.split(' ')[0] + ' Desynth' : 'GC Turn-in'}
+                          </span>
+                        </>
+                      ) : (
+                        <span className={`text-xs font-sans font-medium truncate ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>
+                          {synthesizedCrafting.desynthInfo ||
+                            (currentItem.actualStats?.isDesynthable === false
+                              ? 'Cannot Desynthesize'
+                              : isMarketTradable
+                              ? 'Market Board / Retainer'
+                              : 'Keep for Duty / Quest')}
                         </span>
-                        <span className={`text-[10px] font-sans truncate max-w-[110px] ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                          {synthesizedCrafting.desynthInfo ? synthesizedCrafting.desynthInfo.split(' ')[0] + ' Desynth' : 'GC Turn-in'}
-                        </span>
-                      </>
-                    ) : (
-                      <span className={`text-xs font-sans font-medium truncate ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>
-                        {synthesizedCrafting.desynthInfo || (isMarketTradable ? 'Market Board / Retainer' : 'Keep for Duty / Quest')}
-                      </span>
-                    )}
+                      )}
+                    </div>
                   </div>
-                </div>
+                )}
               </div>
             </div>
           )}
 
           {/* TAB 2: QUESTS & RELICS */}
-          {activeTab === 'quests' && currentItem.utility.quests && (
+          {effectiveActiveTab === 'quests' && currentItem.utility.quests && (
             <div className="space-y-3">
               <h4 className={`text-xs font-bold uppercase tracking-wider ${isDarkMode ? 'text-[#9494A6]' : 'text-slate-400'}`}>
                 Quests & Relic Steps Requiring this Item
@@ -1282,7 +2307,7 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
           )}
 
           {/* TAB 3: CRAFTING RECIPES (Strictly real XIVAPI Recipe records) */}
-          {activeTab === 'crafting' && effectiveRecipes.length > 0 && (
+          {effectiveActiveTab === 'crafting' && effectiveRecipes.length > 0 && (
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <h4 className={`text-xs font-bold uppercase tracking-wider ${isDarkMode ? 'text-[#9494A6]' : 'text-slate-400'}`}>
@@ -1382,7 +2407,7 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
           )}
 
           {/* TAB 4: SHOPS & TRADE-INS */}
-          {activeTab === 'tradeins' && currentItem.utility.tradeIns && (
+          {effectiveActiveTab === 'tradeins' && currentItem.utility.tradeIns && (
             <div className="space-y-3">
               <h4 className={`text-xs font-bold uppercase tracking-wider ${isDarkMode ? 'text-[#9494A6]' : 'text-slate-400'}`}>
                 Vendor Exchanges & Token Shops
@@ -1425,20 +2450,81 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
           )}
 
           {/* TAB 5: MARKET BOARD / UNIVERSALIS */}
-          {activeTab === 'market' && (
+          {effectiveActiveTab === 'market' && isMarketTradable && (
             <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h4 className={`text-xs font-bold uppercase tracking-wider ${isDarkMode ? 'text-[#9494A6]' : 'text-slate-400'}`}>
-                    Live Market Board Price
-                  </h4>
-                  <p className={`text-xs ${isDarkMode ? 'text-[#9494A6]' : 'text-slate-400'}`}>Server: <strong className={isDarkMode ? 'text-[#E5C358]' : 'text-sky-600'}>{currentWorld}</strong></p>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h4 className={`text-xs font-bold uppercase tracking-wider ${isDarkMode ? 'text-[#9494A6]' : 'text-slate-400'}`}>
+                  Live Market Board Price
+                </h4>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {isMarketLoading && (
+                    <span className={`text-xs flex items-center gap-1 animate-pulse ${isDarkMode ? 'text-[#9494A6]' : 'text-slate-400'}`}>
+                      <Clock className="w-3.5 h-3.5" /> Checking Universalis...
+                    </span>
+                  )}
+
+                  {/* Compact In-Modal Scope Toggle (Home Server | Data Center | All NA) */}
+                  <div
+                    role="group"
+                    aria-label="Inspector Market Board scope"
+                    className={`inline-flex items-center p-0.5 rounded-xl border text-[11px] font-semibold ${
+                      isDarkMode
+                        ? 'bg-[#07090E] border-cyan-950/80'
+                        : 'bg-slate-100 border-slate-200'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setModalMarketScope('home')}
+                      title={`Query Market Board listings on ${homeWorld}`}
+                      className={`px-2.5 py-1 rounded-lg transition-all whitespace-nowrap cursor-pointer ${
+                        modalMarketScope === 'home'
+                          ? isDarkMode
+                            ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 shadow-[0_0_8px_rgba(16,185,129,0.2)]'
+                            : 'bg-white text-emerald-700 border border-emerald-300 shadow-sm'
+                          : isDarkMode
+                          ? 'text-slate-400 hover:text-slate-200 border border-transparent'
+                          : 'text-slate-600 hover:text-slate-900 border border-transparent'
+                      }`}
+                    >
+                      {homeWorld}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setModalMarketScope('dc')}
+                      title={`Query Market Board listings across ${homeDataCenter} Data Center`}
+                      className={`px-2.5 py-1 rounded-lg transition-all whitespace-nowrap cursor-pointer ${
+                        modalMarketScope === 'dc'
+                          ? isDarkMode
+                            ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 shadow-[0_0_8px_rgba(245,158,11,0.2)]'
+                            : 'bg-white text-amber-700 border border-amber-300 shadow-sm'
+                          : isDarkMode
+                          ? 'text-slate-400 hover:text-slate-200 border border-transparent'
+                          : 'text-slate-600 hover:text-slate-900 border border-transparent'
+                      }`}
+                    >
+                      {homeDataCenter}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setModalMarketScope('all_na')}
+                      title="Query Market Board listings across all North America Data Centers"
+                      className={`px-2.5 py-1 rounded-lg transition-all whitespace-nowrap cursor-pointer flex items-center gap-1 ${
+                        modalMarketScope === 'all_na'
+                          ? isDarkMode
+                            ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 shadow-[0_0_8px_rgba(6,182,212,0.2)]'
+                            : 'bg-white text-sky-700 border border-sky-300 shadow-sm'
+                          : isDarkMode
+                          ? 'text-slate-400 hover:text-slate-200 border border-transparent'
+                          : 'text-slate-600 hover:text-slate-900 border border-transparent'
+                      }`}
+                    >
+                      <Globe className="w-3 h-3 shrink-0" />
+                      <span>All NA</span>
+                    </button>
+                  </div>
                 </div>
-                {isMarketLoading && (
-                  <span className={`text-xs flex items-center gap-1 animate-pulse ${isDarkMode ? 'text-[#9494A6]' : 'text-slate-400'}`}>
-                    <Clock className="w-3.5 h-3.5" /> Checking Universalis API...
-                  </span>
-                )}
               </div>
 
               {!isMarketTradable ? (
@@ -1451,7 +2537,7 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
                 </div>
               ) : isMarketLoading && !marketData ? (
                 <div className={`p-6 rounded-xl border text-center text-xs ${isDarkMode ? 'bg-[#161620] border-[#272734] text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-600'}`}>
-                  Fetching live Market Board listings for {currentWorld} from Universalis...
+                  Fetching live Market Board listings for {activeScopeDisplayLabel} from Universalis...
                 </div>
               ) : marketData?.error ? (
                 <div className={`p-6 rounded-xl border text-center ${isDarkMode ? 'bg-[#161620] border-[#272734]' : 'bg-slate-50 border-slate-200'}`}>
@@ -1464,20 +2550,38 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
               ) : (
                 <div className="space-y-4">
                   {(() => {
-                    const listings: any[] = Array.isArray(marketData?.listings) ? marketData.listings : [];
-                    const minPrice = Number(marketData?.minPrice) || (listings[0]?.pricePerUnit ?? 0);
-                    const avgPrice = Number(marketData?.currentAveragePrice) || 0;
-                    const unitsForSale =
-                      typeof marketData?.unitsForSale === 'number'
-                        ? marketData.unitsForSale
-                        : listings.reduce((sum, l) => sum + (Number(l.quantity) || 0), 0);
+                    const {
+                      listings,
+                      validHistoryDesc,
+                      chartSales,
+                      recentSalesTable,
+                      minPrice,
+                      recentAvgPrice,
+                      excludedOutliers,
+                      unitsForSale,
+                      svgW,
+                      svgH,
+                      padLeft,
+                      padRight,
+                      padTop,
+                      plotH,
+                      rawMinSale,
+                      rawMaxSale,
+                      chartPoints,
+                      linePath,
+                      areaPath,
+                      avgLineY,
+                    } = marketChartData;
+                    const isMultiWorldScope = modalMarketScope !== 'home';
+                    const activeHoveredPoint =
+                      hoveredSaleIdx !== null && chartPoints[hoveredSaleIdx] ? chartPoints[hoveredSaleIdx] : null;
 
                     return (
                       <>
-                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                           <div className={`p-3 rounded-xl border ${isDarkMode ? 'bg-[#161620] border-[#272734]' : 'bg-slate-50 border-slate-200'}`}>
                             <span className={`text-xs block ${isDarkMode ? 'text-[#9494A6]' : 'text-slate-400'}`}>Lowest Price</span>
-                            <div className="text-lg font-bold text-emerald-400 font-mono mt-0.5">
+                            <div className={`text-lg font-bold font-mono mt-0.5 ${isDarkMode ? 'text-slate-100' : 'text-slate-800'}`}>
                               {minPrice > 0 ? (
                                 <>
                                   {minPrice.toLocaleString()} <span className="text-xs">Gil</span>
@@ -1488,12 +2592,21 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
                             </div>
                           </div>
 
-                          <div className={`p-3 rounded-xl border ${isDarkMode ? 'bg-[#161620] border-[#272734]' : 'bg-slate-50 border-slate-200'}`}>
+                          <div
+                            className={`p-3 rounded-xl border ${isDarkMode ? 'bg-[#161620] border-[#272734]' : 'bg-slate-50 border-slate-200'}`}
+                            title={
+                              chartSales.length > 0
+                                ? excludedOutliers > 0
+                                  ? `Computed from recent 15-day sale history (${excludedOutliers} >10x median outlier${excludedOutliers === 1 ? '' : 's'} excluded)`
+                                  : `Computed from ${chartSales.length} recorded sales in the last 15 days`
+                                : 'Reported Universalis average price (no recent sale history available)'
+                            }
+                          >
                             <span className={`text-xs block ${isDarkMode ? 'text-[#9494A6]' : 'text-slate-400'}`}>Average Sale Price</span>
-                            <div className={`text-lg font-bold font-mono mt-0.5 ${isDarkMode ? 'text-[#E5C358]' : 'text-sky-600'}`}>
-                              {avgPrice > 0 ? (
+                            <div className={`text-lg font-bold font-mono mt-0.5 ${isDarkMode ? 'text-slate-100' : 'text-slate-800'}`}>
+                              {recentAvgPrice > 0 ? (
                                 <>
-                                  {Math.round(avgPrice).toLocaleString()} <span className="text-xs">Gil</span>
+                                  {Math.round(recentAvgPrice).toLocaleString()} <span className="text-xs">Gil</span>
                                 </>
                               ) : (
                                 <span className="text-sm text-slate-400">—</span>
@@ -1501,42 +2614,468 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
                             </div>
                           </div>
 
-                          <div className={`p-3 rounded-xl border col-span-2 sm:col-span-1 ${isDarkMode ? 'bg-[#161620] border-[#272734]' : 'bg-slate-50 border-slate-200'}`}>
+                          <div className={`p-3 rounded-xl border ${isDarkMode ? 'bg-[#161620] border-[#272734]' : 'bg-slate-50 border-slate-200'}`}>
                             <span className={`text-xs block ${isDarkMode ? 'text-[#9494A6]' : 'text-slate-400'}`}>Units on Market</span>
-                            <div className="text-lg font-bold text-amber-400 font-mono mt-0.5">
+                            <div className={`text-lg font-bold font-mono mt-0.5 ${isDarkMode ? 'text-slate-100' : 'text-slate-800'}`}>
                               {unitsForSale.toLocaleString()} <span className="text-xs">items</span>
                             </div>
                           </div>
-                        </div>
 
-                        {listings.length > 0 ? (
-                          <div className="space-y-2">
-                            <h5 className={`text-xs font-semibold ${isDarkMode ? 'text-[#E0E0E6]' : 'text-slate-700'}`}>Active Retainer Listings:</h5>
-                            <div className="space-y-1.5">
-                              {listings.map((l: any, i: number) => (
+                          {(() => {
+                            const isVendorBetter =
+                              effectiveVendorSellPrice > 0 &&
+                              minPrice > 0 &&
+                              effectiveVendorSellPrice > minPrice;
+                            return (
+                              <div
+                                className={`p-3 rounded-xl border ${
+                                  isVendorBetter
+                                    ? isDarkMode
+                                      ? 'bg-emerald-950/30 border-emerald-500/40'
+                                      : 'bg-emerald-50 border-emerald-300'
+                                    : isDarkMode
+                                    ? 'bg-[#161620] border-[#272734]'
+                                    : 'bg-slate-50 border-slate-200'
+                                }`}
+                                title={
+                                  effectiveVendorSellPrice > 0
+                                    ? isVendorBetter
+                                      ? `NPC Vendor pays ${effectiveVendorSellPrice.toLocaleString()} Gil per unit, which is higher than the current Lowest Price (${minPrice.toLocaleString()} Gil).`
+                                      : `Single-unit NPC vendor sell value: ${effectiveVendorSellPrice.toLocaleString()} Gil`
+                                    : 'Cannot be sold to NPC vendors'
+                                }
+                              >
+                                <span className={`text-xs block ${isDarkMode ? 'text-[#9494A6]' : 'text-slate-400'}`}>
+                                  Vendor Sell
+                                </span>
                                 <div
-                                  key={i}
-                                  className={`p-2.5 rounded-lg border flex items-center justify-between text-xs ${
-                                    isDarkMode ? 'bg-[#161620] border-[#272734]' : 'bg-slate-50 border-slate-200'
+                                  className={`text-lg font-bold font-mono mt-0.5 ${
+                                    effectiveVendorSellPrice > 0
+                                      ? isVendorBetter
+                                        ? isDarkMode
+                                          ? 'text-emerald-400'
+                                          : 'text-emerald-600'
+                                        : isDarkMode
+                                        ? 'text-slate-100'
+                                        : 'text-slate-800'
+                                      : ''
                                   }`}
                                 >
-                                  <div className="flex items-center gap-2">
-                                    {l.hq && <span className="px-1.5 py-0.2 rounded bg-[#C9A227]/20 text-[#E5C358] font-bold text-[10px]">HQ</span>}
-                                    <span className={`font-mono font-bold ${isDarkMode ? 'text-[#E0E0E6]' : 'text-slate-700'}`}>{l.pricePerUnit?.toLocaleString()} Gil</span>
-                                    <span className={isDarkMode ? 'text-[#9494A6]' : 'text-slate-400'}>× {l.quantity}</span>
+                                  {effectiveVendorSellPrice > 0 ? (
+                                    <>
+                                      {effectiveVendorSellPrice.toLocaleString()} <span className="text-xs">Gil</span>
+                                    </>
+                                  ) : (
+                                    <span className={`text-sm font-sans font-medium ${isDarkMode ? 'text-slate-500' : 'text-slate-400'}`}>
+                                      Cannot Sell
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })()}
+                        </div>
+
+                        {/* Pure SVG Recent Sale History Sparkline / Area Chart */}
+                        <div
+                          className={`p-3.5 rounded-xl border ${
+                            isDarkMode
+                              ? 'bg-[#090E18]/90 border-cyan-950/80'
+                              : 'bg-slate-50 border-slate-200'
+                          }`}
+                          onMouseLeave={() => setHoveredSaleIdx(null)}
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                            <div className="flex items-center gap-2">
+                              <TrendingUp className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                              <span className={`text-xs font-bold uppercase tracking-wider ${isDarkMode ? 'text-slate-200' : 'text-slate-800'}`}>
+                                Recent Sale History
+                              </span>
+                              <span className={`text-[11px] font-mono ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                                (Last 15 days)
+                              </span>
+                            </div>
+                            {chartSales.length > 0 && (
+                              <div className="flex items-center gap-3 text-[10px] font-mono">
+                                <span className="flex items-center gap-1 text-amber-300">
+                                  <span className="w-2 h-2 rounded-full bg-amber-400 inline-block" />
+                                  HQ
+                                </span>
+                                <span className="flex items-center gap-1 text-cyan-300">
+                                  <span className="w-2 h-2 rounded-full bg-cyan-400 inline-block" />
+                                  NQ
+                                </span>
+                                <span className={isDarkMode ? 'text-slate-400' : 'text-slate-600'}>
+                                  Avg: <strong className={isDarkMode ? 'text-emerald-300' : 'text-emerald-700'}>{Math.round(recentAvgPrice).toLocaleString()} Gil</strong>
+                                </span>
+                              </div>
+                            )}
+                          </div>
+
+                          {chartPoints.length > 0 ? (
+                            <div className="relative w-full">
+                              <svg
+                                viewBox={`0 0 ${svgW} ${svgH}`}
+                                className="w-full h-32 select-none overflow-visible"
+                                role="img"
+                                aria-label="Recent sale history price chart"
+                              >
+                                <defs>
+                                  <linearGradient id="market-history-area-grad" x1="0" y1="0" x2="0" y2="1">
+                                    <stop offset="0%" stopColor="#22d3ee" stopOpacity="0.28" />
+                                    <stop offset="100%" stopColor="#22d3ee" stopOpacity="0.0" />
+                                  </linearGradient>
+                                </defs>
+
+                                {/* Top & Bottom bounds */}
+                                <line
+                                  x1={padLeft}
+                                  y1={padTop}
+                                  x2={svgW - padRight}
+                                  y2={padTop}
+                                  stroke={isDarkMode ? 'rgba(148,163,184,0.14)' : 'rgba(100,116,139,0.18)'}
+                                  strokeWidth={1}
+                                />
+                                <line
+                                  x1={padLeft}
+                                  y1={padTop + plotH}
+                                  x2={svgW - padRight}
+                                  y2={padTop + plotH}
+                                  stroke={isDarkMode ? 'rgba(148,163,184,0.18)' : 'rgba(100,116,139,0.22)'}
+                                  strokeWidth={1}
+                                />
+
+                                {/* Y-Axis Min/Max Labels */}
+                                <text
+                                  x={padLeft - 6}
+                                  y={padTop + 4}
+                                  textAnchor="end"
+                                  className="fill-slate-400 text-[9px] font-mono"
+                                >
+                                  {formatCompactGil(rawMaxSale)}
+                                </text>
+                                <text
+                                  x={padLeft - 6}
+                                  y={padTop + plotH + 3}
+                                  textAnchor="end"
+                                  className="fill-slate-400 text-[9px] font-mono"
+                                >
+                                  {formatCompactGil(rawMinSale)}
+                                </text>
+
+                                {/* Average Reference Line */}
+                                {avgLineY !== null && Number.isFinite(avgLineY) && (
+                                  <g>
+                                    <line
+                                      x1={padLeft}
+                                      y1={avgLineY}
+                                      x2={svgW - padRight}
+                                      y2={avgLineY}
+                                      stroke="#10b981"
+                                      strokeOpacity={0.5}
+                                      strokeWidth={1}
+                                      strokeDasharray="4 4"
+                                    />
+                                    <text
+                                      x={svgW - padRight}
+                                      y={Math.max(padTop + 9, avgLineY - 3)}
+                                      textAnchor="end"
+                                      className="fill-emerald-400/80 text-[8.5px] font-mono"
+                                    >
+                                      avg {formatCompactGil(recentAvgPrice)}
+                                    </text>
+                                  </g>
+                                )}
+
+                                {/* Chronological X-Axis Labels */}
+                                <text
+                                  x={padLeft}
+                                  y={svgH - 3}
+                                  textAnchor="start"
+                                  className="fill-slate-500 text-[8.5px] font-mono"
+                                >
+                                  {formatRelativeSaleTime(chartSales[0]?.timestamp)}
+                                </text>
+                                <text
+                                  x={svgW - padRight}
+                                  y={svgH - 3}
+                                  textAnchor="end"
+                                  className="fill-slate-500 text-[8.5px] font-mono"
+                                >
+                                  {formatRelativeSaleTime(chartSales[chartSales.length - 1]?.timestamp)}
+                                </text>
+
+                                {/* Area Fill & Line Path */}
+                                {areaPath && <path d={areaPath} fill="url(#market-history-area-grad)" />}
+                                {linePath && (
+                                  <path
+                                    d={linePath}
+                                    fill="none"
+                                    stroke="#22d3ee"
+                                    strokeWidth={1.75}
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                  />
+                                )}
+
+                                {/* Hover Vertical Guide Line */}
+                                {activeHoveredPoint && (
+                                  <line
+                                    x1={activeHoveredPoint.x}
+                                    y1={padTop}
+                                    x2={activeHoveredPoint.x}
+                                    y2={padTop + plotH}
+                                    stroke="#22d3ee"
+                                    strokeOpacity={0.45}
+                                    strokeWidth={1}
+                                    strokeDasharray="3 3"
+                                  />
+                                )}
+
+                                {/* Interactive Sale Data Points */}
+                                {chartPoints.map((pt, idx) => {
+                                  const isHovered = hoveredSaleIdx === idx;
+                                  const isSaleHq = Boolean(pt.sale.hq);
+                                  const dotColor = isSaleHq ? '#f59e0b' : '#22d3ee';
+                                  return (
+                                    <g key={`${pt.sale.timestamp}-${idx}`}>
+                                      {isHovered && (
+                                        <circle
+                                          cx={pt.x}
+                                          cy={pt.y}
+                                          r={7}
+                                          fill={dotColor}
+                                          fillOpacity={0.22}
+                                        />
+                                      )}
+                                      <circle
+                                        cx={pt.x}
+                                        cy={pt.y}
+                                        r={isHovered ? 4.4 : chartPoints.length > 60 ? 2 : 2.8}
+                                        fill={dotColor}
+                                        stroke={isDarkMode ? '#090E18' : '#ffffff'}
+                                        strokeWidth={1.2}
+                                      />
+                                      <circle
+                                        cx={pt.x}
+                                        cy={pt.y}
+                                        r={12}
+                                        fill="transparent"
+                                        className="cursor-pointer"
+                                        onMouseEnter={() => setHoveredSaleIdx(idx)}
+                                        onClick={() => setHoveredSaleIdx(idx)}
+                                      />
+                                    </g>
+                                  );
+                                })}
+                              </svg>
+
+                              {/* Interactive Hover Tooltip */}
+                              {activeHoveredPoint && (
+                                <div
+                                  className={`pointer-events-none absolute z-20 px-2.5 py-2 rounded-lg border shadow-xl text-[11px] whitespace-nowrap ${
+                                    isDarkMode
+                                      ? 'bg-[#070B13]/95 border-cyan-500/50 text-slate-100 shadow-[0_8px_24px_rgba(0,0,0,0.7)]'
+                                      : 'bg-white/95 border-slate-300 text-slate-900 shadow-lg'
+                                  }`}
+                                  style={{
+                                    left: `${Math.min(82, Math.max(18, activeHoveredPoint.xPct))}%`,
+                                    top: `${activeHoveredPoint.yPct}%`,
+                                    transform:
+                                      activeHoveredPoint.yPct < 40
+                                        ? 'translate(-50%, 14px)'
+                                        : 'translate(-50%, calc(-100% - 10px))',
+                                  }}
+                                >
+                                  <div className="flex items-center gap-1.5 font-mono font-bold">
+                                    <span className={isDarkMode ? 'text-emerald-300' : 'text-emerald-700'}>
+                                      {Number(activeHoveredPoint.sale.pricePerUnit).toLocaleString()} Gil
+                                    </span>
+                                    <span className={isDarkMode ? 'text-slate-400' : 'text-slate-500'}>
+                                      × {Number(activeHoveredPoint.sale.quantity || 1)}
+                                    </span>
+                                    <span
+                                      className={`px-1 py-0.2 rounded text-[9px] font-bold border ${
+                                        activeHoveredPoint.sale.hq
+                                          ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                                          : isDarkMode
+                                          ? 'bg-slate-800 text-slate-300 border-slate-600/50'
+                                          : 'bg-slate-100 text-slate-600 border-slate-300'
+                                      }`}
+                                    >
+                                      {activeHoveredPoint.sale.hq ? 'HQ' : 'NQ'}
+                                    </span>
                                   </div>
-                                  <div className={isDarkMode ? 'text-[#9494A6]' : 'text-slate-400'}>
-                                    Retainer: <span className={isDarkMode ? 'text-[#E0E0E6]' : 'text-slate-700'}>{l.retainerName || 'Unnamed Retainer'}</span>
+                                  <div className={`flex items-center gap-2 mt-0.5 text-[10px] ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                                    <span>{formatRelativeSaleTime(activeHoveredPoint.sale.timestamp)}</span>
+                                    {isMultiWorldScope && activeHoveredPoint.sale.worldName && (
+                                      <span className={isDarkMode ? 'text-cyan-300 font-semibold' : 'text-sky-700 font-semibold'}>
+                                        · {activeHoveredPoint.sale.worldName}
+                                      </span>
+                                    )}
                                   </div>
                                 </div>
-                              ))}
+                              )}
+                            </div>
+                          ) : (
+                            <div className={`py-4 text-center text-xs ${isDarkMode ? 'text-slate-500' : 'text-slate-500'}`}>
+                              No recent completed sales recorded for {activeScopeDisplayLabel}.
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Sub-Pill Toggle: Active Listings vs Recent Completed Sales */}
+                        <div className="space-y-2.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <h5 className={`text-xs font-semibold ${isDarkMode ? 'text-[#E0E0E6]' : 'text-slate-700'}`}>
+                              {marketFeedTab === 'listings'
+                                ? 'Current Market Board Listings:'
+                                : 'Recent Completed Sales:'}
+                            </h5>
+
+                            <div
+                              role="group"
+                              aria-label="Market Board feed view"
+                              className={`inline-flex items-center p-0.5 rounded-lg border text-[11px] font-semibold ${
+                                isDarkMode
+                                  ? 'bg-[#07090E] border-cyan-950/80'
+                                  : 'bg-slate-100 border-slate-200'
+                              }`}
+                            >
+                              <button
+                                type="button"
+                                onClick={() => setMarketFeedTab('listings')}
+                                className={`px-2.5 py-1 rounded-md transition-all cursor-pointer ${
+                                  marketFeedTab === 'listings'
+                                    ? isDarkMode
+                                      ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
+                                      : 'bg-white text-sky-700 border border-sky-300 shadow-sm'
+                                    : isDarkMode
+                                    ? 'text-slate-400 hover:text-slate-200 border border-transparent'
+                                    : 'text-slate-600 hover:text-slate-900 border border-transparent'
+                                }`}
+                              >
+                                Active Listings ({listings.length})
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setMarketFeedTab('history')}
+                                className={`px-2.5 py-1 rounded-md transition-all cursor-pointer ${
+                                  marketFeedTab === 'history'
+                                    ? isDarkMode
+                                      ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                                      : 'bg-white text-amber-700 border border-amber-300 shadow-sm'
+                                    : isDarkMode
+                                    ? 'text-slate-400 hover:text-slate-200 border border-transparent'
+                                    : 'text-slate-600 hover:text-slate-900 border border-transparent'
+                                }`}
+                              >
+                                Sale History ({validHistoryDesc.length})
+                              </button>
                             </div>
                           </div>
-                        ) : (
-                          <div className={`p-4 rounded-xl border text-center text-xs ${isDarkMode ? 'bg-[#161620] border-[#272734] text-slate-400' : 'bg-slate-50 border-slate-200 text-slate-500'}`}>
-                            No active Market Board listings currently found on {currentWorld}.
-                          </div>
-                        )}
+
+                          {marketFeedTab === 'listings' ? (
+                            listings.length > 0 ? (
+                              <div className="space-y-1.5">
+                                {listings.map((l: any, i: number) => (
+                                  <div
+                                    key={i}
+                                    className={`p-2.5 rounded-lg border flex flex-wrap items-center justify-between gap-2 text-xs ${
+                                      isDarkMode ? 'bg-[#161620] border-[#272734]' : 'bg-slate-50 border-slate-200'
+                                    }`}
+                                  >
+                                    <div className="flex items-center gap-2 flex-wrap">
+                                      {l.hq && <span className="px-1.5 py-0.2 rounded bg-[#C9A227]/20 text-[#E5C358] font-bold text-[10px]">HQ</span>}
+                                      <span className={`font-mono font-bold ${isDarkMode ? 'text-[#E0E0E6]' : 'text-slate-700'}`}>{l.pricePerUnit?.toLocaleString()} Gil</span>
+                                      <span className={isDarkMode ? 'text-[#9494A6]' : 'text-slate-400'}>× {l.quantity}</span>
+                                      {isMultiWorldScope && l.worldName && (
+                                        <span
+                                          className={`px-1.5 py-0.5 rounded font-semibold text-[10px] border ${
+                                            isDarkMode
+                                              ? 'bg-cyan-950/70 text-cyan-300 border-cyan-500/35'
+                                              : 'bg-sky-50 text-sky-700 border-sky-200'
+                                          }`}
+                                        >
+                                          {l.worldName}
+                                        </span>
+                                      )}
+                                    </div>
+                                    <div className={isDarkMode ? 'text-[#9494A6]' : 'text-slate-400'}>
+                                      Seller: <span className={isDarkMode ? 'text-[#E0E0E6]' : 'text-slate-700'}>{l.retainerName || 'Unknown Seller'}</span>
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            ) : (
+                              <div className={`p-4 rounded-xl border text-center text-xs ${isDarkMode ? 'bg-[#161620] border-[#272734] text-slate-400' : 'bg-slate-50 border-slate-200 text-slate-500'}`}>
+                                No active Market Board listings currently found for {activeScopeDisplayLabel}.
+                              </div>
+                            )
+                          ) : recentSalesTable.length > 0 ? (
+                            <div className={`rounded-xl border overflow-hidden ${isDarkMode ? 'bg-[#161620] border-[#272734]' : 'bg-slate-50 border-slate-200'}`}>
+                              <div className="max-h-72 overflow-y-auto">
+                                <table className="w-full text-xs text-left">
+                                  <thead className="sticky top-0 z-10">
+                                    <tr className={`border-b text-[10px] uppercase tracking-wider ${isDarkMode ? 'border-[#272734] bg-[#0B101B] text-slate-400' : 'border-slate-200 bg-slate-100 text-slate-500'}`}>
+                                      <th className="py-2 px-3 font-semibold">Price × Qty</th>
+                                      <th className="py-2 px-2 font-semibold">Quality</th>
+                                      <th className="py-2 px-2 font-semibold">World</th>
+                                      <th className="py-2 px-3 font-semibold text-right">Time Ago</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody className="divide-y divide-slate-800/40 dark:divide-[#272734]">
+                                    {recentSalesTable.map((sale: any, idx: number) => (
+                                      <tr key={`${sale.timestamp}-${idx}`} className={isDarkMode ? 'hover:bg-[#1C1D2B]/60' : 'hover:bg-white'}>
+                                        <td className="py-2 px-3 font-mono font-bold whitespace-nowrap">
+                                          <span className={isDarkMode ? 'text-emerald-300' : 'text-emerald-700'}>
+                                            {Number(sale.pricePerUnit).toLocaleString()} Gil
+                                          </span>{' '}
+                                          <span className={`font-normal ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                                            × {Number(sale.quantity || 1)}
+                                          </span>
+                                        </td>
+                                        <td className="py-2 px-2 whitespace-nowrap">
+                                          {sale.hq ? (
+                                            <span className="px-1.5 py-0.5 rounded bg-[#C9A227]/20 text-[#E5C358] font-bold text-[10px]">
+                                              HQ
+                                            </span>
+                                          ) : (
+                                            <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${isDarkMode ? 'bg-slate-800 text-slate-400' : 'bg-slate-200 text-slate-600'}`}>
+                                              NQ
+                                            </span>
+                                          )}
+                                        </td>
+                                        <td className="py-2 px-2 whitespace-nowrap">
+                                          {sale.worldName ? (
+                                            <span
+                                              className={`px-1.5 py-0.5 rounded font-semibold text-[10px] border ${
+                                                isDarkMode
+                                                  ? 'bg-cyan-950/70 text-cyan-300 border-cyan-500/35'
+                                                  : 'bg-sky-50 text-sky-700 border-sky-200'
+                                              }`}
+                                            >
+                                              {sale.worldName}
+                                            </span>
+                                          ) : (
+                                            <span className={isDarkMode ? 'text-slate-400' : 'text-slate-500'}>{homeWorld}</span>
+                                          )}
+                                        </td>
+                                        <td className={`py-2 px-3 text-right font-mono whitespace-nowrap ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                                          {formatRelativeSaleTime(sale.timestamp)}
+                                        </td>
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table>
+                              </div>
+                            </div>
+                          ) : (
+                            <div className={`p-4 rounded-xl border text-center text-xs ${isDarkMode ? 'bg-[#161620] border-[#272734] text-slate-400' : 'bg-slate-50 border-slate-200 text-slate-500'}`}>
+                              No recent completed sales recorded for {activeScopeDisplayLabel}.
+                            </div>
+                          )}
+                        </div>
                       </>
                     );
                   })()}

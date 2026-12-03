@@ -6,6 +6,8 @@ import { FFXIVItemIcon } from './FFXIVItemIcon';
 import { searchFFXIVItemsOnline, getExpansionAndPatchForItem } from '../services/ffxivApiService';
 import { shouldShowItemLevel } from '../utils/itemClassificationHelper';
 import { checkInventoryQuantity } from '../utils/wishlistManager';
+import { ThemedSelect } from './ThemedSelect';
+import { prewarmItemInspector } from '../utils/itemInspectorPrewarm';
 
 interface ItemLookupModalProps {
   isOpen: boolean;
@@ -51,6 +53,15 @@ export const ItemLookupModal: React.FC<ItemLookupModalProps> = ({
   const [onlineResults, setOnlineResults] = useState<FFXIVItem[]>([]);
   const [isSearchingOnline, setIsSearchingOnline] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const prewarmTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (prewarmTimerRef.current !== null) {
+        window.clearTimeout(prewarmTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -186,31 +197,23 @@ export const ItemLookupModal: React.FC<ItemLookupModalProps> = ({
           </div>
 
           <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
-            <select
-              aria-label="Filter by Expansion"
+            <ThemedSelect
+              ariaLabel="Filter by Expansion"
+              accentColor="teal"
               value={selectedExpansion}
-              onChange={(e) => setSelectedExpansion(e.target.value)}
-              className="px-3 py-2 rounded-xl text-xs font-semibold border outline-none bg-[#07090E] border-cyan-950/80 focus:border-cyan-500 text-slate-200 cursor-pointer"
-            >
-              {EXPANSIONS.map((exp) => (
-                <option key={exp} value={exp}>
-                  {exp}
-                </option>
-              ))}
-            </select>
+              onChange={setSelectedExpansion}
+              triggerClassName="py-2 font-semibold"
+              options={EXPANSIONS.map((exp) => ({ value: exp, label: exp }))}
+            />
 
-            <select
-              aria-label="Filter by Category"
+            <ThemedSelect
+              ariaLabel="Filter by Category"
+              accentColor="teal"
               value={selectedCategory}
-              onChange={(e) => setSelectedCategory(e.target.value)}
-              className="px-3 py-2 rounded-xl text-xs font-semibold border outline-none bg-[#07090E] border-cyan-950/80 focus:border-cyan-500 text-slate-200 cursor-pointer"
-            >
-              {CATEGORIES.map((cat) => (
-                <option key={cat} value={cat}>
-                  {cat}
-                </option>
-              ))}
-            </select>
+              onChange={setSelectedCategory}
+              triggerClassName="py-2 font-semibold"
+              options={CATEGORIES.map((cat) => ({ value: cat, label: cat }))}
+            />
           </div>
         </div>
 
@@ -231,6 +234,20 @@ export const ItemLookupModal: React.FC<ItemLookupModalProps> = ({
                     return (
                       <div
                         key={item.id}
+                        onMouseEnter={() => {
+                          if (prewarmTimerRef.current !== null) {
+                            window.clearTimeout(prewarmTimerRef.current);
+                          }
+                          prewarmTimerRef.current = window.setTimeout(() => {
+                            prewarmItemInspector(item);
+                          }, 75);
+                        }}
+                        onMouseLeave={() => {
+                          if (prewarmTimerRef.current !== null) {
+                            window.clearTimeout(prewarmTimerRef.current);
+                            prewarmTimerRef.current = null;
+                          }
+                        }}
                         onClick={() => onSelectItem(item)}
                         className="p-3.5 rounded-2xl border cursor-pointer flex flex-col justify-between space-y-2.5 transition-all duration-200 shadow-md bg-[#0B101B]/85 border-cyan-950/70 hover:border-cyan-500/50 hover:shadow-[0_0_20px_rgba(6,182,212,0.15)] text-slate-200"
                       >

@@ -2,43 +2,36 @@ import React, { useState, useEffect } from 'react';
 import {
   RefreshCw,
   UserCheck,
-  ChevronRight,
   Minus,
   Square,
   Copy,
   X,
   ArrowUpCircle,
   Search,
+  Crown,
 } from 'lucide-react';
 import { LodestoneCharacter } from '../types/ffxiv';
-import { RelayConnectionStatus } from '../types/relay';
 import { AppReleaseInfo } from '../services/updateService';
 import { formatJobName } from '../utils/jobHelper';
 
 interface HeaderProps {
   character: LodestoneCharacter;
+  equippedTitle?: string;
+  onNavigateToTitles?: () => void;
   onOpenSyncModal: () => void;
-  onOpenLiveRelay: () => void;
   onOpenItemLookup?: () => void;
-  relayStatus: RelayConnectionStatus;
-  isGameRunning?: boolean;
   releaseInfo?: AppReleaseInfo | null;
   onOpenUpdateModal?: () => void;
-  isPluginOutdated?: boolean;
-  connectedPluginVersion?: string;
 }
 
 export const Header: React.FC<HeaderProps> = ({
   character,
+  equippedTitle,
+  onNavigateToTitles,
   onOpenSyncModal,
-  onOpenLiveRelay,
   onOpenItemLookup,
-  relayStatus,
-  isGameRunning = false,
   releaseInfo,
   onOpenUpdateModal,
-  isPluginOutdated = false,
-  connectedPluginVersion = '',
 }) => {
 
   const [isMaximized, setIsMaximized] = useState(false);
@@ -92,9 +85,9 @@ export const Header: React.FC<HeaderProps> = ({
       className="border-b sticky top-0 z-50 transition-all duration-200 bg-[#07090E]/95 border-cyan-950/70 text-slate-100 backdrop-blur-xl shadow-[0_4px_30px_rgba(0,0,0,0.7)] select-none app-drag-region"
       style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
     >
-      {/* Top Main Navigation & Window Bar - Left Branding, Centered Dalamud Relay, Right Actions & Flush Window Controls */}
+      {/* Top Main Navigation & Window Bar - Left Branding, Right Actions & Flush Window Controls */}
       <div
-        className="w-full grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-stretch h-13 sm:h-14 pl-0 pr-0 overflow-hidden relative app-drag-region"
+        className="w-full flex items-stretch justify-between h-13 sm:h-14 pl-0 pr-0 overflow-hidden relative app-drag-region"
         style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
       >
         
@@ -214,73 +207,6 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
         </div>
 
-        {/* Center Column: Live In-Game Relay (Dalamud) Status Action Button */}
-        <div className="flex items-center justify-center px-2 py-1.5 shrink-0">
-          {(() => {
-            const isRelayGreen =
-              isGameRunning &&
-              (relayStatus === 'in_game_active' || relayStatus === 'simulated');
-
-            return (
-              <button
-                id="live-relay-trigger-btn"
-                onClick={onOpenLiveRelay}
-                className={`app-no-drag group relative flex items-center gap-2 px-3 py-1.5 text-xs font-semibold rounded-xl border transition-all cursor-pointer shadow-sm whitespace-nowrap shrink-0 ${
-                  isRelayGreen
-                    ? 'bg-emerald-950/70 hover:bg-emerald-900/80 border-emerald-500/60 text-emerald-300 shadow-[0_0_15px_rgba(16,185,129,0.3)] ring-1 ring-emerald-500/40'
-                    : 'bg-gradient-to-r from-amber-950/80 via-slate-900/90 to-amber-950/60 hover:from-amber-900/90 hover:to-amber-950/80 border-amber-400/80 hover:border-amber-300 text-amber-200 shadow-[0_0_16px_rgba(251,191,36,0.3)] ring-1 ring-amber-400/50 hover:scale-[1.02]'
-                }`}
-                style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
-                title={
-                  isPluginOutdated
-                    ? `Dalamud plugin v${connectedPluginVersion} is older than Eorzea Loot Ledger. Click to update your plugin.`
-                    : isRelayGreen
-                    ? 'Dalamud Live Relay: Connected & streaming live from FFXIV.'
-                    : 'Dalamud Live Relay: Game offline / waiting for FFXIV connection.'
-                }
-              >
-                {/* Single Pulse / Status Dot */}
-                <span className="relative flex h-2 w-2 shrink-0">
-                  {isRelayGreen ? (
-                    <>
-                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                      <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-400 shadow-[0_0_6px_#34d399]"></span>
-                    </>
-                  ) : (
-                    <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-400 shadow-[0_0_6px_#fbbf24]"></span>
-                  )}
-                </span>
-
-                <span className="font-bold text-[11px] text-slate-100 group-hover:text-white transition-colors whitespace-nowrap">
-                  Dalamud Relay
-                </span>
-
-                {/* Status Badge */}
-                <span
-                  className={`text-[10px] px-1.5 py-0.5 rounded font-mono font-semibold tracking-tight whitespace-nowrap shrink-0 ${
-                    isRelayGreen
-                      ? 'bg-emerald-500/30 text-emerald-200 border border-emerald-500/40'
-                      : 'bg-amber-400/20 text-amber-200 border border-amber-400/60'
-                  }`}
-                >
-                  {isRelayGreen ? 'Live' : 'Offline'}
-                </span>
-
-                {isPluginOutdated && (
-                  <span
-                    id="header-plugin-update-badge"
-                    className="text-[10px] px-1.5 py-0.5 rounded font-semibold bg-amber-500/25 text-amber-200 border border-amber-400/60 shadow-[0_0_8px_rgba(251,191,36,0.3)] whitespace-nowrap shrink-0"
-                  >
-                    Plugin Update Available
-                  </span>
-                )}
-
-                <ChevronRight className="w-3 h-3 opacity-60 group-hover:translate-x-0.5 group-hover:opacity-100 transition-all text-current shrink-0 hidden sm:inline" />
-              </button>
-            );
-          })()}
-        </div>
-
         {/* Right Column: Actions & Window Controls (empty space remains draggable) */}
         <div className="flex items-stretch justify-end min-w-0 h-full">
           <div className="flex flex-nowrap items-center justify-end gap-2 py-1.5 mr-2 sm:mr-3 min-w-0 flex-1">
@@ -302,9 +228,17 @@ export const Header: React.FC<HeaderProps> = ({
             {(() => {
               const hasCharacter = Boolean(character?.name && character.name.trim());
               return (
-                <button
+                <div
                   id="character-sync-btn"
+                  role="button"
+                  tabIndex={0}
                   onClick={onOpenSyncModal}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      onOpenSyncModal();
+                    }
+                  }}
                   className="app-no-drag flex items-center gap-2 px-2.5 py-1 rounded-xl border transition-all bg-[#0B101B]/90 hover:bg-[#101726] border-cyan-950/90 hover:border-cyan-500/50 text-slate-100 shadow-sm min-w-0 shrink cursor-pointer"
                   style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
                   title={hasCharacter ? 'Click to change, customize photo, or sync Lodestone character' : 'Link your FFXIV Lodestone character'}
@@ -337,18 +271,41 @@ export const Header: React.FC<HeaderProps> = ({
                             </span>
                           ) : null}
                         </div>
-                        <div className="text-[9.5px] leading-tight mt-0.5 text-slate-400 truncate">
-                          {character.server ? (
+                        <div className="flex items-center gap-1.5 text-[9.5px] leading-tight mt-0.5 min-w-0">
+                          <span className="text-slate-400 truncate">
+                            {character.server ? (
+                              <>
+                                {character.server}
+                                {character.datacenter ? (
+                                  <>
+                                    {' '}<span className="text-slate-600">•</span> {character.datacenter}
+                                  </>
+                                ) : null}
+                              </>
+                            ) : (
+                              'Lodestone Synced'
+                            )}
+                          </span>
+                          {onNavigateToTitles && equippedTitle && (
                             <>
-                              {character.server}
-                              {character.datacenter ? (
-                                <>
-                                  {' '}<span className="text-slate-600">•</span> {character.datacenter}
-                                </>
-                              ) : null}
+                              <span className="text-slate-600 shrink-0" aria-hidden="true">·</span>
+                              <button
+                                id="header-equipped-title-badge"
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onNavigateToTitles();
+                                }}
+                                onKeyDown={(e) => {
+                                  e.stopPropagation();
+                                }}
+                                title={`Equipped Title: ${equippedTitle} — Open Titles & Achievements`}
+                                className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded border text-[9.5px] font-medium transition-colors whitespace-nowrap shrink-0 max-w-[145px] cursor-pointer bg-orange-950/35 border-orange-500/40 text-orange-300 hover:bg-orange-500/20 hover:border-orange-400/60"
+                              >
+                                <Crown className="w-2.5 h-2.5 shrink-0 text-orange-400" />
+                                <span className="truncate">{equippedTitle}</span>
+                              </button>
                             </>
-                          ) : (
-                            'Lodestone Synced'
                           )}
                         </div>
                       </div>
@@ -369,7 +326,7 @@ export const Header: React.FC<HeaderProps> = ({
                     </>
                   )}
                   <RefreshCw className="w-3 h-3 text-slate-400 hover:text-cyan-400 transition-colors ml-0.5 hidden sm:inline-block shrink-0" />
-                </button>
+                </div>
               );
             })()}
           </div>
