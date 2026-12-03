@@ -48,15 +48,45 @@ export interface RelayRetainerSummary {
   itemCount?: number;
 }
 
+export interface SyncedLostFindsAction {
+  itemId: number;
+  name: string;
+  quantity: number;
+  slot?: number;
+}
+
+export interface SyncedFieldOperationsProgress {
+  bozja?: {
+    resistanceRank?: number | null;
+    mettle?: number | null;
+    valor?: number | null;
+    fortitude?: number | null;
+    succor?: number | null;
+    lostFindsCacheCount?: number | null;
+    lostFindsHolster?: SyncedLostFindsAction[];
+  };
+  eureka?: {
+    elementalLevel?: number | null;
+    effectiveElementalLevel?: number | null;
+    elementalExp?: number | null;
+    logosUnlockedCount?: number | null;
+  };
+  occultCrescent?: {
+    knowledgeLevel?: number | null;
+  };
+}
+
 export interface SyncedCharacterUnlocks {
   unlockedItemIds: number[];
   unlockedItemNames: string[];
   unlockedMountIds?: number[];
   unlockedTitleIds?: number[];
   unlockedAchievementIds?: number[];
+  unlockedCardIds?: number[];
   activeTitleId?: number;
   completedQuestIds?: number[];
   questSyncedAt?: number;
+  fieldOperations?: SyncedFieldOperationsProgress;
   characterName?: string;
   world?: string;
   updatedAt?: number;
@@ -77,10 +107,13 @@ export interface RelayPacket {
     unlockedItemNames?: string[];
     unlockedTitleIds?: number[];
     unlockedAchievementIds?: number[];
+    completedAchievementIds?: number[];
     achievementIds?: number[];
+    unlockedCardIds?: number[];
     activeTitleId?: number;
     completedQuestIds?: number[];
     questIds?: number[];
+    fieldOperations?: SyncedFieldOperationsProgress;
     unlockedMounts?: number[];
     unlockedMinions?: number[];
     unlockedOrchestrion?: number[];

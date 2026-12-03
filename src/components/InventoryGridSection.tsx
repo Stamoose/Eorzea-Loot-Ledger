@@ -1,11 +1,12 @@
 import React, { useMemo } from 'react';
 import { Lock } from 'lucide-react';
-import { InventorySlot, StorageLocation } from '../types/ffxiv';
+import { InventoryLocationFilter, InventorySlot } from '../types/ffxiv';
 import { FFXIVItemIcon } from './FFXIVItemIcon';
 import { deriveAuthenticRarity } from './ItemHoverTooltip';
 import { classifyFFXIVItem, isExplicitlyNonUniqueItem, shouldShowItemLevel } from '../utils/itemClassificationHelper';
 import { checkItemSafeToDiscard } from '../utils/relicProgressManager';
 import { RaidOwnershipIndex } from '../utils/raidProgressManager';
+import { cleanRetainerDisplayName, formatSlotLocationLabel } from '../utils/locationHelper';
 import { isNewLootActive } from '../services/storageService';
 import {
   UniversalisPriceEntry,
@@ -18,7 +19,7 @@ import {
 
 interface InventoryGridSectionProps {
   slots: InventorySlot[];
-  selectedLocation: StorageLocation;
+  selectedLocation: InventoryLocationFilter;
   isCrossBagSearchActive: boolean;
   sortBy: 'slot' | 'quantity' | 'ilvl' | 'value';
   activeInGamePage: 'all' | number;
@@ -283,6 +284,11 @@ export const InventoryGridSection: React.FC<InventoryGridSectionProps> = ({
   onHoverHide,
   onInspectSlot,
 }) => {
+  const isMultiContainerLoc =
+    !isCrossBagSearchActive &&
+    (selectedLocation === 'all_storage' ||
+      selectedLocation === 'all_character_bags' ||
+      selectedLocation === 'all_retainers');
   const isRetainerLoc =
     !isCrossBagSearchActive &&
     selectedLocation.startsWith('retainer_') &&
@@ -294,6 +300,28 @@ export const InventoryGridSection: React.FC<InventoryGridSectionProps> = ({
   const pageGroups = useMemo(() => {
     if (isCrossBagSearchActive || sortBy !== 'slot') {
       return [{ id: 'all', title: null as string | null, items: slots }];
+    }
+
+    if (isMultiContainerLoc) {
+      const byContainer = new Map<string, { label: string; items: InventorySlot[] }>();
+      for (const s of slots) {
+        const containerKey =
+          s.location === 'retainer_equipped'
+            ? `retainer_equipped:${s.retainerId || s.retainerName || 'default'}`
+            : s.location;
+        const containerLabel =
+          s.location === 'retainer_equipped'
+            ? formatSlotLocationLabel(s)
+            : cleanRetainerDisplayName(s.retainerName) || formatSlotLocationLabel(s);
+        const existing = byContainer.get(containerKey);
+        if (existing) existing.items.push(s);
+        else byContainer.set(containerKey, { label: containerLabel, items: [s] });
+      }
+      return Array.from(byContainer.entries()).map(([key, group]) => ({
+        id: `container-${key}`,
+        title: `${group.label} (${group.items.length})`,
+        items: group.items,
+      }));
     }
 
     if (isRetainerLoc || isSaddlebagLoc) {
@@ -359,6 +387,7 @@ export const InventoryGridSection: React.FC<InventoryGridSectionProps> = ({
     slots,
     isCrossBagSearchActive,
     sortBy,
+    isMultiContainerLoc,
     isRetainerLoc,
     isSaddlebagLoc,
     isArmoryLoc,

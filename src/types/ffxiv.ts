@@ -175,6 +175,12 @@ export type StorageLocation =
   | 'armoire'
   | 'fc_chest';
 
+export type InventoryLocationFilter =
+  | StorageLocation
+  | 'all_storage'
+  | 'all_character_bags'
+  | 'all_retainers';
+
 export interface RetainerInfo {
   id: string;
   name: string;
@@ -227,6 +233,9 @@ export interface InventorySlot {
   isPinned?: boolean;
   isNewInSession?: boolean;
   newDetectedAt?: number;
+  materiaSlots?: number;
+  canPentameld?: boolean;
+  meldedMateria?: MeldedMateria[];
   lastUpdated: string;
 }
 
@@ -331,6 +340,8 @@ export interface GearStatMap {
 }
 
 export interface MeldedMateria {
+  materiaId?: number;
+  grade?: number;
   name: string;
   stat: string;
   value: number;
@@ -341,6 +352,7 @@ export interface MeldedMateria {
 export interface GearUpgradeOption {
   targetItemName: string;
   targetItemLevel: number;
+  targetEquipLevel?: number;
   targetRarity: ItemRarity;
   tierCategory: 'Immediate Upgrade' | 'Master Crafted' | 'Tomestone Exchange' | 'Savage Raid BiS' | 'Ultimate Weapon';
   statGains: {
@@ -377,7 +389,9 @@ export interface GearItem {
   damage?: number;
   blockStrength?: number;
   stats?: GearStatMap;
+  actualStats?: FFXIVActualGearStats;
   materiaSlots?: number;
+  canPentameld?: boolean;
   meldedMateria?: MeldedMateria[];
   sourceSummary?: string;
   upgrades?: GearUpgradeOption[];

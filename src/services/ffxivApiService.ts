@@ -6,6 +6,7 @@ import { cacheNpcSellPrice, classifyFFXIVItem, getAuthenticCategory, getNpcSellP
 import { registerFfxivSortMeta } from '../utils/ffxivBagSorter';
 import { lookupCatalogCrossReference, stripFFXIVDescriptionMarkup } from '../utils/catalogCrossReference';
 import { extractGarlandActualStats, extractXivapiActualStats, isSoulCrystalItem } from '../utils/actualGearStats';
+import { LEVELING_GEAR_BY_ID, findLevelingGearEntryByName } from '../data/levelingGearCatalog';
 
 // Fast O(1) indexed lookup maps
 const ffxivDbById = new Map<number, FFXIVItem>();
@@ -1250,21 +1251,58 @@ export function resolveItemSynchronous(
     cleanName = `Item #${itemId}`;
   }
 
-  const category = fallbackCategory
+  const levelingMatch =
+    (itemId && itemId > 0 ? LEVELING_GEAR_BY_ID.get(itemId) : undefined) ||
+    (hasSpecificName ? findLevelingGearEntryByName(cleanName) : undefined);
+
+  const category = levelingMatch
+    ? 'Gear & Glamour'
+    : fallbackCategory
     ? mapItemUICategoryToAppCategory(fallbackCategory, cleanName)
     : mapItemUICategoryToAppCategory(undefined, cleanName);
 
   const icon = hasValidFallbackIcon
     ? fallbackIcon!
+    : levelingMatch?.iconUrl
+    ? levelingMatch.iconUrl
     : getSmartIconFallback(cleanName, itemId);
 
   const rawIlvlForMeta =
-    fallbackIlvl && fallbackIlvl > 0 && !isSuspectPoisonedIlvl400(fallbackIlvl, cleanName)
+    levelingMatch?.itemLevel ||
+    (fallbackIlvl && fallbackIlvl > 0 && !isSuspectPoisonedIlvl400(fallbackIlvl, cleanName)
       ? fallbackIlvl
-      : 1;
+      : 1);
+  const nameLowerForEquip = cleanName.toLowerCase();
+  const namedEquipLevel =
+    nameLowerForEquip.includes('archeo kingdom') ||
+    nameLowerForEquip.includes('neo kingdom') ||
+    nameLowerForEquip.includes('quetzalli') ||
+    nameLowerForEquip.includes('courtly lover') ||
+    nameLowerForEquip.includes('bygone brass') ||
+    nameLowerForEquip.includes('grand champion') ||
+    nameLowerForEquip.includes('historia') ||
+    nameLowerForEquip.includes('ceremonial') ||
+    nameLowerForEquip.includes('aac light-heavy') ||
+    nameLowerForEquip.includes('aac cruiserweight') ||
+    nameLowerForEquip.includes('aac heavyweight')
+      ? 100
+      : nameLowerForEquip.includes('credendum')
+      ? 90
+      : nameLowerForEquip.includes('cryptlurker')
+      ? 80
+      : nameLowerForEquip.includes('scaevan')
+      ? 70
+      : nameLowerForEquip.includes('shire ')
+      ? 60
+      : nameLowerForEquip.includes('ironworks')
+      ? 50
+      : 0;
   const defaultEquipLevel =
-    category === 'Gear & Glamour'
-      ? rawIlvlForMeta >= 690
+    levelingMatch?.equipLevel ||
+    (category === 'Gear & Glamour'
+      ? namedEquipLevel > 0
+        ? namedEquipLevel
+        : rawIlvlForMeta >= 690
         ? 100
         : rawIlvlForMeta >= 560
         ? 90
@@ -1277,7 +1315,7 @@ export function resolveItemSynchronous(
         : rawIlvlForMeta >= 50
         ? 50
         : 1
-      : 0;
+      : 0);
   const expAndPatch = getExpansionAndPatchForItem(cleanName, rawIlvlForMeta, defaultEquipLevel);
   const isGearForIlvl = isActualEquippableGear(cleanName, category, defaultEquipLevel);
   const defaultIlvl = isGearForIlvl ? rawIlvlForMeta : 0;
@@ -2622,6 +2660,7 @@ export async function batchResolveItemsFromServer(itemIds: number[]): Promise<Re
               `${rawItem.uiCategory || cat} · ${expAndPatch.expansion} (Patch ${expAndPatch.patchVersion})`,
             canBeHQ: rawItem.canBeHQ ?? true,
             stackSize: cat === 'Gear & Glamour' || isUniqueItem ? 1 : 999,
+            ...(rawItem.actualStats ? { actualStats: rawItem.actualStats } : {}),
             utility: {
               expansion: crossRef?.expansion || expAndPatch.expansion,
               patchVersion: crossRef?.patchVersion || expAndPatch.patchVersion,
@@ -2690,6 +2729,8 @@ export async function batchResolveItemsFromServer(itemIds: number[]): Promise<Re
                 ? false
                 : Boolean(it.unique === 1 || cls.isUnique);
 
+              const actualStats = extractGarlandActualStats(it, isSoulCrystalItem({ name }));
+
               const itemObj: Partial<FFXIVItem> = {
                 id,
                 name,
@@ -2704,6 +2745,7 @@ export async function batchResolveItemsFromServer(itemIds: number[]): Promise<Re
                   `${cat} · ${expAndPatch.expansion} (Patch ${expAndPatch.patchVersion})`,
                 canBeHQ: Boolean(it.hq),
                 stackSize: cat === 'Gear & Glamour' || isUniqueItem ? 1 : 999,
+                ...(actualStats ? { actualStats } : {}),
                 utility: {
                   expansion: crossRef?.expansion || expAndPatch.expansion,
                   patchVersion: crossRef?.patchVersion || expAndPatch.patchVersion,
@@ -2910,11 +2952,13 @@ export async function enrichInventoryItems(
       (item.itemLevel <= 1 ||
         item.category === 'Miscellany & Salvage' ||
         (item.category === 'Gear & Glamour' && (item.equipLevel || 0) <= 1));
+    const needsEquipLevelBackfill =
+      item.category === 'Gear & Glamour' && (item.itemLevel || 0) >= 50 && (item.equipLevel || 0) <= 1;
     const needsIlvlBackfill = isSlotMissingCanonicalLevelItem(slot);
     const needsSortMeta =
       (slot.location === 'saddlebag' || slot.location.startsWith('retainer_') || slot.location === 'armory_chest') &&
       !resolvedSortMetaIds.has(slot.itemId);
-    return isUnnamed || isMissingIcon || needsCategoryVerify || needsIlvlBackfill || needsSortMeta;
+    return isUnnamed || isMissingIcon || needsCategoryVerify || needsEquipLevelBackfill || needsIlvlBackfill || needsSortMeta;
   });
 
   if (slotsNeedingServerResolve.length > 0) {
@@ -3457,6 +3501,17 @@ export function getCachedItemIconAndIdByName(rawName?: string | null): ResolvedI
       itemId: Number(localDbMatch.id || 0),
       iconUrl: localDbMatch.icon,
       name: localDbMatch.name,
+    };
+    itemNameIconMemoryCache.set(key, entry);
+    return entry;
+  }
+
+  const levelingMatch = findLevelingGearEntryByName(cleanName);
+  if (levelingMatch && levelingMatch.iconUrl && !isGenericPlaceholderIcon(levelingMatch.iconUrl)) {
+    const entry: ResolvedItemIconAndId = {
+      itemId: levelingMatch.id,
+      iconUrl: levelingMatch.iconUrl,
+      name: levelingMatch.name,
     };
     itemNameIconMemoryCache.set(key, entry);
     return entry;
@@ -4397,16 +4452,27 @@ export function enrichItemSynchronously(item: FFXIVItem, isHQ: boolean = false):
     item.classJobCategory || cachedApiMeta?.classJobCategory || localDbItem?.classJobCategory;
   const resolvedActualStats =
     item.actualStats || cachedApiMeta?.actualStats || localDbItem?.actualStats;
-  const resolvedEquipLevel =
-    item.equipLevel && item.equipLevel > 0
-      ? item.equipLevel
-      : cachedApiMeta?.equipLevel || localDbItem?.equipLevel || item.equipLevel;
+  const levelingMatch =
+    (resolvedId > 0 ? LEVELING_GEAR_BY_ID.get(resolvedId) : undefined) ||
+    findLevelingGearEntryByName(resolvedName);
   const resolvedItemLevel =
     item.itemLevel && item.itemLevel > 1
       ? item.itemLevel
       : (cachedApiMeta?.itemLevel && cachedApiMeta.itemLevel > 1
           ? cachedApiMeta.itemLevel
-          : localDbItem?.itemLevel) || item.itemLevel;
+          : localDbItem?.itemLevel || levelingMatch?.itemLevel) || item.itemLevel;
+  const authoritativeEquipLevel =
+    (cachedApiMeta?.equipLevel && cachedApiMeta.equipLevel > 1 ? cachedApiMeta.equipLevel : 0) ||
+    (localDbItem?.equipLevel && localDbItem.equipLevel > 1 ? localDbItem.equipLevel : 0) ||
+    (levelingMatch?.equipLevel || 0);
+  const resolvedEquipLevel =
+    item.equipLevel && item.equipLevel > 1
+      ? item.equipLevel
+      : authoritativeEquipLevel > 1
+      ? authoritativeEquipLevel
+      : item.equipLevel && item.equipLevel > 0
+      ? item.equipLevel
+      : cachedApiMeta?.equipLevel || localDbItem?.equipLevel || item.equipLevel;
 
   const mergedMarketBoard = {
     isTradable: !explicitUntradable && (item.utility?.marketBoard?.isTradable ?? true),

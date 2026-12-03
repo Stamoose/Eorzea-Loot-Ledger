@@ -10,7 +10,6 @@ import {
   Loader2,
   Lock,
   Search,
-  Sparkles,
   Star,
   Trophy,
   X,
@@ -943,7 +942,7 @@ export const AchievementsView: React.FC<AchievementsViewProps> = ({
         </div>
       ) : accordionGroups.length === 0 ? (
         <div className="rounded-2xl border border-slate-800/80 bg-[#0B101B] py-14 px-6 text-center space-y-3">
-          <Sparkles className="w-7 h-7 text-slate-500 mx-auto" />
+          <Trophy className="w-7 h-7 text-slate-500 mx-auto" />
           <div className="space-y-1">
             <p className="text-sm font-semibold text-slate-300">
               No achievements match your active filters

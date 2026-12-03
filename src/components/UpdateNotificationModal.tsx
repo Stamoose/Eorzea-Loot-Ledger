@@ -17,6 +17,8 @@ import {
   CURRENT_APP_VERSION,
   formatLastCheckedLabel,
 } from '../services/updateService';
+import type { AppTabId } from './SideNav';
+import { getTabModalGlowPreset } from '../utils/modalThemeGlow';
 
 interface UpdateNotificationModalProps {
   isOpen: boolean;
@@ -28,6 +30,7 @@ interface UpdateNotificationModalProps {
   lastCheckedAt: number | null;
   cooldownUntil: number;
   onManualCheck: () => void;
+  activeSectionTab?: AppTabId;
 }
 
 export function UpdateNotificationModal({
@@ -40,6 +43,7 @@ export function UpdateNotificationModal({
   lastCheckedAt,
   cooldownUntil,
   onManualCheck,
+  activeSectionTab,
 }: UpdateNotificationModalProps) {
   const [now, setNow] = useState<number>(() => Date.now());
   const [detectedPortable, setDetectedPortable] = useState<boolean>(isPortable);
@@ -83,6 +87,8 @@ export function UpdateNotificationModal({
   const githubReleasesUrl =
     releaseInfo?.htmlUrl || 'https://github.com/Stamoose/Eorzea-Loot-Ledger/releases';
 
+  const modalGlow = getTabModalGlowPreset(activeSectionTab);
+
   return (
     <div
       id="update-modal-backdrop"
@@ -92,12 +98,17 @@ export function UpdateNotificationModal({
       style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
       onClick={onClose}
     >
-      <div
-        id="update-modal-container"
-        className="relative w-full max-w-lg overflow-hidden rounded-2xl border border-cyan-500/30 bg-[#0B0F19] text-slate-100 shadow-2xl shadow-cyan-950/50 app-no-drag"
-        style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
-        onClick={(e) => e.stopPropagation()}
-      >
+      <div className="relative w-full max-w-lg pointer-events-none">
+        <div
+          aria-hidden="true"
+          className={`pointer-events-none absolute -inset-10 sm:-inset-12 rounded-[44px] blur-3xl opacity-85 ${modalGlow.radialBgClass}`}
+        />
+        <div
+          id="update-modal-container"
+          className={`pointer-events-auto relative z-10 w-full overflow-hidden rounded-2xl border bg-[#0B0F19] text-slate-100 app-no-drag ${modalGlow.cardBorderClass} ${modalGlow.cardShadowClass}`}
+          style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
+          onClick={(e) => e.stopPropagation()}
+        >
         <div className="h-1.5 w-full bg-gradient-to-r from-[#C9A227] via-cyan-400 to-[#38BDF8]" />
 
         <div className="p-6 space-y-6">
@@ -379,6 +390,7 @@ export function UpdateNotificationModal({
               Dismiss
             </button>
           </div>
+        </div>
         </div>
       </div>
     </div>

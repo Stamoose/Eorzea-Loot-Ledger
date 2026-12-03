@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import { LiveLootToast } from '../types/relay';
-import { Sparkles, ArrowRight, CheckCircle, PackageMinus, PackagePlus, X, Trash2 } from 'lucide-react';
+import { Trophy, ArrowRight, CheckCircle, PackageMinus, PackagePlus, X, Trash2 } from 'lucide-react';
 import { FFXIVItemIcon } from './FFXIVItemIcon';
 
 interface LootToastContainerProps {
@@ -84,7 +84,7 @@ export const LootToastContainer: React.FC<LootToastContainerProps> = ({
               />
             ) : toast.type === 'goal_reached' ? (
               <div className="w-9 h-9 rounded-lg bg-[#C9A227]/20 border border-[#C9A227] flex items-center justify-center text-[#E5C358]">
-                <Sparkles className="w-5 h-5 animate-spin-slow" />
+                <Trophy className="w-5 h-5" />
               </div>
             ) : toast.type === 'loot' ? (
               <div className="w-9 h-9 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">

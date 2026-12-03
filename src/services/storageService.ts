@@ -923,7 +923,7 @@ export function getContainerLastUpdated(
   const timestamps = explicitTimestamps || loadContainerTimestamps();
   let latestMs = 0;
 
-  if (location === 'all') {
+  if (location === 'all' || location === 'all_storage') {
     if (timestamps.all) {
       const t = Date.parse(timestamps.all);
       if (!isNaN(t) && t > latestMs) latestMs = t;
@@ -934,6 +934,32 @@ export function getContainerLastUpdated(
     });
     for (const slot of inventory) {
       if (slot?.lastUpdated) {
+        const t = Date.parse(slot.lastUpdated);
+        if (!isNaN(t) && t > latestMs) latestMs = t;
+      }
+    }
+  } else if (location === 'all_character_bags') {
+    const isCharLoc = (loc: string) =>
+      loc.startsWith('inventory_') || loc === 'saddlebag' || loc === 'armory_chest';
+    Object.entries(timestamps).forEach(([loc, iso]) => {
+      if (!isCharLoc(loc)) return;
+      const t = Date.parse(iso);
+      if (!isNaN(t) && t > latestMs) latestMs = t;
+    });
+    for (const slot of inventory) {
+      if (slot?.location && isCharLoc(slot.location) && slot.lastUpdated) {
+        const t = Date.parse(slot.lastUpdated);
+        if (!isNaN(t) && t > latestMs) latestMs = t;
+      }
+    }
+  } else if (location === 'all_retainers') {
+    Object.entries(timestamps).forEach(([loc, iso]) => {
+      if (!loc.startsWith('retainer_')) return;
+      const t = Date.parse(iso);
+      if (!isNaN(t) && t > latestMs) latestMs = t;
+    });
+    for (const slot of inventory) {
+      if (slot?.location?.startsWith('retainer_') && slot.lastUpdated) {
         const t = Date.parse(slot.lastUpdated);
         if (!isNaN(t) && t > latestMs) latestMs = t;
       }

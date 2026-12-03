@@ -84,6 +84,30 @@ namespace EorzeaLootLedger
         private List<int> cachedUnlockedTitleIds = new();
         private DateTime lastTitleRequestAttemptUtc = DateTime.MinValue;
         private string lastTitleCharacterKey = string.Empty;
+
+        private List<uint>? cachedQuestRowIds = null;
+        private List<int> cachedCompletedQuestIds = new();
+        private List<uint>? cachedAchievementRowIds = null;
+        private List<int> cachedCompletedAchievementIds = new();
+        private DateTime lastAchievementRequestAttemptUtc = DateTime.MinValue;
+        private List<uint>? cachedTripleTriadCardIds = null;
+        private List<int> cachedUnlockedCardIds = new();
+
+        private uint cachedBozjaRank = 0;
+        private uint cachedBozjaMettle = 0;
+        private uint cachedBozjaValor = 0;
+        private uint cachedBozjaFortitude = 0;
+        private uint cachedBozjaSuccor = 0;
+        private int cachedBozjaHolsterCount = 0;
+        private List<object> cachedBozjaHolsterItems = new();
+        private uint cachedEurekaLevel = 0;
+        private uint cachedEurekaEffectiveLevel = 0;
+        private uint cachedEurekaElementalExp = 0;
+        private int cachedEurekaLogosUnlocked = 0;
+        private uint cachedOccultKnowledgeLevel = 0;
+        private string lastProgressionCharacterKey = string.Empty;
+        private DateTime lastDeepProgressScanUtc = DateTime.MinValue;
+
         private volatile string latestSnapshotJson = "{\"status\":\"waiting_for_character\",\"items\":[]}";
 
         private HttpListener? localHttpListener;
@@ -107,7 +131,8 @@ namespace EorzeaLootLedger
             // 1. Start Automatic Local Loopback Bridge (http://127.0.0.1:48921/) so the web/desktop app auto-connects with zero setup
             StartLocalBridgeServer();
 
-            // 2. Native Zone / Territory Event Hook
+            // 2. Native Login & Zone / Territory Event Hooks
+            ClientState.Login += OnClientLogin;
             ClientState.TerritoryChanged += OnTerritoryChanged;
 
             // 3. Native UI Addon Lifecycle Hooks for Retainers, Chocobo Saddlebag, Glamour Dresser, and Armoire
@@ -154,6 +179,7 @@ namespace EorzeaLootLedger
             PluginInterface.UiBuilder.OpenConfigUi -= ToggleStatusWindow;
             windowSystem.RemoveAllWindows();
 
+            ClientState.Login -= OnClientLogin;
             ClientState.TerritoryChanged -= OnTerritoryChanged;
             UnlockState.Unlock -= OnUnlockStateChanged;
 
@@ -384,17 +410,59 @@ namespace EorzeaLootLedger
             }
         }
 
+        private void ResetProgressionCachesIfCharacterChanged(string charKey)
+        {
+            if (string.Equals(charKey, lastProgressionCharacterKey, StringComparison.Ordinal))
+                return;
+
+            lastProgressionCharacterKey = charKey;
+            cachedCompletedQuestIds = new();
+            cachedCompletedAchievementIds = new();
+            lastAchievementRequestAttemptUtc = DateTime.MinValue;
+            cachedUnlockedCardIds = new();
+            cachedBozjaRank = 0;
+            cachedBozjaMettle = 0;
+            cachedBozjaValor = 0;
+            cachedBozjaFortitude = 0;
+            cachedBozjaSuccor = 0;
+            cachedBozjaHolsterCount = 0;
+            cachedBozjaHolsterItems = new();
+            cachedEurekaLevel = 0;
+            cachedEurekaEffectiveLevel = 0;
+            cachedEurekaElementalExp = 0;
+            cachedEurekaLogosUnlocked = 0;
+            cachedOccultKnowledgeLevel = 0;
+            lastDeepProgressScanUtc = DateTime.MinValue;
+        }
+
+        private void OnClientLogin()
+        {
+            lastProgressionCharacterKey = string.Empty;
+            lastInventoryChecksum = 0;
+            lastDeepProgressScanUtc = DateTime.MinValue;
+            lastAchievementRequestAttemptUtc = DateTime.MinValue;
+            lastTitleRequestAttemptUtc = DateTime.MinValue;
+
+            Task.Run(async () =>
+            {
+                await Task.Delay(1200);
+                lastInventoryChecksum = 0;
+                await PushInventorySnapshotAsync(true);
+            });
+        }
+
         // Native Hook: Territory / Zone Changed
         private void OnTerritoryChanged(uint territoryId)
         {
-            if (Configuration.AutoSyncOnZoneChange && ClientState.IsLoggedIn)
+            if (!ClientState.IsLoggedIn) return;
+
+            lastDeepProgressScanUtc = DateTime.MinValue;
+            Task.Run(async () =>
             {
-                Task.Run(async () =>
-                {
-                    await Task.Delay(2000);
-                    await PushInventorySnapshotAsync();
-                });
-            }
+                await Task.Delay(1800);
+                lastInventoryChecksum = 0;
+                await PushInventorySnapshotAsync(Configuration.AutoSyncOnZoneChange);
+            });
         }
 
         private void OnUnlockStateChanged(Lumina.Excel.RowRef rowRef)
@@ -493,6 +561,24 @@ namespace EorzeaLootLedger
             });
         }
 
+        private static void MixSlotChecksum(
+            ref ulong checksum,
+            int containerTypeId,
+            int slotIndex,
+            uint itemId,
+            int quantity,
+            bool isHq)
+        {
+            ulong slotVal =
+                ((ulong)(uint)containerTypeId * 1000003UL) ^
+                ((ulong)(uint)slotIndex << 8) ^
+                ((ulong)itemId << 20) ^
+                ((ulong)(uint)quantity << 42) ^
+                (isHq ? 0x9E3779B97F4A7C15UL : 0x517CC1B727220A95UL);
+            checksum ^= slotVal;
+            checksum *= 1099511628211UL;
+        }
+
         private DateTime lastHashCheckTime = DateTime.MinValue;
 
         // Fast Low-Overhead Memory Hash Check (throttled to once every 2 seconds, zero work during combat/idle frames)
@@ -520,6 +606,9 @@ namespace EorzeaLootLedger
                 var invManager = InventoryManager.Instance();
                 if (invManager == null) return;
 
+                string charKey = $"{player.Name.TextValue}@{player.HomeWorld.Value.Name}";
+                ResetProgressionCachesIfCharacterChanged(charKey);
+
                 // Salt with Job and Level only (never HP/MP so combat never triggers syncs)
                 int checksumLevel = (int)player.Level;
                 currentChecksum ^= ((ulong)player.ClassJob.RowId << 8) ^ ((ulong)checksumLevel << 16);
@@ -544,9 +633,8 @@ namespace EorzeaLootLedger
                             if (item != null && item->ItemId > 0)
                             {
                                 totalItems++;
-                                ulong slotVal = ((ulong)bag * 1000UL) ^ (ulong)i ^ ((ulong)item->ItemId << 16) ^ ((ulong)item->Quantity << 32) ^ ((ulong)item->Flags << 48);
-                                currentChecksum ^= slotVal;
-                                currentChecksum *= 1099511628211UL;
+                                bool isHq = (item->Flags & InventoryItem.ItemFlags.HighQuality) != 0;
+                                MixSlotChecksum(ref currentChecksum, (int)bag, i, item->ItemId, (int)item->Quantity, isHq);
                             }
                         }
                     }
@@ -584,8 +672,9 @@ namespace EorzeaLootLedger
                         if (item != null && item->ItemId > 0)
                         {
                             totalItems++;
-                            ulong slotVal = 90000UL ^ (ulong)i ^ ((ulong)item->ItemId << 16) ^ ((ulong)item->Flags << 32) ^ ((ulong)item->SpiritbondOrCollectability << 48);
-                            currentChecksum ^= slotVal;
+                            bool isHq = (item->Flags & InventoryItem.ItemFlags.HighQuality) != 0;
+                            MixSlotChecksum(ref currentChecksum, (int)InventoryType.EquippedItems, i, item->ItemId, Math.Max(1, (int)item->Quantity), isHq);
+                            currentChecksum ^= ((ulong)item->SpiritbondOrCollectability << 48);
                             currentChecksum *= 1099511628211UL;
                         }
                     }
@@ -620,9 +709,8 @@ namespace EorzeaLootLedger
                                 if (item != null && item->ItemId > 0)
                                 {
                                     totalItems++;
-                                    ulong slotVal = 30000UL ^ ((ulong)armoryType * 1000UL) ^ (ulong)i ^ ((ulong)item->ItemId << 16) ^ ((ulong)item->Flags << 32);
-                                    currentChecksum ^= slotVal;
-                                    currentChecksum *= 1099511628211UL;
+                                    bool isHq = (item->Flags & InventoryItem.ItemFlags.HighQuality) != 0;
+                                    MixSlotChecksum(ref currentChecksum, (int)armoryType, i, item->ItemId, Math.Max(1, (int)item->Quantity), isHq);
                                 }
                             }
                         }
@@ -643,9 +731,8 @@ namespace EorzeaLootLedger
                                 if (item != null && item->ItemId > 0)
                                 {
                                     totalItems++;
-                                    ulong slotVal = 20000UL ^ ((ulong)saddle * 1000UL) ^ (ulong)i ^ ((ulong)item->ItemId << 16) ^ ((ulong)item->Quantity << 32);
-                                    currentChecksum ^= slotVal;
-                                    currentChecksum *= 1099511628211UL;
+                                    bool isHq = (item->Flags & InventoryItem.ItemFlags.HighQuality) != 0;
+                                    MixSlotChecksum(ref currentChecksum, (int)saddle, i, item->ItemId, (int)item->Quantity, isHq);
                                 }
                             }
                         }
@@ -677,9 +764,8 @@ namespace EorzeaLootLedger
                                 if (item != null && item->ItemId > 0)
                                 {
                                     totalItems++;
-                                    ulong slotVal = 50000UL ^ ((ulong)retType * 1000UL) ^ (ulong)i ^ ((ulong)item->ItemId << 16) ^ ((ulong)item->Quantity << 32);
-                                    currentChecksum ^= slotVal;
-                                    currentChecksum *= 1099511628211UL;
+                                    bool isHq = (item->Flags & InventoryItem.ItemFlags.HighQuality) != 0;
+                                    MixSlotChecksum(ref currentChecksum, (int)retType, i, item->ItemId, (int)item->Quantity, isHq);
                                 }
                             }
                         }
@@ -695,9 +781,8 @@ namespace EorzeaLootLedger
                             if (item != null && item->ItemId > 0)
                             {
                                 totalItems++;
-                                ulong slotVal = 55000UL ^ (ulong)i ^ ((ulong)item->ItemId << 16) ^ ((ulong)item->Quantity << 32);
-                                currentChecksum ^= slotVal;
-                                currentChecksum *= 1099511628211UL;
+                                bool isHq = (item->Flags & InventoryItem.ItemFlags.HighQuality) != 0;
+                                MixSlotChecksum(ref currentChecksum, (int)InventoryType.RetainerEquippedItems, i, item->ItemId, Math.Max(1, (int)item->Quantity), isHq);
                             }
                         }
                     }
@@ -786,9 +871,57 @@ namespace EorzeaLootLedger
                     }
                 }
                 catch { }
+
+                // Request Achievement data if not yet loaded in memory, and periodically salt progression checksums
+                try
+                {
+                    var ach = FFXIVClientStructs.FFXIV.Client.Game.UI.Achievement.Instance();
+                    if (ach != null && !ach->IsLoaded() && (now - lastAchievementRequestAttemptUtc).TotalSeconds >= 20)
+                    {
+                        lastAchievementRequestAttemptUtc = now;
+                        ach->RequestCompletedAchievements();
+                    }
+
+                    if ((now - lastDeepProgressScanUtc).TotalSeconds >= 4)
+                    {
+                        lastDeepProgressScanUtc = now;
+                        cachedCompletedQuestIds = CollectCompletedQuests();
+                        cachedCompletedAchievementIds = CollectCompletedAchievements();
+                        cachedUnlockedCardIds = CollectUnlockedTripleTriadCards();
+                        CollectFieldOperationsProgress(invManager);
+                    }
+
+                    currentChecksum ^= (130000UL ^ (ulong)cachedCompletedQuestIds.Count);
+                    currentChecksum *= 1099511628211UL;
+                    foreach (int qId in cachedCompletedQuestIds)
+                    {
+                        currentChecksum ^= (ulong)(uint)qId;
+                        currentChecksum *= 1099511628211UL;
+                    }
+
+                    currentChecksum ^= (140000UL ^ (ulong)cachedCompletedAchievementIds.Count);
+                    currentChecksum *= 1099511628211UL;
+                    foreach (int aId in cachedCompletedAchievementIds)
+                    {
+                        currentChecksum ^= (ulong)(uint)aId;
+                        currentChecksum *= 1099511628211UL;
+                    }
+
+                    currentChecksum ^= (150000UL ^ (ulong)cachedUnlockedCardIds.Count);
+                    currentChecksum *= 1099511628211UL;
+                    foreach (int cId in cachedUnlockedCardIds)
+                    {
+                        currentChecksum ^= (ulong)(uint)cId;
+                        currentChecksum *= 1099511628211UL;
+                    }
+
+                    currentChecksum ^= (160000UL ^ ((ulong)cachedBozjaRank << 16) ^ ((ulong)cachedBozjaHolsterCount << 8) ^ cachedEurekaLevel);
+                    currentChecksum *= 1099511628211UL;
+                }
+                catch { }
             }
 
-            if (currentChecksum != lastInventoryChecksum && totalItems > 0)
+            if (currentChecksum != lastInventoryChecksum)
             {
                 lastInventoryChecksum = currentChecksum;
                 lastItemCount = totalItems;
@@ -980,6 +1113,332 @@ namespace EorzeaLootLedger
             );
         }
 
+        private void EnsureQuestRowsCached()
+        {
+            if (cachedQuestRowIds != null) return;
+            var list = new List<uint>();
+            try
+            {
+                var questSheet = DataManager.GetExcelSheet<Lumina.Excel.Sheets.Quest>();
+                if (questSheet != null)
+                {
+                    foreach (var row in questSheet)
+                    {
+                        if (row.RowId <= 0x10000) continue;
+                        list.Add(row.RowId);
+                    }
+                }
+            }
+            catch { }
+            cachedQuestRowIds = list;
+        }
+
+        private List<int> CollectCompletedQuests()
+        {
+            var completedIds = new List<int>();
+            unsafe
+            {
+                try
+                {
+                    var uiState = FFXIVClientStructs.FFXIV.Client.Game.UI.UIState.Instance();
+                    if (uiState != null)
+                    {
+                        EnsureQuestRowsCached();
+                        if (cachedQuestRowIds != null)
+                        {
+                            foreach (uint questRowId in cachedQuestRowIds)
+                            {
+                                if (uiState->IsUnlockLinkUnlockedOrQuestCompleted(questRowId))
+                                {
+                                    completedIds.Add((int)questRowId);
+                                }
+                            }
+                        }
+                    }
+                }
+                catch { }
+            }
+
+            if (completedIds.Count > 0)
+            {
+                cachedCompletedQuestIds = completedIds;
+            }
+            return new List<int>(completedIds.Count > 0 ? completedIds : cachedCompletedQuestIds);
+        }
+
+        private void EnsureAchievementRowsCached()
+        {
+            if (cachedAchievementRowIds != null) return;
+            var list = new List<uint>();
+            try
+            {
+                var achSheet = DataManager.GetExcelSheet<Lumina.Excel.Sheets.Achievement>();
+                if (achSheet != null)
+                {
+                    foreach (var row in achSheet)
+                    {
+                        if (row.RowId == 0) continue;
+                        list.Add(row.RowId);
+                    }
+                }
+            }
+            catch { }
+            cachedAchievementRowIds = list;
+        }
+
+        private List<int> CollectCompletedAchievements()
+        {
+            var completedIds = new List<int>();
+            unsafe
+            {
+                try
+                {
+                    var ach = FFXIVClientStructs.FFXIV.Client.Game.UI.Achievement.Instance();
+                    if (ach != null)
+                    {
+                        if (!ach->IsLoaded())
+                        {
+                            var now = DateTime.UtcNow;
+                            if ((now - lastAchievementRequestAttemptUtc).TotalSeconds >= 15)
+                            {
+                                lastAchievementRequestAttemptUtc = now;
+                                ach->RequestCompletedAchievements();
+                            }
+                        }
+                        else
+                        {
+                            EnsureAchievementRowsCached();
+                            if (cachedAchievementRowIds != null)
+                            {
+                                foreach (uint achRowId in cachedAchievementRowIds)
+                                {
+                                    if (ach->IsComplete((int)achRowId))
+                                    {
+                                        completedIds.Add((int)achRowId);
+                                    }
+                                }
+                            }
+                            cachedCompletedAchievementIds = completedIds;
+                            return new List<int>(completedIds);
+                        }
+                    }
+                }
+                catch { }
+            }
+
+            return new List<int>(cachedCompletedAchievementIds);
+        }
+
+        private void EnsureTripleTriadCardsCached()
+        {
+            if (cachedTripleTriadCardIds != null) return;
+            var list = new List<uint>();
+            try
+            {
+                var cardSheet = DataManager.GetExcelSheet<Lumina.Excel.Sheets.TripleTriadCard>();
+                if (cardSheet != null)
+                {
+                    foreach (var row in cardSheet)
+                    {
+                        if (row.RowId == 0 || row.RowId > ushort.MaxValue) continue;
+                        list.Add(row.RowId);
+                    }
+                }
+            }
+            catch { }
+            cachedTripleTriadCardIds = list;
+        }
+
+        private List<int> CollectUnlockedTripleTriadCards()
+        {
+            var unlockedIds = new List<int>();
+            unsafe
+            {
+                try
+                {
+                    var uiState = FFXIVClientStructs.FFXIV.Client.Game.UI.UIState.Instance();
+                    if (uiState != null)
+                    {
+                        EnsureTripleTriadCardsCached();
+                        if (cachedTripleTriadCardIds != null)
+                        {
+                            foreach (uint cardRowId in cachedTripleTriadCardIds)
+                            {
+                                if (cardRowId <= ushort.MaxValue && uiState->IsTripleTriadCardUnlocked((ushort)cardRowId))
+                                {
+                                    unlockedIds.Add((int)cardRowId);
+                                }
+                            }
+                        }
+                    }
+                }
+                catch { }
+            }
+
+            if (unlockedIds.Count > 0)
+            {
+                cachedUnlockedCardIds = unlockedIds;
+            }
+            return new List<int>(unlockedIds.Count > 0 ? unlockedIds : cachedUnlockedCardIds);
+        }
+
+        private static uint TryReadReflectiveUInt(object target, params string[] names)
+        {
+            var t = target.GetType();
+            foreach (var name in names)
+            {
+                try
+                {
+                    var prop = t.GetProperty(name, System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                    if (prop != null)
+                    {
+                        var val = prop.GetValue(target);
+                        if (val != null) return Convert.ToUInt32(val);
+                    }
+                    var field = t.GetField(name, System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                    if (field != null)
+                    {
+                        var val = field.GetValue(target);
+                        if (val != null) return Convert.ToUInt32(val);
+                    }
+                }
+                catch { }
+            }
+            return 0;
+        }
+
+        private unsafe object CollectFieldOperationsProgress(InventoryManager* invManager)
+        {
+            try
+            {
+                var playerState = FFXIVClientStructs.FFXIV.Client.Game.UI.PlayerState.Instance();
+                if (playerState != null)
+                {
+                    uint euEff = playerState->GetContentValue(2);
+                    uint euCur = playerState->GetContentValue(4);
+                    uint bzRank = playerState->GetContentValue(5);
+                    uint ocCur = playerState->GetContentValue(7);
+                    if (euCur > 0) cachedEurekaLevel = euCur;
+                    if (euEff > 0) cachedEurekaEffectiveLevel = euEff;
+                    if (bzRank > 0) cachedBozjaRank = bzRank;
+                    if (ocCur > 0) cachedOccultKnowledgeLevel = ocCur;
+                }
+            }
+            catch { }
+
+            // Inspect any PublicContentBozja / PublicContentEureka director state via reflection when inside field zones
+            try
+            {
+                var csAsm = typeof(FFXIVClientStructs.FFXIV.Client.Game.UI.PlayerState).Assembly;
+                var bozjaType = csAsm.GetType("FFXIVClientStructs.FFXIV.Client.Game.InstanceContent.PublicContentBozja");
+                if (bozjaType != null)
+                {
+                    var getState = bozjaType.GetMethod("GetState", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+                    var statePtrObj = getState?.Invoke(null, null);
+                    if (statePtrObj != null)
+                    {
+                        uint rank = TryReadReflectiveUInt(statePtrObj, "CurrentRank", "ResistanceRank", "Rank");
+                        uint mettle = TryReadReflectiveUInt(statePtrObj, "Mettle", "CurrentMettle");
+                        if (rank > 0) cachedBozjaRank = rank;
+                        if (mettle > 0) cachedBozjaMettle = mettle;
+                    }
+                }
+
+                var eurekaType = csAsm.GetType("FFXIVClientStructs.FFXIV.Client.Game.InstanceContent.PublicContentEureka");
+                if (eurekaType != null)
+                {
+                    var getInst = eurekaType.GetMethod("GetInstance", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)
+                        ?? eurekaType.GetMethod("Instance", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+                    var instObj = getInst?.Invoke(null, null);
+                    if (instObj != null)
+                    {
+                        uint lvl = TryReadReflectiveUInt(instObj, "MaxElementalLevel", "ElementalLevel");
+                        uint exp = TryReadReflectiveUInt(instObj, "CurrentExp", "ElementalExp");
+                        if (lvl > 0) cachedEurekaLevel = Math.Max(cachedEurekaLevel, lvl);
+                        if (exp > 0) cachedEurekaElementalExp = exp;
+                    }
+                }
+            }
+            catch { }
+
+            // Read Bozja Lost Finds Holster / Cache container dynamically via InventoryType enum scan
+            try
+            {
+                if (invManager != null)
+                {
+                    var itemSheet = DataManager.GetExcelSheet<Lumina.Excel.Sheets.Item>();
+                    foreach (InventoryType invType in Enum.GetValues(typeof(InventoryType)))
+                    {
+                        string enumName = invType.ToString();
+                        if (!enumName.Contains("Bozja", StringComparison.OrdinalIgnoreCase) &&
+                            !enumName.Contains("Holster", StringComparison.OrdinalIgnoreCase) &&
+                            !enumName.Contains("Myc", StringComparison.OrdinalIgnoreCase))
+                        {
+                            continue;
+                        }
+
+                        var container = invManager->GetInventoryContainer(invType);
+                        if (container == null || !container->IsLoaded) continue;
+
+                        var holsterEntries = new List<object>();
+                        int totalUses = 0;
+                        int maxSlot = Math.Min((int)container->Size, 120);
+                        for (int s = 0; s < maxSlot; s++)
+                        {
+                            var item = container->GetInventorySlot(s);
+                            if (item == null || item->ItemId == 0 || item->ItemId >= 2000000) continue;
+                            int qty = Math.Max(1, (int)item->Quantity);
+                            totalUses += qty;
+                            string itemName = string.Empty;
+                            if (itemSheet != null)
+                            {
+                                try { itemName = itemSheet.GetRow(item->ItemId).Name.ExtractText(); } catch { }
+                            }
+                            holsterEntries.Add(new
+                            {
+                                itemId = (int)item->ItemId,
+                                name = string.IsNullOrWhiteSpace(itemName) ? $"Lost Action #{item->ItemId}" : itemName,
+                                quantity = qty,
+                                slot = s
+                            });
+                        }
+
+                        if (holsterEntries.Count > 0 || cachedBozjaHolsterItems.Count == 0)
+                        {
+                            cachedBozjaHolsterItems = holsterEntries;
+                            cachedBozjaHolsterCount = totalUses > 0 ? totalUses : holsterEntries.Count;
+                        }
+                    }
+                }
+            }
+            catch { }
+
+            return new
+            {
+                bozja = new
+                {
+                    resistanceRank = cachedBozjaRank > 0 ? (int?)cachedBozjaRank : null,
+                    mettle = cachedBozjaMettle > 0 ? (int?)cachedBozjaMettle : null,
+                    valor = cachedBozjaValor > 0 ? (int?)cachedBozjaValor : null,
+                    fortitude = cachedBozjaFortitude > 0 ? (int?)cachedBozjaFortitude : null,
+                    succor = cachedBozjaSuccor > 0 ? (int?)cachedBozjaSuccor : null,
+                    lostFindsCacheCount = cachedBozjaHolsterCount > 0 ? (int?)cachedBozjaHolsterCount : null,
+                    lostFindsHolster = cachedBozjaHolsterItems
+                },
+                eureka = new
+                {
+                    elementalLevel = cachedEurekaLevel > 0 ? (int?)cachedEurekaLevel : null,
+                    effectiveElementalLevel = cachedEurekaEffectiveLevel > 0 ? (int?)cachedEurekaEffectiveLevel : null,
+                    elementalExp = cachedEurekaElementalExp > 0 ? (int?)cachedEurekaElementalExp : null,
+                    logosUnlockedCount = cachedEurekaLogosUnlocked > 0 ? (int?)cachedEurekaLogosUnlocked : null
+                },
+                occultCrescent = new
+                {
+                    knowledgeLevel = cachedOccultKnowledgeLevel > 0 ? (int?)cachedOccultKnowledgeLevel : null
+                }
+            };
+        }
+
         private object? CollectInventoryPayload()
         {
             var player = ObjectTable.LocalPlayer;
@@ -1038,6 +1497,19 @@ namespace EorzeaLootLedger
                                 int visualSlotIdx = visualIdx % itemsPerPage;
                                 var (visualBagType, visualLocKey, _) = bagTypes[visualBagIdx];
 
+                                var bagMateriaList = new List<object>();
+                                for (int m = 0; m < 5; m++)
+                                {
+                                    if (item->Materia[m] != 0)
+                                    {
+                                        bagMateriaList.Add(new
+                                        {
+                                            materiaId = (int)item->Materia[m],
+                                            grade = (int)item->MateriaGrades[m]
+                                        });
+                                    }
+                                }
+
                                 itemsList.Add(new
                                 {
                                     itemId = (int)item->ItemId,
@@ -1046,7 +1518,8 @@ namespace EorzeaLootLedger
                                     location = visualLocKey,
                                     containerId = (int)visualBagType,
                                     bagIndex = visualBagIdx,
-                                    slot = visualSlotIdx
+                                    slot = visualSlotIdx,
+                                    materia = bagMateriaList
                                 });
                             }
                         }
@@ -1068,6 +1541,19 @@ namespace EorzeaLootLedger
                         if (item == null || item->ItemId == 0 || item->ItemId >= 2000000) continue;
                         if (item->Quantity <= 0 || item->Quantity > 9999) continue;
 
+                        var physBagMateria = new List<object>();
+                        for (int m = 0; m < 5; m++)
+                        {
+                            if (item->Materia[m] != 0)
+                            {
+                                physBagMateria.Add(new
+                                {
+                                    materiaId = (int)item->Materia[m],
+                                    grade = (int)item->MateriaGrades[m]
+                                });
+                            }
+                        }
+
                         itemsList.Add(new
                         {
                             itemId = (int)item->ItemId,
@@ -1076,7 +1562,8 @@ namespace EorzeaLootLedger
                             location = locKey,
                             containerId = (int)bagType,
                             bagIndex = bagIdx,
-                            slot = slot
+                            slot = slot,
+                            materia = physBagMateria
                         });
                     }
                 }
@@ -1298,7 +1785,7 @@ namespace EorzeaLootLedger
                                     retainerId = locationKey,
                                     containerId = (int)InventoryType.RetainerEquippedItems,
                                     retainerName = resolvedRetName,
-                                    containerLabel = $"{resolvedRetName} (Equipped)",
+                                    containerLabel = resolvedRetName,
                                     armorySlot = slotLabel,
                                     slot = eqSlot
                                 });
@@ -1364,11 +1851,38 @@ namespace EorzeaLootLedger
                         var container = invManager->GetInventoryContainer(armoryType);
                         if (container == null) continue;
 
+                        var armoryItemSheet = DataManager.GetExcelSheet<Lumina.Excel.Sheets.Item>();
                         int maxSlot = Math.Min((int)container->Size, 50);
                         for (int slot = 0; slot < maxSlot; slot++)
                         {
                             var item = container->GetInventorySlot(slot);
                             if (item == null || item->ItemId == 0 || item->ItemId >= 2000000) continue;
+
+                            int armoryMateriaSlots = 0;
+                            bool armoryCanPentameld = false;
+                            if (armoryItemSheet != null)
+                            {
+                                try
+                                {
+                                    var row = armoryItemSheet.GetRow(item->ItemId);
+                                    armoryMateriaSlots = (int)row.MateriaSlotCount;
+                                    armoryCanPentameld = row.IsAdvancedMeldingPermitted;
+                                }
+                                catch { }
+                            }
+
+                            var armoryMateriaList = new List<object>();
+                            for (int m = 0; m < 5; m++)
+                            {
+                                if (item->Materia[m] != 0)
+                                {
+                                    armoryMateriaList.Add(new
+                                    {
+                                        materiaId = (int)item->Materia[m],
+                                        grade = (int)item->MateriaGrades[m]
+                                    });
+                                }
+                            }
 
                             itemsList.Add(new
                             {
@@ -1378,7 +1892,10 @@ namespace EorzeaLootLedger
                                 location = "armory_chest",
                                 armorySlot = compName,
                                 slot = slot,
-                                containerId = (int)armoryType
+                                containerId = (int)armoryType,
+                                materiaSlotCount = armoryMateriaSlots,
+                                canPentameld = armoryCanPentameld,
+                                materia = armoryMateriaList
                             });
                         }
                     }
@@ -1494,6 +2011,7 @@ namespace EorzeaLootLedger
                 };
 
                 var equippedContainer = invManager->GetInventoryContainer(InventoryType.EquippedItems);
+                var equippedItemSheet = DataManager.GetExcelSheet<Lumina.Excel.Sheets.Item>();
                 if (equippedContainer != null)
                 {
                     int maxEquippedSlot = Math.Min((int)equippedContainer->Size, 14);
@@ -1503,6 +2021,19 @@ namespace EorzeaLootLedger
                         if (item == null || item->ItemId == 0) continue;
 
                         string slotKey = slotKeyMap.ContainsKey(slot) ? slotKeyMap[slot] : $"slot_{slot}";
+
+                        int materiaSlotCount = 0;
+                        bool canPentameld = false;
+                        if (equippedItemSheet != null)
+                        {
+                            try
+                            {
+                                var itemRow = equippedItemSheet.GetRow(item->ItemId);
+                                materiaSlotCount = (int)itemRow.MateriaSlotCount;
+                                canPentameld = itemRow.IsAdvancedMeldingPermitted;
+                            }
+                            catch { }
+                        }
 
                         var materiaList = new List<object>();
                         for (int m = 0; m < 5; m++)
@@ -1526,6 +2057,8 @@ namespace EorzeaLootLedger
                             isHQ = (item->Flags & InventoryItem.ItemFlags.HighQuality) != 0,
                             condition = (int)item->Condition,
                             spiritbond = (int)item->SpiritbondOrCollectability,
+                            materiaSlotCount = materiaSlotCount,
+                            canPentameld = canPentameld,
                             materia = materiaList,
                             location = "equipped"
                         };
@@ -1563,8 +2096,18 @@ namespace EorzeaLootLedger
                 string dcName = activePlayer.HomeWorld.Value.DataCenter.Value.Name.ToString() ?? "Aether";
                 int playerLevel = (int)(ObjectTable.LocalPlayer?.Level ?? activePlayer.Level);
 
+                string charKey = $"{activePlayer.Name.TextValue}@{worldName}";
+                ResetProgressionCachesIfCharacterChanged(charKey);
+
                 var (unlockedItemIds, unlockedItemNames) = CollectCharacterUnlocks();
                 var (activeTitleId, activeTitleName, unlockedTitleIds) = CollectCharacterTitles(activePlayer);
+                var completedQuestIds = CollectCompletedQuests();
+                var completedAchievementIds = CollectCompletedAchievements();
+                var unlockedCardIds = CollectUnlockedTripleTriadCards();
+                var fieldOperations = CollectFieldOperationsProgress(invManager);
+                cachedCompletedQuestIds = completedQuestIds;
+                cachedCompletedAchievementIds = completedAchievementIds;
+                cachedUnlockedCardIds = unlockedCardIds;
 
                 return new
                 {
@@ -1596,6 +2139,11 @@ namespace EorzeaLootLedger
                     unlockedItemIds = unlockedItemIds,
                     unlockedItemNames = unlockedItemNames,
                     unlockedTitleIds = unlockedTitleIds,
+                    completedAchievementIds = completedAchievementIds,
+                    unlockedAchievementIds = completedAchievementIds,
+                    completedQuestIds = completedQuestIds,
+                    unlockedCardIds = unlockedCardIds,
+                    fieldOperations = fieldOperations,
                     equipped = equippedList,
                     items = itemsList
                 };

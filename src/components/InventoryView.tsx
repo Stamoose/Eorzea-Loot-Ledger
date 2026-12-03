@@ -12,7 +12,7 @@ import {
   Globe,
   Lock,
 } from 'lucide-react';
-import { InventorySlot, StorageLocation, FFXIVItem } from '../types/ffxiv';
+import { InventoryLocationFilter, InventorySlot, StorageLocation, FFXIVItem } from '../types/ffxiv';
 import { batchFetchNpcSellPrices, getSmartIconFallback } from '../services/ffxivApiService';
 import { FFXIVItemIcon } from './FFXIVItemIcon';
 import { ItemHoverTooltip, deriveAuthenticRarity } from './ItemHoverTooltip';
@@ -49,8 +49,8 @@ import { ThemedSelect } from './ThemedSelect';
 
 interface InventoryViewProps {
   inventory: InventorySlot[];
-  selectedLocation: StorageLocation;
-  onSelectLocation: (loc: StorageLocation) => void;
+  selectedLocation: InventoryLocationFilter;
+  onSelectLocation: (loc: InventoryLocationFilter) => void;
   quickJumpRequest?: { slotId: string; nonce: number } | null;
   onSelectItem: (item: FFXIVItem, slot: InventorySlot) => void;
   onUpdateSlotQuantity?: (slotId: string, delta: number) => void;
@@ -341,8 +341,10 @@ const InventoryRow: React.FC<InventoryRowProps> = React.memo(
           ? 'Crafting Material'
           : rarityVisuals.classification.sourceBadge;
       const shortExpansion = formatShortExpansion(rarityVisuals.classification.expansion);
+      const includeTopCategory =
+        rarityVisuals.classification.authenticCategory !== 'Gear & Glamour' || !subCategoryLabel;
       const metadataParts = [
-        rarityVisuals.classification.authenticCategory,
+        includeTopCategory ? rarityVisuals.classification.authenticCategory : '',
         subCategoryLabel,
         shortExpansion,
       ].filter(Boolean);
@@ -522,9 +524,7 @@ const InventoryRow: React.FC<InventoryRowProps> = React.memo(
                 className={`text-[11px] font-medium leading-tight ${
                   isDarkMode ? 'text-slate-400' : 'text-slate-500'
                 }`}
-                title={`${rarityVisuals.classification.authenticCategory} • ${subCategoryLabel}${
-                  rarityVisuals.classification.expansion ? ` • ${rarityVisuals.classification.expansion}` : ''
-                } • ${rarityTierInfo.label}`}
+                title={`${metadataParts.join(' • ')} • ${rarityTierInfo.label}`}
               >
                 {metadataParts.join(' • ')}
               </span>
@@ -1165,7 +1165,28 @@ const InventoryViewComponent: React.FC<InventoryViewProps> = ({
 
         // Location filter: when a search query is entered and searchAllBags is on, search across ALL bags!
         if (!isCrossBagSearchActive) {
-          if (selectedLocation.startsWith('retainer_') && selectedLocation !== 'retainer_equipped') {
+          if (selectedLocation === 'all_storage') {
+            const isTrackedStorageLoc =
+              slot.location.startsWith('inventory_') ||
+              slot.location === 'saddlebag' ||
+              slot.location === 'armory_chest' ||
+              slot.location.startsWith('retainer_');
+            if (!isTrackedStorageLoc) {
+              return false;
+            }
+          } else if (selectedLocation === 'all_character_bags') {
+            const isCharacterStorageLoc =
+              slot.location.startsWith('inventory_') ||
+              slot.location === 'saddlebag' ||
+              slot.location === 'armory_chest';
+            if (!isCharacterStorageLoc) {
+              return false;
+            }
+          } else if (selectedLocation === 'all_retainers') {
+            if (!slot.location.startsWith('retainer_')) {
+              return false;
+            }
+          } else if (selectedLocation.startsWith('retainer_') && selectedLocation !== 'retainer_equipped') {
             if (slot.location === 'retainer_equipped') {
               const selectedRetName = locationLabelMap[selectedLocation]?.trim().toLowerCase();
               const slotRetName = cleanRetainerDisplayName(slot.retainerName)?.toLowerCase();
@@ -1315,17 +1336,13 @@ const InventoryViewComponent: React.FC<InventoryViewProps> = ({
     !isCrossBagSearchActive &&
     selectedLocation.startsWith('retainer_') &&
     selectedLocation !== 'retainer_equipped';
-  const isSaddlebagView = !isCrossBagSearchActive && selectedLocation === 'saddlebag';
 
   const multiPageMeta = useMemo(() => {
     if (isRetainerView) {
       return { totalPages: 7, pageSize: 25, maxSlots: 175, label: 'Retainer Bags' };
     }
-    if (isSaddlebagView) {
-      return { totalPages: 2, pageSize: 35, maxSlots: 70, label: 'Chocobo Saddlebag' };
-    }
     return null;
-  }, [isRetainerView, isSaddlebagView]);
+  }, [isRetainerView]);
 
   const retainerEquippedItems = useMemo(
     () => (isRetainerView ? filteredInventory.filter((s) => s.location === 'retainer_equipped') : []),
@@ -1603,17 +1620,23 @@ const InventoryViewComponent: React.FC<InventoryViewProps> = ({
   // Ensure selectedLocation remains valid if retainers change (never reset standard bags or during empty transient state)
   useEffect(() => {
     if (inventory.length === 0) return;
-    const isStandardContainer =
+    const isStandardOrAggregate =
+      selectedLocation === 'all_storage' ||
+      selectedLocation === 'all_character_bags' ||
+      selectedLocation === 'all_retainers' ||
       selectedLocation.startsWith('inventory_') ||
       selectedLocation === 'saddlebag' ||
       selectedLocation === 'armory_chest';
-    if (!isStandardContainer && !locationTabs.some((t) => t.id === selectedLocation)) {
+    if (!isStandardOrAggregate && !locationTabs.some((t) => t.id === selectedLocation)) {
       onSelectLocation('inventory_1');
     }
   }, [inventory.length, locationTabs, selectedLocation, onSelectLocation]);
 
   // Active tab label & Last Updated timestamp for the selected bag/saddlebag/retainer/armoury
   const activeLocationLabel = useMemo(() => {
+    if (selectedLocation === 'all_storage') return 'All Storage';
+    if (selectedLocation === 'all_character_bags') return 'All Character Bags';
+    if (selectedLocation === 'all_retainers') return 'All Retainers';
     const found = locationTabs.find((t) => t.id === selectedLocation);
     return found ? found.label : 'Bag 1';
   }, [locationTabs, selectedLocation]);
@@ -1647,13 +1670,17 @@ const InventoryViewComponent: React.FC<InventoryViewProps> = ({
             ariaLabel="Select storage container"
             accentColor="blue"
             value={selectedLocation}
-            onChange={(val) => onSelectLocation(val as StorageLocation)}
+            onChange={(val) => onSelectLocation(val as InventoryLocationFilter)}
             triggerClassName="px-2.5 py-1 font-semibold"
             groups={[
               {
                 label: 'Inventory & Bags',
                 tone: 'blue',
                 options: [
+                  {
+                    value: 'all_character_bags',
+                    label: 'All Character Bags',
+                  },
                   ...bagItems.map((b) => ({
                     value: b.id,
                     label: b.label,
@@ -1892,8 +1919,12 @@ const InventoryViewComponent: React.FC<InventoryViewProps> = ({
                   {
                     value: 'slot',
                     label:
-                      selectedLocation.startsWith('retainer_') &&
-                      selectedLocation !== 'retainer_equipped'
+                      selectedLocation === 'all_storage' ||
+                      selectedLocation === 'all_character_bags' ||
+                      selectedLocation === 'all_retainers'
+                        ? 'Container & In-Game Slot'
+                        : selectedLocation.startsWith('retainer_') &&
+                          selectedLocation !== 'retainer_equipped'
                         ? 'In-Game Retainer Slot (1-175)'
                         : selectedLocation === 'saddlebag'
                         ? 'In-Game Saddlebag Slot (1-70)'
@@ -2015,8 +2046,14 @@ const InventoryViewComponent: React.FC<InventoryViewProps> = ({
         <>
           <div className="space-y-1.5">
             {(() => {
+              const isMultiContainerView =
+                selectedLocation === 'all_storage' ||
+                selectedLocation === 'all_character_bags' ||
+                selectedLocation === 'all_retainers';
               const omitContainerLabel =
-                !isCrossBagSearchActive && selectedLocation !== 'retainer_equipped';
+                !isCrossBagSearchActive &&
+                !isMultiContainerView &&
+                selectedLocation !== 'retainer_equipped';
 
               const renderMultiPageBar = () => {
                 if (!multiPageMeta) return null;
@@ -2106,9 +2143,13 @@ const InventoryViewComponent: React.FC<InventoryViewProps> = ({
                   getCachedUniversalisPrice(resolvedItemId, activeWorld) ||
                   undefined;
                 const cleanRName = cleanRetainerDisplayName(slot.retainerName);
+                const rawEquippedContainerLabel =
+                  cleanRName ||
+                  (slot.retainerId ? locationLabelMap[slot.retainerId] : undefined) ||
+                  formatSlotLocationLabel(slot);
                 const locationLabel =
                   slot.location === 'retainer_equipped'
-                    ? formatSlotLocationLabel(slot)
+                    ? rawEquippedContainerLabel.replace(/\s*\(Equipped\)\s*$/i, '').trim() || 'Retainer'
                     : cleanRName ||
                       locationLabelMap[slot.location] ||
                       (slot.location?.startsWith('retainer_')

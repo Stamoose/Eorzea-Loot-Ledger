@@ -60,6 +60,7 @@ export interface TitleUserTrackingState {
   ffxivCollectLastSync?: number;
   ffxivCollectStatus?: 'ok' | 'private' | 'not_found' | 'error';
   baselineInitialized?: boolean;
+  hasFullSyncBaseline?: boolean;
   knownUnlockedIds?: number[];
   newlyUnlockedEntries?: NewlyUnlockedTitleEntry[];
 }
@@ -738,6 +739,7 @@ export function loadTitleUserTrackingState(profileKey: string): TitleUserTrackin
         typeof entry.ffxivCollectLastSync === 'number' ? entry.ffxivCollectLastSync : undefined,
       ffxivCollectStatus: entry.ffxivCollectStatus,
       baselineInitialized: Boolean(entry.baselineInitialized),
+      hasFullSyncBaseline: Boolean(entry.hasFullSyncBaseline),
       knownUnlockedIds: cleanNums(entry.knownUnlockedIds),
       newlyUnlockedEntries: pruneNewlyUnlockedEntries(entry.newlyUnlockedEntries),
     };
@@ -749,7 +751,8 @@ export function loadTitleUserTrackingState(profileKey: string): TitleUserTrackin
 export function reconcileNewlyUnlockedTitles(
   state: TitleUserTrackingState,
   currentUnlockedIds: number[],
-  now = Date.now()
+  now = Date.now(),
+  hasFullSyncedList = true
 ): {
   nextState: TitleUserTrackingState;
   changed: boolean;
@@ -762,6 +765,18 @@ export function reconcileNewlyUnlockedTitles(
   const rawEntries = state.newlyUnlockedEntries || [];
   const activeExisting = pruneNewlyUnlockedEntries(rawEntries, now);
   const expiredCount = rawEntries.length - activeExisting.length;
+
+  // Never establish a sync baseline solely from the character's single equipped title
+  if (!hasFullSyncedList && cleanCurrent.length <= 1) {
+    if (expiredCount > 0) {
+      return {
+        nextState: { ...state, newlyUnlockedEntries: activeExisting },
+        changed: true,
+        activeNewEntries: activeExisting,
+      };
+    }
+    return { nextState: state, changed: false, activeNewEntries: activeExisting };
+  }
 
   if (!state.baselineInitialized) {
     if (cleanCurrent.length === 0) {
@@ -780,6 +795,7 @@ export function reconcileNewlyUnlockedTitles(
       nextState: {
         ...state,
         baselineInitialized: true,
+        hasFullSyncBaseline: hasFullSyncedList || cleanCurrent.length > 1,
         knownUnlockedIds: cleanCurrent,
         newlyUnlockedEntries: [],
       },
@@ -791,7 +807,37 @@ export function reconcileNewlyUnlockedTitles(
   const knownSet = new Set(state.knownUnlockedIds || []);
   const addedIds = cleanCurrent.filter((id) => !knownSet.has(id));
 
+  // Suppress bulk baseline floods (e.g. first full title sync upgrading a pre-seeded active title)
+  const isInitialFullBaselineUpgrade =
+    hasFullSyncedList &&
+    !state.hasFullSyncBaseline &&
+    knownSet.size <= 1 &&
+    cleanCurrent.length > 1;
+  const isBulkSyncImport = knownSet.size <= 5 && addedIds.length >= 10;
+
+  if (isInitialFullBaselineUpgrade || isBulkSyncImport) {
+    const mergedSeed = Array.from(new Set([...knownSet, ...cleanCurrent])).sort((a, b) => a - b);
+    return {
+      nextState: {
+        ...state,
+        baselineInitialized: true,
+        hasFullSyncBaseline: true,
+        knownUnlockedIds: mergedSeed,
+        newlyUnlockedEntries: [],
+      },
+      changed: true,
+      activeNewEntries: [],
+    };
+  }
+
   if (addedIds.length === 0 && expiredCount === 0) {
+    if (hasFullSyncedList && !state.hasFullSyncBaseline && cleanCurrent.length > 1) {
+      return {
+        nextState: { ...state, hasFullSyncBaseline: true },
+        changed: true,
+        activeNewEntries: activeExisting,
+      };
+    }
     return { nextState: state, changed: false, activeNewEntries: activeExisting };
   }
 
@@ -810,6 +856,7 @@ export function reconcileNewlyUnlockedTitles(
     nextState: {
       ...state,
       baselineInitialized: true,
+      hasFullSyncBaseline: state.hasFullSyncBaseline || hasFullSyncedList,
       knownUnlockedIds: mergedKnown,
       newlyUnlockedEntries: nextEntries,
     },
@@ -828,6 +875,7 @@ export function acknowledgeNewlyUnlockedTitles(
   return {
     ...state,
     baselineInitialized: true,
+    hasFullSyncBaseline: state.hasFullSyncBaseline,
     knownUnlockedIds: Array.from(knownSet).sort((a, b) => a - b),
     newlyUnlockedEntries: [],
   };

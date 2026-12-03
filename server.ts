@@ -1742,8 +1742,11 @@ function extractAllInventoryItems(payload: any): any[] {
           }
         }
         const effectiveRetName = String(it.retainerName ?? it.RetainerName ?? '').trim();
-        if (!it.containerLabel && !it.ContainerLabel && effectiveRetName) {
-          it.containerLabel = `${effectiveRetName} (Equipped)`;
+        const existingLabel = String(it.containerLabel ?? it.ContainerLabel ?? '').trim();
+        if (existingLabel) {
+          it.containerLabel = existingLabel.replace(/\s*\(Equipped\)\s*$/i, '').trim() || effectiveRetName || existingLabel;
+        } else if (effectiveRetName) {
+          it.containerLabel = effectiveRetName;
         }
         return 'retainer_equipped';
       }
@@ -2060,69 +2063,130 @@ function extractAllInventoryItems(payload: any): any[] {
       };
     });
 
-    // Extract character unlocks sent by the Dalamud plugin (preserving previous character unlocks on partial syncs)
-    const rawUnlockIds = body.unlockedItemIds || body.UnlockedItemIds || body.data?.unlockedItemIds;
-    const rawUnlockNames = body.unlockedItemNames || body.UnlockedItemNames || body.data?.unlockedItemNames;
-    const rawTitleIds = body.unlockedTitleIds || body.UnlockedTitleIds || body.data?.unlockedTitleIds;
+    // Extract character unlocks sent by the Dalamud plugin (preserving previous character unlocks ONLY when omitted on partial syncs)
+    const rawUnlockIds = body.unlockedItemIds ?? body.UnlockedItemIds ?? body.data?.unlockedItemIds;
+    const rawUnlockNames = body.unlockedItemNames ?? body.UnlockedItemNames ?? body.data?.unlockedItemNames;
+    const rawTitleIds = body.unlockedTitleIds ?? body.UnlockedTitleIds ?? body.data?.unlockedTitleIds;
     const rawAchievementIds =
-      body.unlockedAchievementIds ||
-      body.UnlockedAchievementIds ||
-      body.achievementIds ||
-      body.AchievementIds ||
-      body.data?.unlockedAchievementIds ||
+      body.completedAchievementIds ??
+      body.CompletedAchievementIds ??
+      body.unlockedAchievementIds ??
+      body.UnlockedAchievementIds ??
+      body.achievementIds ??
+      body.AchievementIds ??
+      body.data?.completedAchievementIds ??
+      body.data?.unlockedAchievementIds ??
       body.data?.achievementIds;
     const rawActiveTitleId = body.activeTitleId ?? body.ActiveTitleId ?? body.data?.activeTitleId;
     const rawQuestIds =
-      body.completedQuestIds ||
-      body.CompletedQuestIds ||
-      body.questIds ||
-      body.QuestIds ||
-      body.data?.completedQuestIds ||
+      body.completedQuestIds ??
+      body.CompletedQuestIds ??
+      body.questIds ??
+      body.QuestIds ??
+      body.data?.completedQuestIds ??
       body.data?.questIds;
-    let normalizedUnlockIds: number[] = Array.isArray(rawUnlockIds)
+    const rawCardIds =
+      body.unlockedCardIds ??
+      body.UnlockedCardIds ??
+      body.completedCardIds ??
+      body.CompletedCardIds ??
+      body.cardIds ??
+      body.CardIds ??
+      body.data?.unlockedCardIds ??
+      body.data?.completedCardIds;
+    const rawFieldOps = body.fieldOperations ?? body.FieldOperations ?? body.data?.fieldOperations;
+
+    const hasUnlockIdPayload = Array.isArray(rawUnlockIds);
+    const hasUnlockNamePayload = Array.isArray(rawUnlockNames);
+    const hasTitlePayload = Array.isArray(rawTitleIds);
+    const hasAchievementPayload = Array.isArray(rawAchievementIds);
+    const hasQuestPayload = Array.isArray(rawQuestIds);
+    const hasCardPayload = Array.isArray(rawCardIds);
+
+    let normalizedUnlockIds: number[] = hasUnlockIdPayload
       ? Array.from(new Set(rawUnlockIds.map((id: any) => Number(id)).filter((id: number) => Number.isFinite(id) && id > 0)))
       : [];
-    let normalizedUnlockNames: string[] = Array.isArray(rawUnlockNames)
+    let normalizedUnlockNames: string[] = hasUnlockNamePayload
       ? Array.from(new Set(rawUnlockNames.map((n: any) => String(n || '').trim()).filter(Boolean)))
       : [];
-    let normalizedTitleIds: number[] = Array.isArray(rawTitleIds)
+    let normalizedTitleIds: number[] = hasTitlePayload
       ? Array.from(new Set(rawTitleIds.map((id: any) => Number(id)).filter((id: number) => Number.isFinite(id) && id > 0)))
       : [];
-    let normalizedAchievementIds: number[] = Array.isArray(rawAchievementIds)
+    let normalizedAchievementIds: number[] = hasAchievementPayload
       ? Array.from(new Set(rawAchievementIds.map((id: any) => Number(id)).filter((id: number) => Number.isFinite(id) && id > 0)))
       : [];
-    let normalizedQuestIds: number[] = Array.isArray(rawQuestIds)
+    let normalizedQuestIds: number[] = hasQuestPayload
       ? Array.from(new Set(rawQuestIds.map((id: any) => Number(id)).filter((id: number) => Number.isFinite(id) && id > 0)))
+      : [];
+    let normalizedCardIds: number[] = hasCardPayload
+      ? Array.from(new Set(rawCardIds.map((id: any) => Number(id)).filter((id: number) => Number.isFinite(id) && id > 0)))
       : [];
     let normalizedActiveTitleId: number | undefined =
       rawActiveTitleId !== undefined && rawActiveTitleId !== null && Number.isFinite(Number(rawActiveTitleId)) && Number(rawActiveTitleId) >= 0
         ? Math.floor(Number(rawActiveTitleId))
         : undefined;
 
-    if (
-      latestGlobalSnapshot &&
+    const isSamePrevChar =
+      Boolean(latestGlobalSnapshot) &&
       latestGlobalSnapshot.character === charName &&
-      latestGlobalSnapshot.world === worldName
-    ) {
-      if (normalizedUnlockIds.length === 0 && Array.isArray(latestGlobalSnapshot.unlockedItemIds)) {
+      latestGlobalSnapshot.world === worldName;
+
+    if (isSamePrevChar && latestGlobalSnapshot) {
+      if (!hasUnlockIdPayload && Array.isArray(latestGlobalSnapshot.unlockedItemIds)) {
         normalizedUnlockIds = latestGlobalSnapshot.unlockedItemIds;
       }
-      if (normalizedUnlockNames.length === 0 && Array.isArray(latestGlobalSnapshot.unlockedItemNames)) {
+      if (!hasUnlockNamePayload && Array.isArray(latestGlobalSnapshot.unlockedItemNames)) {
         normalizedUnlockNames = latestGlobalSnapshot.unlockedItemNames;
       }
-      if (normalizedTitleIds.length === 0 && Array.isArray(latestGlobalSnapshot.unlockedTitleIds)) {
+      if (!hasTitlePayload && Array.isArray(latestGlobalSnapshot.unlockedTitleIds)) {
         normalizedTitleIds = latestGlobalSnapshot.unlockedTitleIds;
       }
-      if (normalizedAchievementIds.length === 0 && Array.isArray(latestGlobalSnapshot.unlockedAchievementIds)) {
+      if (!hasAchievementPayload && Array.isArray(latestGlobalSnapshot.unlockedAchievementIds)) {
         normalizedAchievementIds = latestGlobalSnapshot.unlockedAchievementIds;
       }
-      if (normalizedQuestIds.length === 0 && Array.isArray(latestGlobalSnapshot.completedQuestIds)) {
+      if (!hasQuestPayload && Array.isArray(latestGlobalSnapshot.completedQuestIds)) {
         normalizedQuestIds = latestGlobalSnapshot.completedQuestIds;
+      }
+      if (!hasCardPayload && Array.isArray(latestGlobalSnapshot.unlockedCardIds)) {
+        normalizedCardIds = latestGlobalSnapshot.unlockedCardIds;
       }
       if (normalizedActiveTitleId === undefined && typeof latestGlobalSnapshot.activeTitleId === 'number') {
         normalizedActiveTitleId = latestGlobalSnapshot.activeTitleId;
       }
     }
+
+    const mergeFieldOperationsPayload = (prev: any, next: any, sameChar: boolean) => {
+      if (!next || typeof next !== 'object') {
+        return sameChar && prev && typeof prev === 'object' ? prev : undefined;
+      }
+      const merged: Record<string, any> = sameChar && prev && typeof prev === 'object' ? { ...prev } : {};
+      for (const [key, val] of Object.entries(next)) {
+        if (val !== null && val !== undefined && typeof val === 'object' && !Array.isArray(val)) {
+          const prevSub =
+            sameChar && merged[key] && typeof merged[key] === 'object' && !Array.isArray(merged[key])
+              ? { ...merged[key] }
+              : {};
+          for (const [subKey, subVal] of Object.entries(val as Record<string, any>)) {
+            if (Array.isArray(subVal)) {
+              if (subVal.length > 0 || !Array.isArray(prevSub[subKey])) {
+                prevSub[subKey] = subVal;
+              }
+            } else if (subVal !== null && subVal !== undefined) {
+              prevSub[subKey] = subVal;
+            }
+          }
+          merged[key] = prevSub;
+        } else if (val !== null && val !== undefined) {
+          merged[key] = val;
+        }
+      }
+      return Object.keys(merged).length > 0 ? merged : undefined;
+    };
+    const mergedFieldOps = mergeFieldOperationsPayload(
+      latestGlobalSnapshot?.fieldOperations,
+      rawFieldOps,
+      isSamePrevChar
+    );
 
     const mergedCurrenciesState = mergeAndPersistServerCurrencies(body, charName, worldName);
     const resolvedCurrencies =
@@ -2134,7 +2198,7 @@ function extractAllInventoryItems(payload: any): any[] {
         ? mergedCurrenciesState.currenciesById
         : undefined;
 
-    console.log(`[Relay Ingest] Received ${packetType} for channel [${channel}] from ${charName} (${worldName}) with ${itemsCount} items, ${equipped.length} equipped pieces, and ${normalizedUnlockIds.length} unlocks.`);
+    console.log(`[Relay Ingest] Received ${packetType} for channel [${channel}] from ${charName} (${worldName}) with ${itemsCount} items, ${equipped.length} equipped pieces, ${normalizedAchievementIds.length} achievements, ${normalizedQuestIds.length} quests, and ${normalizedCardIds.length} TT cards.`);
 
     const packet = {
       ...body,
@@ -2168,8 +2232,15 @@ function extractAllInventoryItems(payload: any): any[] {
       unlockedItemIds: normalizedUnlockIds,
       unlockedItemNames: normalizedUnlockNames,
       unlockedTitleIds: normalizedTitleIds,
-      ...(normalizedAchievementIds.length > 0 ? { unlockedAchievementIds: normalizedAchievementIds } : {}),
-      ...(normalizedQuestIds.length > 0 ? { completedQuestIds: normalizedQuestIds } : {}),
+      ...(hasAchievementPayload || normalizedAchievementIds.length > 0
+        ? {
+            unlockedAchievementIds: normalizedAchievementIds,
+            completedAchievementIds: normalizedAchievementIds,
+          }
+        : {}),
+      ...(hasQuestPayload || normalizedQuestIds.length > 0 ? { completedQuestIds: normalizedQuestIds } : {}),
+      ...(hasCardPayload || normalizedCardIds.length > 0 ? { unlockedCardIds: normalizedCardIds } : {}),
+      ...(mergedFieldOps ? { fieldOperations: mergedFieldOps } : {}),
       receivedAt: Date.now(),
       summary: packetType === 'ITEM_LOOTED'
         ? `⚡ In-Game Loot Acquired: +${body.item?.quantity || body.quantity || 1}x ${body.item?.itemName || body.item?.name || (body.item?.itemId ? `Item #${body.item.itemId}` : 'Item')} (${charName})`
@@ -2180,7 +2251,7 @@ function extractAllInventoryItems(payload: any): any[] {
         : `📡 In-Game Telemetry: ${body.summary || body.Summary || body.message || body.Message || packetType}`,
     };
 
-    // Cache latest full snapshot for real in-game events immediately
+    // Cache latest full snapshot for real in-game events immediately (even 0-item FULL_SYNC clears vacated bags)
     if (packet.type === 'FULL_SYNC' || packet.type === 'INVENTORY_SNAPSHOT' || itemsCount > 0) {
       latestGlobalSnapshot = packet;
       try {
@@ -2188,9 +2259,19 @@ function extractAllInventoryItems(payload: any): any[] {
       } catch (err) {
         console.warn('[Relay Ingest] Failed to persist snapshot to disk:', err);
       }
-    } else if (latestGlobalSnapshot && (resolvedCurrencies || resolvedCurrenciesById)) {
+    } else if (
+      latestGlobalSnapshot &&
+      (resolvedCurrencies || resolvedCurrenciesById || hasAchievementPayload || hasQuestPayload || hasCardPayload || mergedFieldOps)
+    ) {
       if (resolvedCurrencies) latestGlobalSnapshot.currencies = resolvedCurrencies;
       if (resolvedCurrenciesById) latestGlobalSnapshot.currenciesById = resolvedCurrenciesById;
+      if (hasAchievementPayload) {
+        latestGlobalSnapshot.unlockedAchievementIds = normalizedAchievementIds;
+        latestGlobalSnapshot.completedAchievementIds = normalizedAchievementIds;
+      }
+      if (hasQuestPayload) latestGlobalSnapshot.completedQuestIds = normalizedQuestIds;
+      if (hasCardPayload) latestGlobalSnapshot.unlockedCardIds = normalizedCardIds;
+      if (mergedFieldOps) latestGlobalSnapshot.fieldOperations = mergedFieldOps;
       try {
         fs.writeFileSync(SNAPSHOT_CACHE_FILE, JSON.stringify(latestGlobalSnapshot), 'utf-8');
       } catch {}
@@ -2433,6 +2514,8 @@ function extractAllInventoryItems(payload: any): any[] {
             ? Array.from(new Set((rawData.unlockedTitleIds || rawData.UnlockedTitleIds).map((id: any) => Number(id)).filter((id: number) => Number.isFinite(id) && id > 0)))
             : [];
           const rawScannedAchievementIds =
+            rawData.completedAchievementIds ||
+            rawData.CompletedAchievementIds ||
             rawData.unlockedAchievementIds ||
             rawData.UnlockedAchievementIds ||
             rawData.achievementIds ||
@@ -2448,6 +2531,15 @@ function extractAllInventoryItems(payload: any): any[] {
           const scannedQuestIds = Array.isArray(rawScannedQuestIds)
             ? Array.from(new Set(rawScannedQuestIds.map((id: any) => Number(id)).filter((id: number) => Number.isFinite(id) && id > 0)))
             : [];
+          const rawScannedCardIds =
+            rawData.unlockedCardIds ||
+            rawData.UnlockedCardIds ||
+            rawData.completedCardIds ||
+            rawData.CompletedCardIds;
+          const scannedCardIds = Array.isArray(rawScannedCardIds)
+            ? Array.from(new Set(rawScannedCardIds.map((id: any) => Number(id)).filter((id: number) => Number.isFinite(id) && id > 0)))
+            : [];
+          const scannedFieldOps = rawData.fieldOperations || rawData.FieldOperations;
           const scannedActiveTitleId =
             rawData.activeTitleId !== undefined && Number.isFinite(Number(rawData.activeTitleId)) && Number(rawData.activeTitleId) >= 0
               ? Math.floor(Number(rawData.activeTitleId))
@@ -2490,8 +2582,12 @@ function extractAllInventoryItems(payload: any): any[] {
             unlockedItemNames: scannedUnlockNames,
             ...(scannedMountIds.length > 0 ? { unlockedMountIds: scannedMountIds } : {}),
             ...(scannedTitleIds.length > 0 ? { unlockedTitleIds: scannedTitleIds } : {}),
-            ...(scannedAchievementIds.length > 0 ? { unlockedAchievementIds: scannedAchievementIds } : {}),
+            ...(scannedAchievementIds.length > 0
+              ? { unlockedAchievementIds: scannedAchievementIds, completedAchievementIds: scannedAchievementIds }
+              : {}),
             ...(scannedQuestIds.length > 0 ? { completedQuestIds: scannedQuestIds } : {}),
+            ...(scannedCardIds.length > 0 ? { unlockedCardIds: scannedCardIds } : {}),
+            ...(scannedFieldOps && typeof scannedFieldOps === 'object' ? { fieldOperations: scannedFieldOps } : {}),
             receivedAt: Date.now(),
             source: path.basename(foundPath || 'inventory.json'),
             summary: `⚡ Scanned ${rawItems.length} items from ${path.basename(foundPath || 'inventory.json')}`,
@@ -2635,8 +2731,8 @@ function extractAllInventoryItems(payload: any): any[] {
       success: true,
       count: globalEventLog.length,
       events: globalEventLog,
-      hasSnapshot: !!latestGlobalSnapshot && snapCount > 0,
-      needsFreshPush: !latestGlobalSnapshot || snapCount === 0,
+      hasSnapshot: Boolean(latestGlobalSnapshot),
+      needsFreshPush: !latestGlobalSnapshot,
       snapshotTimestamp: latestGlobalSnapshot?.receivedAt || latestGlobalSnapshot?.timestamp || null,
       snapshotItemCount: snapCount,
       snapshotCharacter: latestGlobalSnapshot?.character || null,

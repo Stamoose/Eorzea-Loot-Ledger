@@ -108,6 +108,15 @@ export function buildSyncedCollectibleUnlockSet(
     }
   }
 
+  if (Array.isArray(syncedUnlocks.unlockedCardIds)) {
+    for (const rawCardId of syncedUnlocks.unlockedCardIds) {
+      const cardId = Number(rawCardId);
+      if (Number.isFinite(cardId) && cardId > 0) {
+        unlocked.add(`card:${cardId}`);
+      }
+    }
+  }
+
   return unlocked;
 }
 

@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   X,
-  Sparkles,
   Coins,
   MapPin,
   Hammer,
@@ -15,6 +14,8 @@ import {
   Shield,
   Layers,
   Globe,
+  Swords,
+  Shirt,
 } from 'lucide-react';
 import { CraftingUtility, FFXIVItem, InventorySlot, StorageLocation, VerdictType } from '../types/ffxiv';
 import { FFXIVItemIcon } from './FFXIVItemIcon';
@@ -53,7 +54,13 @@ import {
   getConsumableBuffProfile,
 } from '../utils/ffxivStatCalculator';
 import { isSoulCrystalItem } from '../utils/actualGearStats';
+import { resolveMateriaInfo } from '../utils/materiaHelper';
 import { getSynthesizedCraftingSources } from './ItemHoverTooltip';
+import type { AppTabId } from './SideNav';
+import {
+  getItemAccentModalGlowPreset,
+  getTabModalGlowPreset,
+} from '../utils/modalThemeGlow';
 
 type InspectorMarketScope = 'home' | 'dc' | 'all_na';
 
@@ -67,6 +74,8 @@ interface ItemUtilityModalProps {
   currentWorld: string;
   currentDataCenter?: string;
   marketScope?: MarketPriceScope;
+  activeSectionTab?: AppTabId;
+  useItemAccentGlow?: boolean;
   isDarkMode: boolean;
 }
 
@@ -245,9 +254,16 @@ function computeInitialItemModalState(
   const needsTradabilityLookup = Boolean(
     effectiveItem.id && effectiveItem.id > 0 && cachedDbTradable === null && initialTradability === null
   );
+  const hasVerifiedGearStats = Boolean(
+    effectiveItem.actualStats?.source ||
+      (Array.isArray(effectiveItem.actualStats?.primaryStats) &&
+        effectiveItem.actualStats.primaryStats.length > 0) ||
+      (Array.isArray(effectiveItem.actualStats?.secondaryStats) &&
+        effectiveItem.actualStats.secondaryStats.length > 0)
+  );
   const needsStatsFetch = Boolean(
     effectiveItem.id > 0 &&
-      !effectiveItem.actualStats &&
+      !hasVerifiedGearStats &&
       !getCachedItemMetadata(effectiveItem.id)?.actualStats &&
       (initialCls.authenticCategory === 'Gear & Glamour' ||
         isSoulCrystalItem(effectiveItem, inventorySlot?.armorySlot))
@@ -303,7 +319,14 @@ function mergeResolvedItemMeta(
     ...(partial.classJobCategory && !baseItem.classJobCategory
       ? { classJobCategory: partial.classJobCategory }
       : {}),
-    ...(partial.actualStats ? { actualStats: partial.actualStats } : {}),
+    ...(partial.actualStats
+      ? {
+          actualStats: {
+            ...(baseItem.actualStats || {}),
+            ...partial.actualStats,
+          },
+        }
+      : {}),
     ...(partial.description &&
     (!baseItem.description ||
       baseItem.description.startsWith('Tracked in-game item') ||
@@ -340,6 +363,8 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
   currentWorld,
   currentDataCenter,
   marketScope = 'all_na',
+  activeSectionTab,
+  useItemAccentGlow = false,
   isDarkMode,
 }) => {
   const homeWorld = (currentWorld || '').trim() || 'Excalibur';
@@ -1286,7 +1311,7 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
         return {
           bg: isDarkMode ? 'bg-sky-950/40 border-sky-500/40 text-sky-200' : 'bg-sky-50 border-sky-200 text-sky-900',
           badgeBg: 'bg-sky-500/20 text-sky-300 border-sky-500/30',
-          icon: <Sparkles className="w-5 h-5 text-sky-400" />,
+          icon: <Swords className="w-5 h-5 text-sky-400" />,
         };
       case 'gc_turnin':
         return {
@@ -1298,7 +1323,7 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
         return {
           bg: isDarkMode ? 'bg-fuchsia-950/40 border-fuchsia-500/40 text-fuchsia-200' : 'bg-fuchsia-50 border-fuchsia-200 text-fuchsia-900',
           badgeBg: 'bg-fuchsia-500/20 text-fuchsia-300 border-fuchsia-500/30',
-          icon: <Sparkles className="w-5 h-5 text-fuchsia-400" />,
+          icon: <Shirt className="w-5 h-5 text-fuchsia-400" />,
         };
       case 'custom_delivery':
         return {
@@ -1333,6 +1358,14 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
       currentItem.description
     );
 
+  const modalGlow = useItemAccentGlow
+    ? getItemAccentModalGlowPreset(
+        currentItem,
+        classification.authenticCategory,
+        Boolean(classification.relicInfo)
+      )
+    : getTabModalGlowPreset(activeSectionTab, inventorySlot);
+
   return (
     <div
       id="item-utility-modal"
@@ -1344,18 +1377,25 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
       className="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm app-no-drag"
       style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
     >
-      <div
-        className={`relative w-full max-w-3xl rounded-2xl shadow-2xl border overflow-hidden transition-colors duration-200 max-h-[92vh] flex flex-col app-no-drag ${
-          isDarkMode ? 'bg-[#0B101B]/95 border-cyan-950/80 backdrop-blur-2xl text-slate-100 shadow-[0_0_50px_rgba(0,0,0,0.8)]' : 'bg-white border-slate-200 text-slate-900'
-        }`}
-        style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
-      >
-        {/* Modal Header */}
+      <div className="relative w-full max-w-3xl pointer-events-none">
         <div
-          className={`flex items-start justify-between p-6 border-b ${
-            isDarkMode ? 'border-cyan-950/80 bg-[#07090E]/90' : 'border-slate-100 bg-slate-50'
+          aria-hidden="true"
+          className={`pointer-events-none absolute -inset-10 sm:-inset-12 rounded-[44px] blur-3xl opacity-85 ${modalGlow.radialBgClass}`}
+        />
+        <div
+          className={`pointer-events-auto relative z-10 w-full rounded-2xl border overflow-hidden transition-colors duration-200 max-h-[92vh] flex flex-col app-no-drag ${
+            isDarkMode
+              ? `bg-[#0B101B]/95 backdrop-blur-2xl text-slate-100 ${modalGlow.cardBorderClass} ${modalGlow.cardShadowClass}`
+              : `bg-white text-slate-900 ${modalGlow.lightBorderClass} ${modalGlow.lightShadowClass}`
           }`}
+          style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
         >
+          {/* Modal Header */}
+          <div
+            className={`flex items-start justify-between p-6 border-b ${
+              isDarkMode ? `${modalGlow.headerBgClass} ${modalGlow.headerBorderClass}` : 'border-slate-100 bg-slate-50'
+            }`}
+          >
           <div className="flex items-start gap-4">
             <div className="flex flex-col items-center gap-1.5 shrink-0">
               <FFXIVItemIcon
@@ -1652,7 +1692,7 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
                   <ul className={`space-y-2 pt-3 border-t text-xs leading-relaxed ${isDarkMode ? 'border-cyan-950/80 text-slate-300' : 'border-sky-200 text-slate-700'}`}>
                     {questUnlockInfo.details.map((detail, idx) => (
                       <li key={idx} className="flex items-start gap-2">
-                        <Sparkles className="w-3.5 h-3.5 text-sky-400 shrink-0 mt-0.5" />
+                        <BookOpen className="w-3.5 h-3.5 text-sky-400 shrink-0 mt-0.5" />
                         <span>{detail}</span>
                       </li>
                     ))}
@@ -1695,7 +1735,7 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
                 }`}>
                   <div className="flex items-center justify-between border-b pb-2.5 border-purple-500/30">
                     <div className="flex items-center gap-2">
-                      <Sparkles className="w-4 h-4 text-purple-400" />
+                      <Award className="w-4 h-4 text-purple-400" />
                       <span className="text-xs font-bold uppercase tracking-wider text-purple-300">
                         {classification.relicInfo.series} Relic Weapon
                       </span>
@@ -1983,6 +2023,115 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
                       </div>
                     </div>
                   )}
+
+                  {/* Materia Slots & Melded Materia (strictly gated on actual materiaSlots > 0 or melded materia present) */}
+                  {!gearProfile.isSoulCrystal &&
+                    (() => {
+                      const rawMeldedList: any[] = Array.isArray(inventorySlot?.meldedMateria)
+                        ? inventorySlot.meldedMateria
+                        : Array.isArray((currentItem as any)?.meldedMateria)
+                        ? (currentItem as any).meldedMateria
+                        : [];
+                      if (gearProfile.materiaSlots <= 0 && rawMeldedList.length === 0) {
+                        return null;
+                      }
+                      const totalSocketCount = Math.max(gearProfile.materiaSlots, rawMeldedList.length);
+                      return (
+                        <div className="pt-2 border-t border-slate-200 dark:border-cyan-950/70">
+                          <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                            <span
+                              className={`text-[10px] font-bold uppercase tracking-wider ${
+                                isDarkMode ? 'text-slate-400' : 'text-slate-500'
+                              }`}
+                            >
+                              Materia Slots
+                            </span>
+                            <span
+                              className={`text-[10px] font-mono font-semibold ${
+                                isDarkMode ? 'text-emerald-300' : 'text-emerald-700'
+                              }`}
+                            >
+                              {gearProfile.materiaSlots}{' '}
+                              {gearProfile.materiaSlots === 1 ? 'Guaranteed Slot' : 'Guaranteed Slots'}
+                              {gearProfile.canPentameld ? ' · Pentameld Permitted' : ''}
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            {Array.from({ length: totalSocketCount }).map((_, slotIdx) => {
+                              const rawM = rawMeldedList[slotIdx];
+                              const resolvedM = rawM ? resolveMateriaInfo(rawM) : null;
+                              const isOvermeld = slotIdx >= gearProfile.materiaSlots;
+                              if (rawM) {
+                                const mName = resolvedM?.name || rawM.name || 'Melded Materia';
+                                const mVal = resolvedM?.value ?? rawM.value ?? 0;
+                                const mStat = resolvedM?.stat || rawM.stat || 'Substat';
+                                const dotClass = resolvedM?.colorClass?.bg || 'bg-cyan-500';
+                                const pillTextClass = isDarkMode
+                                  ? resolvedM?.colorClass?.text || 'text-cyan-300'
+                                  : 'text-slate-800';
+                                return (
+                                  <div
+                                    key={slotIdx}
+                                    className={`px-3 py-2 rounded-lg border flex items-center justify-between gap-2 ${
+                                      isDarkMode
+                                        ? 'bg-[#060A12] border-cyan-500/35'
+                                        : 'bg-white border-indigo-200'
+                                    }`}
+                                  >
+                                    <div className="flex items-center gap-2 min-w-0">
+                                      <span
+                                        className={`w-2.5 h-2.5 rounded-full ${dotClass} shrink-0 ring-2 ring-white/10`}
+                                      />
+                                      <span className={`text-xs font-semibold truncate ${pillTextClass}`}>
+                                        {mName}
+                                      </span>
+                                      {isOvermeld && (
+                                        <span className="text-[9px] font-mono uppercase px-1.5 py-0.2 rounded bg-rose-500/15 border border-rose-400/40 text-rose-300 shrink-0">
+                                          Overmeld
+                                        </span>
+                                      )}
+                                    </div>
+                                    {mVal > 0 && (
+                                      <span
+                                        className={`text-xs font-mono font-bold shrink-0 ${
+                                          isDarkMode ? 'text-emerald-300' : 'text-emerald-700'
+                                        }`}
+                                      >
+                                        +{mVal} {mStat}
+                                      </span>
+                                    )}
+                                  </div>
+                                );
+                              }
+                              return (
+                                <div
+                                  key={slotIdx}
+                                  className={`px-3 py-2 rounded-lg border border-dashed flex items-center justify-between gap-2 ${
+                                    isDarkMode
+                                      ? 'bg-[#060A12]/60 border-cyan-800/50 text-slate-400'
+                                      : 'bg-white/70 border-slate-300 text-slate-500'
+                                  }`}
+                                >
+                                  <div className="flex items-center gap-2 min-w-0">
+                                    <span
+                                      className={`w-2.5 h-2.5 rounded-full border border-dashed shrink-0 ${
+                                        isDarkMode ? 'border-cyan-500/70' : 'border-slate-400'
+                                      }`}
+                                    />
+                                    <span className="text-xs italic truncate">
+                                      Empty Slot — Ready to meld
+                                    </span>
+                                  </div>
+                                  <span className="text-[10px] font-mono opacity-75 shrink-0">
+                                    Slot {slotIdx + 1}
+                                  </span>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    })()}
                 </div>
               )}
 
@@ -3084,6 +3233,7 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
             </div>
           )}
 
+        </div>
         </div>
       </div>
     </div>

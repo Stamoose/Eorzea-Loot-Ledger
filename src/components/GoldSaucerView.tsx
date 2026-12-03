@@ -1,21 +1,27 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Award,
   Calendar,
+  Check,
   CheckCircle2,
   ChevronDown,
   Circle,
   Coins,
+  Compass,
+  Copy,
   Crown,
   Dices,
   ExternalLink,
   Feather,
   Gem,
+  Layers,
   LayoutGrid,
   MapPin,
   PackageCheck,
   Rows3,
   Search,
+  Store,
   Swords,
   Ticket,
   Trophy,
@@ -38,6 +44,7 @@ import {
   loadCachedTitleCatalog,
   loadTitleUserTrackingState,
 } from '../services/titleService';
+import { MODAL_GLOW_PRESETS } from '../utils/modalThemeGlow';
 import {
   buildSyncedCollectibleUnlockSet,
   isCollectibleUnlockedInSet,
@@ -52,6 +59,8 @@ import {
   GOLD_SAUCER_ACHIEVEMENTS,
   GOLD_SAUCER_PRIZE_CATALOG,
   GOLD_SAUCER_WEEKLY_ACTIVITIES,
+  GoldSaucerPrizeCategory,
+  GoldSaucerPrizePiece,
   TRIPLE_TRIAD_TOTAL_REFERENCE,
   TripleTriadCardDef,
   TripleTriadSourceCategory,
@@ -60,6 +69,7 @@ import {
   formatTriadStatValue,
   loadCachedTripleTriadCatalog,
   normalizeTriadItemKey,
+  resolveNearestAetheryte,
 } from '../data/tripleTriadData';
 import { ThemedSelect } from './ThemedSelect';
 import { FFXIVItemIcon } from './FFXIVItemIcon';
@@ -78,7 +88,17 @@ type SectionKey = 'codex' | 'mgp_prizes' | 'chocobo';
 type CardViewMode = 'compact' | 'detailed';
 type CardOwnershipFilter = 'all' | 'missing' | 'owned' | 'unregistered_bags';
 type CardSortMode = 'number_asc' | 'rarity_desc' | 'alpha_asc';
-type PrizeCategoryFilter = 'All' | 'Mount' | 'Minion' | 'Hairstyle' | 'Glamour' | 'Fashion Accessory';
+type PrizeCategoryFilter = 'All' | GoldSaucerPrizeCategory;
+
+type PrizeOwnershipKind = 'glamour_dresser' | 'armoire' | 'inventory' | 'unlocked' | 'missing';
+
+interface ResolvedPrizeItemStatus {
+  owned: boolean;
+  kind: PrizeOwnershipKind;
+  badgeText: string;
+  locationLabel: string | null;
+  primarySlot: InventorySlot | null;
+}
 
 const CARD_SORT_OPTIONS = [
   { value: 'number_asc', label: 'Card Number #' },
@@ -101,6 +121,11 @@ const PRIZE_CATEGORIES: PrizeCategoryFilter[] = [
   'Hairstyle',
   'Glamour',
   'Fashion Accessory',
+  'Emote',
+  'Barding',
+  "Framer's Kit",
+  'Orchestrion',
+  'Furnishing',
 ];
 
 const CARD_TYPE_ACCENT: Record<string, string> = {
@@ -204,15 +229,17 @@ export const GoldSaucerView: React.FC<GoldSaucerViewProps> = ({
   });
 
   const [searchQuery, setSearchQuery] = useState('');
-  const [cardViewMode, setCardViewMode] = useState<CardViewMode>('compact');
+  const [cardViewMode, setCardViewMode] = useState<CardViewMode>('detailed');
   const [ownershipFilter, setOwnershipFilter] = useState<CardOwnershipFilter>('all');
   const [rarityFilter, setRarityFilter] = useState<number>(0); // 0 = All ★
   const [sourceFilter, setSourceFilter] = useState<'All Sources' | TripleTriadSourceCategory>('All Sources');
   const [cardSortMode, setCardSortMode] = useState<CardSortMode>('number_asc');
   const [inspectedCard, setInspectedCard] = useState<TripleTriadCardDef | null>(null);
+  const [copiedNpcKey, setCopiedNpcKey] = useState<string | null>(null);
 
   const [prizeCategoryFilter, setPrizeCategoryFilter] = useState<PrizeCategoryFilter>('All');
   const [onlyAffordablePrizes, setOnlyAffordablePrizes] = useState(false);
+  const [inspectedPrizeId, setInspectedPrizeId] = useState<string | null>(null);
 
   // Hydrate full 430+ Triple Triad Card Catalog from FFXIV Collect (cached 24h)
   const [cardsCatalog, setCardsCatalog] = useState<TripleTriadCardDef[]>(() => {
@@ -236,21 +263,74 @@ export const GoldSaucerView: React.FC<GoldSaucerViewProps> = ({
     };
   }, []);
 
-  // Close Card Inspector modal on Escape
+  // Close Card / Prize Inspector modals on Escape (respecting stacked ItemUtilityModal)
   useEffect(() => {
-    if (!inspectedCard) return;
+    if (!inspectedCard && !inspectedPrizeId) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setInspectedCard(null);
+        if (document.getElementById('item-utility-modal')) return;
+        if (inspectedPrizeId) {
+          setInspectedPrizeId(null);
+        } else if (inspectedCard) {
+          setInspectedCard(null);
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [inspectedCard]);
+  }, [inspectedCard, inspectedPrizeId]);
 
-  // 1. Live Inventory Indexing (Cards sitting in bags/retainers + general lookup)
+  // Lock background body scroll while Card or Prize Inspection modal is open
+  useEffect(() => {
+    if ((!inspectedCard && !inspectedPrizeId) || typeof document === 'undefined') return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [inspectedCard, inspectedPrizeId]);
+
+  useEffect(() => {
+    setCopiedNpcKey(null);
+  }, [inspectedCard?.id]);
+
+  const handleCopyNpcLocation = async (npcKey: string, locationText: string) => {
+    let copied = false;
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(locationText);
+        copied = true;
+      }
+    } catch {
+      copied = false;
+    }
+    if (!copied && typeof document !== 'undefined') {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = locationText;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        copied = document.execCommand('copy');
+        document.body.removeChild(ta);
+      } catch {
+        copied = false;
+      }
+    }
+    if (copied) {
+      setCopiedNpcKey(npcKey);
+      window.setTimeout(() => {
+        setCopiedNpcKey((prev) => (prev === npcKey ? null : prev));
+      }, 2000);
+    }
+  };
+
+  // 1. Live Inventory Indexing (Strictly isolate Triple Triad Card items vs general items)
   const inventoryStats = useMemo(() => {
     const bagCardsByNormalizedName = new Map<string, { qty: number; slots: InventorySlot[] }>();
+    const bagCardsById = new Map<number, { qty: number; slots: InventorySlot[] }>();
     const bagItemsByName = new Map<string, { qty: number; slots: InventorySlot[] }>();
     const bagItemsById = new Map<number, { qty: number; slots: InventorySlot[] }>();
 
@@ -258,14 +338,22 @@ export const GoldSaucerView: React.FC<GoldSaucerViewProps> = ({
       if (!slot || !slot.item || slot.quantity <= 0) continue;
       const itemName = slot.item.name?.trim() || '';
       const key = normalizeTriadItemKey(itemName);
+      const uiCat = (slot.item.uiCategory || '').toLowerCase();
+      const cat = (slot.item.category || '').toLowerCase();
+      const cleanId = slot.itemId > 0 ? (slot.itemId > 1000000 ? slot.itemId % 1000000 : slot.itemId) : 0;
+      const isActualTripleTriadCard =
+        (uiCat.includes('triple triad') ||
+          cat.includes('triple triad') ||
+          key.endsWith(' card')) &&
+        (cleanId === 0 || cleanId >= 9772);
+
       if (key) {
         const entry = bagItemsByName.get(key) || { qty: 0, slots: [] };
         entry.qty += slot.quantity;
         entry.slots.push(slot);
         bagItemsByName.set(key, entry);
 
-        const uiCat = (slot.item.uiCategory || '').toLowerCase();
-        if (uiCat.includes('triple triad') || key.endsWith(' card')) {
+        if (isActualTripleTriadCard) {
           const cardEntry = bagCardsByNormalizedName.get(key) || { qty: 0, slots: [] };
           cardEntry.qty += slot.quantity;
           cardEntry.slots.push(slot);
@@ -273,16 +361,22 @@ export const GoldSaucerView: React.FC<GoldSaucerViewProps> = ({
         }
       }
 
-      if (slot.itemId > 0) {
-        const cleanId = slot.itemId > 1000000 ? slot.itemId % 1000000 : slot.itemId;
+      if (cleanId > 0) {
         const idEntry = bagItemsById.get(cleanId) || { qty: 0, slots: [] };
         idEntry.qty += slot.quantity;
         idEntry.slots.push(slot);
         bagItemsById.set(cleanId, idEntry);
+
+        if (isActualTripleTriadCard) {
+          const cardIdEntry = bagCardsById.get(cleanId) || { qty: 0, slots: [] };
+          cardIdEntry.qty += slot.quantity;
+          cardIdEntry.slots.push(slot);
+          bagCardsById.set(cleanId, cardIdEntry);
+        }
       }
     }
 
-    return { bagCardsByNormalizedName, bagItemsByName, bagItemsById };
+    return { bagCardsByNormalizedName, bagCardsById, bagItemsByName, bagItemsById };
   }, [inventory]);
 
   // 2. Synced Collectibles, Achievements, Titles, Quests & Live MGP Balance
@@ -383,21 +477,26 @@ export const GoldSaucerView: React.FC<GoldSaucerViewProps> = ({
 
   // 3. Per-Card Ownership & Bag Status Resolution (Read-Only)
   const resolvedCards = useMemo(() => {
+    const unlockedCardIdSet = new Set<number>(
+      (syncedUnlocks?.unlockedCardIds || []).filter((id) => Number.isFinite(id) && id > 0)
+    );
     return cardsCatalog.map((card) => {
       const cardItemKey = normalizeTriadItemKey(card.itemName);
       const cardNameKey = normalizeTriadItemKey(card.name);
       const fallbackCardKey = normalizeTriadItemKey(`${card.name} Card`);
 
       const isOwned =
+        unlockedCardIdSet.has(card.id) ||
+        syncData.collectibleUnlockSet.has(`card:${card.id}`) ||
         isCollectibleUnlockedInSet(syncData.collectibleUnlockSet, card.itemName, card.itemId) ||
-        isCollectibleUnlockedInSet(syncData.collectibleUnlockSet, card.name) ||
-        isCollectibleUnlockedInSet(syncData.collectibleUnlockSet, `${card.name} Card`);
+        isCollectibleUnlockedInSet(syncData.collectibleUnlockSet, `${card.name} Card`) ||
+        syncData.collectibleUnlockSet.has(normalizeTriadItemKey(`${card.name} Card`));
 
       const bagMatch =
         inventoryStats.bagCardsByNormalizedName.get(cardItemKey) ||
         inventoryStats.bagCardsByNormalizedName.get(fallbackCardKey) ||
-        inventoryStats.bagCardsByNormalizedName.get(cardNameKey) ||
-        (card.itemId ? inventoryStats.bagItemsById.get(card.itemId) : undefined);
+        (cardNameKey.endsWith(' card') ? inventoryStats.bagCardsByNormalizedName.get(cardNameKey) : undefined) ||
+        (card.itemId && card.itemId >= 9772 ? inventoryStats.bagCardsById.get(card.itemId) : undefined);
 
       const bagQty = bagMatch?.qty || 0;
       const bagSlot = bagMatch?.slots[0] || null;
@@ -411,7 +510,7 @@ export const GoldSaucerView: React.FC<GoldSaucerViewProps> = ({
         isUnregisteredInBags,
       };
     });
-  }, [cardsCatalog, syncData.collectibleUnlockSet, inventoryStats]);
+  }, [cardsCatalog, syncData.collectibleUnlockSet, syncedUnlocks?.unlockedCardIds, inventoryStats]);
 
   const cardTotals = useMemo(() => {
     let ownedCount = 0;
@@ -505,35 +604,194 @@ export const GoldSaucerView: React.FC<GoldSaucerViewProps> = ({
     (syncedSaucerAchCount / Math.max(1, resolvedAchievements.length)) * 100
   );
 
+  const resolvePrizeItemStatus = (
+    itemName: string,
+    itemId?: number,
+    mountId?: number,
+    outfitFallback?: ResolvedPrizeItemStatus | null
+  ): ResolvedPrizeItemStatus => {
+    const keyItem = normalizeTriadItemKey(itemName);
+    const idMatch = itemId && itemId > 0 ? inventoryStats.bagItemsById.get(itemId) : undefined;
+    const nameMatch = keyItem ? inventoryStats.bagItemsByName.get(keyItem) : undefined;
+
+    const combinedSlots: InventorySlot[] = [];
+    const seenSlotIds = new Set<string>();
+    for (const s of [...(idMatch?.slots || []), ...(nameMatch?.slots || [])]) {
+      if (!seenSlotIds.has(s.id)) {
+        seenSlotIds.add(s.id);
+        combinedSlots.push(s);
+      }
+    }
+
+    const dresserSlot = combinedSlots.find((s) => s.location === 'glamour_dresser') || null;
+    if (dresserSlot) {
+      return {
+        owned: true,
+        kind: 'glamour_dresser',
+        badgeText: 'In Glamour Dresser',
+        locationLabel: 'Glamour Dresser',
+        primarySlot: dresserSlot,
+      };
+    }
+
+    const armoireSlot = combinedSlots.find((s) => s.location === 'armoire') || null;
+    if (armoireSlot) {
+      return {
+        owned: true,
+        kind: 'armoire',
+        badgeText: 'In Armoire',
+        locationLabel: 'Armoire',
+        primarySlot: armoireSlot,
+      };
+    }
+
+    if (combinedSlots.length > 0) {
+      const firstSlot = combinedSlots[0];
+      const locLabel = formatSlotLocationLabel(firstSlot);
+      return {
+        owned: true,
+        kind: 'inventory',
+        badgeText: 'Owned',
+        locationLabel: locLabel,
+        primarySlot: firstSlot,
+      };
+    }
+
+    const unlockedViaCompendium =
+      Boolean(mountId && syncData.unlockedMountIdSet.has(mountId)) ||
+      isCollectibleUnlockedInSet(syncData.collectibleUnlockSet, itemName, itemId);
+
+    if (unlockedViaCompendium) {
+      return {
+        owned: true,
+        kind: 'unlocked',
+        badgeText: 'Owned',
+        locationLabel: 'Synced Compendium',
+        primarySlot: null,
+      };
+    }
+
+    if (outfitFallback && outfitFallback.owned) {
+      return outfitFallback;
+    }
+
+    return {
+      owned: false,
+      kind: 'missing',
+      badgeText: 'Not Owned',
+      locationLabel: null,
+      primarySlot: null,
+    };
+  };
+
   const resolvedPrizes = useMemo(() => {
+    const hasKnownMgp = syncData.mgpBalance !== null;
+    const mgpBalance = syncData.mgpBalance ?? 0;
+
     return GOLD_SAUCER_PRIZE_CATALOG.map((prize) => {
-      const keyName = normalizeTriadItemKey(prize.name);
-      const keyItem = normalizeTriadItemKey(prize.itemName);
-      const bagMatch =
-        inventoryStats.bagItemsByName.get(keyItem) ||
-        inventoryStats.bagItemsByName.get(keyName) ||
-        (prize.itemId ? inventoryStats.bagItemsById.get(prize.itemId) : undefined);
+      const outfitStatus =
+        prize.outfitItemId || prize.outfitName
+          ? resolvePrizeItemStatus(
+              prize.outfitName || prize.name,
+              prize.outfitItemId,
+              undefined,
+              null
+            )
+          : null;
 
-      const isOwned =
-        Boolean(bagMatch && bagMatch.qty > 0) ||
-        Boolean(prize.mountId && syncData.unlockedMountIdSet.has(prize.mountId)) ||
-        isCollectibleUnlockedInSet(syncData.collectibleUnlockSet, prize.itemName, prize.itemId) ||
-        isCollectibleUnlockedInSet(syncData.collectibleUnlockSet, prize.name);
+      if (prize.pieces && prize.pieces.length > 0) {
+        const pieceStatuses = prize.pieces.map((piece) => ({
+          piece,
+          status: resolvePrizeItemStatus(
+            piece.itemName,
+            piece.itemId,
+            undefined,
+            outfitStatus
+          ),
+        }));
 
-      const hasKnownMgp = syncData.mgpBalance !== null;
-      const mgpCost = prize.mgpCost;
+        const ownedCount = pieceStatuses.filter((p) => p.status.owned).length;
+        const totalCount = pieceStatuses.length;
+        const isOwned = ownedCount === totalCount;
+        const isPartiallyOwned = ownedCount > 0 && ownedCount < totalCount;
+
+        const hasPieceMgpPrices = pieceStatuses.some((p) => p.piece.mgpCost !== null);
+        const remainingMgpCost =
+          hasPieceMgpPrices && !isOwned
+            ? pieceStatuses.reduce(
+                (sum, p) => sum + (!p.status.owned && p.piece.mgpCost !== null ? p.piece.mgpCost : 0),
+                0
+              )
+            : prize.mgpCost;
+
+        const effectiveMgpCost = isPartiallyOwned && prize.mgpCost !== null ? remainingMgpCost : prize.mgpCost;
+        const isAffordable =
+          effectiveMgpCost !== null && hasKnownMgp && mgpBalance >= effectiveMgpCost;
+        const mgpDeficit =
+          effectiveMgpCost !== null && hasKnownMgp
+            ? Math.max(0, effectiveMgpCost - mgpBalance)
+            : effectiveMgpCost;
+
+        const firstOwnedSlot =
+          pieceStatuses.find((p) => p.status.primarySlot)?.status.primarySlot ||
+          outfitStatus?.primarySlot ||
+          null;
+
+        const hasDresserPiece = pieceStatuses.some((p) => p.status.kind === 'glamour_dresser');
+        const hasArmoirePiece = pieceStatuses.some((p) => p.status.kind === 'armoire');
+
+        return {
+          prize,
+          isOwned,
+          isPartiallyOwned,
+          ownedCount,
+          totalCount,
+          pieceStatuses,
+          singleStatus: null as ResolvedPrizeItemStatus | null,
+          hasDresserMatch: hasDresserPiece,
+          hasArmoireMatch: hasArmoirePiece,
+          bagSlot: firstOwnedSlot,
+          hasKnownMgp,
+          effectiveMgpCost,
+          isAffordable,
+          mgpDeficit,
+        };
+      }
+
+      const primaryStatus = resolvePrizeItemStatus(
+        prize.itemName,
+        prize.itemId,
+        prize.mountId,
+        outfitStatus
+      );
+      const fallbackNameStatus =
+        !primaryStatus.owned && normalizeTriadItemKey(prize.name) !== normalizeTriadItemKey(prize.itemName)
+          ? resolvePrizeItemStatus(prize.name, undefined, prize.mountId, outfitStatus)
+          : primaryStatus;
+
+      const singleStatus = fallbackNameStatus.owned ? fallbackNameStatus : primaryStatus;
+      const isOwned = singleStatus.owned;
+      const effectiveMgpCost = prize.mgpCost;
       const isAffordable =
-        mgpCost !== null && hasKnownMgp && (syncData.mgpBalance as number) >= mgpCost;
+        effectiveMgpCost !== null && hasKnownMgp && mgpBalance >= effectiveMgpCost;
       const mgpDeficit =
-        mgpCost !== null && hasKnownMgp
-          ? Math.max(0, mgpCost - (syncData.mgpBalance as number))
-          : mgpCost;
+        effectiveMgpCost !== null && hasKnownMgp
+          ? Math.max(0, effectiveMgpCost - mgpBalance)
+          : effectiveMgpCost;
 
       return {
         prize,
         isOwned,
-        bagSlot: bagMatch?.slots[0] || null,
+        isPartiallyOwned: false,
+        ownedCount: isOwned ? 1 : 0,
+        totalCount: 1,
+        pieceStatuses: [] as Array<{ piece: GoldSaucerPrizePiece; status: ResolvedPrizeItemStatus }>,
+        singleStatus,
+        hasDresserMatch: singleStatus.kind === 'glamour_dresser',
+        hasArmoireMatch: singleStatus.kind === 'armoire',
+        bagSlot: singleStatus.primarySlot,
         hasKnownMgp,
+        effectiveMgpCost,
         isAffordable,
         mgpDeficit,
       };
@@ -549,10 +807,78 @@ export const GoldSaucerView: React.FC<GoldSaucerViewProps> = ({
         prize.name.toLowerCase().includes(normalizedQuery) ||
         prize.itemName.toLowerCase().includes(normalizedQuery) ||
         prize.category.toLowerCase().includes(normalizedQuery) ||
-        prize.vendor.toLowerCase().includes(normalizedQuery)
+        prize.vendor.toLowerCase().includes(normalizedQuery) ||
+        (prize.costNote?.toLowerCase().includes(normalizedQuery) ?? false) ||
+        (prize.unlockNote?.toLowerCase().includes(normalizedQuery) ?? false) ||
+        Boolean(
+          prize.pieces?.some(
+            (p) =>
+              p.itemName.toLowerCase().includes(normalizedQuery) ||
+              p.slot.toLowerCase().includes(normalizedQuery)
+          )
+        )
       );
     });
   }, [resolvedPrizes, prizeCategoryFilter, onlyAffordablePrizes, normalizedQuery]);
+
+  const inspectedPrizeEntry = useMemo(
+    () =>
+      inspectedPrizeId
+        ? resolvedPrizes.find((r) => r.prize.id === inspectedPrizeId) || null
+        : null,
+    [inspectedPrizeId, resolvedPrizes]
+  );
+
+  const openPrizeItemInspector = (
+    itemName: string,
+    itemId: number | undefined,
+    icon: string | undefined,
+    category: GoldSaucerPrizeCategory,
+    slot: InventorySlot | null,
+    vendorNote: string
+  ) => {
+    if (slot) {
+      onSelectItem(slot.item, slot);
+      return;
+    }
+    const isGlamour =
+      category === 'Glamour' || category === 'Fashion Accessory';
+    const syntheticItem: FFXIVItem = {
+      id: itemId || 0,
+      name: itemName,
+      icon: icon || '',
+      category: isGlamour
+        ? 'Gear & Glamour'
+        : category === 'Orchestrion'
+        ? 'Music & Orchestrion'
+        : category === 'Furnishing'
+        ? 'Housing & Furnishing'
+        : 'Miscellany & Salvage',
+      uiCategory: category,
+      itemLevel: 1,
+      equipLevel: 1,
+      rarity: 'rare',
+      description: vendorNote,
+      stackSize: 1,
+      canBeHQ: false,
+      utility: {
+        marketBoard: {
+          isTradable: false,
+        },
+        verdict: isGlamour ? 'glamour_priority' : 'collectible',
+        verdictLabel: 'Gold Saucer Prize',
+        verdictReason: vendorNote,
+        sourceOrigin: 'The Manderville Gold Saucer',
+        sourceBadge: 'Gold Saucer',
+        actionLabel: 'Inspect Gold Saucer Prize',
+        actionDetail: vendorNote,
+        isUntradable: true,
+        isGlamourEligible: isGlamour,
+        expansion: 'A Realm Reborn',
+      },
+    };
+    onSelectItem(syntheticItem, null);
+  };
 
   // 6. Chocobo Racing Milestones & Live Supplies
   const resolvedChocoboMilestones = useMemo(() => {
@@ -752,12 +1078,10 @@ export const GoldSaucerView: React.FC<GoldSaucerViewProps> = ({
                     Triple Triad Card Codex
                   </h2>
                   <span className="font-mono tabular-nums text-xs font-semibold text-fuchsia-400">
-                    {cardTotals.ownedCount} / {cardTotals.denominator}+ Cards Collected ({cardTotals.percent}%)
+                    {cardTotals.ownedCount} / {cardTotals.denominator} Cards Collected ({cardTotals.percent}%)
                   </span>
                 </div>
                 <div className="text-xs text-slate-400 mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                  <span>{cardTotals.catalogCount} cards indexed</span>
-                  <span aria-hidden="true">·</span>
                   <span
                     className={
                       cardTotals.cardianMountUnlocked
@@ -1195,11 +1519,19 @@ export const GoldSaucerView: React.FC<GoldSaucerViewProps> = ({
 
             {/* Gold Saucer MGP Prize Catalog */}
             <div className="space-y-3">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                  <Crown className="w-4 h-4 text-fuchsia-400" />
-                  <span>Gold Saucer MGP Prize Catalog</span>
-                </h3>
+              <div className="flex flex-col gap-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                    <Crown className="w-4 h-4 text-fuchsia-400" />
+                    <span>Gold Saucer MGP Prize Catalog</span>
+                    <span className="font-mono tabular-nums text-xs font-semibold text-fuchsia-300">
+                      ({filteredPrizes.length} / {GOLD_SAUCER_PRIZE_CATALOG.length})
+                    </span>
+                  </h3>
+                  <span className="text-[11px] text-slate-400">
+                    Click any prize for vendor details, set breakdown &amp; Glamour Dresser status
+                  </span>
+                </div>
                 <div className="flex flex-wrap items-center gap-1.5">
                   {PRIZE_CATEGORIES.map((cat) => {
                     const active = prizeCategoryFilter === cat;
@@ -1241,11 +1573,31 @@ export const GoldSaucerView: React.FC<GoldSaucerViewProps> = ({
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
                   {filteredPrizes.map(
-                    ({ prize, isOwned, bagSlot, hasKnownMgp, isAffordable, mgpDeficit }) => {
+                    ({
+                      prize,
+                      isOwned,
+                      isPartiallyOwned,
+                      ownedCount,
+                      totalCount,
+                      singleStatus,
+                      hasDresserMatch,
+                      hasArmoireMatch,
+                      hasKnownMgp,
+                      effectiveMgpCost,
+                      isAffordable,
+                      mgpDeficit,
+                    }) => {
+                      const hasPieces = Boolean(prize.pieces && prize.pieces.length > 0);
                       const statusText = isOwned
-                        ? 'Owned'
-                        : prize.mgpCost === null
-                        ? 'Crafted / Market'
+                        ? hasDresserMatch
+                          ? 'In Glamour Dresser'
+                          : hasArmoireMatch
+                          ? 'In Armoire'
+                          : 'Owned'
+                        : isPartiallyOwned
+                        ? `${ownedCount}/${totalCount} Pieces Owned`
+                        : effectiveMgpCost === null
+                        ? prize.shopTab || 'Non-MGP Source'
                         : !hasKnownMgp
                         ? 'Sync MGP to Check'
                         : isAffordable
@@ -1254,7 +1606,9 @@ export const GoldSaucerView: React.FC<GoldSaucerViewProps> = ({
 
                       const statusColor = isOwned
                         ? 'text-emerald-400'
-                        : prize.mgpCost === null
+                        : isPartiallyOwned
+                        ? 'text-cyan-300'
+                        : effectiveMgpCost === null
                         ? 'text-slate-300'
                         : !hasKnownMgp
                         ? 'text-slate-400'
@@ -1263,14 +1617,18 @@ export const GoldSaucerView: React.FC<GoldSaucerViewProps> = ({
                         : 'text-amber-300';
 
                       return (
-                        <div
+                        <button
                           key={prize.id}
-                          className={`rounded-xl border p-3.5 flex items-start justify-between gap-3 ${
+                          type="button"
+                          onClick={() => setInspectedPrizeId(prize.id)}
+                          className={`group rounded-xl border p-3.5 text-left transition-all cursor-pointer flex items-start justify-between gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fuchsia-400/70 ${
                             isOwned
-                              ? 'bg-[#0B1117] border-emerald-500/40'
+                              ? 'bg-[#0B1117] border-emerald-500/40 hover:border-emerald-400/80 hover:bg-[#0E181E]'
+                              : isPartiallyOwned
+                              ? 'bg-[#0A111A] border-cyan-500/45 hover:border-cyan-400/80 hover:bg-[#0D1724]'
                               : isAffordable
-                              ? 'bg-[#140c1b] border-fuchsia-500/45'
-                              : 'bg-[#070A12] border-slate-800/90'
+                              ? 'bg-[#140c1b] border-fuchsia-500/45 hover:border-fuchsia-400/85 hover:bg-[#190f22]'
+                              : 'bg-[#070A12] border-slate-800/90 hover:border-fuchsia-500/55 hover:bg-[#0C111E]'
                           }`}
                         >
                           <div className="flex items-start gap-3 min-w-0 flex-1">
@@ -1279,8 +1637,10 @@ export const GoldSaucerView: React.FC<GoldSaucerViewProps> = ({
                               name={prize.itemName}
                               itemId={prize.itemId}
                               category={
-                                prize.category === 'Glamour'
+                                prize.category === 'Glamour' || prize.category === 'Fashion Accessory'
                                   ? 'Gear & Glamour'
+                                  : prize.category === 'Orchestrion'
+                                  ? 'Music & Orchestrion'
                                   : 'Miscellany & Salvage'
                               }
                               sizeClassName="w-10 h-10 shrink-0"
@@ -1295,45 +1655,54 @@ export const GoldSaucerView: React.FC<GoldSaucerViewProps> = ({
                                   {statusText}
                                 </span>
                               </div>
-                              <div className="text-sm font-bold text-white truncate mt-0.5">
+                              <div className="text-sm font-bold text-white group-hover:text-fuchsia-200 truncate mt-0.5">
                                 {prize.name}
                               </div>
                               <div className="text-xs text-slate-400 truncate mt-0.5">
                                 {prize.vendor} · {prize.coords}
                               </div>
                               {(prize.costNote || prize.unlockNote) && (
-                                <div className="text-[11px] text-slate-500 mt-1 leading-snug">
+                                <div className="text-[11px] text-slate-500 mt-1 leading-snug line-clamp-2">
                                   {prize.costNote || prize.unlockNote}
                                 </div>
                               )}
-                              {bagSlot && (
-                                <button
-                                  type="button"
-                                  onClick={() => onSelectItem(bagSlot.item, bagSlot)}
-                                  className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-semibold text-fuchsia-300 hover:text-fuchsia-200 cursor-pointer"
-                                >
-                                  <span>Inspect in {formatSlotLocationLabel(bagSlot)}</span>
-                                  <ExternalLink className="w-3 h-3" />
-                                </button>
-                              )}
+                              <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px]">
+                                {hasPieces && (
+                                  <span className="inline-flex items-center gap-1 text-fuchsia-300 font-medium">
+                                    <Layers className="w-3 h-3" />
+                                    <span>{totalCount}-Piece Set Breakdown</span>
+                                  </span>
+                                )}
+                                {!hasPieces && singleStatus?.locationLabel && singleStatus.owned && (
+                                  <span className="text-emerald-400/90 font-medium">
+                                    {singleStatus.locationLabel}
+                                  </span>
+                                )}
+                              </div>
                             </div>
                           </div>
 
                           <div className="text-right font-mono tabular-nums shrink-0">
-                            {prize.mgpCost !== null ? (
+                            {effectiveMgpCost !== null ? (
                               <>
                                 <div className="text-xs font-bold text-amber-300 whitespace-nowrap">
-                                  {prize.mgpCost.toLocaleString()}
+                                  {effectiveMgpCost.toLocaleString()}
                                 </div>
-                                <div className="text-[10px] text-slate-500">MGP</div>
+                                <div className="text-[10px] text-slate-500">
+                                  {isPartiallyOwned ? 'MGP left' : 'MGP'}
+                                </div>
                               </>
                             ) : (
                               <div className="text-[11px] font-semibold text-slate-400">
-                                Crafted
+                                {prize.shopTab === 'Enter Boutique'
+                                  ? 'Gil'
+                                  : prize.shopTab === 'Crafted / Tradeable'
+                                  ? 'Crafted'
+                                  : 'Special'}
                               </div>
                             )}
                           </div>
-                        </div>
+                        </button>
                       );
                     }
                   )}
@@ -1554,6 +1923,7 @@ export const GoldSaucerView: React.FC<GoldSaucerViewProps> = ({
       {/* VIEWPORT-CENTERED TRIPLE TRIAD CARD INSPECTOR MODAL                 */}
       {/* =================================================================== */}
       {inspectedCard &&
+        typeof document !== 'undefined' &&
         (() => {
           const matchEntry = resolvedCards.find(
             (r) =>
@@ -1565,20 +1935,25 @@ export const GoldSaucerView: React.FC<GoldSaucerViewProps> = ({
           const bagQty = matchEntry?.bagQty || 0;
           const mgpBal = syncData.mgpBalance;
 
-          return (
+          return createPortal(
             <div
               role="dialog"
               aria-modal="true"
               aria-labelledby="triad-inspector-title"
               onClick={() => setInspectedCard(null)}
-              className="fixed inset-0 z-[120] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+              className="fixed inset-0 z-[70] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 overscroll-contain"
             >
-              <div
-                onClick={(e) => e.stopPropagation()}
-                className="w-full max-w-2xl max-h-[88vh] overflow-y-auto rounded-2xl border border-fuchsia-500/45 bg-[#0B101B] shadow-[0_24px_70px_rgba(0,0,0,0.85)] shadow-fuchsia-500/15"
-              >
-                {/* Modal Header */}
-                <div className="px-5 py-4 border-b border-slate-800/90 bg-gradient-to-r from-fuchsia-950/40 via-[#101322] to-[#0B101B] flex items-start justify-between gap-3">
+              <div className="relative w-full max-w-2xl pointer-events-none">
+                <div
+                  aria-hidden="true"
+                  className={`pointer-events-none absolute -inset-10 sm:-inset-12 rounded-[44px] blur-3xl opacity-85 ${MODAL_GLOW_PRESETS.fuchsia.radialBgClass}`}
+                />
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  className={`pointer-events-auto relative z-10 w-full max-h-[88vh] flex flex-col overflow-hidden rounded-2xl border bg-[#0B101B] overscroll-contain ${MODAL_GLOW_PRESETS.fuchsia.cardBorderClass} ${MODAL_GLOW_PRESETS.fuchsia.cardShadowClass}`}
+                >
+                  {/* Modal Header */}
+                  <div className={`px-5 py-4 border-b flex items-start justify-between gap-3 ${MODAL_GLOW_PRESETS.fuchsia.headerBgClass} ${MODAL_GLOW_PRESETS.fuchsia.headerBorderClass}`}>
                   <div className="flex items-center gap-3.5 min-w-0">
                     <CardArtThumb card={inspectedCard} sizeClass="w-16 h-16" />
                     <div className="min-w-0">
@@ -1645,40 +2020,18 @@ export const GoldSaucerView: React.FC<GoldSaucerViewProps> = ({
                 </div>
 
                 {/* Modal Body */}
-                <div className="p-5 space-y-5">
+                <div className="flex-1 overflow-y-auto overscroll-contain p-5 space-y-5">
                   {/* Stat Diamond + Lore */}
                   <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4">
                     <MiniTriadDiamond stats={inspectedCard.stats} size="lg" />
-                    <div className="space-y-2 flex-1 min-w-0">
-                      <div className="grid grid-cols-4 gap-2 text-center font-mono tabular-nums text-xs">
-                        <div className="rounded-lg border border-slate-800 bg-[#070A12] py-1.5">
-                          <div className="text-[10px] text-slate-500">Top</div>
-                          <div className="font-bold text-white">
-                            {formatTriadStatValue(inspectedCard.stats.top)}
-                          </div>
-                        </div>
-                        <div className="rounded-lg border border-slate-800 bg-[#070A12] py-1.5">
-                          <div className="text-[10px] text-slate-500">Right</div>
-                          <div className="font-bold text-white">
-                            {formatTriadStatValue(inspectedCard.stats.right)}
-                          </div>
-                        </div>
-                        <div className="rounded-lg border border-slate-800 bg-[#070A12] py-1.5">
-                          <div className="text-[10px] text-slate-500">Bottom</div>
-                          <div className="font-bold text-white">
-                            {formatTriadStatValue(inspectedCard.stats.bottom)}
-                          </div>
-                        </div>
-                        <div className="rounded-lg border border-slate-800 bg-[#070A12] py-1.5">
-                          <div className="text-[10px] text-slate-500">Left</div>
-                          <div className="font-bold text-white">
-                            {formatTriadStatValue(inspectedCard.stats.left)}
-                          </div>
-                        </div>
-                      </div>
-                      {inspectedCard.description && (
+                    <div className="space-y-2.5 flex-1 min-w-0">
+                      {inspectedCard.description ? (
                         <p className="text-xs text-slate-300 leading-relaxed">
                           {inspectedCard.description}
+                        </p>
+                      ) : (
+                        <p className="text-xs text-slate-500 italic">
+                          No card flavor lore recorded in catalog.
                         </p>
                       )}
                       {bagSlot && (
@@ -1705,32 +2058,93 @@ export const GoldSaucerView: React.FC<GoldSaucerViewProps> = ({
                         <span>NPC Duels &amp; Regional Rulesets</span>
                       </h4>
                       <div className="space-y-2">
-                        {inspectedCard.npcs.map((npc, idx) => (
-                          <div
-                            key={`${npc.npcName}-${idx}`}
-                            className="rounded-xl border border-slate-800 bg-[#070A12] p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
-                          >
-                            <div>
-                              <div className="text-xs font-bold text-white">
-                                {npc.npcName}
-                              </div>
-                              <div className="text-[11px] text-slate-400 mt-0.5">
-                                {npc.zone} ·{' '}
-                                <span className="font-mono tabular-nums text-fuchsia-300">
-                                  {npc.coords}
-                                </span>
-                              </div>
-                              {npc.unlockQuest && (
-                                <div className="text-[11px] text-amber-300 mt-0.5">
-                                  Prerequisite Quest: {npc.unlockQuest}
+                        {inspectedCard.npcs.map((npc, idx) => {
+                          const npcKey = `${npc.npcName}-${idx}`;
+                          const nearestAetheryte =
+                            npc.nearestAetheryte ||
+                            resolveNearestAetheryte(npc.zone, npc.coords);
+                          const formattedCoords =
+                            npc.coords && !/^see map$/i.test(npc.coords)
+                              ? npc.coords.startsWith('(')
+                                ? npc.coords
+                                : `(${npc.coords})`
+                              : '';
+                          const copyPayload = `${npc.zone}${
+                            formattedCoords ? ` ${formattedCoords}` : ''
+                          } — ${npc.npcName}${
+                            nearestAetheryte ? ` · Nearest: ${nearestAetheryte}` : ''
+                          }`;
+                          const isCopied = copiedNpcKey === npcKey;
+
+                          return (
+                            <div
+                              key={npcKey}
+                              className="rounded-xl border border-slate-800 bg-[#070A12] p-3.5 flex flex-col sm:flex-row sm:items-start justify-between gap-3"
+                            >
+                              <div className="space-y-1 min-w-0 flex-1">
+                                <div className="text-xs font-bold text-white">
+                                  {npc.npcName}
                                 </div>
-                              )}
+                                <div className="text-[11px] text-slate-300 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                                  <span className="font-medium text-slate-200">
+                                    {npc.zone}
+                                  </span>
+                                  {formattedCoords && (
+                                    <>
+                                      <span aria-hidden="true" className="text-slate-600">
+                                        ·
+                                      </span>
+                                      <span className="font-mono tabular-nums font-semibold text-fuchsia-300">
+                                        {formattedCoords}
+                                      </span>
+                                    </>
+                                  )}
+                                </div>
+                                {nearestAetheryte && (
+                                  <div className="text-[11px] text-cyan-300/90 flex items-start gap-1.5">
+                                    <Compass className="w-3.5 h-3.5 text-cyan-400 shrink-0 mt-0.5" />
+                                    <span>
+                                      <span className="text-slate-400">Nearest Aetheryte:</span>{' '}
+                                      {nearestAetheryte}
+                                    </span>
+                                  </div>
+                                )}
+                                {npc.unlockQuest && (
+                                  <div className="text-[11px] text-amber-300">
+                                    Prerequisite Quest: {npc.unlockQuest}
+                                  </div>
+                                )}
+                              </div>
+
+                              <div className="flex flex-row sm:flex-col items-center sm:items-end justify-between sm:justify-start gap-2 shrink-0">
+                                <div className="text-[11px] text-slate-300 font-medium sm:text-right">
+                                  Rules: {npc.rules.join(' · ')}
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => handleCopyNpcLocation(npcKey, copyPayload)}
+                                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition-colors cursor-pointer ${
+                                    isCopied
+                                      ? 'border-emerald-500/45 bg-emerald-500/15 text-emerald-300'
+                                      : 'border-slate-700/80 bg-slate-900/90 hover:border-fuchsia-500/45 hover:bg-fuchsia-950/40 text-slate-200 hover:text-fuchsia-200'
+                                  }`}
+                                >
+                                  {isCopied ? (
+                                    <>
+                                      <Check className="w-3 h-3 shrink-0" />
+                                      <span>Copied</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Copy className="w-3 h-3 shrink-0" />
+                                      <span>Copy Location</span>
+                                    </>
+                                  )}
+                                </button>
+                              </div>
                             </div>
-                            <div className="text-[11px] text-slate-300 font-medium sm:text-right">
-                              Rules: {npc.rules.join(' · ')}
-                            </div>
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     </div>
                   )}
@@ -1850,8 +2264,373 @@ export const GoldSaucerView: React.FC<GoldSaucerViewProps> = ({
                     </div>
                   )}
                 </div>
+                </div>
               </div>
-            </div>
+            </div>,
+            document.body
+          );
+        })()}
+
+      {/* =================================================================== */}
+      {/* VIEWPORT-CENTERED GOLD SAUCER PRIZE & SET INSPECTION MODAL          */}
+      {/* =================================================================== */}
+      {inspectedPrizeEntry &&
+        typeof document !== 'undefined' &&
+        (() => {
+          const {
+            prize,
+            isOwned,
+            isPartiallyOwned,
+            ownedCount,
+            totalCount,
+            pieceStatuses,
+            singleStatus,
+            hasDresserMatch,
+            hasArmoireMatch,
+            hasKnownMgp,
+            effectiveMgpCost,
+            isAffordable,
+            mgpDeficit,
+          } = inspectedPrizeEntry;
+
+          const mgpBal = syncData.mgpBalance;
+          const hasPieces = pieceStatuses.length > 0;
+          const itemCategoryProp =
+            prize.category === 'Glamour' || prize.category === 'Fashion Accessory'
+              ? 'Gear & Glamour'
+              : prize.category === 'Orchestrion'
+              ? 'Music & Orchestrion'
+              : 'Miscellany & Salvage';
+
+          const overallStatusBadge = isOwned
+            ? hasDresserMatch
+              ? 'In Glamour Dresser'
+              : hasArmoireMatch
+              ? 'In Armoire'
+              : 'Owned'
+            : isPartiallyOwned
+            ? `Partial Set · ${ownedCount} / ${totalCount} Owned`
+            : 'Not Owned';
+
+          const overallBadgeClass = isOwned
+            ? 'bg-emerald-500/15 border-emerald-500/45 text-emerald-300'
+            : isPartiallyOwned
+            ? 'bg-cyan-500/15 border-cyan-500/45 text-cyan-200'
+            : 'bg-slate-800/80 border-slate-700 text-slate-300';
+
+          const vendorSummaryNote = `${prize.vendor} · ${prize.coords}${
+            prize.shopTab ? ` (${prize.shopTab})` : ''
+          }`;
+
+          return createPortal(
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="gold-saucer-prize-modal-title"
+              onClick={() => setInspectedPrizeId(null)}
+              className="fixed inset-0 z-[70] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 overscroll-contain"
+            >
+              <div className="relative w-full max-w-2xl pointer-events-none">
+                <div
+                  aria-hidden="true"
+                  className={`pointer-events-none absolute -inset-10 sm:-inset-12 rounded-[44px] blur-3xl opacity-85 ${MODAL_GLOW_PRESETS.fuchsia.radialBgClass}`}
+                />
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  className={`pointer-events-auto relative z-10 w-full max-h-[88vh] flex flex-col overflow-hidden rounded-2xl border bg-[#0B101B] overscroll-contain ${MODAL_GLOW_PRESETS.fuchsia.cardBorderClass} ${MODAL_GLOW_PRESETS.fuchsia.cardShadowClass}`}
+                >
+                  {/* Modal Header */}
+                  <div className={`px-5 py-4 border-b flex items-start justify-between gap-3 shrink-0 ${MODAL_GLOW_PRESETS.fuchsia.headerBgClass} ${MODAL_GLOW_PRESETS.fuchsia.headerBorderClass}`}>
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <FFXIVItemIcon
+                      icon={prize.icon || ''}
+                      name={prize.itemName}
+                      itemId={prize.itemId}
+                      category={itemCategoryProp}
+                      sizeClassName="w-14 h-14 shrink-0"
+                      borderClassName="border-fuchsia-400/55"
+                    />
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2 text-xs">
+                        <span className="font-semibold text-fuchsia-300">{prize.category}</span>
+                        <span
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-semibold ${overallBadgeClass}`}
+                        >
+                          {isOwned ? (
+                            <CheckCircle2 className="w-3 h-3 shrink-0" />
+                          ) : (
+                            <Circle className="w-3 h-3 shrink-0" />
+                          )}
+                          <span>{overallStatusBadge}</span>
+                        </span>
+                      </div>
+                      <h3
+                        id="gold-saucer-prize-modal-title"
+                        className="text-lg font-bold text-white mt-0.5 truncate"
+                      >
+                        {prize.name}
+                      </h3>
+                      {prize.itemName !== prize.name && !hasPieces && (
+                        <div className="text-xs text-slate-400 truncate">
+                          Item: {prize.itemName}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    aria-label="Close prize inspector"
+                    onClick={() => setInspectedPrizeId(null)}
+                    className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800/70 transition-colors cursor-pointer shrink-0"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                {/* Scrollable Body (overscroll-contain prevents background page scroll bleed) */}
+                <div className="flex-1 overflow-y-auto overscroll-contain p-5 space-y-5">
+                  {/* Vendor Location & MGP Cost Summary */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="rounded-xl border border-slate-800 bg-[#070A12] p-3.5 space-y-1.5">
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-fuchsia-400 flex items-center gap-1.5">
+                        <Store className="w-3.5 h-3.5" />
+                        <span>Vendor &amp; Location</span>
+                      </div>
+                      <div className="text-xs font-bold text-white">{prize.vendor}</div>
+                      <div className="text-xs text-slate-300 flex items-center gap-1.5">
+                        <MapPin className="w-3.5 h-3.5 text-fuchsia-400 shrink-0" />
+                        <span>{prize.coords}</span>
+                      </div>
+                      {prize.shopTab && (
+                        <div className="text-[11px] text-slate-400">
+                          Shop Tab: <span className="text-slate-200 font-medium">{prize.shopTab}</span>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="rounded-xl border border-slate-800 bg-[#070A12] p-3.5 space-y-1.5">
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-fuchsia-400 flex items-center gap-1.5">
+                        <Coins className="w-3.5 h-3.5" />
+                        <span>{isPartiallyOwned ? 'Remaining Set Cost' : 'Prize Cost & Affordability'}</span>
+                      </div>
+                      {prize.mgpCost !== null ? (
+                        <>
+                          <div className="text-base font-bold font-mono tabular-nums text-amber-300">
+                            {(effectiveMgpCost ?? prize.mgpCost).toLocaleString()} MGP
+                            {isPartiallyOwned && (
+                              <span className="text-xs font-normal text-slate-400 ml-1.5">
+                                (of {prize.mgpCost.toLocaleString()} MGP total)
+                              </span>
+                            )}
+                          </div>
+                          <div
+                            className={`text-xs font-semibold ${
+                              isOwned
+                                ? 'text-emerald-400'
+                                : !hasKnownMgp
+                                ? 'text-slate-400'
+                                : isAffordable
+                                ? 'text-emerald-400'
+                                : 'text-amber-300'
+                            }`}
+                          >
+                            {isOwned
+                              ? 'All items owned — 0 MGP needed'
+                              : !hasKnownMgp || mgpBal === null
+                              ? 'Sync MGP balance to check affordability'
+                              : isAffordable
+                              ? `Affordable Now (Have ${mgpBal.toLocaleString()} MGP)`
+                              : `Need ${(mgpDeficit || 0).toLocaleString()} More MGP (Have ${mgpBal.toLocaleString()} MGP)`}
+                          </div>
+                        </>
+                      ) : (
+                        <>
+                          <div className="text-sm font-bold text-slate-200">
+                            {prize.shopTab === 'Enter Boutique'
+                              ? 'Gil (Kasumi Boutique)'
+                              : prize.shopTab === 'Crafted / Tradeable'
+                              ? 'Crafted / Market Board'
+                              : 'Special / Event Source'}
+                          </div>
+                          <div className="text-xs text-slate-400">
+                            {prize.costNote || 'Not purchased directly with MGP'}
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  </div>
+
+                  {(prize.costNote || prize.unlockNote) && (
+                    <div className="rounded-xl border border-slate-800/90 bg-[#070A12] px-3.5 py-2.5 text-xs text-slate-300 leading-relaxed space-y-1">
+                      {prize.costNote && prize.mgpCost !== null && (
+                        <div>{prize.costNote}</div>
+                      )}
+                      {prize.unlockNote && (
+                        <div className="text-slate-400">{prize.unlockNote}</div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Multi-Piece Set Breakdown OR Single Item Storage Details */}
+                  {hasPieces ? (
+                    <div className="space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h4 className="text-xs font-bold uppercase tracking-wider text-fuchsia-400 flex items-center gap-1.5">
+                          <Layers className="w-3.5 h-3.5" />
+                          <span>Set Piece Breakdown</span>
+                        </h4>
+                        <span className="text-xs font-mono tabular-nums font-semibold text-slate-300">
+                          {ownedCount} / {totalCount} Pieces Owned
+                        </span>
+                      </div>
+
+                      <div className="w-full h-1.5 rounded-full bg-slate-900 border border-slate-800 overflow-hidden">
+                        <div
+                          className="h-full bg-gradient-to-r from-emerald-500 to-teal-400 transition-all duration-300"
+                          style={{
+                            width: `${Math.round((ownedCount / Math.max(1, totalCount)) * 100)}%`,
+                          }}
+                        />
+                      </div>
+
+                      <div className="space-y-2">
+                        {pieceStatuses.map(({ piece, status }) => {
+                          const pieceBadgeStyle =
+                            status.kind === 'glamour_dresser' || status.kind === 'armoire'
+                              ? 'bg-emerald-500/15 border-emerald-500/45 text-emerald-300'
+                              : status.owned
+                              ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                              : 'bg-slate-900/90 border-slate-700/80 text-slate-400';
+
+                          const pieceStatusText =
+                            status.kind === 'glamour_dresser'
+                              ? 'In Glamour Dresser'
+                              : status.kind === 'armoire'
+                              ? 'In Armoire'
+                              : status.owned
+                              ? status.locationLabel
+                                ? `Owned · ${status.locationLabel}`
+                                : 'Owned'
+                              : 'Not Owned';
+
+                          return (
+                            <div
+                              key={`${prize.id}-${piece.itemId}-${piece.itemName}`}
+                              className={`rounded-xl border p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors ${
+                                status.owned
+                                  ? 'bg-[#0B1117] border-emerald-500/35'
+                                  : 'bg-[#070A12] border-slate-800/90'
+                              }`}
+                            >
+                              <div className="flex items-center gap-3 min-w-0 flex-1">
+                                <FFXIVItemIcon
+                                  icon={piece.icon}
+                                  name={piece.itemName}
+                                  itemId={piece.itemId}
+                                  category={itemCategoryProp}
+                                  sizeClassName="w-10 h-10 shrink-0"
+                                />
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <span className="text-xs font-bold text-white truncate">
+                                      {piece.itemName}
+                                    </span>
+                                    <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-800/90 border border-slate-700 text-slate-300">
+                                      {piece.slot}
+                                    </span>
+                                  </div>
+                                  <div className="flex flex-wrap items-center gap-2 mt-1">
+                                    <span className="text-[11px] font-mono tabular-nums font-semibold text-amber-300">
+                                      {piece.mgpCost !== null
+                                        ? `${piece.mgpCost.toLocaleString()} MGP`
+                                        : piece.costNote || 'Crafted / Special'}
+                                    </span>
+                                    <span aria-hidden="true" className="text-slate-600">
+                                      ·
+                                    </span>
+                                    <span
+                                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10.5px] font-semibold ${pieceBadgeStyle}`}
+                                    >
+                                      {status.owned ? (
+                                        <CheckCircle2 className="w-3 h-3 shrink-0" />
+                                      ) : (
+                                        <Circle className="w-3 h-3 shrink-0" />
+                                      )}
+                                      <span>{pieceStatusText}</span>
+                                    </span>
+                                  </div>
+                                </div>
+                              </div>
+
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  openPrizeItemInspector(
+                                    piece.itemName,
+                                    piece.itemId,
+                                    piece.icon,
+                                    prize.category,
+                                    status.primarySlot,
+                                    `${vendorSummaryNote} · ${piece.slot}${
+                                      piece.mgpCost !== null
+                                        ? ` (${piece.mgpCost.toLocaleString()} MGP)`
+                                        : ''
+                                    }`
+                                  )
+                                }
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-fuchsia-500/35 bg-fuchsia-950/35 hover:bg-fuchsia-950/60 text-[11px] font-semibold text-fuchsia-200 transition-colors shrink-0 self-end sm:self-center cursor-pointer"
+                              >
+                                <span>Inspect Item</span>
+                                <ExternalLink className="w-3 h-3" />
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="rounded-xl border border-slate-800 bg-[#070A12] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="space-y-0.5 min-w-0">
+                        <div className="text-[11px] font-bold uppercase tracking-wider text-fuchsia-400">
+                          Storage &amp; Unlock Status
+                        </div>
+                        <div className="text-xs font-semibold text-white">
+                          {singleStatus?.owned
+                            ? singleStatus.kind === 'glamour_dresser'
+                              ? 'Stored in Glamour Dresser'
+                              : singleStatus.kind === 'armoire'
+                              ? 'Stored in Armoire'
+                              : singleStatus.locationLabel
+                              ? `Owned (${singleStatus.locationLabel})`
+                              : 'Owned / Unlocked'
+                            : 'Not currently owned in inventory, Glamour Dresser, Armoire, or Compendium'}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openPrizeItemInspector(
+                            prize.itemName,
+                            prize.itemId,
+                            prize.icon,
+                            prize.category,
+                            singleStatus?.primarySlot || null,
+                            vendorSummaryNote
+                          )
+                        }
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-fuchsia-500/40 bg-fuchsia-950/40 hover:bg-fuchsia-950/65 text-xs font-semibold text-fuchsia-200 transition-colors shrink-0 cursor-pointer"
+                      >
+                        <span>Open in Item Inspector</span>
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+                </div>
+              </div>
+            </div>,
+            document.body
           );
         })()}
     </div>

@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import {
   Shield,
   Sword,
-  Sparkles,
+  Gem,
   ChevronRight,
   TrendingUp,
   MapPin,
@@ -31,15 +31,19 @@ import {
 } from 'lucide-react';
 import { LodestoneCharacter, GearItem, GearSlotKey, GearUpgradeOption, CharacterGearSet, InventorySlot, FFXIVItem, StorageLocation } from '../types/ffxiv';
 import { buildDynamicGearSetFromLodestone, getSlotMaxBiSItemLevel, inferGearItemLevel } from '../data/gearDatabase';
+import { findLevelingGearEntryByName } from '../data/levelingGearCatalog';
 import { FFXIVItemIcon } from './FFXIVItemIcon';
 import { ItemHoverTooltip } from './ItemHoverTooltip';
-import { formatJobName, resolveJobProfile } from '../utils/jobHelper';
+import { formatJobName, JobProfile, JobStatCategory, resolveJobProfile } from '../utils/jobHelper';
+import { getGlamourJobRoleInfo, getGlamourSlotCategory } from '../utils/glamourHelper';
 import { resolveMateriaInfo } from '../utils/materiaHelper';
 import { cleanRetainerDisplayName, formatSlotLocationLabel, LocationQuantity } from '../utils/locationHelper';
+import { MODAL_GLOW_PRESETS } from '../utils/modalThemeGlow';
 import {
   batchResolveItemsFromServer,
   batchResolveItemIconsAndIdsByName,
   getCachedItemIconAndIdByName,
+  getCachedItemMetadata,
   isGenericPlaceholderIcon,
   normalizeLookupItemName,
   ResolvedItemIconAndId,
@@ -122,6 +126,313 @@ function mapGearSlotToIconSlot(slotKey?: GearSlotKey): string | undefined {
       return 'accessory';
     default:
       return undefined;
+  }
+}
+
+const JOB_EQUIP_ABBRS: Record<string, string[]> = {
+  PLD: ['PLD', 'GLA'],
+  GLA: ['GLA', 'PLD'],
+  WAR: ['WAR', 'MRD'],
+  MRD: ['MRD', 'WAR'],
+  DRK: ['DRK'],
+  GNB: ['GNB'],
+  WHM: ['WHM', 'CNJ'],
+  CNJ: ['CNJ', 'WHM'],
+  SCH: ['SCH', 'ACN'],
+  AST: ['AST'],
+  SGE: ['SGE'],
+  MNK: ['MNK', 'PGL'],
+  PGL: ['PGL', 'MNK'],
+  DRG: ['DRG', 'LNC'],
+  LNC: ['LNC', 'DRG'],
+  NIN: ['NIN', 'ROG'],
+  ROG: ['ROG', 'NIN'],
+  SAM: ['SAM'],
+  RPR: ['RPR'],
+  VPR: ['VPR'],
+  BRD: ['BRD', 'ARC'],
+  ARC: ['ARC', 'BRD'],
+  MCH: ['MCH'],
+  DNC: ['DNC'],
+  BLM: ['BLM', 'THM'],
+  THM: ['THM', 'BLM'],
+  SMN: ['SMN', 'ACN'],
+  ACN: ['ACN', 'SMN', 'SCH'],
+  RDM: ['RDM'],
+  PCT: ['PCT'],
+  BLU: ['BLU'],
+};
+
+const WEAPON_UI_CATEGORY_OWNERS: Array<[RegExp, string[]]> = [
+  [/pugilist'?s arm/i, ['MNK', 'PGL']],
+  [/samurai'?s arm/i, ['SAM']],
+  [/gladiator'?s arm/i, ['PLD', 'GLA']],
+  [/marauder'?s arm/i, ['WAR', 'MRD']],
+  [/dark knight'?s arm/i, ['DRK']],
+  [/gunbreaker'?s arm/i, ['GNB']],
+  [/lancer'?s arm/i, ['DRG', 'LNC']],
+  [/reaper'?s arm/i, ['RPR']],
+  [/rogue'?s arm/i, ['NIN', 'ROG']],
+  [/viper'?s arm/i, ['VPR']],
+  [/archer'?s arm/i, ['BRD', 'ARC']],
+  [/machinist'?s arm/i, ['MCH']],
+  [/dancer'?s arm/i, ['DNC']],
+  [/conjurer'?s arm/i, ['WHM', 'CNJ']],
+  [/scholar'?s arm/i, ['SCH']],
+  [/astrologian'?s arm/i, ['AST']],
+  [/sage'?s arm/i, ['SGE']],
+  [/thaumaturge'?s arm/i, ['BLM', 'THM']],
+  [/arcanist'?s grimoire/i, ['SMN', 'SCH', 'ACN']],
+  [/red mage'?s arm/i, ['RDM']],
+  [/pictomancer'?s arm/i, ['PCT']],
+  [/blue mage'?s arm/i, ['BLU']],
+  [/shield/i, ['PLD', 'GLA']],
+];
+
+function inferEquipLevelFromItemLevel(ilvl: number, itemName?: string): number {
+  const catalogEntry = findLevelingGearEntryByName(itemName);
+  if (catalogEntry) return catalogEntry.equipLevel;
+
+  const lower = (itemName || '').toLowerCase();
+  if (lower.includes('courtly lover') || lower.includes('bygone brass') || lower.includes('grand champion') || lower.includes('aac heavyweight') || lower.includes('aac cruiserweight') || lower.includes('aac light-heavy') || lower.includes('quetzalli') || lower.includes('historia') || lower.includes('ceremonial') || lower.includes('archeo kingdom') || lower.includes('neo kingdom')) {
+    return 100;
+  }
+  if (lower.includes('augmented credendum') || lower.includes('credendum')) return 90;
+  if (lower.includes('augmented cryptlurker') || lower.includes('cryptlurker')) return 80;
+  if (lower.includes('augmented scaevan') || lower.includes('scaevan')) return 70;
+  if (lower.includes('xenobian') || lower.includes('valerian')) return 69;
+  if (lower.includes('gazelleskin') || lower.includes('molybdenum') || lower.includes('palladium') || lower.includes('twinsilk')) return 68;
+  if (lower.includes('yanxian')) return 67;
+  if (lower.includes('marid leather') || lower.includes('doman steel') || lower.includes('serge ') || lower.includes('azurite')) return 66;
+  if (lower.includes("nomad's")) return 65;
+  if (lower.includes('tigerskin') || lower.includes('high steel') || lower.includes('doman iron') || lower.includes('kudzu') || lower.includes('star spinel') || lower.includes('durium')) return 64;
+  if (lower.includes('augmented shire') || lower.includes('shire ')) return 60;
+  if (lower.includes('augmented ironworks') || lower.includes('ironworks')) return 50;
+
+  if (ilvl >= 690) return 100;
+  if (ilvl >= 675) return 98;
+  if (ilvl >= 672) return 97;
+  if (ilvl >= 669) return 96;
+  if (ilvl >= 666) return 95;
+  if (ilvl >= 663) return 94;
+  if (ilvl >= 650) return 90;
+  if (ilvl >= 545) return 88;
+  if (ilvl >= 542) return 87;
+  if (ilvl >= 539) return 86;
+  if (ilvl >= 536) return 85;
+  if (ilvl >= 533) return 84;
+  if (ilvl >= 520) return 80;
+  if (ilvl >= 418) return 79;
+  if (ilvl >= 415) return 78;
+  if (ilvl >= 412) return 77;
+  if (ilvl >= 409) return 76;
+  if (ilvl >= 406) return 75;
+  if (ilvl >= 403) return 74;
+  if (ilvl >= 390) return 70;
+  if (ilvl >= 288) return 69;
+  if (ilvl >= 285) return 68;
+  if (ilvl >= 282) return 67;
+  if (ilvl >= 279) return 66;
+  if (ilvl >= 276) return 65;
+  if (ilvl >= 273) return 64;
+  if (ilvl >= 265) return 62;
+  if (ilvl >= 160) return 60;
+  if (ilvl >= 154) return 59;
+  if (ilvl >= 148) return 57;
+  if (ilvl >= 142) return 55;
+  if (ilvl >= 136) return 53;
+  if (ilvl >= 50) return 50;
+  return 1;
+}
+
+function resolveEffectiveEquipLevel(
+  rawEquip: number | undefined,
+  effectiveIlvl: number,
+  itemName?: string
+): number {
+  const catalogEntry = findLevelingGearEntryByName(itemName);
+  if (catalogEntry) return catalogEntry.equipLevel;
+
+  const inferred = inferEquipLevelFromItemLevel(effectiveIlvl, itemName);
+  const numericRaw = typeof rawEquip === 'number' && Number.isFinite(rawEquip) ? rawEquip : 0;
+
+  // Never trust bogus equipLevel <= 1 on ilvl 50+ or named endgame items (e.g., Archeo Kingdom ilvl 710)
+  if (inferred >= 50 && (numericRaw <= 1 || effectiveIlvl >= 700)) {
+    return Math.max(numericRaw, inferred);
+  }
+  if (numericRaw > 1) return numericRaw;
+  if (effectiveIlvl >= 50 || inferred > 1) return inferred;
+  return numericRaw > 0 ? numericRaw : inferred;
+}
+
+function getExpansionFromEquipLevel(equipLevel: number): FFXIVItem['utility']['expansion'] {
+  if (equipLevel <= 50) return 'A Realm Reborn';
+  if (equipLevel <= 60) return 'Heavensward';
+  if (equipLevel <= 70) return 'Stormblood';
+  if (equipLevel <= 80) return 'Shadowbringers';
+  if (equipLevel <= 90) return 'Endwalker';
+  return 'Dawntrail';
+}
+
+function doesInventorySlotMatchGearSlot(invSlot: InventorySlot, targetSlotKey: GearSlotKey): boolean {
+  if (targetSlotKey === 'soul_crystal') return false;
+  const item = invSlot.item;
+  if (!item) return false;
+
+  const ui = (item.uiCategory || '').toLowerCase().trim();
+  if (ui === 'soul crystal' || ui === 'outfits') return false;
+
+  const armory = (invSlot.armorySlot || '').toLowerCase().trim();
+  if (armory) {
+    if (armory === 'soul crystal' || armory === 'soul_crystal' || armory === 'soulcrystals') return false;
+    if (armory === 'main hand' || armory === 'main_hand' || armory === 'mainhand') return targetSlotKey === 'main_hand';
+    if (armory === 'off hand' || armory === 'off_hand' || armory === 'offhand') return targetSlotKey === 'off_hand';
+    if (armory === 'head') return targetSlotKey === 'head';
+    if (armory === 'body') return targetSlotKey === 'body';
+    if (armory === 'hands') return targetSlotKey === 'hands';
+    if (armory === 'legs') return targetSlotKey === 'legs';
+    if (armory === 'feet') return targetSlotKey === 'feet';
+    if (armory === 'ears' || armory === 'ear' || armory === 'earrings') return targetSlotKey === 'ears';
+    if (armory === 'neck' || armory === 'necklace') return targetSlotKey === 'neck';
+    if (armory === 'wrists' || armory === 'wrist' || armory === 'bracelets') return targetSlotKey === 'wrists';
+    if (armory === 'rings' || armory === 'ring' || armory === 'right ring' || armory === 'right_ring' || armory === 'left ring' || armory === 'left_ring') {
+      return targetSlotKey === 'right_ring' || targetSlotKey === 'left_ring';
+    }
+    return false;
+  }
+
+  if (ui) {
+    if (ui === 'shield') return targetSlotKey === 'off_hand';
+    if (ui.endsWith('arm') || ui.includes('grimoire')) return targetSlotKey === 'main_hand';
+    if (ui === 'head') return targetSlotKey === 'head';
+    if (ui === 'body') return targetSlotKey === 'body';
+    if (ui === 'hands') return targetSlotKey === 'hands';
+    if (ui === 'legs') return targetSlotKey === 'legs';
+    if (ui === 'feet') return targetSlotKey === 'feet';
+    if (ui === 'earrings') return targetSlotKey === 'ears';
+    if (ui === 'necklace') return targetSlotKey === 'neck';
+    if (ui === 'bracelets') return targetSlotKey === 'wrists';
+    if (ui === 'ring') return targetSlotKey === 'right_ring' || targetSlotKey === 'left_ring';
+    return false;
+  }
+
+  if (item.category !== 'Gear & Glamour') return false;
+  const glamourSlot = getGlamourSlotCategory(item);
+  if (glamourSlot === 'Outfits') return false;
+  if (glamourSlot === 'Weapons') {
+    const isShieldName = /\b(shield|buckler|scutum|targe|hoplon|aegis|aspis|parma)\b/i.test(item.name || '');
+    return targetSlotKey === (isShieldName ? 'off_hand' : 'main_hand');
+  }
+  if (glamourSlot === 'Head') return targetSlotKey === 'head';
+  if (glamourSlot === 'Body') return targetSlotKey === 'body';
+  if (glamourSlot === 'Hands') return targetSlotKey === 'hands';
+  if (glamourSlot === 'Legs') return targetSlotKey === 'legs';
+  if (glamourSlot === 'Feet') return targetSlotKey === 'feet';
+  if (glamourSlot === 'Accessories') {
+    const n = (item.name || '').toLowerCase();
+    if (/\b(earring|earrings|ear cuff)\b/.test(n)) return targetSlotKey === 'ears';
+    if (/\b(choker|necklace|gorget|pendant|neckband|ribbon)\b/.test(n)) return targetSlotKey === 'neck';
+    if (/\b(bracelet|bracelets|wristlet|wristband|wristwraps|armillae|bangle)\b/.test(n)) return targetSlotKey === 'wrists';
+    if (/\bring\b/.test(n)) return targetSlotKey === 'right_ring' || targetSlotKey === 'left_ring';
+  }
+  return false;
+}
+
+function canActiveJobEquipInventoryItem(
+  item: FFXIVItem,
+  targetSlotKey: GearSlotKey,
+  jobProfile: JobProfile
+): boolean {
+  const abbrUpper = (jobProfile.abbr || '').toUpperCase();
+  const allowedAbbrs = JOB_EQUIP_ABBRS[abbrUpper] || [abbrUpper];
+  const isAccessory = ['ears', 'neck', 'wrists', 'right_ring', 'left_ring'].includes(targetSlotKey);
+  const isWeapon = targetSlotKey === 'main_hand' || targetSlotKey === 'off_hand';
+
+  const rawCjc = (item.classJobCategory || item.actualStats?.classJobAbbrs || '').trim();
+  if (rawCjc) {
+    const cjcUpper = rawCjc.toUpperCase();
+    if (cjcUpper === 'ALL CLASSES') return true;
+    if (cjcUpper.includes('DISCIPLE OF WAR') || cjcUpper.includes('DISCIPLES OF WAR') || cjcUpper === 'DOW') {
+      return jobProfile.role === 'tank' || jobProfile.role === 'melee' || jobProfile.role === 'phys_ranged';
+    }
+    if (cjcUpper.includes('DISCIPLE OF MAGIC') || cjcUpper.includes('DISCIPLES OF MAGIC') || cjcUpper === 'DOM') {
+      return jobProfile.role === 'healer' || jobProfile.role === 'magic_ranged';
+    }
+    if (cjcUpper.includes('DISCIPLE OF THE HAND') || cjcUpper.includes('DISCIPLES OF THE HAND') || cjcUpper === 'DOH') {
+      return jobProfile.role === 'crafter';
+    }
+    if (cjcUpper.includes('DISCIPLE OF THE LAND') || cjcUpper.includes('DISCIPLES OF THE LAND') || cjcUpper === 'DOL') {
+      return jobProfile.role === 'gatherer';
+    }
+    const tokens = new Set(cjcUpper.split(/[\s,/]+/).filter(Boolean));
+    return allowedAbbrs.some((abbr) => tokens.has(abbr));
+  }
+
+  const uiLower = (item.uiCategory || '').toLowerCase();
+  if (uiLower && (uiLower.endsWith('arm') || uiLower.includes('grimoire') || uiLower === 'shield')) {
+    for (const [pattern, owners] of WEAPON_UI_CATEGORY_OWNERS) {
+      if (pattern.test(uiLower)) {
+        return owners.some((o) => allowedAbbrs.includes(o));
+      }
+    }
+    return false;
+  }
+  if (uiLower.includes('primary tool') || uiLower.includes('secondary tool')) {
+    return jobProfile.role === 'crafter' || jobProfile.role === 'gatherer';
+  }
+
+  const nameLower = (item.name || '').toLowerCase();
+  const roleSuffixMatch = nameLower.match(/\bof\s+(fending|maiming|striking|scouting|aiming|healing|casting|slaying|crafting|gathering)\b/i);
+  if (roleSuffixMatch) {
+    const suffix = roleSuffixMatch[1].toLowerCase();
+    if (suffix === 'fending') return jobProfile.role === 'tank';
+    if (suffix === 'healing') return jobProfile.role === 'healer';
+    if (suffix === 'casting') return jobProfile.role === 'magic_ranged';
+    if (suffix === 'maiming') return allowedAbbrs.some((a) => ['DRG', 'LNC', 'RPR'].includes(a));
+    if (suffix === 'striking') return allowedAbbrs.some((a) => ['MNK', 'PGL', 'SAM'].includes(a));
+    if (suffix === 'scouting') return allowedAbbrs.some((a) => ['NIN', 'ROG', 'VPR'].includes(a));
+    if (suffix === 'slaying') return allowedAbbrs.some((a) => ['MNK', 'PGL', 'SAM', 'DRG', 'LNC', 'RPR'].includes(a));
+    if (suffix === 'aiming') {
+      if (isAccessory) {
+        return jobProfile.role === 'phys_ranged' || allowedAbbrs.some((a) => ['NIN', 'ROG', 'VPR'].includes(a));
+      }
+      return jobProfile.role === 'phys_ranged';
+    }
+    if (suffix === 'crafting') return jobProfile.role === 'crafter';
+    if (suffix === 'gathering') return jobProfile.role === 'gatherer';
+  }
+
+  const inferred = getGlamourJobRoleInfo(item);
+  if (inferred.tone === 'all') return true;
+  if (JOB_EQUIP_ABBRS[inferred.badgeLabel.toUpperCase()]) {
+    return allowedAbbrs.includes(inferred.badgeLabel.toUpperCase());
+  }
+  if (inferred.badgeLabel === 'Fending') return jobProfile.role === 'tank';
+  if (inferred.badgeLabel === 'Healing') return jobProfile.role === 'healer';
+  if (inferred.badgeLabel === 'Casting') return jobProfile.role === 'magic_ranged';
+  if (inferred.badgeLabel === 'Aiming') {
+    return jobProfile.role === 'phys_ranged' || (isAccessory && allowedAbbrs.some((a) => ['NIN', 'ROG', 'VPR'].includes(a)));
+  }
+  if (inferred.badgeLabel === 'Maiming') return allowedAbbrs.some((a) => ['DRG', 'LNC', 'RPR'].includes(a));
+  if (inferred.badgeLabel === 'Striking') return allowedAbbrs.some((a) => ['MNK', 'PGL', 'SAM'].includes(a));
+  if (inferred.badgeLabel === 'Scouting') return allowedAbbrs.some((a) => ['NIN', 'ROG', 'VPR'].includes(a));
+  if (inferred.badgeLabel === 'Slaying') return allowedAbbrs.some((a) => ['MNK', 'PGL', 'SAM', 'DRG', 'LNC', 'RPR'].includes(a));
+
+  if (isWeapon) return false;
+  return false;
+}
+
+function getPrimaryStatNameForCategory(statCategory: JobStatCategory): string {
+  switch (statCategory) {
+    case 'healer':
+      return 'Mind';
+    case 'caster':
+      return 'Intelligence';
+    case 'phys_ranged':
+    case 'melee_dex':
+      return 'Dexterity';
+    default:
+      return 'Strength';
   }
 }
 
@@ -522,6 +833,42 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
     return buildDynamicGearSetFromLodestone(character);
   }, [character]);
 
+  const rawCharJobLevel = Number(character.activeJob?.level);
+  const rawSetJobLevel = Number(activeGearSet.level);
+  const activeJobLevel =
+    Number.isFinite(rawCharJobLevel) && rawCharJobLevel > 0
+      ? Math.floor(rawCharJobLevel)
+      : Number.isFinite(rawSetJobLevel) && rawSetJobLevel > 0
+      ? Math.floor(rawSetJobLevel)
+      : 0;
+
+  const activeJobProfile = useMemo(
+    () =>
+      resolveJobProfile({
+        jobName: character.activeJob?.name || activeGearSet.job,
+        soulCrystalName: activeGearSet.slots.soul_crystal?.name,
+        mainHandName: activeGearSet.slots.main_hand?.name,
+        fallbackRole: character.activeJob?.role || activeGearSet.role,
+      }),
+    [character.activeJob?.name, character.activeJob?.role, activeGearSet]
+  );
+
+  const getUpgradeTargetEquipLevel = useCallback((upgrade: GearUpgradeOption): number => {
+    return resolveEffectiveEquipLevel(
+      upgrade.targetEquipLevel,
+      upgrade.targetItemLevel || 0,
+      upgrade.targetItemName
+    );
+  }, []);
+
+  const isUpgradeEquippableNow = useCallback(
+    (upgrade: GearUpgradeOption): boolean => {
+      if (activeJobLevel <= 0) return true;
+      return getUpgradeTargetEquipLevel(upgrade) <= activeJobLevel;
+    },
+    [activeJobLevel, getUpgradeTargetEquipLevel]
+  );
+
   // Index physical storage items (Bags, Armoury Chest, Chocobo Saddlebag, Retainers) excluding currently equipped gear
   const storageLocationsByItemName = useMemo(() => {
     const map = new Map<string, LocationQuantity[]>();
@@ -592,21 +939,162 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
     [getUpgradeStorageLocations]
   );
 
-  const isSlotUpgradeOwnedInStorage = useCallback(
-    (slotItem?: GearItem | null): boolean => {
-      if (!slotItem || !slotItem.upgrades || slotItem.upgrades.length === 0) return false;
+  // Unified per-slot equippable upgrades: strictly gated by activeJobLevel & > equippedItem.itemLevel,
+  // merging catalog tiers with higher-ilvl equippable gear sitting in Armoury Chest / Bags / Saddlebag / Retainers.
+  const equippableUpgradesBySlot = useMemo(() => {
+    const result: Partial<Record<GearSlotKey, GearUpgradeOption[]>> = {};
+    const primaryStat = getPrimaryStatNameForCategory(activeJobProfile.statCategory);
+    const slotKeys: GearSlotKey[] = [
+      'main_hand',
+      'off_hand',
+      'head',
+      'body',
+      'hands',
+      'legs',
+      'feet',
+      'ears',
+      'neck',
+      'wrists',
+      'right_ring',
+      'left_ring',
+    ];
+
+    const rightRingNorm = activeGearSet.slots.right_ring?.name
+      ? normalizeLookupItemName(activeGearSet.slots.right_ring.name).toLowerCase()
+      : '';
+    const leftRingNorm = activeGearSet.slots.left_ring?.name
+      ? normalizeLookupItemName(activeGearSet.slots.left_ring.name).toLowerCase()
+      : '';
+
+    for (const sk of slotKeys) {
+      const slotItem = activeGearSet.slots[sk];
+      if (!slotItem) {
+        result[sk] = [];
+        continue;
+      }
+
+      const currentIlvl = slotItem.itemLevel || 0;
       const slotNormName = normalizeLookupItemName(slotItem.name).toLowerCase();
-      return slotItem.upgrades.some(
-        (u) =>
-          u.targetItemLevel > (slotItem.itemLevel || 0) &&
-          normalizeLookupItemName(u.targetItemName).toLowerCase() !== slotNormName &&
-          getUpgradeStorageLocations(u.targetItemName).length > 0
-      );
+      const otherRingNorm = sk === 'right_ring' ? leftRingNorm : sk === 'left_ring' ? rightRingNorm : '';
+      const mergedByName = new Map<string, GearUpgradeOption>();
+
+      // 1. Filtered catalog / leveling upgrade options
+      for (const u of slotItem.upgrades || []) {
+        if (!isUpgradeEquippableNow(u)) continue;
+        if (u.targetItemLevel <= currentIlvl) continue;
+        const normTarget = normalizeLookupItemName(u.targetItemName).toLowerCase();
+        if (!normTarget || normTarget === slotNormName) continue;
+        if (otherRingNorm && normTarget === otherRingNorm) continue;
+        if (!mergedByName.has(normTarget)) {
+          mergedByName.set(normTarget, u);
+        }
+      }
+
+      // 2. Live inventory matches (Armoury Chest, Bags 1-4, Saddlebag, Retainers)
+      const isWeapon = sk === 'main_hand' || sk === 'off_hand';
+      const isAccessory = ['ears', 'neck', 'wrists', 'right_ring', 'left_ring'].includes(sk);
+      const isMajorArmor = sk === 'body' || sk === 'legs';
+      const statMult = isWeapon ? 1.5 : isMajorArmor ? 1.25 : isAccessory ? 0.7 : 0.9;
+      const subMult = isWeapon ? 0.85 : isMajorArmor ? 0.75 : isAccessory ? 0.5 : 0.6;
+
+      for (const invSlot of inventory) {
+        if (!TRACKED_PHYSICAL_STORAGE_LOCATIONS.has(invSlot.location)) continue;
+        if ((invSlot.quantity ?? 1) <= 0) continue;
+        const invItem = invSlot.item;
+        if (!invItem?.name || invItem.name.startsWith('Item #')) continue;
+
+        if (!doesInventorySlotMatchGearSlot(invSlot, sk)) continue;
+        if (!canActiveJobEquipInventoryItem(invItem, sk, activeJobProfile)) continue;
+
+        const normInvName = normalizeLookupItemName(invItem.name).toLowerCase();
+        if (!normInvName || normInvName === slotNormName) continue;
+        if (otherRingNorm && normInvName === otherRingNorm && invItem.utility?.isUnique !== false) continue;
+
+        const catalogEntry = findLevelingGearEntryByName(invItem.name);
+        const effectiveIlvl =
+          catalogEntry?.itemLevel ||
+          (invItem.itemLevel && invItem.itemLevel > 1 && invItem.itemLevel !== 400 && invItem.itemLevel !== 710
+            ? invItem.itemLevel
+            : inferGearItemLevel(invItem.name, invItem.itemLevel, sk, 1));
+
+        if (effectiveIlvl <= currentIlvl) continue;
+
+        const itemEquipLevel = resolveEffectiveEquipLevel(invItem.equipLevel, effectiveIlvl, invItem.name);
+
+        if (activeJobLevel > 0 && itemEquipLevel > activeJobLevel) continue;
+
+        const existing = mergedByName.get(normInvName);
+        if (existing) {
+          if (effectiveIlvl > existing.targetItemLevel) {
+            mergedByName.set(normInvName, {
+              ...existing,
+              targetItemLevel: effectiveIlvl,
+              targetEquipLevel: itemEquipLevel,
+            });
+          }
+          continue;
+        }
+
+        const ilvlDelta = Math.max(1, effectiveIlvl - currentIlvl);
+        const displayName =
+          invSlot.isHQ && !/\(hq\)\s*$/i.test(invItem.name)
+            ? `${invItem.name} (HQ)`
+            : invItem.name;
+
+        mergedByName.set(normInvName, {
+          targetItemName: displayName,
+          targetItemLevel: effectiveIlvl,
+          targetEquipLevel: itemEquipLevel,
+          targetRarity: invItem.rarity || 'rare',
+          tierCategory: 'Immediate Upgrade',
+          statGains: [
+            { statName: primaryStat, gain: Math.max(2, Math.round(ilvlDelta * statMult)) },
+            { statName: 'Vitality', gain: Math.max(2, Math.round(ilvlDelta * (statMult * 1.15))) },
+            { statName: 'Critical Hit', gain: Math.max(1, Math.round(ilvlDelta * subMult)) },
+          ],
+          whereToGet: {
+            method: 'Owned in Storage',
+            location: formatSlotLocationLabel(invSlot),
+            notes: 'Equippable upgrade currently stored in your inventory.',
+          },
+        });
+      }
+
+      const owned: GearUpgradeOption[] = [];
+      const other: GearUpgradeOption[] = [];
+      mergedByName.forEach((u) => {
+        if (getUpgradeStorageLocations(u.targetItemName).length > 0) {
+          owned.push(u);
+        } else {
+          other.push(u);
+        }
+      });
+
+      const combined = [...owned, ...other].sort((a, b) => a.targetItemLevel - b.targetItemLevel);
+      result[sk] = combined;
+    }
+
+    result.soul_crystal = [];
+    return result;
+  }, [
+    activeGearSet.slots,
+    activeJobLevel,
+    activeJobProfile,
+    inventory,
+    isUpgradeEquippableNow,
+    getUpgradeStorageLocations,
+  ]);
+
+  const isSlotUpgradeOwnedInStorage = useCallback(
+    (slotKey?: GearSlotKey | null): boolean => {
+      if (!slotKey || slotKey === 'soul_crystal') return false;
+      const list = equippableUpgradesBySlot[slotKey] || [];
+      return list.some((u) => getUpgradeStorageLocations(u.targetItemName).length > 0);
     },
-    [getUpgradeStorageLocations]
+    [equippableUpgradesBySlot, getUpgradeStorageLocations]
   );
 
-  // Automatically resolve any equipped gear that still has placeholder labels, missing icons, or unverified item levels
+  // Automatically resolve any equipped gear that still has placeholder labels, missing icons, unverified item levels, or missing materia/stats metadata
   useEffect(() => {
     const unresolvedIds: number[] = [];
     Object.values(activeGearSet.slots).forEach((item) => {
@@ -614,7 +1102,8 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
         const rawId = item.itemId || (typeof item.id === 'number' ? item.id : Number(String(item.id).replace(/^[^\d]*/, '')) || undefined);
         const rawSlotFromChar = character?.equippedGear?.[item.slot];
         const hasStale710 = rawSlotFromChar?.itemLevel === 710 && !item.name.toLowerCase().includes('archeo kingdom');
-        if (rawId && rawId > 0 && (item.name.startsWith('Item #') || !item.icon || item.icon.includes('020000/020001.png') || item.itemLevel <= 1 || hasStale710)) {
+        const missingMateriaMeta = typeof rawSlotFromChar?.materiaSlots !== 'number' || !rawSlotFromChar?.actualStats;
+        if (rawId && rawId > 0 && (item.name.startsWith('Item #') || !item.icon || item.icon.includes('020000/020001.png') || item.itemLevel <= 1 || hasStale710 || missingMateriaMeta)) {
           unresolvedIds.push(rawId);
         }
       }
@@ -637,10 +1126,23 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
                 slotKey as GearSlotKey,
                 character.activeJob?.level || 100
               );
+              const nextMateriaSlots =
+                typeof currentSlot.materiaSlots === 'number'
+                  ? currentSlot.materiaSlots
+                  : typeof remote.actualStats?.materiaSlots === 'number'
+                  ? remote.actualStats.materiaSlots
+                  : undefined;
+              const nextCanPentameld =
+                typeof currentSlot.canPentameld === 'boolean'
+                  ? currentSlot.canPentameld
+                  : remote.actualStats?.canPentameld;
+              const nextActualStats = remote.actualStats || currentSlot.actualStats;
               if (
                 currentSlot.name !== remote.name ||
                 currentSlot.itemLevel !== nextIlvl ||
-                !currentSlot.icon
+                !currentSlot.icon ||
+                currentSlot.materiaSlots !== nextMateriaSlots ||
+                (!currentSlot.actualStats && Boolean(nextActualStats))
               ) {
                 hasChanges = true;
                 updatedEquipped[slotKey as GearSlotKey] = {
@@ -651,6 +1153,9 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
                   itemLevel: nextIlvl,
                   equipLevel: remote.equipLevel || currentSlot.equipLevel,
                   rarity: (remote.rarity as any) || currentSlot.rarity,
+                  actualStats: nextActualStats,
+                  materiaSlots: nextMateriaSlots,
+                  canPentameld: nextCanPentameld,
                   shortSummary: slotKey === 'soul_crystal' ? `Soul Crystal • Lv ${character.activeJob?.level || 100}` : undefined,
                 };
               }
@@ -717,12 +1222,48 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
         (resolvedItemId > 0 && (s.itemId === resolvedItemId || s.item?.id === resolvedItemId)) ||
         (s.item?.name || '').trim().toLowerCase() === (gear.name || '').trim().toLowerCase()
     );
+    const cachedMeta = resolvedItemId > 0 ? getCachedItemMetadata(resolvedItemId) : null;
+    const baseActualStats =
+      gear.actualStats || invMatch?.item?.actualStats || cachedMeta?.actualStats;
+    const effectiveMateriaSlots =
+      typeof gear.materiaSlots === 'number'
+        ? gear.materiaSlots
+        : typeof baseActualStats?.materiaSlots === 'number'
+        ? baseActualStats.materiaSlots
+        : typeof invMatch?.materiaSlots === 'number'
+        ? invMatch.materiaSlots
+        : undefined;
+    const effectiveCanPentameld =
+      typeof gear.canPentameld === 'boolean'
+        ? gear.canPentameld
+        : typeof baseActualStats?.canPentameld === 'boolean'
+        ? baseActualStats.canPentameld
+        : invMatch?.canPentameld;
+    const effectiveActualStats = baseActualStats
+      ? {
+          ...baseActualStats,
+          ...(typeof effectiveMateriaSlots === 'number' ? { materiaSlots: effectiveMateriaSlots } : {}),
+          ...(typeof effectiveCanPentameld === 'boolean' ? { canPentameld: effectiveCanPentameld } : {}),
+        }
+      : typeof effectiveMateriaSlots === 'number'
+      ? {
+          materiaSlots: effectiveMateriaSlots,
+          ...(typeof effectiveCanPentameld === 'boolean' ? { canPentameld: effectiveCanPentameld } : {}),
+        }
+      : undefined;
+    const effectiveMeldedMateria =
+      Array.isArray(gear.meldedMateria) && gear.meldedMateria.length > 0
+        ? gear.meldedMateria
+        : invMatch?.meldedMateria;
+
     const ffxivItem: FFXIVItem = invMatch?.item
       ? {
           ...invMatch.item,
+          id: resolvedItemId || invMatch.item.id,
           icon: gear.icon || invMatch.item.icon,
           itemLevel: gear.itemLevel || invMatch.item.itemLevel,
           equipLevel: gear.equipLevel ?? invMatch.item.equipLevel,
+          ...(effectiveActualStats ? { actualStats: effectiveActualStats } : {}),
         }
       : {
           id: resolvedItemId,
@@ -738,6 +1279,7 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
             `Equipped ${gear.slotLabel || gear.slot.replace('_', ' ')} for ${activeGearSet.job || 'Adventurer'}.`,
           stackSize: 1,
           canBeHQ: Boolean(gear.isHQ),
+          ...(effectiveActualStats ? { actualStats: effectiveActualStats } : {}),
           utility: {
             verdict: 'bis_gear',
             verdictLabel: 'Equipped Gear',
@@ -756,6 +1298,9 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
       quantity: 1,
       armorySlot: gear.slot,
       isHQ: Boolean(gear.isHQ),
+      ...(typeof effectiveMateriaSlots === 'number' ? { materiaSlots: effectiveMateriaSlots } : {}),
+      ...(typeof effectiveCanPentameld === 'boolean' ? { canPentameld: effectiveCanPentameld } : {}),
+      ...(effectiveMeldedMateria && effectiveMeldedMateria.length > 0 ? { meldedMateria: effectiveMeldedMateria } : {}),
       purposeNote: gear.sourceSummary || `Equipped ${gear.slotLabel || gear.slot.replace('_', ' ')}`,
       lastUpdated: character.lastSynced || new Date().toISOString(),
     };
@@ -812,12 +1357,16 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
       cachedOrBatchMeta?.iconUrl ||
       '';
 
+    const upgradeEquipLevel = getUpgradeTargetEquipLevel(upgrade);
+    const upgradeExpansion = getExpansionFromEquipLevel(upgradeEquipLevel);
+
     const ffxivItem: FFXIVItem = baseItem
       ? {
           ...baseItem,
           id: resolvedId,
           icon: resolvedIcon,
           itemLevel: upgrade.targetItemLevel || baseItem.itemLevel,
+          equipLevel: baseItem.equipLevel || upgradeEquipLevel,
           canBeHQ: isCraftedUpgrade || baseItem.canBeHQ,
           description: baseItem.description || upgradeDescription,
           utility: {
@@ -827,7 +1376,7 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
             verdictReason: whereSummary || baseItem.utility?.verdictReason || upgrade.tierCategory,
             sourceOrigin: upgradeSourceOrigin || baseItem.utility?.sourceOrigin,
             isUntradable: isTomestoneOrRaidUpgrade,
-            expansion: baseItem.utility?.expansion || 'Dawntrail',
+            expansion: baseItem.utility?.expansion || upgradeExpansion,
             marketBoard: {
               ...baseItem.utility?.marketBoard,
               isTradable: isCraftedUpgrade,
@@ -839,7 +1388,7 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
           name: upgrade.targetItemName,
           icon: resolvedIcon,
           itemLevel: upgrade.targetItemLevel || 1,
-          equipLevel: activeJobLevel || 100,
+          equipLevel: upgradeEquipLevel,
           rarity: tierLower.includes('relic') ? 'relic' : 'rare',
           category: 'Gear & Glamour',
           description: upgradeDescription,
@@ -851,7 +1400,7 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
             verdictReason: whereSummary || upgrade.tierCategory,
             sourceOrigin: upgradeSourceOrigin,
             isUntradable: isTomestoneOrRaidUpgrade,
-            expansion: 'Dawntrail',
+            expansion: upgradeExpansion,
             marketBoard: { isTradable: isCraftedUpgrade },
           },
         };
@@ -872,24 +1421,13 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
   // Currently selected item (drives the bottom upgrade-path panel only when explicitly selected)
   const currentItem: GearItem | null = selectedSlot ? activeGearSet.slots[selectedSlot] || null : null;
 
-  // Prioritize higher-ilvl upgrades (especially those physically owned in storage) inside the bottom 3 quick inspector cards
+  // Strictly equippable higher-ilvl upgrades for the selected slot (owned in storage prioritized first)
   const displayedQuickUpgrades = useMemo(() => {
-    if (!currentItem?.upgrades || currentItem.upgrades.length === 0) return [];
-    const slotNormName = normalizeLookupItemName(currentItem.name).toLowerCase();
-    const currentIlvl = currentItem.itemLevel || 0;
-    const owned: GearUpgradeOption[] = [];
-    const other: GearUpgradeOption[] = [];
-    for (const u of currentItem.upgrades) {
-      if (u.targetItemLevel <= currentIlvl) continue;
-      if (normalizeLookupItemName(u.targetItemName).toLowerCase() === slotNormName) continue;
-      if (getUpgradeStorageLocations(u.targetItemName).length > 0) {
-        owned.push(u);
-      } else {
-        other.push(u);
-      }
-    }
-    return [...owned, ...other];
-  }, [currentItem, getUpgradeStorageLocations]);
+    if (!selectedSlot) return [];
+    return equippableUpgradesBySlot[selectedSlot] || [];
+  }, [selectedSlot, equippableUpgradesBySlot]);
+
+  const modalUpgrades = displayedQuickUpgrades;
 
   const getUpgradeIconProps = (upgrade: GearUpgradeOption) => {
     const targetNorm = normalizeLookupItemName(upgrade.targetItemName).toLowerCase();
@@ -925,13 +1463,13 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
 
   // Batch pre-resolve icons and item IDs for the active gear slot's upgrade suggestions (and background-resolve all slots)
   useEffect(() => {
-    const activeNames = (currentItem?.upgrades || [])
+    const activeNames = displayedQuickUpgrades
       .map((u) => u.targetItemName)
       .filter((n): n is string => Boolean(n && n.trim()));
 
     const allSlotNames: string[] = [];
-    for (const slotItem of Object.values(activeGearSet.slots)) {
-      for (const u of slotItem?.upgrades || []) {
+    for (const list of Object.values(equippableUpgradesBySlot)) {
+      for (const u of list || []) {
         if (u?.targetItemName?.trim()) {
           allSlotNames.push(u.targetItemName);
         }
@@ -982,7 +1520,7 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
     return () => {
       active = false;
     };
-  }, [currentItem?.id, currentItem?.slot, currentItem?.upgrades, activeGearSet.slots]);
+  }, [currentItem?.id, currentItem?.slot, displayedQuickUpgrades, equippableUpgradesBySlot]);
 
   const handleSlotHover = (slotKey: GearSlotKey, gear: GearItem, rect?: DOMRect) => {
     setHoveredSlot(slotKey);
@@ -1006,22 +1544,14 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
   const currentAvgIL = activeGearSet.averageItemLevel || 0;
   const currentSlotBiSCap = currentItem ? getSlotMaxBiSItemLevel(currentItem.slot) : 790;
   const isCurrentItemBiS = Boolean(currentItem && currentItem.itemLevel >= currentSlotBiSCap);
-  const rawCharJobLevel = Number(character.activeJob?.level);
-  const rawSetJobLevel = Number(activeGearSet.level);
-  const activeJobLevel =
-    Number.isFinite(rawCharJobLevel) && rawCharJobLevel > 0
-      ? Math.floor(rawCharJobLevel)
-      : Number.isFinite(rawSetJobLevel) && rawSetJobLevel > 0
-      ? Math.floor(rawSetJobLevel)
-      : 0;
   const hasSyncedCharacter = Boolean(character.name && character.name.trim().length > 0);
   const hasEquippedSlots = Object.keys(activeGearSet.slots).length > 0;
   const upgradableSlotCount = useMemo(
     () =>
-      Object.values(activeGearSet.slots).filter(
-        (slotItem) => Boolean(slotItem && slotItem.upgrades && slotItem.upgrades.length > 0)
+      (Object.keys(activeGearSet.slots) as GearSlotKey[]).filter(
+        (sk) => sk !== 'soul_crystal' && Boolean(activeGearSet.slots[sk]) && (equippableUpgradesBySlot[sk]?.length || 0) > 0
       ).length,
-    [activeGearSet.slots]
+    [activeGearSet.slots, equippableUpgradesBySlot]
   );
 
   const ownedStorageUpgradeSlots = useMemo(() => {
@@ -1039,10 +1569,7 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
       'right_ring',
       'left_ring',
     ];
-    return orderedKeys.filter((sk) => {
-      const slotItem = activeGearSet.slots[sk];
-      return Boolean(slotItem && isSlotUpgradeOwnedInStorage(slotItem));
-    });
+    return orderedKeys.filter((sk) => Boolean(activeGearSet.slots[sk] && isSlotUpgradeOwnedInStorage(sk)));
   }, [activeGearSet.slots, isSlotUpgradeOwnedInStorage]);
 
   // Measure real bounding boxes and route SVG connectors cleanly from slot cards to portrait left/right edges
@@ -1706,7 +2233,8 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
                   slotKey={sk}
                   isSelected={selectedSlot === sk}
                   isHovered={hoveredSlot === sk}
-                  hasOwnedUpgradeInStorage={isSlotUpgradeOwnedInStorage(slotItem)}
+                  hasOwnedUpgradeInStorage={isSlotUpgradeOwnedInStorage(sk)}
+                  hasEquippableUpgrade={(equippableUpgradesBySlot[sk]?.length || 0) > 0}
                   align="left"
                   onHover={(rect) => handleSlotHover(sk, slotItem, rect)}
                   onLeave={() => handleSlotLeave(sk)}
@@ -1733,6 +2261,7 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
                 isSelected={selectedSlot === 'soul_crystal'}
                 isHovered={hoveredSlot === 'soul_crystal'}
                 hasOwnedUpgradeInStorage={false}
+                hasEquippableUpgrade={false}
                 align="right"
                 onHover={(rect) => handleSlotHover('soul_crystal', activeGearSet.slots.soul_crystal!, rect)}
                 onLeave={() => handleSlotLeave('soul_crystal')}
@@ -1755,7 +2284,8 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
                   slotKey={sk}
                   isSelected={selectedSlot === sk}
                   isHovered={hoveredSlot === sk}
-                  hasOwnedUpgradeInStorage={isSlotUpgradeOwnedInStorage(slotItem)}
+                  hasOwnedUpgradeInStorage={isSlotUpgradeOwnedInStorage(sk)}
+                  hasEquippableUpgrade={(equippableUpgradesBySlot[sk]?.length || 0) > 0}
                   align="right"
                   onHover={(rect) => handleSlotHover(sk, slotItem, rect)}
                   onLeave={() => handleSlotLeave(sk)}
@@ -1861,47 +2391,69 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
                           Source: {currentItem.slot === 'soul_crystal' ? 'Job Quest / Hall of the Novice' : (currentItem.sourceSummary || 'Eorzea Gear Vendor / Dungeon')}
                         </span>
 
-                        {/* Melded Gems visual pills OR Job Stone indicator */}
+                        {/* Melded Gems visual pills OR Job Stone indicator (strictly gated on actual materiaSlotCount > 0) */}
                         {currentItem.slot === 'soul_crystal' ? (
                           <span className="inline-flex items-center gap-1 text-[10px] font-mono font-semibold px-2 py-0.5 rounded bg-cyan-950/60 border border-cyan-500/30 text-cyan-300">
-                            <Sparkles className="w-2.5 h-2.5 text-cyan-400" />
+                            <Gem className="w-2.5 h-2.5 text-cyan-400" />
                             Class Specialization
                           </span>
-                        ) : (
-                          <div className="flex flex-wrap items-center gap-1.5 bg-[#090D17] border border-cyan-900/60 px-2 py-0.5 rounded-md max-w-full">
-                            <span className="text-[10px] text-cyan-300 font-semibold">Materia:</span>
-                            {(currentItem.meldedMateria && currentItem.meldedMateria.length > 0) ? (
-                              (currentItem.meldedMateria || []).map((m, mIdx) => {
-                                const resolved = resolveMateriaInfo(m);
-                                const val = resolved?.value ?? m.value ?? 54;
-                                const statName = resolved?.stat || m.stat || 'Substat';
-                                const statAbbr = resolved?.statAbbr || (m.stat || m.name || 'MELD').slice(0, 4);
-                                const style = resolved?.colorClass || getMateriaColor(statName);
-                                return (
-                                  <span
-                                    key={mIdx}
-                                    className={`inline-flex items-center gap-1 text-[10px] font-mono font-bold px-1.5 py-0.2 rounded-full ${style.bg}/20 border ${style.border} ${style.text} ${style.glow}`}
-                                    title={`${resolved?.name || m.name || 'Materia'}: +${val} ${statName}`}
-                                  >
-                                    <span className={`w-1.5 h-1.5 rounded-full ${style.bg} animate-pulse`} />
-                                    +{val} {statAbbr}
-                                  </span>
-                                );
-                              })
-                            ) : (
-                              <span className="text-[10px] text-slate-400 font-mono italic">Ready to meld</span>
-                            )}
-                            {Array.from({ length: Math.max(0, (currentItem.materiaSlots || 2) - (currentItem.meldedMateria?.length || 0)) }).map((_, eIdx) => (
-                              <span
-                                key={eIdx}
-                                className="w-3.5 h-3.5 rounded-full border border-dashed border-cyan-700/60 flex items-center justify-center text-[8px] text-cyan-400 font-bold"
-                                title="Open Materia Socket"
-                              >
-                                +
-                              </span>
-                            ))}
-                          </div>
-                        )}
+                        ) : (() => {
+                          const cachedMetaStats = currentItem.itemId
+                            ? getCachedItemMetadata(currentItem.itemId)?.actualStats
+                            : undefined;
+                          const resolvedSlotCount =
+                            typeof currentItem.materiaSlots === 'number'
+                              ? currentItem.materiaSlots
+                              : typeof currentItem.actualStats?.materiaSlots === 'number'
+                              ? currentItem.actualStats.materiaSlots
+                              : typeof cachedMetaStats?.materiaSlots === 'number'
+                              ? cachedMetaStats.materiaSlots
+                              : 0;
+                          const meldedList = currentItem.meldedMateria || [];
+                          if (resolvedSlotCount <= 0 && meldedList.length === 0) {
+                            return null;
+                          }
+                          const openSocketCount = Math.max(0, resolvedSlotCount - meldedList.length);
+                          return (
+                            <div className="flex flex-wrap items-center gap-1.5 bg-[#090D17] border border-cyan-900/60 px-2 py-0.5 rounded-md max-w-full">
+                              <span className="text-[10px] text-cyan-300 font-semibold">Materia:</span>
+                              {meldedList.length > 0 ? (
+                                meldedList.map((m, mIdx) => {
+                                  const resolved = resolveMateriaInfo(m);
+                                  const val = resolved?.value ?? m.value ?? 0;
+                                  const statName = resolved?.stat || m.stat || 'Substat';
+                                  const statAbbr = resolved?.statAbbr || (m.stat || m.name || 'MELD').slice(0, 4);
+                                  const materiaName = resolved?.name || m.name || 'Materia';
+                                  const style = resolved?.colorClass || getMateriaColor(statName);
+                                  return (
+                                    <span
+                                      key={mIdx}
+                                      className={`inline-flex items-center gap-1 text-[10px] font-mono font-bold px-1.5 py-0.2 rounded-full ${style.bg}/20 border ${style.border} ${style.text} ${style.glow}`}
+                                      title={`${materiaName}: +${val} ${statName}`}
+                                    >
+                                      <span className={`w-1.5 h-1.5 rounded-full ${style.bg} shrink-0`} />
+                                      <span className="font-sans font-semibold">{materiaName}</span>
+                                      {val > 0 && (
+                                        <span className="opacity-90">(+{val} {statAbbr})</span>
+                                      )}
+                                    </span>
+                                  );
+                                })
+                              ) : (
+                                <span className="text-[10px] text-slate-400 font-mono italic">Ready to meld</span>
+                              )}
+                              {Array.from({ length: openSocketCount }).map((_, eIdx) => (
+                                <span
+                                  key={eIdx}
+                                  className="w-3.5 h-3.5 rounded-full border border-dashed border-cyan-700/60 flex items-center justify-center text-[8px] text-cyan-400 font-bold"
+                                  title="Open Materia Socket"
+                                >
+                                  +
+                                </span>
+                              ))}
+                            </div>
+                          );
+                        })()}
                       </div>
                     </div>
                   </div>
@@ -1930,13 +2482,17 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
                         className="flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold rounded-lg bg-emerald-950/60 border border-emerald-500/45 text-emerald-200 hover:bg-emerald-900/60 transition-all cursor-pointer"
                       >
                         <Award className="w-4 h-4 text-amber-300" />
-                        <span>Best in Slot (ilvl {currentItem.itemLevel})</span>
+                        <span>
+                          {activeJobLevel > 0 && activeJobLevel < 100 && !isCurrentItemBiS
+                            ? `Best for Lv. ${activeJobLevel} (ilvl ${currentItem.itemLevel})`
+                            : `Best in Slot (ilvl ${currentItem.itemLevel})`}
+                        </span>
                       </button>
                     )}
                   </div>
                 </div>
 
-                {/* Lower Area: State B (BiS / Soul Crystal / No Upgrades) OR State C (3-Column Quick Upgrades) */}
+                {/* Lower Area: State B (BiS / Soul Crystal / Level-Cap Best) OR State C (3-Column Quick Upgrades) */}
                 {currentItem.slot === 'soul_crystal' || isCurrentItemBiS || displayedQuickUpgrades.length === 0 ? (
                   <div className="mt-2.5 flex-1 flex flex-col justify-center">
                     <div
@@ -1946,7 +2502,9 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
                       <div className="flex items-center gap-3.5 min-w-0">
                         <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-emerald-500/20 to-amber-500/20 border border-amber-400/45 flex items-center justify-center shrink-0 shadow-[0_0_16px_rgba(245,158,11,0.2)]">
                           {currentItem.slot === 'soul_crystal' ? (
-                            <Sparkles className="w-5 h-5 text-amber-300" />
+                            <Gem className="w-5 h-5 text-amber-300" />
+                          ) : activeJobLevel > 0 && activeJobLevel < 100 && !isCurrentItemBiS ? (
+                            <Shield className="w-5 h-5 text-cyan-300" />
                           ) : (
                             <Award className="w-5 h-5 text-amber-300" />
                           )}
@@ -1956,17 +2514,23 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
                             <span className="text-xs font-bold uppercase tracking-wider text-emerald-300">
                               {currentItem.slot === 'soul_crystal'
                                 ? 'Job Soul Crystal Equipped'
+                                : activeJobLevel > 0 && activeJobLevel < 100 && !isCurrentItemBiS
+                                ? `Equippable Bracket Reached (Lv. ${activeJobLevel})`
                                 : 'Best in Slot Equipped'}
                             </span>
                             <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-amber-950/70 border border-amber-500/40 text-amber-200">
                               {currentItem.slot === 'soul_crystal'
                                 ? `Lv. ${activeJobLevel} ${formatJobName(activeGearSet.job)}`
+                                : activeJobLevel > 0 && activeJobLevel < 100 && !isCurrentItemBiS
+                                ? `ilvl ${currentItem.itemLevel} · Lv. ${activeJobLevel} Cap`
                                 : `ilvl ${currentItem.itemLevel} / ${currentSlotBiSCap} Peak`}
                             </span>
                           </div>
                           <p className="text-xs text-slate-300 mt-1 leading-relaxed">
                             {currentItem.slot === 'soul_crystal'
                               ? 'Class specialization stone active — no higher item-level upgrades apply to this slot.'
+                              : activeJobLevel > 0 && activeJobLevel < 100 && !isCurrentItemBiS
+                              ? `No higher item-level upgrades are currently equippable for this slot at Lv. ${activeJobLevel}.`
                               : 'Best in Slot Equipped — No higher item-level upgrades are currently available for this slot'}
                           </p>
                         </div>
@@ -1975,328 +2539,116 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
                       <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
                         <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-amber-200 group-hover:text-amber-100 px-3 py-1.5 rounded-lg bg-[#0A0F1A]/90 border border-amber-500/30 group-hover:border-amber-400/60 transition-colors">
                           <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-                          <span>{currentItem.slot === 'soul_crystal' ? 'View Job Details' : 'Inspect Tier Status'}</span>
+                          <span>
+                            {currentItem.slot === 'soul_crystal' ? 'View Job Details' : 'Inspect Tier Status'}
+                          </span>
                         </span>
                       </div>
                     </div>
                   </div>
                 ) : (
-                  <div className="flex-1 grid grid-cols-1 md:grid-cols-3 gap-2 sm:gap-3 mt-2.5 items-stretch">
-                    {/* State C: 3-Column Quick Upgrade Recommendations Cards */}
-                  {/* Upgrade Card 1: Primary Upgrade */}
-                  {(() => {
-                    const upgrade = displayedQuickUpgrades[0];
-                    const storageLabel = getUpgradeStorageLabel(upgrade.targetItemName);
-                    const iconProps = getUpgradeIconProps(upgrade);
+                  (() => {
+                    const ownedQuick = displayedQuickUpgrades
+                      .filter((u) => getUpgradeStorageLocations(u.targetItemName).length > 0)
+                      .sort((a, b) => b.targetItemLevel - a.targetItemLevel);
+                    const otherQuick = displayedQuickUpgrades
+                      .filter((u) => getUpgradeStorageLocations(u.targetItemName).length === 0)
+                      .sort((a, b) => b.targetItemLevel - a.targetItemLevel);
+                    const visibleQuickUpgrades = [...ownedQuick, ...otherQuick]
+                      .slice(0, 3)
+                      .sort((a, b) => a.targetItemLevel - b.targetItemLevel);
+                    const gridColsClass =
+                      visibleQuickUpgrades.length >= 3
+                        ? 'md:grid-cols-3'
+                        : visibleQuickUpgrades.length === 2
+                        ? 'md:grid-cols-2'
+                        : 'md:grid-cols-1';
                     return (
-                      <div
-                        onClick={() => {
-                          setHoveredTooltip(null);
-                          if (onSelectItem) {
-                            const payload = buildUpgradeInspectPayload(upgrade, currentItem.slot);
-                            onSelectItem(payload.item, payload.slot);
-                          } else {
-                            setIsUpgradeModalOpen(true);
-                          }
-                        }}
-                        onMouseEnter={(e) => {
-                          const payload = buildUpgradeInspectPayload(upgrade, currentItem.slot);
-                          setHoveredTooltip({ slot: payload.slot, rect: e.currentTarget.getBoundingClientRect() });
-                        }}
-                        onMouseLeave={() => setHoveredTooltip(null)}
-                        className={`min-h-[96px] h-auto p-2.5 rounded-lg bg-[#0E1524]/90 border transition-all cursor-pointer group shadow-sm flex flex-col justify-between min-w-0 ${
-                          storageLabel
-                            ? 'border-emerald-500/60 hover:border-emerald-400 shadow-[0_0_14px_rgba(52,211,153,0.18)]'
-                            : 'border-slate-700/60 hover:border-cyan-400/80 hover:shadow-[0_0_12px_rgba(34,211,238,0.2)]'
-                        }`}
-                      >
-                        <div>
-                          <div className="flex flex-wrap items-center justify-between gap-1 mb-1">
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-cyan-400">
-                              {upgrade.tierCategory}
-                            </span>
-                            <span className="text-[10px] font-mono font-bold px-1.5 py-0.2 rounded bg-cyan-950 border border-cyan-500/40 text-cyan-300">
-                              ilvl {upgrade.targetItemLevel}
-                            </span>
-                          </div>
-
-                          <div className="flex items-start gap-2 my-1">
-                            <FFXIVItemIcon
-                              icon={iconProps.icon}
-                              name={upgrade.targetItemName}
-                              itemId={iconProps.itemId}
-                              category="Gear & Glamour"
-                              gearSlot={mapGearSlotToIconSlot(currentItem.slot)}
-                              isHQ={iconProps.isHQ}
-                              sizeClassName="w-9 h-9"
-                              showHQBadge={iconProps.isHQ}
-                            />
-                            <div className="min-w-0 flex-1">
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <h4 className="text-xs font-bold text-white group-hover:text-cyan-200 break-words leading-tight line-clamp-2">
-                                  {upgrade.targetItemName}
-                                </h4>
-                                {storageLabel && (
-                                  <span className="inline-flex items-center gap-1 text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-950/90 border border-emerald-400/50 text-emerald-300 shadow-[0_0_8px_rgba(52,211,153,0.2)]">
-                                    <CheckCircle2 className="w-2.5 h-2.5 shrink-0" />
-                                    In Storage: {storageLabel}
+                      <div className={`flex-1 grid grid-cols-1 ${gridColsClass} gap-2 sm:gap-3 mt-2.5 items-stretch`}>
+                        {visibleQuickUpgrades.map((upgrade, uIdx) => {
+                          const storageLabel = getUpgradeStorageLabel(upgrade.targetItemName);
+                          const iconProps = getUpgradeIconProps(upgrade);
+                          return (
+                            <div
+                              key={`${upgrade.targetItemName}-${uIdx}`}
+                              onClick={() => {
+                                setHoveredTooltip(null);
+                                if (onSelectItem) {
+                                  const payload = buildUpgradeInspectPayload(upgrade, currentItem.slot);
+                                  onSelectItem(payload.item, payload.slot);
+                                } else {
+                                  setIsUpgradeModalOpen(true);
+                                }
+                              }}
+                              onMouseEnter={(e) => {
+                                const payload = buildUpgradeInspectPayload(upgrade, currentItem.slot);
+                                setHoveredTooltip({ slot: payload.slot, rect: e.currentTarget.getBoundingClientRect() });
+                              }}
+                              onMouseLeave={() => setHoveredTooltip(null)}
+                              className={`min-h-[96px] h-auto p-2.5 rounded-lg bg-[#0E1524]/90 border transition-all cursor-pointer group shadow-sm flex flex-col justify-between min-w-0 ${
+                                storageLabel
+                                  ? 'border-emerald-500/60 hover:border-emerald-400 shadow-[0_0_14px_rgba(52,211,153,0.18)]'
+                                  : 'border-slate-700/60 hover:border-cyan-400/80 hover:shadow-[0_0_12px_rgba(34,211,238,0.2)]'
+                              }`}
+                            >
+                              <div>
+                                <div className="flex flex-wrap items-center justify-between gap-1 mb-1">
+                                  <span className="text-[10px] font-bold uppercase tracking-wider text-cyan-400">
+                                    {upgrade.tierCategory}
                                   </span>
-                                )}
+                                  <span className="text-[10px] font-mono font-bold px-1.5 py-0.2 rounded bg-cyan-950 border border-cyan-500/40 text-cyan-300">
+                                    ilvl {upgrade.targetItemLevel}
+                                  </span>
+                                </div>
+
+                                <div className="flex items-start gap-2 my-1">
+                                  <FFXIVItemIcon
+                                    icon={iconProps.icon}
+                                    name={upgrade.targetItemName}
+                                    itemId={iconProps.itemId}
+                                    category="Gear & Glamour"
+                                    gearSlot={mapGearSlotToIconSlot(currentItem.slot)}
+                                    isHQ={iconProps.isHQ}
+                                    sizeClassName="w-9 h-9"
+                                    showHQBadge={iconProps.isHQ}
+                                  />
+                                  <div className="min-w-0 flex-1">
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      <h4 className="text-xs font-bold text-white group-hover:text-cyan-200 break-words leading-tight line-clamp-2">
+                                        {upgrade.targetItemName}
+                                      </h4>
+                                      {storageLabel && (
+                                        <span className="inline-flex items-center gap-1 text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-950/90 border border-emerald-400/50 text-emerald-300 shadow-[0_0_8px_rgba(52,211,153,0.2)]">
+                                          <CheckCircle2 className="w-2.5 h-2.5 shrink-0" />
+                                          In Storage: {storageLabel}
+                                        </span>
+                                      )}
+                                    </div>
+
+                                    <div className="flex flex-wrap gap-1 mt-1">
+                                      {upgrade.statGains.slice(0, 3).map((sg, sIdx) => (
+                                        <span
+                                          key={sIdx}
+                                          className="text-[10px] px-1.5 py-0.2 rounded bg-emerald-950/60 border border-emerald-500/30 text-emerald-300 font-mono font-semibold whitespace-nowrap"
+                                        >
+                                          +{sg.gain} {sg.statName}
+                                        </span>
+                                      ))}
+                                    </div>
+                                  </div>
+                                </div>
                               </div>
 
-                              {/* Stat Gains Preview */}
-                              <div className="flex flex-wrap gap-1 mt-1">
-                                {upgrade.statGains.slice(0, 3).map((sg, sIdx) => (
-                                  <span
-                                    key={sIdx}
-                                    className="text-[10px] px-1.5 py-0.2 rounded bg-emerald-950/60 border border-emerald-500/30 text-emerald-300 font-mono font-semibold whitespace-nowrap"
-                                  >
-                                    +{sg.gain} {sg.statName}
-                                  </span>
-                                ))}
+                              <div className="text-[10px] text-slate-400 flex items-start gap-1 min-w-0">
+                                <MapPin className="w-3 h-3 text-cyan-400 flex-shrink-0 mt-0.5" />
+                                <span className="break-words">{upgrade.whereToGet.location}</span>
                               </div>
                             </div>
-                          </div>
-                        </div>
-
-                        {/* Where to get */}
-                        <div className="text-[10px] text-slate-400 flex items-start gap-1 min-w-0">
-                          <MapPin className="w-3 h-3 text-cyan-400 flex-shrink-0 mt-0.5" />
-                          <span className="break-words">{upgrade.whereToGet.location}</span>
-                        </div>
+                          );
+                        })}
                       </div>
                     );
-                  })()}
-
-                  {/* Card 2: Upgrade 2 OR Materia Optimization */}
-                  {displayedQuickUpgrades[1] ? (
-                    (() => {
-                      const upgrade = displayedQuickUpgrades[1];
-                      const storageLabel = getUpgradeStorageLabel(upgrade.targetItemName);
-                      const iconProps = getUpgradeIconProps(upgrade);
-                      return (
-                        <div
-                          onClick={() => {
-                            setHoveredTooltip(null);
-                            if (onSelectItem) {
-                              const payload = buildUpgradeInspectPayload(upgrade, currentItem.slot);
-                              onSelectItem(payload.item, payload.slot);
-                            } else {
-                              setIsUpgradeModalOpen(true);
-                            }
-                          }}
-                          onMouseEnter={(e) => {
-                            const payload = buildUpgradeInspectPayload(upgrade, currentItem.slot);
-                            setHoveredTooltip({ slot: payload.slot, rect: e.currentTarget.getBoundingClientRect() });
-                          }}
-                          onMouseLeave={() => setHoveredTooltip(null)}
-                          className={`min-h-[96px] h-auto p-2.5 rounded-lg bg-[#0E1524]/90 border transition-all cursor-pointer group shadow-sm flex flex-col justify-between min-w-0 ${
-                            storageLabel
-                              ? 'border-emerald-500/60 hover:border-emerald-400 shadow-[0_0_14px_rgba(52,211,153,0.18)]'
-                              : 'border-slate-700/60 hover:border-cyan-400/80 hover:shadow-[0_0_12px_rgba(34,211,238,0.2)]'
-                          }`}
-                        >
-                          <div>
-                            <div className="flex flex-wrap items-center justify-between gap-1 mb-1">
-                              <span className="text-[10px] font-bold uppercase tracking-wider text-cyan-400">
-                                {upgrade.tierCategory}
-                              </span>
-                              <span className="text-[10px] font-mono font-bold px-1.5 py-0.2 rounded bg-cyan-950 border border-cyan-500/40 text-cyan-300">
-                                ilvl {upgrade.targetItemLevel}
-                              </span>
-                            </div>
-
-                            <div className="flex items-start gap-2 my-1">
-                              <FFXIVItemIcon
-                                icon={iconProps.icon}
-                                name={upgrade.targetItemName}
-                                itemId={iconProps.itemId}
-                                category="Gear & Glamour"
-                                gearSlot={mapGearSlotToIconSlot(currentItem.slot)}
-                                isHQ={iconProps.isHQ}
-                                sizeClassName="w-9 h-9"
-                                showHQBadge={iconProps.isHQ}
-                              />
-                              <div className="min-w-0 flex-1">
-                                <div className="flex flex-wrap items-center gap-1.5">
-                                  <h4 className="text-xs font-bold text-white group-hover:text-cyan-200 break-words leading-tight line-clamp-2">
-                                    {upgrade.targetItemName}
-                                  </h4>
-                                  {storageLabel && (
-                                    <span className="inline-flex items-center gap-1 text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-950/90 border border-emerald-400/50 text-emerald-300 shadow-[0_0_8px_rgba(52,211,153,0.2)]">
-                                      <CheckCircle2 className="w-2.5 h-2.5 shrink-0" />
-                                      In Storage: {storageLabel}
-                                    </span>
-                                  )}
-                                </div>
-
-                                <div className="flex flex-wrap gap-1 mt-1">
-                                  {upgrade.statGains.slice(0, 3).map((sg, sIdx) => (
-                                    <span
-                                      key={sIdx}
-                                      className="text-[10px] px-1.5 py-0.2 rounded bg-emerald-950/60 border border-emerald-500/30 text-emerald-300 font-mono font-semibold whitespace-nowrap"
-                                    >
-                                      +{sg.gain} {sg.statName}
-                                    </span>
-                                  ))}
-                                </div>
-                              </div>
-                            </div>
-                          </div>
-
-                          <div className="text-[10px] text-slate-400 flex items-start gap-1 min-w-0">
-                            <MapPin className="w-3 h-3 text-cyan-400 flex-shrink-0 mt-0.5" />
-                            <span className="break-words">{upgrade.whereToGet.location}</span>
-                          </div>
-                        </div>
-                      );
-                    })()
-                  ) : (
-                    <div
-                      onClick={() => setIsUpgradeModalOpen(true)}
-                      className="min-h-[96px] h-auto p-2.5 rounded-lg bg-[#0E1524]/90 border border-slate-700/60 hover:border-emerald-400/70 transition-all cursor-pointer flex flex-col justify-between shadow-sm group min-w-0"
-                    >
-                      <div>
-                        <div className="flex flex-wrap items-center justify-between gap-1 mb-1">
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400">
-                            Materia Optimization
-                          </span>
-                          <span className="text-[10px] font-mono font-bold px-1.5 py-0.2 rounded bg-emerald-950 border border-emerald-500/40 text-emerald-300">
-                            {`${currentItem.meldedMateria?.length || 0}/${currentItem.materiaSlots || (currentItem.meldedMateria?.length ? Math.max(currentItem.meldedMateria.length, 2) : 2)} Melded`}
-                          </span>
-                        </div>
-                        <h4 className="text-xs font-bold text-white group-hover:text-emerald-200 break-words">
-                          Grade XI / XII Overmeld
-                        </h4>
-                        <div className="flex flex-wrap gap-1.5 my-1">
-                          <span className="text-[10px] px-1.5 py-0.2 rounded bg-cyan-950/60 border border-cyan-500/30 text-cyan-300 font-mono font-semibold">
-                            +54 Crit Hit (XII)
-                          </span>
-                          <span className="text-[10px] px-1.5 py-0.2 rounded bg-indigo-950/60 border border-indigo-500/30 text-indigo-300 font-mono font-semibold">
-                            +54 Direct Hit (XII)
-                          </span>
-                        </div>
-                      </div>
-                      <div className="text-[10px] text-slate-400 flex items-start gap-1 min-w-0">
-                        <Sparkles className="w-3 h-3 text-emerald-400 flex-shrink-0 mt-0.5" />
-                        <span className="break-words">Maximize secondary substat caps</span>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Card 3: Upgrade 3 OR Acquisition Vendor */}
-                  {displayedQuickUpgrades[2] ? (
-                    (() => {
-                      const upgrade = displayedQuickUpgrades[2];
-                      const storageLabel = getUpgradeStorageLabel(upgrade.targetItemName);
-                      const iconProps = getUpgradeIconProps(upgrade);
-                      return (
-                        <div
-                          onClick={() => {
-                            setHoveredTooltip(null);
-                            if (onSelectItem) {
-                              const payload = buildUpgradeInspectPayload(upgrade, currentItem.slot);
-                              onSelectItem(payload.item, payload.slot);
-                            } else {
-                              setIsUpgradeModalOpen(true);
-                            }
-                          }}
-                          onMouseEnter={(e) => {
-                            const payload = buildUpgradeInspectPayload(upgrade, currentItem.slot);
-                            setHoveredTooltip({ slot: payload.slot, rect: e.currentTarget.getBoundingClientRect() });
-                          }}
-                          onMouseLeave={() => setHoveredTooltip(null)}
-                          className={`min-h-[96px] h-auto p-2.5 rounded-lg bg-[#0E1524]/90 border transition-all cursor-pointer group shadow-sm flex flex-col justify-between min-w-0 ${
-                            storageLabel
-                              ? 'border-emerald-500/60 hover:border-emerald-400 shadow-[0_0_14px_rgba(52,211,153,0.18)]'
-                              : 'border-slate-700/60 hover:border-cyan-400/80 hover:shadow-[0_0_12px_rgba(34,211,238,0.2)]'
-                          }`}
-                        >
-                          <div>
-                            <div className="flex flex-wrap items-center justify-between gap-1 mb-1">
-                              <span className="text-[10px] font-bold uppercase tracking-wider text-cyan-400">
-                                {upgrade.tierCategory}
-                              </span>
-                              <span className="text-[10px] font-mono font-bold px-1.5 py-0.2 rounded bg-cyan-950 border border-cyan-500/40 text-cyan-300">
-                                ilvl {upgrade.targetItemLevel}
-                              </span>
-                            </div>
-
-                            <div className="flex items-start gap-2 my-1">
-                              <FFXIVItemIcon
-                                icon={iconProps.icon}
-                                name={upgrade.targetItemName}
-                                itemId={iconProps.itemId}
-                                category="Gear & Glamour"
-                                gearSlot={mapGearSlotToIconSlot(currentItem.slot)}
-                                isHQ={iconProps.isHQ}
-                                sizeClassName="w-9 h-9"
-                                showHQBadge={iconProps.isHQ}
-                              />
-                              <div className="min-w-0 flex-1">
-                                <div className="flex flex-wrap items-center gap-1.5">
-                                  <h4 className="text-xs font-bold text-white group-hover:text-cyan-200 break-words leading-tight line-clamp-2">
-                                    {upgrade.targetItemName}
-                                  </h4>
-                                  {storageLabel && (
-                                    <span className="inline-flex items-center gap-1 text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-950/90 border border-emerald-400/50 text-emerald-300 shadow-[0_0_8px_rgba(52,211,153,0.2)]">
-                                      <CheckCircle2 className="w-2.5 h-2.5 shrink-0" />
-                                      In Storage: {storageLabel}
-                                    </span>
-                                  )}
-                                </div>
-
-                                <div className="flex flex-wrap gap-1 mt-1">
-                                  {upgrade.statGains.slice(0, 3).map((sg, sIdx) => (
-                                    <span
-                                      key={sIdx}
-                                      className="text-[10px] px-1.5 py-0.2 rounded bg-emerald-950/60 border border-emerald-500/30 text-emerald-300 font-mono font-semibold whitespace-nowrap"
-                                    >
-                                      +{sg.gain} {sg.statName}
-                                    </span>
-                                  ))}
-                                </div>
-                              </div>
-                            </div>
-                          </div>
-
-                          <div className="text-[10px] text-slate-400 flex items-start gap-1 min-w-0">
-                            <MapPin className="w-3 h-3 text-cyan-400 flex-shrink-0 mt-0.5" />
-                            <span className="break-words">{upgrade.whereToGet.location}</span>
-                          </div>
-                        </div>
-                      );
-                    })()
-                  ) : (
-                    <div
-                      onClick={() => setIsUpgradeModalOpen(true)}
-                      className="min-h-[96px] h-auto p-2.5 rounded-lg bg-[#0E1524]/90 border border-slate-700/60 hover:border-amber-400/70 transition-all cursor-pointer flex flex-col justify-between shadow-sm group min-w-0"
-                    >
-                      <div>
-                        <div className="flex flex-wrap items-center justify-between gap-1 mb-1">
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-[#E5C358]">
-                            Exchange Route
-                          </span>
-                          <span className="text-[10px] font-mono font-bold px-1.5 py-0.2 rounded bg-amber-950/80 border border-amber-500/40 text-amber-300">
-                            Vendor
-                          </span>
-                        </div>
-                        <h4 className="text-xs font-bold text-white group-hover:text-amber-200 break-words">
-                          {displayedQuickUpgrades[0]?.whereToGet.method || 'Allagan Tomestone / Raid'}
-                        </h4>
-                        <div className="flex flex-wrap gap-1.5 my-1">
-                          <span className="text-[10px] px-1.5 py-0.2 rounded bg-amber-950/60 border border-amber-500/30 text-amber-300 font-mono font-semibold">
-                            Tokens & Tomestones
-                          </span>
-                        </div>
-                      </div>
-                      <div className="text-[10px] text-slate-400 flex items-start gap-1 min-w-0">
-                        <Compass className="w-3 h-3 text-amber-400 flex-shrink-0 mt-0.5" />
-                        <span className="break-words">{displayedQuickUpgrades[0]?.whereToGet.location || 'Solution Nine (X:8.7, Y:13.4)'}</span>
-                      </div>
-                    </div>
-                  )}
-                  </div>
+                  })()
                 )}
               </div>
             )}
@@ -2355,13 +2707,18 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fade-in app-no-drag"
           style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
         >
-          <div
-            className="relative w-full max-w-2xl bg-[#0E1422] border border-cyan-500/50 rounded-2xl p-6 shadow-2xl overflow-hidden max-h-[90vh] flex flex-col app-no-drag"
-            style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
-          >
+          <div className="relative w-full max-w-2xl pointer-events-none">
+            <div
+              aria-hidden="true"
+              className={`pointer-events-none absolute -inset-10 sm:-inset-12 rounded-[44px] blur-3xl opacity-85 ${MODAL_GLOW_PRESETS.cyan.radialBgClass}`}
+            />
+            <div
+              className={`pointer-events-auto relative z-10 w-full bg-[#0E1422] border rounded-2xl p-6 overflow-hidden max-h-[90vh] flex flex-col app-no-drag ${MODAL_GLOW_PRESETS.cyan.cardBorderClass} ${MODAL_GLOW_PRESETS.cyan.cardShadowClass}`}
+              style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
+            >
             
             {/* Modal Header */}
-            <div className="flex items-start sm:items-center justify-between gap-3 pb-4 border-b border-cyan-950/80">
+            <div className={`flex items-start sm:items-center justify-between gap-3 pb-4 border-b ${MODAL_GLOW_PRESETS.cyan.headerBorderClass}`}>
               <div className="flex items-center gap-3 min-w-0 flex-1">
                 <FFXIVItemIcon
                   icon={currentItem.icon}
@@ -2384,26 +2741,36 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
                 </div>
               </div>
 
-              <button
-                onClick={() => setIsUpgradeModalOpen(false)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors shrink-0"
-              >
-                <X className="w-5 h-5" />
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  onClick={() => setIsUpgradeModalOpen(false)}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors shrink-0"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
             </div>
 
             {/* Upgrade Options List */}
             <div className="flex-1 overflow-y-auto py-4 space-y-4 pr-1">
-              {(currentItem.upgrades || []).length === 0 ? (
-                <div className="p-8 text-center bg-[#121A2C]/60 rounded-xl border border-slate-800">
-                  <Sparkles className="w-8 h-8 text-cyan-400 mx-auto mb-2 opacity-80" />
-                  <h4 className="text-sm font-bold text-white mb-1">No Upgrade Paths Required</h4>
-                  <p className="text-xs text-slate-400">
-                    This item is either a unique Job Soul Stone or already at peak tier for this leveling bracket.
-                  </p>
+              {modalUpgrades.length === 0 ? (
+                <div className="p-8 text-center bg-[#121A2C]/60 rounded-xl border border-slate-800 space-y-3">
+                  <CheckCircle2 className="w-8 h-8 text-cyan-400 mx-auto opacity-80" />
+                  <div>
+                    <h4 className="text-sm font-bold text-white mb-1">
+                      {activeJobLevel > 0 && activeJobLevel < 100 && currentItem.slot !== 'soul_crystal'
+                        ? `No Upgrades Available at Lv. ${activeJobLevel}`
+                        : 'No Upgrade Paths Required'}
+                    </h4>
+                    <p className="text-xs text-slate-400">
+                      {activeJobLevel > 0 && activeJobLevel < 100 && currentItem.slot !== 'soul_crystal'
+                        ? `You already have the highest equippable item level for this slot at Lv. ${activeJobLevel}.`
+                        : 'This item is either a unique Job Soul Stone or already at peak tier for this leveling bracket.'}
+                    </p>
+                  </div>
                 </div>
               ) : (
-                (currentItem.upgrades || []).map((upgrade, index) => {
+                modalUpgrades.map((upgrade, index) => {
                   const storageLabel = getUpgradeStorageLabel(upgrade.targetItemName, true);
                   const iconProps = getUpgradeIconProps(upgrade);
                   return (
@@ -2530,13 +2897,14 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
             </div>
 
             {/* Modal Footer */}
-            <div className="pt-3 border-t border-cyan-950 flex justify-end">
+            <div className={`pt-3 border-t flex justify-end ${MODAL_GLOW_PRESETS.cyan.headerBorderClass}`}>
               <button
                 onClick={() => setIsUpgradeModalOpen(false)}
                 className="px-4 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold transition-colors"
               >
                 Done
               </button>
+            </div>
             </div>
           </div>
         </div>,
@@ -2564,6 +2932,7 @@ interface GearCalloutCardProps {
   isSelected: boolean;
   isHovered: boolean;
   hasOwnedUpgradeInStorage?: boolean;
+  hasEquippableUpgrade?: boolean;
   align: 'left' | 'right';
   compact?: boolean;
   hasGameTag?: boolean;
@@ -2596,6 +2965,7 @@ const GearCalloutCard: React.FC<GearCalloutCardProps> = ({
   isSelected,
   isHovered,
   hasOwnedUpgradeInStorage = false,
+  hasEquippableUpgrade = false,
   align,
   compact = false,
   hasGameTag = false,
@@ -2645,7 +3015,7 @@ const GearCalloutCard: React.FC<GearCalloutCardProps> = ({
             sizeClassName="w-8 h-8 sm:w-9 sm:h-9"
             showHQBadge={item.isHQ}
           />
-          {/* Two-state upgrade badge: glowing green if owned in storage, amber if path available */}
+          {/* Two-state upgrade badge: glowing green if owned in storage, amber if equippable upgrade path available */}
           {hasOwnedUpgradeInStorage ? (
             <span
               title="Upgrade owned in storage! (click slot to view location)"
@@ -2655,10 +3025,10 @@ const GearCalloutCard: React.FC<GearCalloutCardProps> = ({
               <span className="absolute inset-0 rounded-full bg-emerald-400/50 animate-ping pointer-events-none" />
               <ArrowUp className="relative w-2.5 h-2.5 stroke-[3]" />
             </span>
-          ) : item.upgrades && item.upgrades.length > 0 ? (
+          ) : hasEquippableUpgrade ? (
             <span
-              title="Upgrade paths available (click slot to view)"
-              aria-label="Upgrade paths available (click slot to view)"
+              title="Equippable upgrade paths available (click slot to view)"
+              aria-label="Equippable upgrade paths available (click slot to view)"
               className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-amber-400 text-slate-950 ring-2 ring-[#07090E] shadow-[0_0_8px_rgba(251,191,36,0.85)] flex items-center justify-center z-10"
             >
               <ArrowUp className="w-2.5 h-2.5 stroke-[3]" />

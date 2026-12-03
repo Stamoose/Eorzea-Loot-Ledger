@@ -7,19 +7,21 @@ import {
   CheckCircle2,
   Compass,
   Link,
-  Sparkles,
   Globe,
 } from 'lucide-react';
 import { LodestoneCharacter } from '../types/ffxiv';
 import { apiFetch } from '../services/apiConfig';
 import { formatJobName, resolveJobRole } from '../utils/jobHelper';
 import { ThemedSelect } from './ThemedSelect';
+import type { AppTabId } from './SideNav';
+import { getTabModalGlowPreset } from '../utils/modalThemeGlow';
 
 interface LodestoneSyncModalProps {
   isOpen: boolean;
   onClose: () => void;
   currentCharacter: LodestoneCharacter;
   onSelectCharacter: (char: LodestoneCharacter) => void;
+  activeSectionTab?: AppTabId;
   isDarkMode: boolean;
 }
 
@@ -75,6 +77,7 @@ export const LodestoneSyncModal: React.FC<LodestoneSyncModalProps> = ({
   onClose,
   currentCharacter,
   onSelectCharacter,
+  activeSectionTab,
   isDarkMode,
 }) => {
   const [searchName, setSearchName] = useState('');
@@ -318,6 +321,8 @@ export const LodestoneSyncModal: React.FC<LodestoneSyncModalProps> = ({
     onClose();
   };
 
+  const modalGlow = getTabModalGlowPreset(activeSectionTab);
+
   return (
     <div
       id="lodestone-sync-modal"
@@ -326,20 +331,25 @@ export const LodestoneSyncModal: React.FC<LodestoneSyncModalProps> = ({
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm animate-fade-in app-no-drag"
       style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
     >
-      <div
-        className={`relative w-full max-w-2xl rounded-2xl shadow-2xl border overflow-hidden transition-all duration-300 max-h-[90vh] flex flex-col app-no-drag ${
-          isDarkMode
-            ? 'bg-[#0B101B]/95 border-cyan-950/80 backdrop-blur-2xl text-slate-100 shadow-[0_0_50px_rgba(0,0,0,0.8)]'
-            : 'bg-white border-slate-200 text-slate-900'
-        }`}
-        style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
-      >
-        {/* Modal Header */}
+      <div className="relative w-full max-w-2xl pointer-events-none">
         <div
-          className={`flex items-center justify-between px-6 py-4 border-b ${
-            isDarkMode ? 'border-cyan-950/80 bg-[#07090E]/90' : 'border-slate-100 bg-slate-50'
+          aria-hidden="true"
+          className={`pointer-events-none absolute -inset-10 sm:-inset-12 rounded-[44px] blur-3xl opacity-85 ${modalGlow.radialBgClass}`}
+        />
+        <div
+          className={`pointer-events-auto relative z-10 w-full rounded-2xl border overflow-hidden transition-all duration-300 max-h-[90vh] flex flex-col app-no-drag ${
+            isDarkMode
+              ? `bg-[#0B101B]/95 backdrop-blur-2xl text-slate-100 ${modalGlow.cardBorderClass} ${modalGlow.cardShadowClass}`
+              : `bg-white text-slate-900 ${modalGlow.lightBorderClass} ${modalGlow.lightShadowClass}`
           }`}
+          style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
         >
+          {/* Modal Header */}
+          <div
+            className={`flex items-center justify-between px-6 py-4 border-b ${
+              isDarkMode ? `${modalGlow.headerBgClass} ${modalGlow.headerBorderClass}` : 'border-slate-100 bg-slate-50'
+            }`}
+          >
           <div className="flex items-center gap-3">
             <div className={`w-8 h-8 rounded-xl flex items-center justify-center border ${
               isDarkMode ? 'bg-cyan-950/60 border-cyan-500/40 text-cyan-300 shadow-[0_0_10px_rgba(6,182,212,0.2)]' : 'bg-amber-500/10 border border-amber-500/30 text-amber-600'
@@ -449,7 +459,7 @@ export const LodestoneSyncModal: React.FC<LodestoneSyncModalProps> = ({
                   : 'bg-rose-50 border-rose-200 text-rose-800'
               }`}
             >
-              <Sparkles className="w-4 h-4 flex-shrink-0" />
+              <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
               <span>{searchStatus.message}</span>
             </div>
           )}
@@ -619,7 +629,7 @@ export const LodestoneSyncModal: React.FC<LodestoneSyncModalProps> = ({
                 {isDirectSyncing ? (
                   <RefreshCw className="w-3.5 h-3.5 animate-spin" />
                 ) : (
-                  <Sparkles className="w-3.5 h-3.5" />
+                  <Link className="w-3.5 h-3.5" />
                 )}
                 <span>Sync by URL / ID</span>
               </button>
@@ -647,6 +657,7 @@ export const LodestoneSyncModal: React.FC<LodestoneSyncModalProps> = ({
           >
             Close
           </button>
+        </div>
         </div>
       </div>
     </div>

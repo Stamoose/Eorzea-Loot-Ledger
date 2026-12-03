@@ -9,7 +9,6 @@ import {
   Loader2,
   Lock,
   Search,
-  Sparkles,
   Star,
   X,
 } from 'lucide-react';
@@ -355,13 +354,19 @@ export const TitleTrackerView: React.FC<TitleTrackerViewProps> = ({
     activeEquippedTitleId,
   ]);
 
+  const hasFullSyncedTitleList =
+    (syncedUnlocks?.unlockedTitleIds?.length || 0) > 0 ||
+    (userState.ffxivCollectUnlockedIds?.length || 0) > 0;
+
   // Keep per-profile state synchronized & track newly unlocked titles since baseline snapshot
   useEffect(() => {
     if (stateProfileKey !== profileKey) {
       const freshBase = loadTitleUserTrackingState(profileKey);
       const { nextState, changed } = reconcileNewlyUnlockedTitles(
         freshBase,
-        allCurrentUnlockedIds
+        allCurrentUnlockedIds,
+        Date.now(),
+        hasFullSyncedTitleList
       );
       if (changed) {
         saveTitleUserTrackingState(profileKey, nextState);
@@ -374,7 +379,9 @@ export const TitleTrackerView: React.FC<TitleTrackerViewProps> = ({
     setUserState((prev) => {
       const { nextState, changed } = reconcileNewlyUnlockedTitles(
         prev,
-        allCurrentUnlockedIds
+        allCurrentUnlockedIds,
+        Date.now(),
+        hasFullSyncedTitleList
       );
       if (changed) {
         saveTitleUserTrackingState(profileKey, nextState);
@@ -382,7 +389,7 @@ export const TitleTrackerView: React.FC<TitleTrackerViewProps> = ({
       }
       return prev;
     });
-  }, [profileKey, stateProfileKey, allCurrentUnlockedIds]);
+  }, [profileKey, stateProfileKey, allCurrentUnlockedIds, hasFullSyncedTitleList]);
 
   const activeNewTitles = useMemo(() => {
     const entries = userState.newlyUnlockedEntries || [];
@@ -1009,7 +1016,7 @@ export const TitleTrackerView: React.FC<TitleTrackerViewProps> = ({
         </div>
       ) : accordionGroups.length === 0 ? (
         <div className="rounded-2xl border border-slate-800/80 bg-[#0B101B] py-14 px-6 text-center space-y-2">
-          <Sparkles className="w-7 h-7 text-slate-500 mx-auto" />
+          <Crown className="w-7 h-7 text-slate-500 mx-auto" />
           <p className="text-sm font-semibold text-slate-300">
             No titles match your active filters
           </p>

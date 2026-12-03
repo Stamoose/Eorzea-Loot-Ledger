@@ -3,7 +3,6 @@ import {
   Shield,
   Hammer,
   Award,
-  Sparkles,
   Coins,
   Package,
   FlaskConical,
@@ -143,8 +142,7 @@ export const FFXIVItemIcon: React.FC<FFXIVItemIconProps> = React.memo(({
         icon.includes('026000/026168.png') ||
         icon.includes('065000/065089.png') ||
         icon.includes('065000/065088.png') ||
-        icon.includes('031000/03152') ||
-        icon.includes('031000/03153') ||
+        icon.includes('031000/031521') ||
         icon.includes('files/icons/item/26880.png') ||
         icon.includes('/060000/') ||
         icon.includes('/061000/') ||
@@ -355,7 +353,7 @@ export const FFXIVItemIcon: React.FC<FFXIVItemIconProps> = React.memo(({
     if (isNonItemQuestUnlock(name)) {
       const isEmote = /^(?:new\s+)?emote:/i.test(n.trim());
       return {
-        icon: <Sparkles className="w-1/2 h-1/2 text-sky-400" />,
+        icon: <BookOpen className="w-1/2 h-1/2 text-sky-400" />,
         bg: 'from-sky-950/80 to-slate-900',
         border: 'border-sky-500/40',
         badgeText: isEmote ? 'EMOTE' : 'UNLOCK',
@@ -395,7 +393,7 @@ export const FFXIVItemIcon: React.FC<FFXIVItemIconProps> = React.memo(({
       cCat === 'fashion accessories'
     ) {
       return {
-        icon: <Sparkles className="w-1/2 h-1/2 text-amber-300" />,
+        icon: <Crown className="w-1/2 h-1/2 text-amber-300" />,
         bg: 'from-amber-950/70 to-slate-900',
         border: 'border-amber-500/40',
         badgeText:
@@ -729,7 +727,7 @@ export const FFXIVItemIcon: React.FC<FFXIVItemIconProps> = React.memo(({
     // Raid Totems & Tokens
     if (cat === 'Raid Totem & Token' || n.includes('totem') || n.includes('feather') || n.includes('holosleeve') || n.includes('coffer') || n.includes('recording')) {
       return {
-        icon: <Sparkles className="w-1/2 h-1/2 text-[#E5C358]" />,
+        icon: <Swords className="w-1/2 h-1/2 text-[#E5C358]" />,
         bg: 'from-[#2A230B] to-[#121217]',
         border: 'border-[#C9A227]/50',
         badgeText: 'TOKEN',

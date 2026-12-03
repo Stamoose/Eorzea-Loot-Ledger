@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { Radio, UserCheck, Sparkles, X } from 'lucide-react';
+import { Radio, UserCheck, Zap, X } from 'lucide-react';
 import { Header } from './components/Header';
 import { SideNav, AppTabId } from './components/SideNav';
 import { InventoryView } from './components/InventoryView';
@@ -48,6 +48,7 @@ import { FFXIV_DATABASE } from './data/ffxivDatabase';
 import { inferGearItemLevel } from './data/gearDatabase';
 import {
   FFXIVItem,
+  InventoryLocationFilter,
   InventorySlot,
   LodestoneCharacter,
   StorageLocation,
@@ -260,29 +261,56 @@ function computeSnapshotPayloadFingerprint(payloadData: any): string {
     h2 = (h2 ^ ((Math.imul(itemId, 2654435761) + Math.imul(qty, 374761393) + (i + 1)) >>> 0)) >>> 0;
   }
 
-  const rawUnlockIds = payloadData.unlockedItemIds || payloadData.UnlockedItemIds;
-  const rawMountIds = payloadData.unlockedMountIds || payloadData.unlockedMounts || payloadData.UnlockedMounts;
-  const rawTitleIds = payloadData.unlockedTitleIds || payloadData.UnlockedTitleIds || payloadData.data?.unlockedTitleIds;
+  const rawUnlockIds = payloadData.unlockedItemIds ?? payloadData.UnlockedItemIds;
+  const rawMountIds = payloadData.unlockedMountIds ?? payloadData.unlockedMounts ?? payloadData.UnlockedMounts;
+  const rawTitleIds = payloadData.unlockedTitleIds ?? payloadData.UnlockedTitleIds ?? payloadData.data?.unlockedTitleIds;
   const rawAchievementIds =
-    payloadData.unlockedAchievementIds ||
-    payloadData.UnlockedAchievementIds ||
-    payloadData.achievementIds ||
-    payloadData.AchievementIds ||
-    payloadData.data?.unlockedAchievementIds ||
+    payloadData.completedAchievementIds ??
+    payloadData.CompletedAchievementIds ??
+    payloadData.unlockedAchievementIds ??
+    payloadData.UnlockedAchievementIds ??
+    payloadData.achievementIds ??
+    payloadData.AchievementIds ??
+    payloadData.data?.completedAchievementIds ??
+    payloadData.data?.unlockedAchievementIds ??
     payloadData.data?.achievementIds;
+  const rawCardIds =
+    payloadData.unlockedCardIds ??
+    payloadData.UnlockedCardIds ??
+    payloadData.completedCardIds ??
+    payloadData.CompletedCardIds ??
+    payloadData.data?.unlockedCardIds;
+  const rawFieldOps =
+    payloadData.fieldOperations ??
+    payloadData.FieldOperations ??
+    payloadData.data?.fieldOperations;
+  const fieldOpsSig = rawFieldOps && typeof rawFieldOps === 'object' ? JSON.stringify(rawFieldOps) : '';
   const rawActiveTitleId = payloadData.activeTitleId ?? payloadData.ActiveTitleId ?? payloadData.data?.activeTitleId ?? '';
   const { questIds: rawQuestIds } = extractCompletedQuestIdsFromPayload(payloadData);
   let questHash = 0;
   for (let i = 0; i < rawQuestIds.length; i++) {
     questHash = (Math.imul(questHash ^ rawQuestIds[i], 16777619)) >>> 0;
   }
+  let achHash = 0;
+  if (Array.isArray(rawAchievementIds)) {
+    for (let i = 0; i < rawAchievementIds.length; i++) {
+      achHash = (Math.imul(achHash ^ Number(rawAchievementIds[i] || 0), 16777619)) >>> 0;
+    }
+  }
+  let cardHash = 0;
+  if (Array.isArray(rawCardIds)) {
+    for (let i = 0; i < rawCardIds.length; i++) {
+      cardHash = (Math.imul(cardHash ^ Number(rawCardIds[i] || 0), 16777619)) >>> 0;
+    }
+  }
   const unlockCount =
     (Array.isArray(rawUnlockIds) ? rawUnlockIds.length : 0) +
     (Array.isArray(rawMountIds) ? rawMountIds.length : 0) +
     (Array.isArray(rawTitleIds) ? rawTitleIds.length : 0) +
-    (Array.isArray(rawAchievementIds) ? rawAchievementIds.length : 0);
+    (Array.isArray(rawAchievementIds) ? rawAchievementIds.length : 0) +
+    (Array.isArray(rawCardIds) ? rawCardIds.length : 0);
 
-  return `${items.length}:${eqCount}:${unlockCount}:${rawActiveTitleId}:${rawQuestIds.length}:${questHash.toString(16)}:${h1.toString(16)}:${h2.toString(16)}`;
+  return `${items.length}:${eqCount}:${unlockCount}:${rawActiveTitleId}:${rawQuestIds.length}:${questHash.toString(16)}:${achHash.toString(16)}:${cardHash.toString(16)}:${hashStringFnv1a(2166136261, fieldOpsSig).toString(16)}:${h1.toString(16)}:${h2.toString(16)}`;
 }
 
 function areEquippedGearMapsEquivalent(
@@ -359,11 +387,18 @@ export default function App() {
             unlockedAchievementIds: Array.isArray(parsed.unlockedAchievementIds)
               ? parsed.unlockedAchievementIds.map(Number).filter((n: number) => Number.isFinite(n) && n > 0)
               : [],
+            unlockedCardIds: Array.isArray(parsed.unlockedCardIds)
+              ? parsed.unlockedCardIds.map(Number).filter((n: number) => Number.isFinite(n) && n > 0)
+              : [],
             activeTitleId: typeof parsed.activeTitleId === 'number' ? parsed.activeTitleId : undefined,
             completedQuestIds: Array.isArray(parsed.completedQuestIds)
               ? parsed.completedQuestIds.map(Number).filter((n: number) => Number.isFinite(n) && n > 0)
               : undefined,
             questSyncedAt: typeof parsed.questSyncedAt === 'number' ? parsed.questSyncedAt : undefined,
+            fieldOperations:
+              parsed.fieldOperations && typeof parsed.fieldOperations === 'object'
+                ? parsed.fieldOperations
+                : undefined,
             characterName: typeof parsed.characterName === 'string' ? parsed.characterName : undefined,
             world: typeof parsed.world === 'string' ? parsed.world : undefined,
             updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : undefined,
@@ -377,36 +412,53 @@ export default function App() {
       unlockedMountIds: [],
       unlockedTitleIds: [],
       unlockedAchievementIds: [],
+      unlockedCardIds: [],
     };
   });
 
   const applyIncomingUnlockSnapshot = useCallback((payloadData: any) => {
     if (!payloadData || typeof payloadData !== 'object') return;
     const rawIds =
-      payloadData.unlockedItemIds ||
-      payloadData.UnlockedItemIds ||
+      payloadData.unlockedItemIds ??
+      payloadData.UnlockedItemIds ??
       payloadData.data?.unlockedItemIds;
     const rawNames =
-      payloadData.unlockedItemNames ||
-      payloadData.UnlockedItemNames ||
+      payloadData.unlockedItemNames ??
+      payloadData.UnlockedItemNames ??
       payloadData.data?.unlockedItemNames;
     const rawMountIds =
-      payloadData.unlockedMountIds ||
-      payloadData.unlockedMounts ||
-      payloadData.UnlockedMounts ||
-      payloadData.data?.unlockedMountIds ||
+      payloadData.unlockedMountIds ??
+      payloadData.unlockedMounts ??
+      payloadData.UnlockedMounts ??
+      payloadData.data?.unlockedMountIds ??
       payloadData.data?.unlockedMounts;
     const rawTitleIds =
-      payloadData.unlockedTitleIds ||
-      payloadData.UnlockedTitleIds ||
+      payloadData.unlockedTitleIds ??
+      payloadData.UnlockedTitleIds ??
       payloadData.data?.unlockedTitleIds;
     const rawAchievementIds =
-      payloadData.unlockedAchievementIds ||
-      payloadData.UnlockedAchievementIds ||
-      payloadData.achievementIds ||
-      payloadData.AchievementIds ||
-      payloadData.data?.unlockedAchievementIds ||
+      payloadData.completedAchievementIds ??
+      payloadData.CompletedAchievementIds ??
+      payloadData.unlockedAchievementIds ??
+      payloadData.UnlockedAchievementIds ??
+      payloadData.achievementIds ??
+      payloadData.AchievementIds ??
+      payloadData.data?.completedAchievementIds ??
+      payloadData.data?.unlockedAchievementIds ??
       payloadData.data?.achievementIds;
+    const rawCardIds =
+      payloadData.unlockedCardIds ??
+      payloadData.UnlockedCardIds ??
+      payloadData.completedCardIds ??
+      payloadData.CompletedCardIds ??
+      payloadData.cardIds ??
+      payloadData.CardIds ??
+      payloadData.data?.unlockedCardIds ??
+      payloadData.data?.completedCardIds;
+    const rawFieldOps =
+      payloadData.fieldOperations ??
+      payloadData.FieldOperations ??
+      payloadData.data?.fieldOperations;
     const rawActiveTitleId =
       payloadData.activeTitleId ??
       payloadData.ActiveTitleId ??
@@ -414,6 +466,9 @@ export default function App() {
     const { questIds: incomingQuestIds, hasQuestPayload } =
       extractCompletedQuestIdsFromPayload(payloadData);
 
+    const hasAchievementPayload = Array.isArray(rawAchievementIds);
+    const hasCardPayload = Array.isArray(rawCardIds);
+    const hasFieldOpsPayload = Boolean(rawFieldOps && typeof rawFieldOps === 'object');
     const hasIncomingActiveTitle =
       rawActiveTitleId !== undefined &&
       rawActiveTitleId !== null &&
@@ -425,7 +480,9 @@ export default function App() {
       !Array.isArray(rawNames) &&
       !Array.isArray(rawMountIds) &&
       !Array.isArray(rawTitleIds) &&
-      !Array.isArray(rawAchievementIds) &&
+      !hasAchievementPayload &&
+      !hasCardPayload &&
+      !hasFieldOpsPayload &&
       !hasIncomingActiveTitle &&
       !hasQuestPayload
     ) {
@@ -444,8 +501,11 @@ export default function App() {
     const incomingTitleIds = Array.isArray(rawTitleIds)
       ? Array.from(new Set(rawTitleIds.map((id: any) => Number(id)).filter((id: number) => Number.isFinite(id) && id > 0)))
       : [];
-    const incomingAchievementIds = Array.isArray(rawAchievementIds)
+    const incomingAchievementIds = hasAchievementPayload
       ? Array.from(new Set(rawAchievementIds.map((id: any) => Number(id)).filter((id: number) => Number.isFinite(id) && id > 0)))
+      : [];
+    const incomingCardIds = hasCardPayload
+      ? Array.from(new Set(rawCardIds.map((id: any) => Number(id)).filter((id: number) => Number.isFinite(id) && id > 0)))
       : [];
     const incomingActiveTitleId = hasIncomingActiveTitle ? Math.floor(Number(rawActiveTitleId)) : undefined;
 
@@ -454,7 +514,9 @@ export default function App() {
       incomingNames.length === 0 &&
       incomingMountIds.length === 0 &&
       incomingTitleIds.length === 0 &&
-      incomingAchievementIds.length === 0 &&
+      !hasAchievementPayload &&
+      !hasCardPayload &&
+      !hasFieldOpsPayload &&
       incomingActiveTitleId === undefined &&
       !hasQuestPayload
     ) {
@@ -512,10 +574,19 @@ export default function App() {
       const nextTitleIds = sameChar
         ? Array.from(new Set([...prevTitleIds, ...incomingTitleIds])).sort((a, b) => a - b)
         : incomingTitleIds.sort((a, b) => a - b);
+      // Achievements & Triple Triad cards replace wholesale when explicitly included in the sync packet
       const prevAchievementIds = prev.unlockedAchievementIds || [];
-      const nextAchievementIds = sameChar
-        ? Array.from(new Set([...prevAchievementIds, ...incomingAchievementIds])).sort((a, b) => a - b)
-        : incomingAchievementIds.sort((a, b) => a - b);
+      const nextAchievementIds = hasAchievementPayload
+        ? [...incomingAchievementIds].sort((a, b) => a - b)
+        : sameChar
+        ? prevAchievementIds
+        : [];
+      const prevCardIds = prev.unlockedCardIds || [];
+      const nextCardIds = hasCardPayload
+        ? [...incomingCardIds].sort((a, b) => a - b)
+        : sameChar
+        ? prevCardIds
+        : [];
       const nextActiveTitleId =
         incomingActiveTitleId !== undefined
           ? incomingActiveTitleId
@@ -539,19 +610,51 @@ export default function App() {
         ? prev.questSyncedAt
         : undefined;
 
+      const prevFieldOps = sameChar ? prev.fieldOperations : undefined;
+      let nextFieldOps = prevFieldOps;
+      if (hasFieldOpsPayload) {
+        const mergedOps: Record<string, any> = prevFieldOps ? { ...prevFieldOps } : {};
+        for (const [k, v] of Object.entries(rawFieldOps)) {
+          if (v !== null && v !== undefined && typeof v === 'object' && !Array.isArray(v)) {
+            const prevSub =
+              mergedOps[k] && typeof mergedOps[k] === 'object' && !Array.isArray(mergedOps[k])
+                ? { ...mergedOps[k] }
+                : {};
+            for (const [subKey, subVal] of Object.entries(v as Record<string, any>)) {
+              if (Array.isArray(subVal)) {
+                if (subVal.length > 0 || !Array.isArray(prevSub[subKey])) {
+                  prevSub[subKey] = subVal;
+                }
+              } else if (subVal !== null && subVal !== undefined) {
+                prevSub[subKey] = subVal;
+              }
+            }
+            mergedOps[k] = prevSub;
+          } else if (v !== null && v !== undefined) {
+            mergedOps[k] = v;
+          }
+        }
+        nextFieldOps = Object.keys(mergedOps).length > 0 ? mergedOps : undefined;
+      }
+      const fieldOpsEqual =
+        JSON.stringify(prev.fieldOperations || null) === JSON.stringify(nextFieldOps || null);
+
       if (
         nextIds.length === prev.unlockedItemIds.length &&
         nextNames.length === prev.unlockedItemNames.length &&
         nextMountIds.length === prevMountIds.length &&
         nextTitleIds.length === prevTitleIds.length &&
         nextAchievementIds.length === prevAchievementIds.length &&
+        nextCardIds.length === prevCardIds.length &&
         nextActiveTitleId === prev.activeTitleId &&
         questsEqual &&
+        fieldOpsEqual &&
         (!hasQuestPayload || Boolean(prev.questSyncedAt)) &&
         nextIds.every((id, idx) => prev.unlockedItemIds[idx] === id) &&
         nextMountIds.every((id, idx) => prevMountIds[idx] === id) &&
         nextTitleIds.every((id, idx) => prevTitleIds[idx] === id) &&
-        nextAchievementIds.every((id, idx) => prevAchievementIds[idx] === id)
+        nextAchievementIds.every((id, idx) => prevAchievementIds[idx] === id) &&
+        nextCardIds.every((id, idx) => prevCardIds[idx] === id)
       ) {
         return prev;
       }
@@ -562,9 +665,11 @@ export default function App() {
         unlockedMountIds: nextMountIds,
         unlockedTitleIds: nextTitleIds,
         unlockedAchievementIds: nextAchievementIds,
+        unlockedCardIds: nextCardIds,
         activeTitleId: nextActiveTitleId,
         completedQuestIds: nextQuestIds,
         questSyncedAt: nextQuestSyncedAt,
+        fieldOperations: nextFieldOps,
         characterName: charName || prev.characterName,
         world: worldName || prev.world,
         updatedAt: Date.now(),
@@ -573,7 +678,7 @@ export default function App() {
       return nextState;
     });
   }, []);
-  const [selectedLocation, setSelectedLocation] = useState<StorageLocation>('inventory_1');
+  const [selectedLocation, setSelectedLocation] = useState<InventoryLocationFilter>('inventory_1');
   const [quickJumpRequest, setQuickJumpRequest] = useState<{ slotId: string; nonce: number } | null>(null);
 
   // Character State
@@ -979,6 +1084,7 @@ export default function App() {
   const [selectedInspectItem, setSelectedInspectItem] = useState<{
     item: FFXIVItem;
     slot: InventorySlot | null;
+    fromItemLookup?: boolean;
   } | null>(null);
 
   // Selected quest for Quest Details Modal (mounted at App root level)
@@ -1499,8 +1605,20 @@ export default function App() {
   characterRef.current = character;
   const lastAppliedPayloadFingerprintRef = useRef<string>('');
 
-  const applyFullInventorySnapshot = (payloadData: any, sourceLabel: string = 'Live In-Game Sync') => {
+  const applyFullInventorySnapshot = (
+    payloadData: any,
+    sourceLabel: string = 'Live In-Game Sync',
+    options?: { replaceAlwaysLoaded?: boolean }
+  ) => {
     if (!payloadData) return false;
+    const pktTypeUpper = String(payloadData.type || payloadData.Type || '').toUpperCase();
+    const replaceAlwaysLoaded =
+      options?.replaceAlwaysLoaded ??
+      (pktTypeUpper === 'FULL_SYNC' ||
+        pktTypeUpper === 'INVENTORY_SNAPSHOT' ||
+        pktTypeUpper === 'RECENT_SNAPSHOT' ||
+        !pktTypeUpper);
+
     const rawPluginVer = String(payloadData.pluginVersion || payloadData.PluginVersion || '').trim();
     if (rawPluginVer) {
       setConnectedPluginVersion((prev) => (prev === rawPluginVer ? prev : rawPluginVer));
@@ -1548,7 +1666,7 @@ export default function App() {
 
     const items = extractAllInventoryItems(payloadData);
       
-    if (!Array.isArray(items) || items.length === 0) return false;
+    if (!Array.isArray(items) || (items.length === 0 && !replaceAlwaysLoaded)) return false;
 
     const charName = payloadData.character || payloadData.Character || payloadData.player || payloadData.Player || payloadData.playerName || payloadData.PlayerName;
     const worldName = payloadData.world || payloadData.World || payloadData.server || payloadData.Server || payloadData.worldName || payloadData.WorldName;
@@ -1627,7 +1745,7 @@ export default function App() {
       return !isNaN(rawId) && rawId > 0 && rawId < 2000000 && !isNaN(qty) && qty > 0 && qty <= 9999;
     });
 
-    if (validItems.length === 0) return false;
+    if (validItems.length === 0 && !replaceAlwaysLoaded) return false;
 
     const retainerSlotMeta = new Map<StorageLocation, RetainerSlotStats>();
 
@@ -1819,16 +1937,48 @@ export default function App() {
             ? activeRetainerNames[loc]
             : undefined);
       const resolvedContainerLabel =
-        it.containerLabel ||
-        it.ContainerLabel ||
-        (loc === 'retainer_equipped' && resolvedRetainerName ? `${resolvedRetainerName} (Equipped)` : undefined);
+        String(it.containerLabel || it.ContainerLabel || '')
+          .replace(/\s*\(Equipped\)\s*$/i, '')
+          .trim() ||
+        (loc === 'retainer_equipped' && resolvedRetainerName ? resolvedRetainerName : undefined);
+      const rawMateriaSlotCount =
+        typeof it.materiaSlotCount === 'number'
+          ? it.materiaSlotCount
+          : typeof it.materiaSlots === 'number'
+          ? it.materiaSlots
+          : typeof itemObj.actualStats?.materiaSlots === 'number'
+          ? itemObj.actualStats.materiaSlots
+          : undefined;
+      const rawCanPentameld =
+        typeof it.canPentameld === 'boolean'
+          ? it.canPentameld
+          : typeof itemObj.actualStats?.canPentameld === 'boolean'
+          ? itemObj.actualStats.canPentameld
+          : undefined;
+      const rawMeldedMateria = Array.isArray(it.materia)
+        ? it.materia
+        : Array.isArray(it.meldedMateria)
+        ? it.meldedMateria
+        : undefined;
+      const enrichedItemObj =
+        typeof rawMateriaSlotCount === 'number' && typeof itemObj.actualStats?.materiaSlots !== 'number'
+          ? {
+              ...itemObj,
+              actualStats: {
+                ...(itemObj.actualStats || {}),
+                materiaSlots: rawMateriaSlotCount,
+                ...(typeof rawCanPentameld === 'boolean' ? { canPentameld: rawCanPentameld } : {}),
+              },
+            }
+          : itemObj;
+
       return {
         id:
           loc === 'retainer_equipped'
             ? `cloud-sync-${loc}-${resolvedRetainerId || resolvedRetainerName || 'ret'}-${itemId}-${isHQ ? 'hq' : 'nq'}-${normalizedSlot ?? idx}`
             : `cloud-sync-${loc}-${itemId}-${isHQ ? 'hq' : 'nq'}-${normalizedSlot ?? idx}`,
         itemId: itemId,
-        item: itemObj,
+        item: enrichedItemObj,
         quantity: qty,
         location: loc,
         slotIndex: normalizedSlot,
@@ -1837,6 +1987,9 @@ export default function App() {
         retainerName: resolvedRetainerName,
         containerLabel: resolvedContainerLabel,
         isHQ: isHQ,
+        ...(typeof rawMateriaSlotCount === 'number' ? { materiaSlots: rawMateriaSlotCount } : {}),
+        ...(typeof rawCanPentameld === 'boolean' ? { canPentameld: rawCanPentameld } : {}),
+        ...(rawMeldedMateria && rawMeldedMateria.length > 0 ? { meldedMateria: rawMeldedMateria } : {}),
         lastUpdated: new Date().toISOString(),
       };
     })
@@ -1939,6 +2092,8 @@ export default function App() {
         !slot.item.classJobCategory && existing.item.classJobCategory;
       const keepExistingDyeCount =
         typeof slot.item.dyeCount !== 'number' && typeof existing.item.dyeCount === 'number';
+      const keepExistingActualStats =
+        !slot.item.actualStats && Boolean(existing.item.actualStats);
       const keepExistingMarket =
         !slot.item.utility?.marketBoard?.isLiveUniversalis &&
         existing.item.utility?.marketBoard?.isLiveUniversalis &&
@@ -1950,6 +2105,12 @@ export default function App() {
         purposeNote: existing.purposeNote ?? slot.purposeNote,
         targetGoalQuantity: existing.targetGoalQuantity ?? slot.targetGoalQuantity,
         lastUpdated: existing.lastUpdated || slot.lastUpdated,
+        materiaSlots: typeof slot.materiaSlots === 'number' ? slot.materiaSlots : existing.materiaSlots,
+        canPentameld: typeof slot.canPentameld === 'boolean' ? slot.canPentameld : existing.canPentameld,
+        meldedMateria:
+          slot.meldedMateria && slot.meldedMateria.length > 0
+            ? slot.meldedMateria
+            : existing.meldedMateria,
         item: {
           ...slot.item,
           name: keepExistingName ? existing.item.name : slot.item.name,
@@ -1961,6 +2122,7 @@ export default function App() {
             ? existing.item.classJobCategory
             : slot.item.classJobCategory,
           dyeCount: keepExistingDyeCount ? existing.item.dyeCount : slot.item.dyeCount,
+          actualStats: keepExistingActualStats ? existing.item.actualStats : slot.item.actualStats,
           utility: keepExistingMarket
             ? {
                 ...slot.item.utility,
@@ -1993,7 +2155,20 @@ export default function App() {
       }
     }
 
+    // Always-loaded containers replace wholesale even when emptied (items.length === 0 for a bag),
+    // while on-demand containers (Chocobo Saddlebag, Retainers, Glamour Dresser, Armoire) keep their empty-snapshot guard.
+    const ALWAYS_LOADED_LOCATIONS = new Set<StorageLocation>([
+      'inventory_1',
+      'inventory_2',
+      'inventory_3',
+      'inventory_4',
+      'armory_chest',
+    ]);
+
     const untouchedSlots = prevSnapshotList.filter((slot) => {
+      if (replaceAlwaysLoaded && ALWAYS_LOADED_LOCATIONS.has(slot.location)) {
+        return false;
+      }
       if (slot.location === 'retainer_equipped') {
         if (syncedRetainerEquippedSet.size === 0) return true;
         const rIdKey = (slot.retainerId || '').trim().toLowerCase();
@@ -2094,7 +2269,7 @@ export default function App() {
       return slot;
     });
 
-    hasLoadedInitialInventoryRef.current = mergedInventory.length > 0;
+    hasLoadedInitialInventoryRef.current = mergedInventory.length > 0 || replaceAlwaysLoaded;
     if (payloadFingerprint) {
       lastAppliedPayloadFingerprintRef.current = payloadFingerprint;
     }
@@ -2134,6 +2309,21 @@ export default function App() {
             ? resolved.icon
             : (icon || (rawId ? getSmartIconFallback(resolved.name, rawId) : ''));
 
+          const explicitMateriaSlots =
+            typeof rawG.materiaSlotCount === 'number'
+              ? rawG.materiaSlotCount
+              : typeof rawG.materiaSlots === 'number'
+              ? rawG.materiaSlots
+              : typeof resolved.actualStats?.materiaSlots === 'number'
+              ? resolved.actualStats.materiaSlots
+              : undefined;
+          const explicitCanPentameld =
+            typeof rawG.canPentameld === 'boolean'
+              ? rawG.canPentameld
+              : typeof resolved.actualStats?.canPentameld === 'boolean'
+              ? resolved.actualStats.canPentameld
+              : undefined;
+
           resolvedEquippedGear[slotKey] = {
             id: `live-${slotKey}-${rawId}`,
             itemId: rawId,
@@ -2147,7 +2337,9 @@ export default function App() {
             isHQ: isHQ,
             gameTag: 'FFXIV',
             shortSummary: slotKey === 'soul_crystal' ? `Soul Crystal • Lv ${jobLvl || 100}` : undefined,
-            materiaSlots: rawG.materiaSlots || (Array.isArray(rawG.materia) ? rawG.materia.length : 2),
+            actualStats: resolved.actualStats,
+            materiaSlots: typeof explicitMateriaSlots === 'number' ? explicitMateriaSlots : undefined,
+            canPentameld: explicitCanPentameld,
             meldedMateria: Array.isArray(rawG.materia) ? rawG.materia : (rawG.meldedMateria || []),
             upgrades: [],
           };
@@ -2260,9 +2452,20 @@ export default function App() {
       });
     }
 
-    // Asynchronously resolve any gear that has placeholder names, missing icons, or unverified 710 item levels
+    // Asynchronously resolve any gear that has placeholder names, missing icons, unverified 710 item levels, or missing materia/stats metadata
     const unresolvedGearIds = Object.values(resolvedEquippedGear)
-      .filter((g: any) => g && g.slot !== 'soul_crystal' && (g.name?.startsWith('Item #') || !g.icon || g.icon.includes('020000/020001.png') || (g.itemLevel === 710 && !g.name?.toLowerCase().includes('archeo kingdom'))))
+      .filter((g: any) =>
+        g &&
+        g.slot !== 'soul_crystal' &&
+        (
+          g.name?.startsWith('Item #') ||
+          !g.icon ||
+          g.icon.includes('020000/020001.png') ||
+          (g.itemLevel === 710 && !g.name?.toLowerCase().includes('archeo kingdom')) ||
+          typeof g.materiaSlots !== 'number' ||
+          !g.actualStats
+        )
+      )
       .map((g: any) => g.itemId)
       .filter((id: any) => typeof id === 'number' && id > 0);
 
@@ -2284,6 +2487,16 @@ export default function App() {
                   slot as GearSlotKey,
                   prev.activeJob?.level || 100
                 );
+                const nextMateriaSlots =
+                  typeof currentG.materiaSlots === 'number'
+                    ? currentG.materiaSlots
+                    : typeof remote.actualStats?.materiaSlots === 'number'
+                    ? remote.actualStats.materiaSlots
+                    : undefined;
+                const nextCanPentameld =
+                  typeof currentG.canPentameld === 'boolean'
+                    ? currentG.canPentameld
+                    : remote.actualStats?.canPentameld;
                 changed = true;
                 updatedGear[slot as any] = {
                   ...currentG,
@@ -2292,6 +2505,9 @@ export default function App() {
                   itemLevel: nextIlvl,
                   equipLevel: remote.equipLevel || currentG.equipLevel,
                   rarity: remote.rarity || currentG.rarity,
+                  actualStats: remote.actualStats || currentG.actualStats,
+                  materiaSlots: nextMateriaSlots,
+                  canPentameld: nextCanPentameld,
                   shortSummary: slot === 'soul_crystal' ? `Soul Crystal • Lv ${prev.activeJob?.level || 100}` : undefined,
                 };
               }
@@ -2632,9 +2848,9 @@ export default function App() {
       }
 
       // Check if global snapshot timestamp is newer than what we applied or if no initial inventory was loaded yet
-      if (data.hasSnapshot && (data.snapshotTimestamp || data.snapshotItemCount > 0)) {
+      if (data.hasSnapshot && (data.snapshotTimestamp || data.snapshotItemCount > 0 || !hasLoadedInitialInventoryRef.current)) {
         const snapTime = Number(data.snapshotTimestamp || 1);
-        if (snapTime > lastAppliedSnapshotTimeRef.current || (!hasLoadedInitialInventoryRef.current && data.snapshotItemCount > 0)) {
+        if (snapTime > lastAppliedSnapshotTimeRef.current || !hasLoadedInitialInventoryRef.current) {
           await fetchLatestServerSnapshot(false);
         }
       } else if (data.needsFreshPush) {
@@ -2692,17 +2908,17 @@ export default function App() {
     } else if (packetType === 'ITEM_LOOTED' || packetType === 'ITEM_ADDED') {
       if (itemData) handleLiveLootAction(itemData);
       if (Array.isArray(itemsList) && itemsList.length > 0) {
-        applyFullInventorySnapshot(payloadData, 'Live Loot Ingest');
+        applyFullInventorySnapshot(payloadData, 'Live Loot Ingest', { replaceAlwaysLoaded: false });
       }
     } else if (packetType === 'ITEM_USED' || packetType === 'ITEM_REMOVED') {
       if (itemData) handleLiveConsumeAction(itemData);
       if (Array.isArray(itemsList) && itemsList.length > 0) {
-        applyFullInventorySnapshot(payloadData, 'Live Item Used Ingest');
+        applyFullInventorySnapshot(payloadData, 'Live Item Used Ingest', { replaceAlwaysLoaded: false });
       }
     } else if (packetType === 'ITEM_MOVED') {
       if (itemData) handleLiveMoveAction(itemData);
       if (Array.isArray(itemsList) && itemsList.length > 0) {
-        applyFullInventorySnapshot(payloadData, 'Live Item Move Ingest');
+        applyFullInventorySnapshot(payloadData, 'Live Item Move Ingest', { replaceAlwaysLoaded: false });
       }
     } else if (
       packetType === 'FULL_SYNC' ||
@@ -2726,7 +2942,8 @@ export default function App() {
       }
       applyFullInventorySnapshot(
         payloadData,
-        packetType === 'RECENT_SNAPSHOT' ? 'Cached Snapshot' : 'Live In-Game Sync'
+        packetType === 'RECENT_SNAPSHOT' ? 'Cached Snapshot' : 'Live In-Game Sync',
+        { replaceAlwaysLoaded: true }
       );
     } else {
       addRelayLog({
@@ -3525,7 +3742,9 @@ export default function App() {
           applyIncomingCurrencySnapshot(data);
           applyIncomingUnlockSnapshot(data);
         }
-        if (data && Array.isArray(data.items) && data.items.length > 0) {
+        const bridgePacketType = String(data?.type || data?.Type || 'FULL_SYNC').toUpperCase();
+        const isFullBridgeSync = bridgePacketType === 'FULL_SYNC' || bridgePacketType === 'INVENTORY_SNAPSHOT';
+        if (data && Array.isArray(data.items) && (data.items.length > 0 || isFullBridgeSync)) {
           const snapTime = Number(data.timestamp || Date.now());
           lastInGameActivityTimeRef.current = Date.now();
           updateConnectionTelemetry('in_game_active', true);
@@ -3549,7 +3768,9 @@ export default function App() {
           } else if (snapTime > lastAppliedSnapshotTimeRef.current || forcePushToServer || needsCharacterLevelSync) {
             if ((snapTime > lastAppliedSnapshotTimeRef.current || needsCharacterLevelSync) && !isUnchangedBridgePayload) {
               lastAppliedSnapshotTimeRef.current = Math.max(lastAppliedSnapshotTimeRef.current, snapTime);
-              applyFullInventorySnapshot(data, 'Dalamud Live Bridge (127.0.0.1:48921)');
+              applyFullInventorySnapshot(data, 'Dalamud Live Bridge (127.0.0.1:48921)', {
+                replaceAlwaysLoaded: isFullBridgeSync,
+              });
             }
             // Also forward to backend relay so server-side item metadata enrichment stays warm
             fetch('/api/relay/push', {
@@ -3900,7 +4121,7 @@ export default function App() {
                   <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3.5 pr-8 lg:pr-0">
                     <div className="flex items-start sm:items-center gap-3 min-w-0">
                       <div className="w-9 h-9 rounded-xl bg-cyan-500/15 border border-cyan-400/40 flex items-center justify-center shrink-0 text-cyan-300 shadow-[0_0_12px_rgba(34,211,238,0.2)]">
-                        <Sparkles className="w-4 h-4" />
+                        <Zap className="w-4 h-4" />
                       </div>
                       <div className="min-w-0">
                         <h2 className="text-sm font-bold text-white tracking-wide">
@@ -4139,6 +4360,7 @@ export default function App() {
         isOpen={isLiveRelayOpen}
         onClose={() => setIsLiveRelayOpen(false)}
         isDarkMode={isDarkMode}
+        activeSectionTab={activeTab}
         appVersion={appVersion}
         isPortable={isPortable}
         pluginVersion={connectedPluginVersion}
@@ -4168,6 +4390,7 @@ export default function App() {
           onJumpToTitle={(titleName) =>
             setExternalTitleJumpRequest({ query: titleName, nonce: Date.now() })
           }
+          activeSectionTab={activeTab}
           isDarkMode={isDarkMode}
         />
       )}
@@ -4181,6 +4404,7 @@ export default function App() {
           completedQuestSet={completedQuestSet}
           questByIdMap={questByIdMap}
           inventory={inventory}
+          activeSectionTab={activeTab}
           isDarkMode={isDarkMode}
           onClose={() => setSelectedQuestDetails(null)}
           onSelectQuest={(q) => setSelectedQuestDetails(q)}
@@ -4194,6 +4418,7 @@ export default function App() {
           key={`${inspectedFieldAction.kind}:${inspectedFieldAction.action.id}`}
           target={inspectedFieldAction}
           inventory={inventory}
+          activeSectionTab={activeTab}
           onClose={() => setInspectedFieldAction(null)}
           onSelectItem={(item, slot) => setSelectedInspectItem({ item, slot: slot || null })}
           isDarkMode={isDarkMode}
@@ -4213,6 +4438,8 @@ export default function App() {
           currentWorld={character.server}
           currentDataCenter={character.datacenter}
           marketScope={marketScope}
+          activeSectionTab={activeTab}
+          useItemAccentGlow={Boolean(selectedInspectItem.fromItemLookup)}
           isDarkMode={isDarkMode}
         />
       )}
@@ -4263,6 +4490,7 @@ export default function App() {
             return mergedChar;
           });
         }}
+        activeSectionTab={activeTab}
         isDarkMode={isDarkMode}
       />
 
@@ -4277,6 +4505,7 @@ export default function App() {
         lastCheckedAt={lastCheckedAt}
         cooldownUntil={cooldownUntil}
         onManualCheck={() => performUpdateCheck(appVersion, { force: true })}
+        activeSectionTab={activeTab}
       />
 
       {/* Global Item Lookup Modal */}
@@ -4284,7 +4513,10 @@ export default function App() {
         isOpen={isItemLookupOpen}
         onClose={() => setIsItemLookupOpen(false)}
         inventory={inventory}
-        onSelectItem={(item) => setSelectedInspectItem({ item, slot: null })}
+        onSelectItem={(item) =>
+          setSelectedInspectItem({ item, slot: null, fromItemLookup: true })
+        }
+        activeSectionTab={activeTab}
         isDarkMode={isDarkMode}
       />
 

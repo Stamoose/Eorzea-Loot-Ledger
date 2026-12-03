@@ -1,6 +1,11 @@
 import { CharacterGearSet, GearItem, GearSlotKey, GearUpgradeOption, LodestoneCharacter } from '../types/ffxiv';
 import { resolveItemSynchronous, getSmartIconFallback } from '../services/ffxivApiService';
 import { resolveJobProfile } from '../utils/jobHelper';
+import {
+  LEVELING_GEAR_CATALOG,
+  findLevelingGearEntryByName,
+  LevelingCatalogSlot,
+} from './levelingGearCatalog';
 
 export const PRESET_GEAR_SETS: CharacterGearSet[] = [
   {
@@ -2075,16 +2080,44 @@ export function inferGearItemLevel(
   if (lower.includes('credendum')) return 650;
   if (lower.includes('augmented cryptlurker')) return 530;
   if (lower.includes('cryptlurker')) return 520;
+  if (lower.includes('augmented scaevan')) return 400;
+  if (lower.includes('scaevan')) return 390;
   if (lower.includes('augmented shire')) return 270;
   if (lower.includes('shire ')) return 260;
+  if (lower.includes('augmented ironworks')) return 130;
+  if (lower.includes('ironworks')) return 120;
 
   if (rawIlvl && rawIlvl > 1 && rawIlvl !== 400 && rawIlvl !== 710) {
     return rawIlvl;
   }
+  if (rawIlvl === 400) {
+    return 400;
+  }
   if (rawIlvl === 710) {
     return 710;
   }
-  return jobLevel >= 100 ? 750 : 710;
+
+  // Exact XIVAPI-verified leveling gear catalog lookup when rawIlvl is missing
+  const catalogMatch = findLevelingGearEntryByName(itemName);
+  if (catalogMatch) return catalogMatch.itemLevel;
+
+  // Leveling set name fallbacks when rawIlvl is missing
+  if (lower.includes('yanxian')) return 282;
+  if (lower.includes("nomad's") || lower.includes('nomads ')) return 276;
+  if (lower.includes('tigerskin') || lower.includes('high steel') || lower.includes('doman iron') || lower.includes('kudzu') || lower.includes('star spinel')) return 273;
+  if (lower.includes('marid leather') || lower.includes('doman steel') || lower.includes('serge ') || lower.includes('azurite')) return 279;
+  if (lower.includes('gazelleskin') || lower.includes('molybdenum') || lower.includes('palladium') || lower.includes('twinsilk')) return 285;
+  if (lower.includes('xenobian') || lower.includes('valerian')) return 288;
+  if (lower.includes('shisui')) return 270;
+  if (lower.includes('ghost barque')) return 260;
+
+  if (jobLevel >= 100) return 750;
+  if (jobLevel >= 90) return 660;
+  if (jobLevel >= 80) return 530;
+  if (jobLevel >= 70) return 400;
+  if (jobLevel >= 60) return 260;
+  if (jobLevel >= 50) return 130;
+  return Math.max(1, jobLevel * 2);
 }
 
 export function inferGearSourceSummary(itemName: string, itemLevel: number, slotKey: GearSlotKey): string {
@@ -2100,9 +2133,26 @@ export function inferGearSourceSummary(itemName: string, itemLevel: number, slot
   if (lower.includes('historia')) return 'Tomestone Exchange — Solution Nine (ilvl 750)';
   if (lower.includes('cruiserweight')) return 'AAC Cruiserweight Savage Raid';
   if (lower.includes('light-heavy')) return 'AAC Light-heavyweight Savage Raid';
+  if (lower.includes('augmented credendum')) return 'Allagan Tomestones of Poetics — Radz-at-Han (ilvl 660)';
+  if (lower.includes('augmented cryptlurker')) return 'Allagan Tomestones of Poetics — Eulmore (ilvl 530)';
+  if (lower.includes('augmented scaevan')) return "Allagan Tomestones of Poetics — Rhalgr's Reach (ilvl 400)";
+  if (lower.includes('yanxian')) return 'Doma Castle Dungeon Drop (Lv. 67 · ilvl 282)';
+  if (lower.includes("nomad's")) return "Bardam's Mettle Dungeon Drop (Lv. 65 · ilvl 276)";
+  if (lower.includes('augmented shire')) return 'Allagan Tomestones of Poetics — Idyllshire (ilvl 270)';
+  if (lower.includes('shire ')) return 'Allagan Tomestones of Poetics — Idyllshire (ilvl 260)';
+  const catalogEntry = findLevelingGearEntryByName(itemName);
+  if (catalogEntry) {
+    const tierMeta = LEVELING_TIER_META[`${catalogEntry.equipLevel}_${catalogEntry.itemLevel}`];
+    if (tierMeta) {
+      return tierMeta.dutyName
+        ? `${tierMeta.dutyName} Drop (ilvl ${catalogEntry.itemLevel})`
+        : `${tierMeta.method} (Lv. ${catalogEntry.equipLevel} · ilvl ${catalogEntry.itemLevel})`;
+    }
+  }
   if (itemLevel >= 790) return 'Savage Raid / Augmented Endgame BiS';
   if (itemLevel === 780) return 'Tomestone Vendor — Solution Nine (X:8.6, Y:13.5)';
   if (itemLevel === 770) return 'Master Crafted (HQ) / Market Board';
+  if (itemLevel < 700) return `Leveling Gear / Poetics Vendor (ilvl ${itemLevel})`;
   return 'Solution Nine Endgame Vendor / Duty';
 }
 
@@ -2136,11 +2186,216 @@ const GRAND_CHAMPION_PIECES: Record<string, Partial<Record<GearSlotKey, string>>
   Casting: { head: 'Headgear', body: 'Coat', hands: 'Gloves', legs: 'Breeches', feet: 'Sabatons' },
 };
 
+interface LevelingTierMeta {
+  tierCategory: GearUpgradeOption['tierCategory'];
+  method: string;
+  location: string;
+  npcName?: string;
+  dutyName?: string;
+  currencyCost?: string;
+  marketCost?: string;
+  notes?: string;
+  isCrafted?: boolean;
+}
+
+const LEVELING_TIER_META: Record<string, LevelingTierMeta> = {
+  '50_130': {
+    tierCategory: 'Tomestone Exchange',
+    method: 'Poetics Gear Exchange',
+    npcName: 'Auriana',
+    location: "Mor Dhona - Revenant's Toll (X:22.7, Y:6.7)",
+    currencyCost: 'Allagan Tomestones of Poetics (280–600)',
+    notes: 'Best Lv. 50 Heavensward entry gear; carries smoothly to Lv. 55+.',
+  },
+  '55_136': {
+    tierCategory: 'Immediate Upgrade',
+    method: 'Leveling Dungeon Drop',
+    dutyName: 'The Aery (Lv. 55)',
+    location: 'Coerthas Western Highlands / Duty Finder',
+    notes: 'Lv. 55 dungeon upgrade over Augmented Ironworks.',
+  },
+  '59_148': {
+    tierCategory: 'Immediate Upgrade',
+    method: 'Leveling Dungeon Drop',
+    dutyName: 'The Great Gubal Library (Lv. 59)',
+    location: 'Dravanian Hinterlands / Duty Finder',
+    notes: 'Bridge gear right before Lv. 60 Shire Poetics.',
+  },
+  '60_270': {
+    tierCategory: 'Tomestone Exchange',
+    method: 'Poetics Gear Exchange',
+    npcName: 'Hismena',
+    location: 'Idyllshire (X:5.7, Y:5.2)',
+    currencyCost: 'Allagan Tomestones of Poetics (280–600)',
+    notes: 'Peak Lv. 60 Heavensward Poetics tier; holds through early Stormblood.',
+  },
+  '64_273': {
+    tierCategory: 'Master Crafted',
+    method: 'Crafted / Azim Steppe Vendor / Market Board',
+    location: 'Reunion — The Azim Steppe (X:33.0, Y:28.1) / Market Board',
+    marketCost: '~18,000–35,000 Gil',
+    notes: 'First Stormblood leveling tier that beats ilvl 270 Augmented Shire.',
+    isCrafted: true,
+  },
+  '65_276': {
+    tierCategory: 'Immediate Upgrade',
+    method: 'Leveling Dungeon Drop',
+    dutyName: "Bardam's Mettle (Lv. 65)",
+    location: 'The Azim Steppe / Duty Finder',
+    notes: "Drops from Bardam's Mettle bosses & coffers (guaranteed piece per clear).",
+  },
+  '66_279': {
+    tierCategory: 'Master Crafted',
+    method: 'Crafted / Yanxia Vendor / Market Board',
+    location: 'Namai — Yanxia (X:29.5, Y:18.2) / Market Board',
+    marketCost: '~24,000–45,000 Gil',
+    notes: 'HQ crafted Lv. 66 Stormblood gear provides strong stat gains.',
+    isCrafted: true,
+  },
+  '67_282': {
+    tierCategory: 'Immediate Upgrade',
+    method: 'Leveling Dungeon Drop',
+    dutyName: 'Doma Castle (Lv. 67)',
+    location: 'Yanxia / Duty Finder',
+    notes: 'Doma Castle drops ilvl 282 Yanxian armor & accessories (and Shin weapons).',
+  },
+  '68_285': {
+    tierCategory: 'Master Crafted',
+    method: 'Crafted / The Lochs Vendor / Market Board',
+    location: 'Porta Praetoria — The Lochs (X:10.3, Y:21.5) / Market Board',
+    marketCost: '~30,000–55,000 Gil',
+    notes: 'Lv. 68 crafted Molybdenum / Gazelleskin / Twinsilk / Palladium gear.',
+    isCrafted: true,
+  },
+  '69_288': {
+    tierCategory: 'Immediate Upgrade',
+    method: 'Leveling Dungeon Drop',
+    dutyName: 'Castrum Abania (Lv. 69)',
+    location: 'The Lochs / Duty Finder',
+    notes: 'Peak Stormblood leveling dungeon gear before Lv. 70 Scaevan Poetics.',
+  },
+  '70_400': {
+    tierCategory: 'Tomestone Exchange',
+    method: 'Poetics Gear Exchange',
+    npcName: 'Enna',
+    location: "Rhalgr's Reach (X:13.8, Y:11.6)",
+    currencyCost: 'Allagan Tomestones of Poetics (280–600)',
+    notes: 'Peak Lv. 70 Stormblood Poetics tier; carries cleanly through early Shadowbringers.',
+  },
+  '74_403': {
+    tierCategory: 'Master Crafted',
+    method: 'Crafted / Fanow Vendor / Market Board',
+    location: 'Fanow — The Rak’tika Greatwood / Market Board',
+    marketCost: '~35,000–60,000 Gil',
+    isCrafted: true,
+  },
+  '75_406': {
+    tierCategory: 'Immediate Upgrade',
+    method: 'Leveling Dungeon Drop',
+    dutyName: 'The Qitana Ravel (Lv. 75)',
+    location: "The Rak'tika Greatwood / Duty Finder",
+  },
+  '77_412': {
+    tierCategory: 'Immediate Upgrade',
+    method: 'Leveling Dungeon Drop',
+    dutyName: "Malikah's Well (Lv. 77)",
+    location: 'Amh Araeng / Duty Finder',
+  },
+  '79_418': {
+    tierCategory: 'Immediate Upgrade',
+    method: 'Leveling Dungeon Drop',
+    dutyName: 'Mt. Gulg (Lv. 79)',
+    location: 'Kholusia / Duty Finder',
+  },
+  '80_530': {
+    tierCategory: 'Tomestone Exchange',
+    method: 'Poetics Gear Exchange',
+    npcName: 'Aymark',
+    location: 'Eulmore (X:10.2, Y:11.8)',
+    currencyCost: 'Allagan Tomestones of Poetics (280–600)',
+    notes: 'Peak Lv. 80 Shadowbringers Poetics tier; carries cleanly to Lv. 85+.',
+  },
+  '84_533': {
+    tierCategory: 'Master Crafted',
+    method: 'Crafted / Thavnair Vendor / Market Board',
+    location: 'Yedlihmad — Thavnair / Market Board',
+    marketCost: '~40,000–70,000 Gil',
+    isCrafted: true,
+  },
+  '85_536': {
+    tierCategory: 'Immediate Upgrade',
+    method: 'Leveling Dungeon Drop',
+    dutyName: 'Vanaspati (Lv. 85)',
+    location: 'Thavnair / Duty Finder',
+  },
+  '87_542': {
+    tierCategory: 'Immediate Upgrade',
+    method: 'Leveling Dungeon Drop',
+    dutyName: 'Ktisis Hyperboreia (Lv. 87)',
+    location: 'Elpis / Duty Finder',
+  },
+  '88_545': {
+    tierCategory: 'Master Crafted',
+    method: 'Crafted / Labyrinthos Vendor / Market Board',
+    location: 'Sharlayan / Market Board',
+    marketCost: '~45,000–80,000 Gil',
+    isCrafted: true,
+  },
+  '90_660': {
+    tierCategory: 'Tomestone Exchange',
+    method: 'Poetics Gear Exchange',
+    npcName: 'Cihanti',
+    location: 'Radz-at-Han (X:10.8, Y:10.3)',
+    currencyCost: 'Allagan Tomestones of Poetics (280–600)',
+    notes: 'Peak Lv. 90 Endwalker Poetics tier; carries cleanly through early Dawntrail.',
+  },
+  '94_663': {
+    tierCategory: 'Master Crafted',
+    method: 'Crafted / Kozama’uka Vendor / Market Board',
+    location: 'Tuliyollal / Market Board',
+    marketCost: '~55,000–95,000 Gil',
+    isCrafted: true,
+  },
+  '95_666': {
+    tierCategory: 'Immediate Upgrade',
+    method: 'Leveling Dungeon Drop',
+    dutyName: 'The Skydeep Cenote (Lv. 95)',
+    location: "Yak T'el / Duty Finder",
+  },
+  '97_672': {
+    tierCategory: 'Immediate Upgrade',
+    method: 'Leveling Dungeon Drop',
+    dutyName: 'Vanguard (Lv. 97)',
+    location: 'Shaaloani / Duty Finder',
+  },
+  '98_675': {
+    tierCategory: 'Master Crafted',
+    method: 'Crafted / Heritage Found Vendor / Market Board',
+    location: 'Tuliyollal / Market Board',
+    marketCost: '~70,000–120,000 Gil',
+    isCrafted: true,
+  },
+};
+
+const LEVELING_JOB_BASE_CLASS: Record<string, string> = {
+  PLD: 'GLA',
+  WAR: 'MRD',
+  WHM: 'CNJ',
+  MNK: 'PGL',
+  DRG: 'LNC',
+  NIN: 'ROG',
+  BRD: 'ARC',
+  BLM: 'THM',
+  SMN: 'ACN',
+  SCH: 'ACN',
+};
+
 export function generateDynamicUpgradesForGear(
   slotKey: GearSlotKey,
   currentItemName: string,
   currentIlvl: number,
-  jobName: string
+  jobName: string,
+  jobLevel: number = 100
 ): GearUpgradeOption[] {
   if (slotKey === 'soul_crystal') return [];
 
@@ -2365,12 +2620,75 @@ export function generateDynamicUpgradesForGear(
 
   const upgrades: GearUpgradeOption[] = [];
 
+  // For sub-100 jobs, strictly emit only authentic XIVAPI-verified leveling / Poetics tiers up to jobLevel (never Lv. 100 gear)
+  if (jobLevel > 0 && jobLevel < 100) {
+    const jobProfile = resolveJobProfile({ jobName });
+    const jobAbbr = (jobProfile.abbr || '').toUpperCase();
+    const baseAbbr = LEVELING_JOB_BASE_CLASS[jobAbbr] || jobAbbr;
+    if (slotKey === 'off_hand' && jobAbbr !== 'PLD' && baseAbbr !== 'GLA') {
+      return upgrades;
+    }
+
+    const catalogSlot: LevelingCatalogSlot =
+      slotKey === 'right_ring' || slotKey === 'left_ring'
+        ? 'ring'
+        : (slotKey as LevelingCatalogSlot);
+
+    const isMajorArmor = slotKey === 'body' || slotKey === 'legs';
+    const statMult = isWeapon ? 1.4 : isMajorArmor ? 1.2 : isAccessory ? 0.65 : 0.85;
+    const subMult = isWeapon ? 0.8 : isMajorArmor ? 0.7 : isAccessory ? 0.45 : 0.55;
+    const normCurrent = (currentItemName || '')
+      .replace(/\s*\(hq\)\s*$/i, '')
+      .toLowerCase()
+      .trim();
+
+    const matchingCatalogEntries = LEVELING_GEAR_CATALOG.filter((entry) => {
+      if (entry.slot !== catalogSlot) return false;
+      if (entry.equipLevel > jobLevel) return false;
+      if (entry.itemLevel <= currentIlvl) return false;
+      if (!entry.jobTokens.has(jobAbbr) && !entry.jobTokens.has(baseAbbr)) return false;
+      if (entry.name.toLowerCase() === normCurrent) return false;
+      return true;
+    }).sort((a, b) => a.itemLevel - b.itemLevel);
+
+    for (const entry of matchingCatalogEntries) {
+      const tier = LEVELING_TIER_META[`${entry.equipLevel}_${entry.itemLevel}`];
+      if (!tier) continue;
+      const targetName = tier.isCrafted ? `${entry.name} (HQ)` : entry.name;
+      const ilvlDelta = Math.max(1, entry.itemLevel - currentIlvl);
+      upgrades.push({
+        targetItemName: targetName,
+        targetItemLevel: entry.itemLevel,
+        targetEquipLevel: entry.equipLevel,
+        targetRarity: tier.isCrafted ? 'common' : 'rare',
+        tierCategory: tier.tierCategory,
+        statGains: [
+          { statName: primaryStat, gain: Math.max(2, Math.round(ilvlDelta * statMult)) },
+          { statName: 'Vitality', gain: Math.max(2, Math.round(ilvlDelta * (statMult * 1.15))) },
+          { statName: 'Critical Hit', gain: Math.max(1, Math.round(ilvlDelta * subMult)) },
+        ],
+        whereToGet: {
+          method: tier.method,
+          location: tier.location,
+          npcName: tier.npcName,
+          dutyName: tier.dutyName,
+          currencyCost: tier.currencyCost,
+          marketCost: tier.marketCost,
+          notes: tier.notes,
+        },
+      });
+    }
+
+    return upgrades;
+  }
+
   if (isWeapon) {
     // Weapon Progression -> Max ilvl 795
     if (currentIlvl < 770) {
       upgrades.push({
         targetItemName: `${courtlyWeapon} (HQ)`,
         targetItemLevel: 770,
+        targetEquipLevel: 100,
         targetRarity: 'rare',
         tierCategory: 'Master Crafted',
         statGains: [
@@ -2391,6 +2709,7 @@ export function generateDynamicUpgradesForGear(
       upgrades.push({
         targetItemName: bygoneWeapon,
         targetItemLevel: 780,
+        targetEquipLevel: 100,
         targetRarity: 'rare',
         tierCategory: 'Tomestone Exchange',
         statGains: [
@@ -2415,6 +2734,7 @@ export function generateDynamicUpgradesForGear(
       upgrades.push({
         targetItemName: `Augmented ${baseWeaponName}`,
         targetItemLevel: 790,
+        targetEquipLevel: 100,
         targetRarity: 'rare',
         tierCategory: 'Immediate Upgrade',
         statGains: [
@@ -2437,6 +2757,7 @@ export function generateDynamicUpgradesForGear(
       upgrades.push({
         targetItemName: `${savageWeapon} (BiS)`,
         targetItemLevel: 795,
+        targetEquipLevel: 100,
         targetRarity: 'relic',
         tierCategory: 'Savage Raid BiS',
         statGains: [
@@ -2477,6 +2798,7 @@ export function generateDynamicUpgradesForGear(
     upgrades.push({
       targetItemName: `Courtly Lover's ${courtlyPiece} of ${effectiveRoleSuffix} (HQ)`,
       targetItemLevel: 770,
+      targetEquipLevel: 100,
       targetRarity: 'rare',
       tierCategory: 'Master Crafted',
       statGains: [
@@ -2497,6 +2819,7 @@ export function generateDynamicUpgradesForGear(
     upgrades.push({
       targetItemName: `Bygone Brass ${bygonePiece} of ${effectiveRoleSuffix}`,
       targetItemLevel: 780,
+      targetEquipLevel: 100,
       targetRarity: 'rare',
       tierCategory: 'Tomestone Exchange',
       statGains: [
@@ -2523,6 +2846,7 @@ export function generateDynamicUpgradesForGear(
     upgrades.push({
       targetItemName: `Augmented ${baseTomeName}`,
       targetItemLevel: 790,
+      targetEquipLevel: 100,
       targetRarity: 'rare',
       tierCategory: isCurrentBygone ? 'Immediate Upgrade' : 'Tomestone Exchange',
       statGains: [
@@ -2542,6 +2866,7 @@ export function generateDynamicUpgradesForGear(
     upgrades.push({
       targetItemName: `Grand Champion's ${savagePiece} of ${effectiveRoleSuffix} (BiS)`,
       targetItemLevel: 790,
+      targetEquipLevel: 100,
       targetRarity: 'rare',
       tierCategory: 'Savage Raid BiS',
       statGains: [
@@ -2627,7 +2952,36 @@ export function buildDynamicGearSetFromLodestone(character: LodestoneCharacter):
           : directItem.itemLevel;
         const finalIlvl = inferGearItemLevel(finalName, candidateIlvl, slotKey, character.activeJob?.level || 100);
 
-        const dynamicUpgrades = generateDynamicUpgradesForGear(slotKey, finalName, finalIlvl, effectiveJobForUpgrades);
+        const dynamicUpgrades = generateDynamicUpgradesForGear(
+          slotKey,
+          finalName,
+          finalIlvl,
+          effectiveJobForUpgrades,
+          character.activeJob?.level || 100
+        );
+
+        const resolvedMateriaSlots =
+          typeof directItem.materiaSlots === 'number'
+            ? directItem.materiaSlots
+            : typeof rawEntry?.materiaSlotCount === 'number'
+            ? rawEntry.materiaSlotCount
+            : typeof rawEntry?.materiaSlots === 'number'
+            ? rawEntry.materiaSlots
+            : typeof resolved?.actualStats?.materiaSlots === 'number'
+            ? resolved.actualStats.materiaSlots
+            : undefined;
+        const resolvedCanPentameld =
+          typeof directItem.canPentameld === 'boolean'
+            ? directItem.canPentameld
+            : typeof rawEntry?.canPentameld === 'boolean'
+            ? rawEntry.canPentameld
+            : resolved?.actualStats?.canPentameld;
+        const resolvedMeldedMateria =
+          Array.isArray(directItem.meldedMateria) && directItem.meldedMateria.length > 0
+            ? directItem.meldedMateria
+            : Array.isArray(rawEntry?.materia)
+            ? rawEntry.materia
+            : (directItem.meldedMateria || []);
 
         slots[slotKey] = {
           ...directItem,
@@ -2639,6 +2993,10 @@ export function buildDynamicGearSetFromLodestone(character: LodestoneCharacter):
           itemLevel: finalIlvl,
           equipLevel: slotKey === 'soul_crystal' ? 30 : ((resolved && resolved.equipLevel && resolved.equipLevel > 0) ? resolved.equipLevel : (directItem.equipLevel || character.activeJob?.level || 100)),
           rarity: (resolved && resolved.rarity as any) || directItem.rarity || 'rare',
+          actualStats: directItem.actualStats || resolved?.actualStats,
+          materiaSlots: resolvedMateriaSlots,
+          canPentameld: resolvedCanPentameld,
+          meldedMateria: resolvedMeldedMateria,
           sourceSummary: directItem.sourceSummary || inferGearSourceSummary(finalName, finalIlvl, slotKey),
           shortSummary: slotKey === 'soul_crystal' ? `Soul Crystal • Lv ${character.activeJob?.level || 100}` : undefined,
           upgrades: dynamicUpgrades,
@@ -2661,7 +3019,26 @@ export function buildDynamicGearSetFromLodestone(character: LodestoneCharacter):
           : (rawEntry.icon || (rawId ? getSmartIconFallback(name, rawId) : SLOT_DEFAULT_ICONS[slotKey]));
         const isHQ = Boolean(rawEntry.isHQ || rawEntry.IsHQ);
 
-        const dynamicUpgrades = generateDynamicUpgradesForGear(slotKey, name, itemLvl, effectiveJobForUpgrades);
+        const dynamicUpgrades = generateDynamicUpgradesForGear(
+          slotKey,
+          name,
+          itemLvl,
+          effectiveJobForUpgrades,
+          character.activeJob?.level || 100
+        );
+
+        const resolvedMateriaSlots =
+          typeof rawEntry.materiaSlotCount === 'number'
+            ? rawEntry.materiaSlotCount
+            : typeof rawEntry.materiaSlots === 'number'
+            ? rawEntry.materiaSlots
+            : typeof resolved?.actualStats?.materiaSlots === 'number'
+            ? resolved.actualStats.materiaSlots
+            : undefined;
+        const resolvedCanPentameld =
+          typeof rawEntry.canPentameld === 'boolean'
+            ? rawEntry.canPentameld
+            : resolved?.actualStats?.canPentameld;
 
         slots[slotKey] = {
           id: `live-${slotKey}-${rawId}`,
@@ -2675,6 +3052,10 @@ export function buildDynamicGearSetFromLodestone(character: LodestoneCharacter):
           icon,
           isHQ,
           gameTag: 'FFXIV',
+          actualStats: resolved?.actualStats,
+          materiaSlots: resolvedMateriaSlots,
+          canPentameld: resolvedCanPentameld,
+          meldedMateria: Array.isArray(rawEntry.materia) ? rawEntry.materia : (rawEntry.meldedMateria || []),
           sourceSummary: inferGearSourceSummary(name, itemLvl, slotKey),
           shortSummary: slotKey === 'soul_crystal' ? `Soul Crystal • Lv ${character.activeJob?.level || 100}` : undefined,
           upgrades: dynamicUpgrades,

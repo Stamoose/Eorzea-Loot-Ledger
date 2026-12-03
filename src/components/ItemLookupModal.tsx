@@ -8,12 +8,15 @@ import { shouldShowItemLevel } from '../utils/itemClassificationHelper';
 import { checkInventoryQuantity } from '../utils/wishlistManager';
 import { ThemedSelect } from './ThemedSelect';
 import { prewarmItemInspector } from '../utils/itemInspectorPrewarm';
+import type { AppTabId } from './SideNav';
+import { getTabModalGlowPreset } from '../utils/modalThemeGlow';
 
 interface ItemLookupModalProps {
   isOpen: boolean;
   onClose: () => void;
   inventory: InventorySlot[];
   onSelectItem: (item: FFXIVItem) => void;
+  activeSectionTab?: AppTabId;
   isDarkMode: boolean;
 }
 
@@ -45,6 +48,7 @@ export const ItemLookupModal: React.FC<ItemLookupModalProps> = ({
   onClose,
   inventory,
   onSelectItem,
+  activeSectionTab,
   isDarkMode,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
@@ -128,6 +132,8 @@ export const ItemLookupModal: React.FC<ItemLookupModalProps> = ({
 
   if (!isOpen || typeof document === 'undefined') return null;
 
+  const modalGlow = getTabModalGlowPreset(activeSectionTab);
+
   return createPortal(
     <div
       id="global-item-lookup-modal"
@@ -142,15 +148,24 @@ export const ItemLookupModal: React.FC<ItemLookupModalProps> = ({
       className="fixed inset-0 z-[60] flex items-center justify-center p-4 sm:p-6 bg-black/80 backdrop-blur-md animate-fade-in app-no-drag"
       style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
     >
-      <div
-        className={`relative w-full max-w-5xl max-h-[88vh] flex flex-col rounded-2xl border shadow-2xl overflow-hidden ${
-          isDarkMode
-            ? 'bg-[#07090E]/95 border-cyan-950/90 text-slate-100 shadow-[0_0_50px_rgba(6,182,212,0.2)]'
-            : 'bg-white border-slate-200 text-slate-900'
-        }`}
-      >
-        {/* Header */}
-        <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-cyan-950/70 bg-[#0B101B]/90">
+      <div className="relative w-full max-w-5xl pointer-events-none">
+        <div
+          aria-hidden="true"
+          className={`pointer-events-none absolute -inset-10 sm:-inset-12 rounded-[44px] blur-3xl opacity-85 ${modalGlow.radialBgClass}`}
+        />
+        <div
+          className={`pointer-events-auto relative z-10 w-full max-h-[88vh] flex flex-col rounded-2xl border overflow-hidden ${
+            isDarkMode
+              ? `bg-[#07090E]/95 text-slate-100 ${modalGlow.cardBorderClass} ${modalGlow.cardShadowClass}`
+              : `bg-white text-slate-900 ${modalGlow.lightBorderClass} ${modalGlow.lightShadowClass}`
+          }`}
+        >
+          {/* Header */}
+          <div
+            className={`flex items-center justify-between gap-3 px-5 py-4 border-b ${
+              isDarkMode ? `${modalGlow.headerBgClass} ${modalGlow.headerBorderClass}` : 'border-slate-200 bg-slate-50'
+            }`}
+          >
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-8 h-8 rounded-xl bg-cyan-500/15 border border-cyan-500/40 flex items-center justify-center shrink-0">
               <Search className="w-4 h-4 text-cyan-400" />
@@ -367,6 +382,7 @@ export const ItemLookupModal: React.FC<ItemLookupModalProps> = ({
               </p>
             </div>
           )}
+        </div>
         </div>
       </div>
     </div>,

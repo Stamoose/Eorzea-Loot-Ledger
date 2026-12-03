@@ -666,11 +666,13 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
                               className={`text-xs font-bold font-mono tabular-nums shrink-0 ${
                                 syncSummary.occultKnowledgeCapVerified
                                   ? 'text-lime-400'
+                                  : syncSummary.occultKnowledgeLevel !== null
+                                  ? 'text-cyan-300'
                                   : 'text-slate-300'
                               }`}
                             >
-                              {syncSummary.occultKnowledgeCapVerified
-                                ? `Lv. ${OCCULT_MAX_KNOWLEDGE_LEVEL} Verified`
+                              {syncSummary.occultKnowledgeLevel !== null
+                                ? `Lv. ${syncSummary.occultKnowledgeLevel} / ${OCCULT_MAX_KNOWLEDGE_LEVEL}${syncSummary.occultKnowledgeCapVerified ? ' Verified' : ''}`
                                 : `Cap Lv. ${OCCULT_MAX_KNOWLEDGE_LEVEL}`}
                             </span>
                           </div>
@@ -679,7 +681,13 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
                             <div
                               className="h-full bg-gradient-to-r from-lime-500 to-emerald-400 transition-all duration-200"
                               style={{
-                                width: syncSummary.occultKnowledgeCapVerified ? '100%' : '0%',
+                                width: `${
+                                  syncSummary.occultKnowledgeLevel !== null
+                                    ? Math.min(100, Math.round((syncSummary.occultKnowledgeLevel / OCCULT_MAX_KNOWLEDGE_LEVEL) * 100))
+                                    : syncSummary.occultKnowledgeCapVerified
+                                    ? 100
+                                    : 0
+                                }%`,
                               }}
                             />
                           </div>
@@ -845,11 +853,13 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
                                 className={`text-xs font-bold font-mono tabular-nums shrink-0 ${
                                   syncSummary.bozjaRank25Verified
                                     ? 'text-lime-400'
+                                    : syncSummary.bozjaResistanceRank !== null
+                                    ? 'text-cyan-300'
                                     : 'text-slate-300'
                                 }`}
                               >
-                                {syncSummary.bozjaRank25Verified
-                                  ? `Rank ${BOZJA_MAX_RESISTANCE_RANK} Verified`
+                                {syncSummary.bozjaResistanceRank !== null
+                                  ? `Rank ${syncSummary.bozjaResistanceRank} / ${BOZJA_MAX_RESISTANCE_RANK}${syncSummary.bozjaRank25Verified ? ' Verified' : ''}`
                                   : `Cap Rank ${BOZJA_MAX_RESISTANCE_RANK}`}
                               </span>
                             </div>
@@ -858,10 +868,49 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
                               <div
                                 className="h-full bg-gradient-to-r from-lime-500 to-emerald-400 transition-all duration-200"
                                 style={{
-                                  width: syncSummary.bozjaRank25Verified ? '100%' : '0%',
+                                  width: `${
+                                    syncSummary.bozjaResistanceRank !== null
+                                      ? Math.min(100, Math.round((syncSummary.bozjaResistanceRank / BOZJA_MAX_RESISTANCE_RANK) * 100))
+                                      : syncSummary.bozjaRank25Verified
+                                      ? 100
+                                      : 0
+                                  }%`,
                                 }}
                               />
                             </div>
+
+                            {(syncSummary.bozjaMettle !== null || syncSummary.bozjaLostFindsCacheCount !== null) && (
+                              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono tabular-nums text-slate-300 pt-0.5">
+                                {syncSummary.bozjaMettle !== null && (
+                                  <span>
+                                    Mettle: <strong className="text-lime-300">{syncSummary.bozjaMettle.toLocaleString()}</strong>
+                                  </span>
+                                )}
+                                {syncSummary.bozjaLostFindsCacheCount !== null && (
+                                  <span>
+                                    Lost Finds Holster: <strong className="text-cyan-300">{syncSummary.bozjaLostFindsCacheCount}</strong>
+                                  </span>
+                                )}
+                              </div>
+                            )}
+
+                            {syncSummary.bozjaLostFindsHolster.length > 0 && (
+                              <div className="flex flex-wrap gap-1.5 pt-1">
+                                {syncSummary.bozjaLostFindsHolster.slice(0, 8).map((item, idx) => (
+                                  <span
+                                    key={`${item.name}-${idx}`}
+                                    className="px-2 py-0.5 rounded bg-[#070A12] border border-cyan-500/30 text-[10.5px] font-mono text-cyan-200"
+                                  >
+                                    {item.name} ×{item.quantity}
+                                  </span>
+                                ))}
+                                {syncSummary.bozjaLostFindsHolster.length > 8 && (
+                                  <span className="px-2 py-0.5 rounded bg-[#070A12] border border-slate-800 text-[10.5px] font-mono text-slate-400">
+                                    +{syncSummary.bozjaLostFindsHolster.length - 8} more
+                                  </span>
+                                )}
+                              </div>
+                            )}
                           </div>
 
                           {/* Read-Only Resistance Honors / Rays */}
@@ -871,18 +920,22 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
                                 Resistance Honors / Rays (Zadnor)
                               </span>
                               <span className="font-mono tabular-nums text-slate-400">
-                                Max {BOZJA_MAX_HONOR_RANK * 3} Stacks
+                                {syncSummary.bozjaValorRank !== null &&
+                                syncSummary.bozjaFortitudeRank !== null &&
+                                syncSummary.bozjaSuccorRank !== null
+                                  ? `${syncSummary.bozjaValorRank + syncSummary.bozjaFortitudeRank + syncSummary.bozjaSuccorRank} / ${BOZJA_MAX_HONOR_RANK * 3} Stacks`
+                                  : `Max ${BOZJA_MAX_HONOR_RANK * 3} Stacks`}
                               </span>
                             </div>
 
                             <div className="grid grid-cols-3 gap-2">
                               {(
                                 [
-                                  ['valor', 'Valor', '+Damage'],
-                                  ['fortitude', 'Fortitude', '+Max HP'],
-                                  ['succor', 'Succor', '+Healing'],
+                                  ['valor', 'Valor', '+Damage', syncSummary.bozjaValorRank],
+                                  ['fortitude', 'Fortitude', '+Max HP', syncSummary.bozjaFortitudeRank],
+                                  ['succor', 'Succor', '+Healing', syncSummary.bozjaSuccorRank],
                                 ] as const
-                              ).map(([key, label, sub]) => (
+                              ).map(([key, label, sub, rankVal]) => (
                                 <div
                                   key={key}
                                   className="rounded-lg border border-slate-800 bg-[#070A12] p-2.5 space-y-1"
@@ -891,8 +944,12 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
                                     <span className="text-xs font-semibold text-white">
                                       {label}
                                     </span>
-                                    <span className="text-[11px] font-mono tabular-nums font-bold text-slate-400">
-                                      Max {BOZJA_MAX_HONOR_RANK}
+                                    <span
+                                      className={`text-[11px] font-mono tabular-nums font-bold ${
+                                        rankVal !== null && rankVal > 0 ? 'text-lime-300' : 'text-slate-400'
+                                      }`}
+                                    >
+                                      {rankVal !== null ? `${rankVal}/${BOZJA_MAX_HONOR_RANK}` : `Max ${BOZJA_MAX_HONOR_RANK}`}
                                     </span>
                                   </div>
                                   <div className="text-[10.5px] text-slate-400">{sub}</div>
@@ -1246,11 +1303,13 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
                                 className={`text-xs font-bold font-mono tabular-nums shrink-0 ${
                                   syncSummary.eurekaLevel60Verified
                                     ? 'text-lime-400'
+                                    : syncSummary.eurekaElementalLevel !== null
+                                    ? 'text-cyan-300'
                                     : 'text-slate-300'
                                 }`}
                               >
-                                {syncSummary.eurekaLevel60Verified
-                                  ? `Lv. ${EUREKA_MAX_ELEMENTAL_LEVEL} Verified`
+                                {syncSummary.eurekaElementalLevel !== null
+                                  ? `Lv. ${syncSummary.eurekaElementalLevel} / ${EUREKA_MAX_ELEMENTAL_LEVEL}${syncSummary.eurekaLevel60Verified ? ' Verified' : ''}`
                                   : `Cap Lv. ${EUREKA_MAX_ELEMENTAL_LEVEL}`}
                               </span>
                             </div>
@@ -1259,10 +1318,22 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
                               <div
                                 className="h-full bg-gradient-to-r from-lime-500 to-emerald-400 transition-all duration-200"
                                 style={{
-                                  width: syncSummary.eurekaLevel60Verified ? '100%' : '0%',
+                                  width: `${
+                                    syncSummary.eurekaElementalLevel !== null
+                                      ? Math.min(100, Math.round((syncSummary.eurekaElementalLevel / EUREKA_MAX_ELEMENTAL_LEVEL) * 100))
+                                      : syncSummary.eurekaLevel60Verified
+                                      ? 100
+                                      : 0
+                                  }%`,
                                 }}
                               />
                             </div>
+
+                            {syncSummary.eurekaElementalExp !== null && syncSummary.eurekaElementalExp > 0 && (
+                              <div className="text-[11px] font-mono tabular-nums text-slate-400">
+                                Elemental EXP: <strong className="text-cyan-300">{syncSummary.eurekaElementalExp.toLocaleString()}</strong>
+                              </div>
+                            )}
                           </div>
 
                           {/* Read-Only Magicite Board + Logos Manipulator */}
@@ -1306,7 +1377,9 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
                                   Logos Manipulator
                                 </span>
                                 <span className="font-mono tabular-nums text-slate-400">
-                                  56 Actions
+                                  {syncSummary.eurekaLogosUnlockedCount !== null
+                                    ? `${syncSummary.eurekaLogosUnlockedCount} / 56 Unlocked`
+                                    : '56 Actions'}
                                 </span>
                               </div>
                               <div
@@ -1319,7 +1392,11 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
                                 {syncSummary.eurekaLogosManipulatorVerified ? (
                                   <>
                                     <CheckCircle2 className="w-3.5 h-3.5 text-lime-400" />
-                                    <span>Hydatos / Gear Synced</span>
+                                    <span>
+                                      {syncSummary.eurekaLogosUnlockedCount !== null
+                                        ? `${syncSummary.eurekaLogosUnlockedCount} / 56 Logos Synced`
+                                        : 'Hydatos / Gear Synced'}
+                                    </span>
                                   </>
                                 ) : (
                                   <>

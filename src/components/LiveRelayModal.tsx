@@ -7,7 +7,6 @@ import {
   Clock,
   Settings,
   Paperclip,
-  Sparkles,
   AlertTriangle,
   FolderOpen,
   RefreshCw,
@@ -17,6 +16,8 @@ import {
 import { RelayConnectionStatus } from '../types/relay';
 import { CURRENT_APP_VERSION } from '../services/updateService';
 import { safeGetItem, safeSetItem } from '../services/storageService';
+import type { AppTabId } from './SideNav';
+import { getTabModalGlowPreset } from '../utils/modalThemeGlow';
 
 const DALAMUD_PLUGIN_DIR_KEY = 'ffxiv_dalamud_plugin_dir';
 const PLUGIN_ZIP_DOWNLOAD_URL =
@@ -26,6 +27,7 @@ export interface LiveRelayModalProps {
   isOpen: boolean;
   onClose: () => void;
   isDarkMode: boolean;
+  activeSectionTab?: AppTabId;
   appVersion?: string;
   isPortable?: boolean;
   pluginVersion?: string;
@@ -54,6 +56,7 @@ export const LiveRelayModal: React.FC<LiveRelayModalProps> = ({
   isOpen,
   onClose,
   isDarkMode,
+  activeSectionTab,
   appVersion = CURRENT_APP_VERSION,
   isPortable = false,
   pluginVersion = '',
@@ -178,6 +181,8 @@ export const LiveRelayModal: React.FC<LiveRelayModalProps> = ({
     } catch {}
   };
 
+  const modalGlow = getTabModalGlowPreset(activeSectionTab);
+
   const modalContent = (
     <div
       role="dialog"
@@ -185,20 +190,25 @@ export const LiveRelayModal: React.FC<LiveRelayModalProps> = ({
       className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-6 bg-black/85 backdrop-blur-md animate-fade-in app-no-drag"
       style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
     >
-      <div
-        className={`w-full max-w-xl rounded-2xl border shadow-2xl overflow-hidden flex flex-col max-h-[90vh] transition-all duration-200 app-no-drag ${
-          isDarkMode
-            ? 'bg-[#0B101B] border-cyan-950/80 text-slate-100 shadow-[0_0_60px_rgba(0,0,0,0.9)]'
-            : 'bg-white border-slate-200 text-slate-900'
-        }`}
-        style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
-      >
-        {/* Modal Header */}
+      <div className="relative w-full max-w-xl pointer-events-none">
         <div
-          className={`px-5 py-4 border-b flex items-center justify-between flex-shrink-0 ${
-            isDarkMode ? 'bg-[#07090E] border-cyan-950/80' : 'bg-slate-50 border-slate-200'
+          aria-hidden="true"
+          className={`pointer-events-none absolute -inset-10 sm:-inset-12 rounded-[44px] blur-3xl opacity-85 ${modalGlow.radialBgClass}`}
+        />
+        <div
+          className={`pointer-events-auto relative z-10 w-full rounded-2xl border overflow-hidden flex flex-col max-h-[90vh] transition-all duration-200 app-no-drag ${
+            isDarkMode
+              ? `bg-[#0B101B] text-slate-100 ${modalGlow.cardBorderClass} ${modalGlow.cardShadowClass}`
+              : `bg-white text-slate-900 ${modalGlow.lightBorderClass} ${modalGlow.lightShadowClass}`
           }`}
+          style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
         >
+          {/* Modal Header */}
+          <div
+            className={`px-5 py-4 border-b flex items-center justify-between flex-shrink-0 ${
+              isDarkMode ? `${modalGlow.headerBgClass} ${modalGlow.headerBorderClass}` : 'bg-slate-50 border-slate-200'
+            }`}
+          >
           <div className="flex items-center gap-3">
             <div
               className={`w-10 h-10 rounded-xl flex items-center justify-center font-bold flex-shrink-0 ${
@@ -416,24 +426,6 @@ export const LiveRelayModal: React.FC<LiveRelayModalProps> = ({
                       {linkedFolder ? 'Change Folder' : 'Link Dalamud Plugin Folder'}
                     </button>
 
-                    {linkedFolder && (
-                      <button
-                        id="relay-sync-plugin-folder-btn"
-                        type="button"
-                        onClick={handleSyncPluginNow}
-                        disabled={isSyncingPlugin || !bundledAvailable}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-200 font-semibold text-[11px] transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                        title={
-                          bundledAvailable
-                            ? 'Copy bundled EorzeaLootLedger.dll and .json now'
-                            : 'Bundled plugin files are only included in packaged Windows releases'
-                        }
-                      >
-                        <RefreshCw className={`w-3.5 h-3.5 ${isSyncingPlugin ? 'animate-spin' : ''}`} />
-                        Sync Plugin Now
-                      </button>
-                    )}
-
                     {!bundledAvailable && (
                       <a
                         href={PLUGIN_ZIP_DOWNLOAD_URL}
@@ -503,7 +495,7 @@ export const LiveRelayModal: React.FC<LiveRelayModalProps> = ({
                       Enable in Dalamud
                     </h4>
                     <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-950/80 text-emerald-300 border border-emerald-800/80 flex items-center gap-1">
-                      <Sparkles className="w-3 h-3 text-emerald-400" />
+                      <Settings className="w-3 h-3 text-emerald-400" />
                       /xlsettings &amp; /xlplugins
                     </span>
                   </div>
@@ -553,6 +545,7 @@ export const LiveRelayModal: React.FC<LiveRelayModalProps> = ({
           >
             Done
           </button>
+        </div>
         </div>
       </div>
     </div>

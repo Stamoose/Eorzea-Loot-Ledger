@@ -25,6 +25,8 @@ import { prewarmItemInspector } from '../utils/itemInspectorPrewarm';
 import { FFXIVItemIcon } from './FFXIVItemIcon';
 import { FieldActionIcon } from './FieldActionIcon';
 import { ItemHoverTooltip } from './ItemHoverTooltip';
+import type { AppTabId } from './SideNav';
+import { getTabModalGlowPreset } from '../utils/modalThemeGlow';
 
 export type InspectedFieldActionTarget =
   | { kind: 'lost'; action: LostActionDef }
@@ -34,6 +36,7 @@ export type InspectedFieldActionTarget =
 interface FieldActionDetailModalProps {
   target: InspectedFieldActionTarget | null;
   inventory: InventorySlot[];
+  activeSectionTab?: AppTabId;
   onClose: () => void;
   onSelectItem: (item: FFXIVItem, slot?: InventorySlot | null) => void;
   isDarkMode?: boolean;
@@ -42,6 +45,7 @@ interface FieldActionDetailModalProps {
 export const FieldActionDetailModal: React.FC<FieldActionDetailModalProps> = ({
   target,
   inventory,
+  activeSectionTab,
   onClose,
   onSelectItem,
   isDarkMode = true,
@@ -122,6 +126,8 @@ export const FieldActionDetailModal: React.FC<FieldActionDetailModalProps> = ({
 
   if (!target || typeof document === 'undefined') return null;
 
+  const modalGlow = getTabModalGlowPreset(activeSectionTab ?? 'field_ops');
+
   if (target.kind === 'phantom') {
     const job = target.action;
     return createPortal(
@@ -135,21 +141,26 @@ export const FieldActionDetailModal: React.FC<FieldActionDetailModalProps> = ({
         }}
         className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
       >
-        <div
-          className={`relative w-full max-w-xl max-h-[85vh] flex flex-col overflow-hidden rounded-2xl border shadow-2xl ${
-            isDarkMode
-              ? 'bg-[#0B101B] border-lime-500/35 text-slate-100 shadow-[0_24px_64px_rgba(0,0,0,0.85)]'
-              : 'bg-white border-slate-200 text-slate-900'
-          }`}
-        >
-          {/* Header */}
+        <div className="relative w-full max-w-xl pointer-events-none">
           <div
-            className={`px-5 py-4 border-b flex items-start justify-between gap-4 ${
+            aria-hidden="true"
+            className={`pointer-events-none absolute -inset-10 sm:-inset-12 rounded-[44px] blur-3xl opacity-85 ${modalGlow.radialBgClass}`}
+          />
+          <div
+            className={`pointer-events-auto relative z-10 w-full max-h-[85vh] flex flex-col overflow-hidden rounded-2xl border ${
               isDarkMode
-                ? 'bg-gradient-to-r from-lime-950/45 via-[#111520] to-[#0d1018] border-slate-800'
-                : 'bg-lime-50/70 border-slate-200'
+                ? `bg-[#0B101B] text-slate-100 ${modalGlow.cardBorderClass} ${modalGlow.cardShadowClass}`
+                : `bg-white text-slate-900 ${modalGlow.lightBorderClass} ${modalGlow.lightShadowClass}`
             }`}
           >
+            {/* Header */}
+            <div
+              className={`px-5 py-4 border-b flex items-start justify-between gap-4 ${
+                isDarkMode
+                  ? `${modalGlow.headerBgClass} ${modalGlow.headerBorderClass}`
+                  : 'bg-lime-50/70 border-slate-200'
+              }`}
+            >
             <div className="flex items-start gap-3.5 min-w-0">
               <div className="w-11 h-11 rounded-xl bg-lime-950/60 border border-lime-500/45 text-lime-400 flex items-center justify-center shrink-0">
                 <Compass className="w-5 h-5" />
@@ -237,6 +248,7 @@ export const FieldActionDetailModal: React.FC<FieldActionDetailModalProps> = ({
             </div>
           </div>
         </div>
+        </div>
       </div>,
       document.body
     );
@@ -255,21 +267,26 @@ export const FieldActionDetailModal: React.FC<FieldActionDetailModalProps> = ({
       }}
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
     >
-      <div
-        className={`relative w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden rounded-2xl border shadow-2xl ${
-          isDarkMode
-            ? 'bg-[#0B101B] border-lime-500/35 text-slate-100 shadow-[0_24px_64px_rgba(0,0,0,0.85)]'
-            : 'bg-white border-slate-200 text-slate-900'
-        }`}
-      >
-        {/* Header */}
+      <div className="relative w-full max-w-2xl pointer-events-none">
         <div
-          className={`px-5 py-4 border-b flex items-start justify-between gap-4 ${
+          aria-hidden="true"
+          className={`pointer-events-none absolute -inset-10 sm:-inset-12 rounded-[44px] blur-3xl opacity-85 ${modalGlow.radialBgClass}`}
+        />
+        <div
+          className={`pointer-events-auto relative z-10 w-full max-h-[85vh] flex flex-col overflow-hidden rounded-2xl border ${
             isDarkMode
-              ? 'bg-gradient-to-r from-lime-950/45 via-[#111520] to-[#0d1018] border-slate-800'
-              : 'bg-lime-50/70 border-slate-200'
+              ? `bg-[#0B101B] text-slate-100 ${modalGlow.cardBorderClass} ${modalGlow.cardShadowClass}`
+              : `bg-white text-slate-900 ${modalGlow.lightBorderClass} ${modalGlow.lightShadowClass}`
           }`}
         >
+          {/* Header */}
+          <div
+            className={`px-5 py-4 border-b flex items-start justify-between gap-4 ${
+              isDarkMode
+                ? `${modalGlow.headerBgClass} ${modalGlow.headerBorderClass}`
+                : 'bg-lime-50/70 border-slate-200'
+            }`}
+          >
           <div className="flex items-start gap-3.5 min-w-0">
             <FieldActionIcon
               actionId={target.action.id}
@@ -468,6 +485,7 @@ export const FieldActionDetailModal: React.FC<FieldActionDetailModalProps> = ({
               <strong className="text-slate-100">Where to Obtain:</strong> {target.action.dropSource}
             </div>
           </div>
+        </div>
         </div>
       </div>
 

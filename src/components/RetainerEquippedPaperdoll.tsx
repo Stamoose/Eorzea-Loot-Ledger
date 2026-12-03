@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { ChevronDown, ChevronRight, Shield, Sparkles } from 'lucide-react';
+import { ChevronDown, ChevronRight, Shield } from 'lucide-react';
 import { InventorySlot } from '../types/ffxiv';
 import { FFXIVItemIcon } from './FFXIVItemIcon';
 import { deriveAuthenticRarity } from './ItemHoverTooltip';
@@ -347,7 +347,32 @@ export const RetainerEquippedPaperdoll: React.FC<RetainerEquippedPaperdollProps>
                 }`}
               >
                 <div className="flex items-center gap-1.5 min-w-0 truncate">
-                  <Sparkles className="w-3.5 h-3.5 text-violet-400 shrink-0" />
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    aria-hidden="true"
+                    className="w-3.5 h-3.5 text-violet-400 shrink-0"
+                  >
+                    <path
+                      d="M12 2L18.5 12L12 22L5.5 12L12 2Z"
+                      fill="currentColor"
+                      fillOpacity="0.16"
+                      stroke="currentColor"
+                      strokeWidth="1.75"
+                      strokeLinejoin="round"
+                    />
+                    <path
+                      d="M12 2V22M5.5 12H18.5"
+                      stroke="currentColor"
+                      strokeWidth="1.2"
+                      strokeOpacity="0.45"
+                    />
+                    <path
+                      d="M12 8.25L14.5 12L12 15.75L9.5 12L12 8.25Z"
+                      fill="currentColor"
+                      fillOpacity="0.45"
+                    />
+                  </svg>
                   <span className="truncate">
                     Hover slot for utility tags · Click to inspect
                   </span>

@@ -22,7 +22,7 @@ import {
   Flag,
   Dices,
 } from 'lucide-react';
-import { FFXIVItem, InventorySlot, StorageLocation } from '../types/ffxiv';
+import { FFXIVItem, InventoryLocationFilter, InventorySlot, StorageLocation } from '../types/ffxiv';
 import { RelayConnectionStatus } from '../types/relay';
 import { getStorageContainersMeta, loadRetainerNames } from '../services/storageService';
 import { FFXIVItemIcon } from './FFXIVItemIcon';
@@ -45,8 +45,8 @@ interface SideNavProps {
   inventory: InventorySlot[];
   activeTab: AppTabId;
   setActiveTab: (tab: AppTabId) => void;
-  selectedLocation: StorageLocation;
-  onSelectLocation: (loc: StorageLocation) => void;
+  selectedLocation: InventoryLocationFilter;
+  onSelectLocation: (loc: InventoryLocationFilter) => void;
   onQuickJumpSlot?: (slot: InventorySlot) => void;
   onSelectItem?: (item: FFXIVItem, slot: InventorySlot) => void;
   onOpenLiveRelay?: () => void;
@@ -231,15 +231,6 @@ const SideNavComponent: React.FC<SideNavProps> = ({
     }
   });
 
-  const [isRetainersOpen, setIsRetainersOpen] = useState<boolean>(() => {
-    try {
-      const saved = localStorage.getItem('eorzea_nav_retainers_open');
-      return saved === null ? true : saved === 'true';
-    } catch {
-      return true;
-    }
-  });
-
   const toggleBagsOpen = (next?: boolean) => {
     setIsBagsOpen((prev) => {
       const val = typeof next === 'boolean' ? next : !prev;
@@ -250,22 +241,13 @@ const SideNavComponent: React.FC<SideNavProps> = ({
     });
   };
 
-  const toggleRetainersOpen = (next?: boolean) => {
-    setIsRetainersOpen((prev) => {
-      const val = typeof next === 'boolean' ? next : !prev;
-      try {
-        localStorage.setItem('eorzea_nav_retainers_open', String(val));
-      } catch {}
-      return val;
-    });
-  };
-
-  // Auto-expand the matching dropdown if a bag or retainer is activated externally
+  // Auto-expand the storage tree if a bag or retainer is activated externally (e.g., Quick Jump)
   useEffect(() => {
     if (activeTab !== 'inventory') return;
-    if (selectedLocation.startsWith('retainer_')) {
-      setIsRetainersOpen(true);
-    } else if (
+    if (
+      selectedLocation.startsWith('retainer_') ||
+      selectedLocation === 'all_retainers' ||
+      selectedLocation === 'all_character_bags' ||
       selectedLocation.startsWith('inventory_') ||
       selectedLocation === 'saddlebag' ||
       selectedLocation === 'armory_chest'
@@ -274,8 +256,13 @@ const SideNavComponent: React.FC<SideNavProps> = ({
     }
   }, [activeTab, selectedLocation]);
 
-  const isRetainerLocationActive = activeTab === 'inventory' && selectedLocation.startsWith('retainer_');
-  const isPersonalBagLocationActive = activeTab === 'inventory' && !selectedLocation.startsWith('retainer_');
+  const isRetainerLocationActive =
+    activeTab === 'inventory' &&
+    (selectedLocation === 'all_retainers' || selectedLocation.startsWith('retainer_'));
+  const isPersonalBagLocationActive =
+    activeTab === 'inventory' &&
+    selectedLocation !== 'all_retainers' &&
+    !selectedLocation.startsWith('retainer_');
 
   const personalBagsTotalCount = bagItems.reduce((sum, b) => sum + b.count, 0) + armoryItem.count;
   const personalBagsMaxTotal = BAG_MAX_SLOTS * 4 + SADDLEBAG_MAX_SLOTS + ARMOURY_MAX_SLOTS; // 910
@@ -410,24 +397,12 @@ const SideNavComponent: React.FC<SideNavProps> = ({
     if (activeTab !== 'inventory') {
       setActiveTab('inventory');
       toggleBagsOpen(true);
-      if (selectedLocation.startsWith('retainer_')) {
-        onSelectLocation('inventory_1');
-      }
-      return;
-    }
-    if (isRetainerLocationActive) {
-      onSelectLocation('inventory_1');
-      toggleBagsOpen(true);
       return;
     }
     toggleBagsOpen();
   };
 
-  const handleRetainerParentClick = () => {
-    toggleRetainersOpen();
-  };
-
-  const selectContainer = (loc: StorageLocation) => {
+  const selectContainer = (loc: InventoryLocationFilter) => {
     onSelectLocation(loc);
     if (activeTab !== 'inventory') {
       setActiveTab('inventory');
@@ -443,7 +418,7 @@ const SideNavComponent: React.FC<SideNavProps> = ({
     }
     let targetLoc: StorageLocation = slot.location;
     if (slot.location === 'retainer_equipped') {
-      toggleRetainersOpen(true);
+      toggleBagsOpen(true);
       const rawRetName = slot.retainerName?.trim().toLowerCase();
       if (slot.retainerId && /^retainer_([1-9]|10)$/.test(slot.retainerId)) {
         targetLoc = slot.retainerId as StorageLocation;
@@ -453,9 +428,8 @@ const SideNavComponent: React.FC<SideNavProps> = ({
       } else {
         targetLoc = retainerItems[0]?.id || 'retainer_1';
       }
-    } else if (slot.location.startsWith('retainer_')) {
-      toggleRetainersOpen(true);
     } else if (
+      slot.location.startsWith('retainer_') ||
       slot.location.startsWith('inventory_') ||
       slot.location === 'saddlebag' ||
       slot.location === 'armory_chest'
@@ -640,8 +614,8 @@ const SideNavComponent: React.FC<SideNavProps> = ({
         </div>
 
         <nav className="flex-1 px-2.5 space-y-1.5 overflow-y-auto no-scrollbar pb-2" aria-label="Tabs">
-          {/* 1. Collapsible Inventory & Bags Group (Bags 1-4, Chocobo Saddlebag, Armoury Chest) */}
-          <div className="space-y-1">
+          {/* 1. Collapsible Inventory & Bags Group (controls both Character Bags and Retainers trees) */}
+          <div className="space-y-1.5">
             <div
               role="button"
               tabIndex={0}
@@ -690,177 +664,195 @@ const SideNavComponent: React.FC<SideNavProps> = ({
             </div>
 
             {isBagsOpen && (
-              <div className="ml-3.5 pl-2.5 border-l border-sky-500/25 space-y-0.5 py-0.5">
-                {bagItems.map((bag) => {
-                  const isSelected = activeTab === 'inventory' && selectedLocation === bag.id;
-                  const isSaddlebag = bag.id === 'saddlebag';
-                  const maxSlots = isSaddlebag ? SADDLEBAG_MAX_SLOTS : BAG_MAX_SLOTS;
-                  return (
-                    <button
-                      key={bag.id}
-                      id={`nav-loc-${bag.id}`}
-                      type="button"
-                      onClick={() => selectContainer(bag.id)}
-                      className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-[11.5px] font-medium transition-all cursor-pointer ${
-                        isSelected
-                          ? 'bg-sky-500/18 text-sky-200 border border-sky-400/50 shadow-[0_0_10px_rgba(56,189,248,0.2)] font-semibold'
-                          : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800/45 border border-transparent'
-                      }`}
-                    >
-                      <span className="flex items-center gap-2 min-w-0">
-                        {isSaddlebag ? (
-                          <Feather
-                            className={`w-3.5 h-3.5 shrink-0 ${
-                              isSelected ? 'text-sky-300' : 'text-sky-400/75'
-                            }`}
-                          />
-                        ) : (
-                          <span
-                            className={`w-4 h-4 rounded text-[10px] font-mono font-bold flex items-center justify-center shrink-0 border ${
-                              isSelected
-                                ? 'bg-sky-500/30 border-sky-400/70 text-sky-200'
-                                : 'bg-[#0B101B] border-slate-700/80 text-slate-400'
-                            }`}
-                          >
-                            {bag.shortNumber}
-                          </span>
-                        )}
-                        <span className="truncate">{bag.label}</span>
-                      </span>
-                      <span
-                        className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono tabular-nums whitespace-nowrap shrink-0 ${getCapacityPillClasses(
-                          bag.count,
-                          maxSlots,
-                          isSelected,
-                          'sky'
-                        )}`}
-                      >
-                        {bag.count} / {maxSlots}
-                      </span>
-                    </button>
-                  );
-                })}
-
-                <div className="pt-1 mt-1 border-t border-slate-800/60">
+              <>
+                <div className="ml-3.5 pl-2.5 border-l border-sky-500/25 space-y-0.5 py-0.5">
                   {(() => {
-                    const isArmourySelected = activeTab === 'inventory' && selectedLocation === armoryItem.id;
+                    const isAllBagsSelected =
+                      activeTab === 'inventory' && selectedLocation === 'all_character_bags';
                     return (
                       <button
-                        id="nav-loc-armory_chest"
+                        id="nav-loc-all_character_bags"
                         type="button"
-                        onClick={() => selectContainer(armoryItem.id)}
+                        onClick={() => selectContainer('all_character_bags')}
                         className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-[11.5px] font-medium transition-all cursor-pointer ${
-                          isArmourySelected
+                          isAllBagsSelected
                             ? 'bg-sky-500/18 text-sky-200 border border-sky-400/50 shadow-[0_0_10px_rgba(56,189,248,0.2)] font-semibold'
                             : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800/45 border border-transparent'
                         }`}
                       >
                         <span className="flex items-center gap-2 min-w-0">
-                          <Archive
+                          <Layers
                             className={`w-3.5 h-3.5 shrink-0 ${
-                              isArmourySelected ? 'text-sky-300' : 'text-sky-400/75'
+                              isAllBagsSelected ? 'text-sky-300' : 'text-sky-400/75'
                             }`}
                           />
-                          <span className="truncate">{armoryItem.label}</span>
-                        </span>
-                        <span
-                          className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono tabular-nums whitespace-nowrap shrink-0 ${getCapacityPillClasses(
-                            armoryItem.count,
-                            ARMOURY_MAX_SLOTS,
-                            isArmourySelected,
-                            'sky'
-                          )}`}
-                        >
-                          {armoryItem.count} / {ARMOURY_MAX_SLOTS}
+                          <span className="truncate">All Character Bags</span>
                         </span>
                       </button>
                     );
                   })()}
-                </div>
-              </div>
-            )}
-          </div>
 
-          {/* 2. Collapsible Retainers Group */}
-          <div className="space-y-1">
-            <button
-              id="nav-tab-retainers"
-              type="button"
-              onClick={handleRetainerParentClick}
-              aria-expanded={isRetainersOpen}
-              className={`w-full flex items-center justify-between gap-1.5 px-2.5 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-                isRetainerLocationActive
-                  ? 'bg-teal-500/20 text-teal-200 border border-teal-400/60 shadow-[0_0_14px_rgba(45,212,191,0.26)]'
-                  : 'text-slate-400 hover:text-teal-300 hover:bg-slate-800/45 border border-transparent'
-              }`}
-            >
-              <span className="flex items-center gap-2 min-w-0">
-                <Users className="w-4 h-4 shrink-0 text-teal-400" />
-                <span className="truncate">Retainers</span>
-              </span>
-              <span className="flex items-center gap-1 shrink-0">
-                <span
-                  className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono tabular-nums whitespace-nowrap ${getCapacityPillClasses(
-                    retainerItems.length > 0 ? retainersTotalCount : 0,
-                    retainersMaxTotal,
-                    isRetainerLocationActive,
-                    'teal'
-                  )}`}
-                >
-                  {retainerItems.length > 0 ? retainersTotalCount : 0} / {retainersMaxTotal}
-                </span>
-                {isRetainersOpen ? (
-                  <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
-                ) : (
-                  <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
-                )}
-              </span>
-            </button>
-
-            {isRetainersOpen && (
-              <div className="ml-3.5 pl-2.5 border-l border-teal-500/25 space-y-0.5 py-0.5">
-                {retainerItems.length > 0 ? (
-                  retainerItems.map((ret) => {
-                    const isSelected = activeTab === 'inventory' && selectedLocation === ret.id;
+                  {bagItems.map((bag) => {
+                    const isSelected = activeTab === 'inventory' && selectedLocation === bag.id;
+                    const isSaddlebag = bag.id === 'saddlebag';
+                    const maxSlots = isSaddlebag ? SADDLEBAG_MAX_SLOTS : BAG_MAX_SLOTS;
                     return (
                       <button
-                        key={ret.id}
-                        id={`nav-loc-${ret.id}`}
+                        key={bag.id}
+                        id={`nav-loc-${bag.id}`}
                         type="button"
-                        onClick={() => selectContainer(ret.id)}
+                        onClick={() => selectContainer(bag.id)}
                         className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-[11.5px] font-medium transition-all cursor-pointer ${
                           isSelected
-                            ? 'bg-teal-500/20 text-teal-200 border border-teal-400/50 shadow-[0_0_10px_rgba(45,212,191,0.2)] font-semibold'
+                            ? 'bg-sky-500/18 text-sky-200 border border-sky-400/50 shadow-[0_0_10px_rgba(56,189,248,0.2)] font-semibold'
                             : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800/45 border border-transparent'
                         }`}
                       >
                         <span className="flex items-center gap-2 min-w-0">
-                          <User
-                            className={`w-3.5 h-3.5 shrink-0 ${
-                              isSelected ? 'text-teal-300' : 'text-teal-400/75'
-                            }`}
-                          />
-                          <span className="truncate">{ret.label}</span>
+                          {isSaddlebag ? (
+                            <Feather
+                              className={`w-3.5 h-3.5 shrink-0 ${
+                                isSelected ? 'text-sky-300' : 'text-sky-400/75'
+                              }`}
+                            />
+                          ) : (
+                            <span
+                              className={`w-4 h-4 rounded text-[10px] font-mono font-bold flex items-center justify-center shrink-0 border ${
+                                isSelected
+                                  ? 'bg-sky-500/30 border-sky-400/70 text-sky-200'
+                                  : 'bg-[#0B101B] border-slate-700/80 text-slate-400'
+                              }`}
+                            >
+                              {bag.shortNumber}
+                            </span>
+                          )}
+                          <span className="truncate">{bag.label}</span>
                         </span>
                         <span
                           className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono tabular-nums whitespace-nowrap shrink-0 ${getCapacityPillClasses(
-                            ret.count,
-                            RETAINER_MAX_SLOTS,
+                            bag.count,
+                            maxSlots,
                             isSelected,
-                            'teal'
+                            'sky'
                           )}`}
                         >
-                          {ret.count} / {RETAINER_MAX_SLOTS}
+                          {bag.count} / {maxSlots}
                         </span>
                       </button>
                     );
-                  })
-                ) : (
-                  <div className="px-2.5 py-1.5 text-[11px] text-slate-500 italic">
-                    No retainers synced yet
+                  })}
+
+                  <div className="pt-1 mt-1 border-t border-slate-800/60">
+                    {(() => {
+                      const isArmourySelected = activeTab === 'inventory' && selectedLocation === armoryItem.id;
+                      return (
+                        <button
+                          id="nav-loc-armory_chest"
+                          type="button"
+                          onClick={() => selectContainer(armoryItem.id)}
+                          className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-[11.5px] font-medium transition-all cursor-pointer ${
+                            isArmourySelected
+                              ? 'bg-sky-500/18 text-sky-200 border border-sky-400/50 shadow-[0_0_10px_rgba(56,189,248,0.2)] font-semibold'
+                              : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800/45 border border-transparent'
+                          }`}
+                        >
+                          <span className="flex items-center gap-2 min-w-0">
+                            <Archive
+                              className={`w-3.5 h-3.5 shrink-0 ${
+                                isArmourySelected ? 'text-sky-300' : 'text-sky-400/75'
+                              }`}
+                            />
+                            <span className="truncate">{armoryItem.label}</span>
+                          </span>
+                          <span
+                            className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono tabular-nums whitespace-nowrap shrink-0 ${getCapacityPillClasses(
+                              armoryItem.count,
+                              ARMOURY_MAX_SLOTS,
+                              isArmourySelected,
+                              'sky'
+                            )}`}
+                          >
+                            {armoryItem.count} / {ARMOURY_MAX_SLOTS}
+                          </span>
+                        </button>
+                      );
+                    })()}
                   </div>
-                )}
-              </div>
+                </div>
+
+                {/* 2. Retainers Block (controlled by Inventory & Bags toggle, flush alignment, no separate chevron) */}
+                <div className="space-y-1">
+                  <button
+                    id="nav-tab-retainers"
+                    type="button"
+                    onClick={() => selectContainer('all_retainers')}
+                    className={`w-full flex items-center justify-between gap-1.5 px-2.5 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                      isRetainerLocationActive
+                        ? 'bg-teal-500/20 text-teal-200 border border-teal-400/60 shadow-[0_0_14px_rgba(45,212,191,0.26)]'
+                        : 'text-slate-400 hover:text-teal-300 hover:bg-slate-800/45 border border-transparent'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2 min-w-0">
+                      <Users className="w-4 h-4 shrink-0 text-teal-400" />
+                      <span className="truncate">Retainers</span>
+                    </span>
+                    <span
+                      className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono tabular-nums whitespace-nowrap shrink-0 ${getCapacityPillClasses(
+                        retainerItems.length > 0 ? retainersTotalCount : 0,
+                        retainersMaxTotal,
+                        isRetainerLocationActive,
+                        'teal'
+                      )}`}
+                    >
+                      {retainerItems.length > 0 ? retainersTotalCount : 0} / {retainersMaxTotal}
+                    </span>
+                  </button>
+
+                  <div className="ml-3.5 pl-2.5 border-l border-teal-500/25 space-y-0.5 py-0.5">
+                    {retainerItems.length > 0 ? (
+                      retainerItems.map((ret) => {
+                        const isSelected = activeTab === 'inventory' && selectedLocation === ret.id;
+                        return (
+                          <button
+                            key={ret.id}
+                            id={`nav-loc-${ret.id}`}
+                            type="button"
+                            onClick={() => selectContainer(ret.id)}
+                            className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-[11.5px] font-medium transition-all cursor-pointer ${
+                              isSelected
+                                ? 'bg-teal-500/20 text-teal-200 border border-teal-400/50 shadow-[0_0_10px_rgba(45,212,191,0.2)] font-semibold'
+                                : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800/45 border border-transparent'
+                            }`}
+                          >
+                            <span className="flex items-center gap-2 min-w-0">
+                              <User
+                                className={`w-3.5 h-3.5 shrink-0 ${
+                                  isSelected ? 'text-teal-300' : 'text-teal-400/75'
+                                }`}
+                              />
+                              <span className="truncate">{ret.label}</span>
+                            </span>
+                            <span
+                              className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono tabular-nums whitespace-nowrap shrink-0 ${getCapacityPillClasses(
+                                ret.count,
+                                RETAINER_MAX_SLOTS,
+                                isSelected,
+                                'teal'
+                              )}`}
+                            >
+                              {ret.count} / {RETAINER_MAX_SLOTS}
+                            </span>
+                          </button>
+                        );
+                      })
+                    ) : (
+                      <div className="px-2.5 py-1.5 text-[11px] text-slate-500 italic">
+                        No retainers synced yet
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </>
             )}
           </div>
 

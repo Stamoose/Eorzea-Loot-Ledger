@@ -3,7 +3,8 @@ import {
   Compass,
   Search,
   CheckCircle2,
-  Sparkles,
+  Gem,
+  PawPrint,
   Shield,
   Music,
   Layers,
@@ -136,7 +137,7 @@ function getCategoryIcon(category: CompendiumCollectibleCategory) {
     case 'Mounts':
       return Footprints;
     case 'Minions':
-      return Sparkles;
+      return PawPrint;
     case 'Orchestrion Rolls':
       return Music;
     case 'Triple Triad Cards':
@@ -2331,7 +2332,7 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
                                         <div className="space-y-3">
                                           <div className="flex items-center justify-between">
                                             <div className="flex items-center gap-2">
-                                              <Sparkles className="w-4 h-4 text-amber-300" />
+                                              <Gem className="w-4 h-4 text-amber-300" />
                                               <h3 className="text-sm font-bold text-slate-100 uppercase tracking-wider">
                                                 Collectibles &amp; Rare Drops
                                               </h3>
@@ -2755,7 +2756,7 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
               <div className="flex items-center gap-2.5">
                 {(() => {
                   const ActiveCatIcon =
-                    selectedCategory === 'All' ? Sparkles : getCategoryIcon(selectedCategory);
+                    selectedCategory === 'All' ? Gem : getCategoryIcon(selectedCategory);
                   return (
                     <div className="p-2 rounded-xl bg-amber-500/12 border border-amber-500/30 text-amber-300 shrink-0">
                       <ActiveCatIcon className="w-4 h-4" />

@@ -1,12 +1,10 @@
 import React from 'react';
 import {
-  Sparkles,
   Award,
   Hammer,
   Home,
   Shield,
   Coins,
-  Compass,
   Gem,
   Flame,
   Utensils,
@@ -15,6 +13,10 @@ import {
   ScrollText,
   Palette,
   Layers,
+  Shirt,
+  Swords,
+  Package,
+  PackageOpen,
 } from 'lucide-react';
 import { FFXIVClassification } from '../utils/itemClassificationHelper';
 
@@ -467,6 +469,67 @@ export const ItemUsageIndicator: React.FC<ItemUsageIndicatorProps> = React.memo(
   const isDye =
     classification.sourceCategory === 'dye' ||
     (/\bdye\b/i.test(itemName || '') && !nameLower.includes('undyed'));
+  const actionLower = safeActionLabel.toLowerCase();
+
+  const renderDispositionIcon = () => {
+    if (safeActionLabel === 'Glamour Dresser / Armoire' || classification.sourceCategory === 'glamour') {
+      return <Shirt className="w-3.5 h-3.5 flex-shrink-0 text-pink-400" />;
+    }
+    if (
+      safeActionLabel === 'GC Turn-in / Glamour Dresser' ||
+      safeActionLabel === 'Equip / Expert Delivery (GC)'
+    ) {
+      return <Award className="w-3.5 h-3.5 flex-shrink-0 text-amber-400" />;
+    }
+    if (safeActionLabel === 'Equip / Expert Delivery / Glamour') {
+      return <Swords className="w-3.5 h-3.5 flex-shrink-0 text-indigo-400" />;
+    }
+    if (classification.sourceBadge === 'Soul Crystal') {
+      return <Gem className="w-3.5 h-3.5 flex-shrink-0 text-indigo-400" />;
+    }
+    if (classification.sourceCategory === 'raid') {
+      return <Swords className="w-3.5 h-3.5 flex-shrink-0 text-cyan-400" />;
+    }
+    if (classification.sourceCategory === 'relic') {
+      return <Award className="w-3.5 h-3.5 flex-shrink-0 text-purple-400" />;
+    }
+    if (classification.sourceCategory === 'crafting') {
+      return <Hammer className="w-3.5 h-3.5 flex-shrink-0 text-amber-400" />;
+    }
+    if (classification.sourceCategory === 'housing') {
+      return <Home className="w-3.5 h-3.5 flex-shrink-0 text-rose-400" />;
+    }
+    if (classification.sourceCategory === 'music') {
+      return <Music className="w-3.5 h-3.5 flex-shrink-0 text-violet-400" />;
+    }
+    if (classification.sourceCategory === 'dungeon') {
+      return <Shield className="w-3.5 h-3.5 flex-shrink-0 text-indigo-400" />;
+    }
+    if (classification.sourceCategory === 'tomestone') {
+      return <Coins className="w-3.5 h-3.5 flex-shrink-0 text-sky-400" />;
+    }
+    if (isDye) {
+      return <Palette className="w-3.5 h-3.5 flex-shrink-0 text-pink-400" />;
+    }
+    if (isManualOrScroll || classification.sourceCategory === 'squadron') {
+      return <ScrollText className="w-3.5 h-3.5 flex-shrink-0 text-teal-400" />;
+    }
+    if (
+      actionLower.includes('vendor') ||
+      actionLower.includes('market') ||
+      actionLower.includes('trade') ||
+      actionLower.includes('exchange')
+    ) {
+      return <Coins className="w-3.5 h-3.5 flex-shrink-0 text-amber-400" />;
+    }
+    if (actionLower.includes('appraise') || actionLower.includes('unlock')) {
+      return <PackageOpen className="w-3.5 h-3.5 flex-shrink-0 text-cyan-400" />;
+    }
+    if (actionLower.includes('equip')) {
+      return <Swords className="w-3.5 h-3.5 flex-shrink-0 text-indigo-400" />;
+    }
+    return <Package className="w-3.5 h-3.5 flex-shrink-0 text-slate-400" />;
+  };
 
   return (
     <div
@@ -477,21 +540,7 @@ export const ItemUsageIndicator: React.FC<ItemUsageIndicatorProps> = React.memo(
       } ${className}`}
     >
       <div className="flex items-center gap-1.5 min-w-0 flex-1">
-        {classification.sourceCategory === 'raid' && <Sparkles className="w-3.5 h-3.5 flex-shrink-0 text-cyan-400" />}
-        {classification.sourceCategory === 'relic' && <Award className="w-3.5 h-3.5 flex-shrink-0 text-purple-400" />}
-        {classification.sourceCategory === 'crafting' && <Hammer className="w-3.5 h-3.5 flex-shrink-0 text-amber-400" />}
-        {classification.sourceCategory === 'housing' && <Home className="w-3.5 h-3.5 flex-shrink-0 text-rose-400" />}
-        {classification.sourceCategory === 'music' && <Music className="w-3.5 h-3.5 flex-shrink-0 text-violet-400" />}
-        {classification.sourceCategory === 'dungeon' && <Shield className="w-3.5 h-3.5 flex-shrink-0 text-indigo-400" />}
-        {classification.sourceCategory === 'tomestone' && <Coins className="w-3.5 h-3.5 flex-shrink-0 text-sky-400" />}
-        {isDye && <Palette className="w-3.5 h-3.5 flex-shrink-0 text-pink-400" />}
-        {!['raid', 'relic', 'crafting', 'housing', 'music', 'dungeon', 'tomestone', 'dye'].includes(classification.sourceCategory) && (
-          isManualOrScroll ? (
-            <ScrollText className="w-3.5 h-3.5 flex-shrink-0 text-teal-400" />
-          ) : (
-            <Compass className="w-3.5 h-3.5 flex-shrink-0 text-slate-400" />
-          )
-        )}
+        {renderDispositionIcon()}
         <span
           className={`font-semibold break-words leading-snug ${
             classification.sourceCategory === 'music'

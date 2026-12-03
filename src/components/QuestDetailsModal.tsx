@@ -13,7 +13,7 @@ import {
   MessageSquareQuote,
   PackageCheck,
   ScrollText,
-  Sparkles,
+  Gift,
   User,
   X,
 } from 'lucide-react';
@@ -29,6 +29,8 @@ import {
 import { getItemLocations, getLocationBadgeStyle } from '../utils/locationHelper';
 import { FFXIVItemIcon } from './FFXIVItemIcon';
 import { ItemHoverTooltip } from './ItemHoverTooltip';
+import type { AppTabId } from './SideNav';
+import { getTabModalGlowPreset } from '../utils/modalThemeGlow';
 
 interface QuestDetailsModalProps {
   quest: QuestCatalogEntry | null;
@@ -36,6 +38,7 @@ interface QuestDetailsModalProps {
   completedQuestSet: Set<number>;
   questByIdMap: Map<number, QuestCatalogEntry>;
   inventory: InventorySlot[];
+  activeSectionTab?: AppTabId;
   isDarkMode: boolean;
   onClose: () => void;
   onSelectQuest?: (quest: QuestCatalogEntry) => void;
@@ -48,6 +51,7 @@ export const QuestDetailsModal: React.FC<QuestDetailsModalProps> = ({
   completedQuestSet,
   questByIdMap,
   inventory,
+  activeSectionTab,
   isDarkMode,
   onClose,
   onSelectQuest,
@@ -125,6 +129,15 @@ export const QuestDetailsModal: React.FC<QuestDetailsModalProps> = ({
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [quest, onClose]);
+
+  useEffect(() => {
+    if (!quest || typeof document === 'undefined') return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [quest]);
 
   useEffect(() => {
     if (!hoveredItem) return;
@@ -269,6 +282,8 @@ export const QuestDetailsModal: React.FC<QuestDetailsModalProps> = ({
     activeDetail.guaranteedRewards.length > 0 ||
     activeDetail.optionalRewards.length > 0;
 
+  const modalGlow = getTabModalGlowPreset(activeSectionTab ?? 'quests');
+
   return createPortal(
     <div
       id="quest-details-modal"
@@ -278,21 +293,26 @@ export const QuestDetailsModal: React.FC<QuestDetailsModalProps> = ({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm overscroll-contain"
     >
-      <div
-        className={`relative w-full max-w-3xl max-h-[85vh] flex flex-col overflow-hidden rounded-2xl border shadow-2xl ${
-          isDarkMode
-            ? 'bg-[#0B101B] border-slate-800 text-slate-100 shadow-[0_24px_64px_rgba(0,0,0,0.85)]'
-            : 'bg-white border-slate-200 text-slate-900'
-        }`}
-      >
-        {/* Modal Header / Quest Overview */}
+      <div className="relative w-full max-w-3xl pointer-events-none">
         <div
-          className={`sticky top-0 z-10 shrink-0 px-5 py-4 sm:px-6 sm:py-5 border-b ${
-            isDarkMode ? 'bg-[#070B14] border-slate-800/90' : 'bg-slate-50 border-slate-200'
+          aria-hidden="true"
+          className={`pointer-events-none absolute -inset-10 sm:-inset-12 rounded-[44px] blur-3xl opacity-85 ${modalGlow.radialBgClass}`}
+        />
+        <div
+          className={`pointer-events-auto relative z-10 w-full max-h-[85vh] flex flex-col overflow-hidden rounded-2xl border ${
+            isDarkMode
+              ? `bg-[#0B101B] text-slate-100 ${modalGlow.cardBorderClass} ${modalGlow.cardShadowClass}`
+              : `bg-white text-slate-900 ${modalGlow.lightBorderClass} ${modalGlow.lightShadowClass}`
           }`}
         >
+          {/* Modal Header / Quest Overview */}
+          <div
+            className={`sticky top-0 z-10 shrink-0 px-5 py-4 sm:px-6 sm:py-5 border-b ${
+              isDarkMode ? `${modalGlow.headerBgClass} ${modalGlow.headerBorderClass}` : 'bg-slate-50 border-slate-200'
+            }`}
+          >
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0 flex-1 space-y-2">
               <div className="flex flex-wrap items-center gap-2">
@@ -419,7 +439,7 @@ export const QuestDetailsModal: React.FC<QuestDetailsModalProps> = ({
         <div
           ref={bodyRef}
           onScroll={() => setHoveredItem(null)}
-          className="flex-1 min-h-0 overflow-y-auto px-5 py-4 sm:px-6 sm:py-5 space-y-5"
+          className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 py-4 sm:px-6 sm:py-5 space-y-5"
         >
           {/* Section 1: Prerequisites, Follow-Ups & Turn-Ins */}
           {hasPrereqsOrTurnIns && (
@@ -753,7 +773,7 @@ export const QuestDetailsModal: React.FC<QuestDetailsModalProps> = ({
                       </div>
                     </div>
                     <div
-                      className={`max-h-72 overflow-y-auto rounded-lg border divide-y ${
+                      className={`max-h-72 overflow-y-auto overscroll-contain rounded-lg border divide-y ${
                         isDarkMode
                           ? 'bg-[#060910] border-slate-800 divide-slate-800/70'
                           : 'bg-white border-slate-200 divide-slate-100'
@@ -809,7 +829,7 @@ export const QuestDetailsModal: React.FC<QuestDetailsModalProps> = ({
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-amber-400 shrink-0" />
+                <Gift className="w-4 h-4 text-amber-400 shrink-0" />
                 <h3
                   className={`text-xs font-bold uppercase tracking-wider ${
                     isDarkMode ? 'text-slate-200' : 'text-slate-800'
@@ -982,6 +1002,7 @@ export const QuestDetailsModal: React.FC<QuestDetailsModalProps> = ({
               </p>
             )}
           </section>
+        </div>
         </div>
       </div>
 

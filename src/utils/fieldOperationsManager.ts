@@ -39,6 +39,7 @@ export interface FieldOperationsSyncSummary {
 
   // Occult Crescent
   occultKnowledgeCapVerified: boolean;
+  occultKnowledgeLevel: number | null;
   occultMilestones: Record<string, SyncedMilestoneResult>;
   occultClearedCount: number;
   demiatmaOwnedTotal: number;
@@ -47,11 +48,22 @@ export interface FieldOperationsSyncSummary {
 
   // Bozja & Zadnor
   bozjaRank25Verified: boolean;
+  bozjaResistanceRank: number | null;
+  bozjaMettle: number | null;
+  bozjaValorRank: number | null;
+  bozjaFortitudeRank: number | null;
+  bozjaSuccorRank: number | null;
+  bozjaLostFindsCacheCount: number | null;
+  bozjaLostFindsHolster: { name: string; quantity: number; itemId?: number }[];
   bozjaMilestones: Record<string, SyncedMilestoneResult>;
   bozjaClearedCount: number;
 
   // Eureka
   eurekaLevel60Verified: boolean;
+  eurekaElementalLevel: number | null;
+  eurekaEffectiveLevel: number | null;
+  eurekaElementalExp: number | null;
+  eurekaLogosUnlockedCount: number | null;
   eurekaLogosManipulatorVerified: boolean;
   eurekaMilestones: Record<string, SyncedMilestoneResult>;
   eurekaClearedCount: number;
@@ -183,13 +195,82 @@ export function deriveFieldOperationsSyncSummary(params: {
     }
   }
 
+  // Live Dalamud PlayerState / Content telemetry (when available)
+  const fo = syncedUnlocks?.fieldOperations;
+  const liveOccultLv =
+    typeof fo?.occultCrescent?.knowledgeLevel === 'number' &&
+    Number.isFinite(fo.occultCrescent.knowledgeLevel) &&
+    fo.occultCrescent.knowledgeLevel > 0
+      ? Math.floor(fo.occultCrescent.knowledgeLevel)
+      : null;
+  const liveBozjaRank =
+    typeof fo?.bozja?.resistanceRank === 'number' &&
+    Number.isFinite(fo.bozja.resistanceRank) &&
+    fo.bozja.resistanceRank > 0
+      ? Math.floor(fo.bozja.resistanceRank)
+      : null;
+  const liveBozjaMettle =
+    typeof fo?.bozja?.mettle === 'number' && Number.isFinite(fo.bozja.mettle) && fo.bozja.mettle >= 0
+      ? Math.floor(fo.bozja.mettle)
+      : null;
+  const liveBozjaValorRank =
+    typeof fo?.bozja?.valor === 'number' && Number.isFinite(fo.bozja.valor) && fo.bozja.valor >= 0
+      ? Math.floor(fo.bozja.valor)
+      : null;
+  const liveBozjaFortitudeRank =
+    typeof fo?.bozja?.fortitude === 'number' &&
+    Number.isFinite(fo.bozja.fortitude) &&
+    fo.bozja.fortitude >= 0
+      ? Math.floor(fo.bozja.fortitude)
+      : null;
+  const liveBozjaSuccorRank =
+    typeof fo?.bozja?.succor === 'number' && Number.isFinite(fo.bozja.succor) && fo.bozja.succor >= 0
+      ? Math.floor(fo.bozja.succor)
+      : null;
+  const liveBozjaHolster = Array.isArray(fo?.bozja?.lostFindsHolster)
+    ? fo.bozja.lostFindsHolster.filter((h) => h && h.name && h.quantity > 0)
+    : [];
+  const liveBozjaCacheCount =
+    typeof fo?.bozja?.lostFindsCacheCount === 'number' &&
+    Number.isFinite(fo.bozja.lostFindsCacheCount) &&
+    fo.bozja.lostFindsCacheCount >= 0
+      ? Math.floor(fo.bozja.lostFindsCacheCount)
+      : liveBozjaHolster.length > 0
+      ? liveBozjaHolster.reduce((sum, h) => sum + (h.quantity || 0), 0)
+      : null;
+  const liveEurekaLv =
+    typeof fo?.eureka?.elementalLevel === 'number' &&
+    Number.isFinite(fo.eureka.elementalLevel) &&
+    fo.eureka.elementalLevel > 0
+      ? Math.floor(fo.eureka.elementalLevel)
+      : null;
+  const liveEurekaEffectiveLv =
+    typeof fo?.eureka?.effectiveElementalLevel === 'number' &&
+    Number.isFinite(fo.eureka.effectiveElementalLevel) &&
+    fo.eureka.effectiveElementalLevel > 0
+      ? Math.floor(fo.eureka.effectiveElementalLevel)
+      : null;
+  const liveEurekaExp =
+    typeof fo?.eureka?.elementalExp === 'number' &&
+    Number.isFinite(fo.eureka.elementalExp) &&
+    fo.eureka.elementalExp >= 0
+      ? Math.floor(fo.eureka.elementalExp)
+      : null;
+  const liveEurekaLogosCount =
+    typeof fo?.eureka?.logosUnlockedCount === 'number' &&
+    Number.isFinite(fo.eureka.logosUnlockedCount) &&
+    fo.eureka.logosUnlockedCount >= 0
+      ? Math.floor(fo.eureka.logosUnlockedCount)
+      : null;
+
   // -------------------------------------------------------------------------
   // Occult Crescent Synced Milestones
   // -------------------------------------------------------------------------
   const ocSouthHornQuest =
     completedQuests.has(70846) || // The Phantom Village
     completedQuests.has(70847) || // Unfamiliar Territory
-    completedQuests.has(70848); // New Job, Old Tricks
+    completedQuests.has(70848) || // New Job, Old Tricks
+    (liveOccultLv !== null && liveOccultLv > 0);
 
   const ocForkedTowerCleared =
     completedQuests.has(71053) || // In the Shadow of the Tower
@@ -197,9 +278,12 @@ export function deriveFieldOperationsSyncSummary(params: {
     hasTitleMatching(['infamy of blood']);
 
   const ocKnowledgeCap =
+    (liveOccultLv !== null && liveOccultLv >= 20) ||
     ocForkedTowerCleared ||
     hasAchievementMatching(['knowledge level 20', 'south horn']) ||
     arcanautPlus2Names.size > 0;
+
+  const occultKnowledgeLevel = liveOccultLv !== null ? liveOccultLv : ocKnowledgeCap ? 20 : null;
 
   const ocArcanautPlus2Cleared = arcanautPlus2Names.size > 0;
 
@@ -264,9 +348,12 @@ export function deriveFieldOperationsSyncSummary(params: {
     hasTitleMatching(['dalriada raider', "queen's elect"]);
 
   const bozjaRank25Verified =
+    (liveBozjaRank !== null && liveBozjaRank >= 25) ||
     bzDalriadaCleared ||
     hasAchievementMatching(['carry on, carry on']) ||
     hasTitleMatching(["queen's elect"]);
+
+  const bozjaResistanceRank = liveBozjaRank !== null ? liveBozjaRank : bozjaRank25Verified ? 25 : null;
 
   const bozjaMilestones: Record<string, SyncedMilestoneResult> = {
     bz_cll: {
@@ -291,10 +378,12 @@ export function deriveFieldOperationsSyncSummary(params: {
   // Eureka Synced Milestones
   // -------------------------------------------------------------------------
   const euAnemosPagosCleared =
+    (liveEurekaLv !== null && liveEurekaLv >= 35) ||
     hasAchievementMatching(['making the most of pagos', 'making the most of pyros']) ||
     completedQuests.has(68614); // And We Shall Call It Eureka (entry)
 
   const euLogosVerified =
+    (liveEurekaLogosCount !== null && liveEurekaLogosCount > 0) ||
     hasAchievementMatching(['making the most of hydatos', 'really making the most of hydatos']) ||
     hasTitleMatching(['eurekan explorer']) ||
     elementalPlus2Names.size > 0;
@@ -307,9 +396,12 @@ export function deriveFieldOperationsSyncSummary(params: {
   const euElementalPlus2Cleared = elementalPlus2Names.size > 0;
 
   const eurekaLevel60Verified =
+    (liveEurekaLv !== null && liveEurekaLv >= 60) ||
     euBaCleared ||
     euLogosVerified ||
     hasAchievementMatching(['making the most of hydatos']);
+
+  const eurekaElementalLevel = liveEurekaLv !== null ? liveEurekaLv : eurekaLevel60Verified ? 60 : null;
 
   const eurekaMilestones: Record<string, SyncedMilestoneResult> = {
     eu_anemos_pagos: {
@@ -351,15 +443,27 @@ export function deriveFieldOperationsSyncSummary(params: {
     hasSyncedQuests: completedQuests.size > 0,
     hasSyncedAchievements: unlockedAchievementIds.size > 0 || unlockedTitleIds.size > 0,
     occultKnowledgeCapVerified: ocKnowledgeCap,
+    occultKnowledgeLevel,
     occultMilestones,
     occultClearedCount,
     demiatmaOwnedTotal,
     demiatmaReadyTypes,
     arcanautPlus2PiecesCount: arcanautPlus2Names.size,
     bozjaRank25Verified,
+    bozjaResistanceRank,
+    bozjaMettle: liveBozjaMettle,
+    bozjaValorRank: liveBozjaValorRank,
+    bozjaFortitudeRank: liveBozjaFortitudeRank,
+    bozjaSuccorRank: liveBozjaSuccorRank,
+    bozjaLostFindsCacheCount: liveBozjaCacheCount,
+    bozjaLostFindsHolster: liveBozjaHolster,
     bozjaMilestones,
     bozjaClearedCount,
     eurekaLevel60Verified,
+    eurekaElementalLevel,
+    eurekaEffectiveLevel: liveEurekaEffectiveLv,
+    eurekaElementalExp: liveEurekaExp,
+    eurekaLogosUnlockedCount: liveEurekaLogosCount,
     eurekaLogosManipulatorVerified: euLogosVerified,
     eurekaMilestones,
     eurekaClearedCount,

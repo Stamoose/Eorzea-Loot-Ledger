@@ -7,10 +7,10 @@ import {
   Circle,
   Crown,
   Gift,
+  Globe,
   Lock,
   PackageCheck,
   ScrollText,
-  Sparkles,
   Star,
   Trophy,
   X,
@@ -46,6 +46,8 @@ import {
 import { getItemLocations, getLocationBadgeStyle } from '../utils/locationHelper';
 import { FFXIVItemIcon } from './FFXIVItemIcon';
 import { ItemHoverTooltip } from './ItemHoverTooltip';
+import type { AppTabId } from './SideNav';
+import { getTabModalGlowPreset } from '../utils/modalThemeGlow';
 
 export type InspectedHonorTarget =
   | { kind: 'title'; title: FFXIVTitle }
@@ -65,6 +67,7 @@ interface TitleAchievementDetailModalProps {
   onSelectQuest: (quest: QuestCatalogEntry) => void;
   onSelectItem: (item: FFXIVItem, slot?: InventorySlot | null) => void;
   onJumpToTitle?: (titleName: string) => void;
+  activeSectionTab?: AppTabId;
   isDarkMode?: boolean;
 }
 
@@ -158,6 +161,7 @@ export const TitleAchievementDetailModal: React.FC<TitleAchievementDetailModalPr
   onSelectQuest,
   onSelectItem,
   onJumpToTitle,
+  activeSectionTab,
   isDarkMode = true,
 }) => {
   const bodyRef = useRef<HTMLDivElement | null>(null);
@@ -520,6 +524,8 @@ export const TitleAchievementDetailModal: React.FC<TitleAchievementDetailModalPr
 
   const isUltraRare = rarityPercent !== null && rarityPercent > 0 && rarityPercent <= 2.0;
 
+  const modalGlow = getTabModalGlowPreset(activeSectionTab ?? 'titles');
+
   return createPortal(
     <div
       id="title-achievement-detail-modal"
@@ -529,11 +535,20 @@ export const TitleAchievementDetailModal: React.FC<TitleAchievementDetailModalPr
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
     >
-      <div className="relative w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden rounded-2xl border border-orange-500/35 bg-[#0B101B] text-slate-100 shadow-[0_24px_64px_rgba(0,0,0,0.88)]">
-        {/* Sticky Warm Copper / Burnt Orange Header */}
-        <div className="sticky top-0 z-10 shrink-0 px-5 py-4 sm:px-6 sm:py-5 border-b border-orange-500/25 bg-[#0d1018] bg-gradient-to-r from-orange-950/55 via-[#111520] to-[#0d1018]">
+      <div className="relative w-full max-w-2xl pointer-events-none">
+        <div
+          aria-hidden="true"
+          className={`pointer-events-none absolute -inset-10 sm:-inset-12 rounded-[44px] blur-3xl opacity-85 ${modalGlow.radialBgClass}`}
+        />
+        <div
+          className={`pointer-events-auto relative z-10 w-full max-h-[85vh] flex flex-col overflow-hidden rounded-2xl border bg-[#0B101B] text-slate-100 ${modalGlow.cardBorderClass} ${modalGlow.cardShadowClass}`}
+        >
+          {/* Sticky Section-Tinted Header */}
+          <div
+            className={`sticky top-0 z-10 shrink-0 px-5 py-4 sm:px-6 sm:py-5 border-b ${modalGlow.headerBgClass} ${modalGlow.headerBorderClass}`}
+          >
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-start gap-3.5 min-w-0 flex-1">
               {/* Large Icon Container */}
@@ -632,7 +647,7 @@ export const TitleAchievementDetailModal: React.FC<TitleAchievementDetailModalPr
                     }`}
                     title="Global FFXIV Collect ownership percentage"
                   >
-                    <Sparkles className="w-3 h-3 text-orange-400" />
+                    <Globe className="w-3 h-3 text-orange-400" />
                     <span>{rarityLabel} owned globally</span>
                   </span>
                   {titleObj && (
@@ -963,6 +978,7 @@ export const TitleAchievementDetailModal: React.FC<TitleAchievementDetailModalPr
               </div>
             </section>
           )}
+        </div>
         </div>
       </div>
 

@@ -1,4 +1,16 @@
 import { safeGetItem, safeSetItem } from '../services/storageService';
+import {
+  lookupTripleTriadNpc,
+  resolveNearestAetheryte,
+  type TripleTriadNpcDirectoryEntry,
+} from './tripleTriadNpcs';
+export {
+  GOLD_SAUCER_PRIZE_CATALOG,
+  type GoldSaucerPrizeCategory,
+  type GoldSaucerPrizeDef,
+  type GoldSaucerPrizePiece,
+} from './goldSaucerPrizeCatalog';
+export { resolveNearestAetheryte } from './tripleTriadNpcs';
 
 export type TripleTriadCardType = 'Normal' | 'Primal' | 'Scion' | 'Beastman' | 'Garlean';
 
@@ -12,6 +24,7 @@ export interface TripleTriadNpcSource {
   npcName: string;
   zone: string;
   coords: string;
+  nearestAetheryte?: string;
   rules: string[];
   unlockQuest?: string;
 }
@@ -71,21 +84,6 @@ export interface GoldSaucerAchievementDef {
   achievementPatterns: string[];
   titlePatterns?: string[];
   questIds?: number[];
-}
-
-export interface GoldSaucerPrizeDef {
-  id: string;
-  name: string;
-  itemName: string;
-  category: 'Mount' | 'Minion' | 'Hairstyle' | 'Glamour' | 'Fashion Accessory';
-  mgpCost: number | null; // null for crafted/market items like Cactuar Pajamas
-  costNote?: string;
-  vendor: string;
-  coords: string;
-  unlockNote?: string;
-  itemId?: number;
-  mountId?: number;
-  icon?: string;
 }
 
 export interface ChocoboMilestoneDef {
@@ -822,11 +820,57 @@ export const CURATED_TRIPLE_TRIAD_CARDS: TripleTriadCardDef[] = [
   },
 ];
 
-const TRIAD_CATALOG_STORAGE_KEY = 'ffxiv_triple_triad_catalog_v1';
+const TRIAD_CATALOG_STORAGE_KEY = 'ffxiv_triple_triad_catalog_v2';
 const TRIAD_CATALOG_TTL_MS = 24 * 60 * 60 * 1000;
 let memoryTriadCatalog: CachedTripleTriadCatalog | null = null;
 
-function inferSourcesFromFfxivCollect(raw: any): {
+function sanitizeCoords(raw: unknown): string {
+  const s = String(raw || '').trim();
+  if (!s || /^see map$/i.test(s)) return '';
+  return s;
+}
+
+function hydrateNpcSource(
+  partial: Partial<TripleTriadNpcSource> & { npcId?: number },
+  liveNpcById?: Map<number, TripleTriadNpcDirectoryEntry>
+): TripleTriadNpcSource {
+  const npcName = String(partial.npcName || 'Triple Triad NPC').trim();
+  const dirEntry =
+    (partial.npcId && liveNpcById?.get(partial.npcId)) ||
+    lookupTripleTriadNpc({ id: partial.npcId, name: npcName });
+
+  const rawZone = String(partial.zone || '').trim();
+  const zone =
+    dirEntry?.zone ||
+    (rawZone && rawZone.toLowerCase() !== 'eorzea' ? rawZone : '') ||
+    'The Gold Saucer';
+  const coords = sanitizeCoords(partial.coords) || dirEntry?.coords || '';
+  const nearestAetheryte =
+    partial.nearestAetheryte ||
+    dirEntry?.nearestAetheryte ||
+    resolveNearestAetheryte(zone, coords);
+
+  const rules =
+    partial.rules && partial.rules.length > 0 && !(partial.rules.length === 1 && partial.rules[0] === 'Regional Rules')
+      ? partial.rules
+      : dirEntry?.rules && dirEntry.rules.length > 0
+      ? dirEntry.rules
+      : ['Regional Rules'];
+
+  return {
+    npcName: dirEntry?.name || npcName,
+    zone,
+    coords,
+    nearestAetheryte,
+    rules,
+    unlockQuest: partial.unlockQuest || dirEntry?.unlockQuest,
+  };
+}
+
+function inferSourcesFromFfxivCollect(
+  raw: any,
+  liveNpcById?: Map<number, TripleTriadNpcDirectoryEntry>
+): {
   sourceCategories: TripleTriadSourceCategory[];
   npcs: TripleTriadNpcSource[];
   duties: string[];
@@ -849,22 +893,36 @@ function inferSourcesFromFfxivCollect(raw: any): {
       const typeLower = String(src.type || '').toLowerCase();
       const text = String(src.text || '').trim();
 
-      if (typeLower === 'npc' || src.npc) {
+      if (typeLower === 'npc' || src.npc || src.related_type === 'NPC') {
         categories.add('NPC Duel');
         const n = src.npc || {};
+        const npcId =
+          typeof src.related_id === 'number'
+            ? src.related_id
+            : typeof n.id === 'number'
+            ? n.id
+            : undefined;
         const npcName = String(n.name || text || 'Triple Triad NPC').trim();
-        const zone = String(n.location?.name || n.location || n.region || 'Eorzea').trim();
-        const coords = String(n.coordinates || (n.x && n.y ? `X:${n.x}, Y:${n.y}` : 'See Map')).trim();
+        const zone = String(n.location?.name || n.location || n.region || '').trim();
+        const coords = sanitizeCoords(
+          n.coordinates || (n.x && n.y ? `X:${n.x}, Y:${n.y}` : '')
+        );
         const rules = Array.isArray(n.rules)
           ? n.rules.map((r: any) => (typeof r === 'string' ? r : String(r?.name || ''))).filter(Boolean)
           : [];
-        npcs.push({
-          npcName,
-          zone,
-          coords,
-          rules: rules.length > 0 ? rules : ['Regional Rules'],
-          unlockQuest: n.quest?.name || undefined,
-        });
+        npcs.push(
+          hydrateNpcSource(
+            {
+              npcId,
+              npcName,
+              zone,
+              coords,
+              rules,
+              unlockQuest: n.quest?.name || undefined,
+            },
+            liveNpcById
+          )
+        );
       } else if (typeLower === 'pack' || typeLower === 'packet' || src.pack) {
         categories.add('MGP / Card Pack');
         const p = src.pack || {};
@@ -897,13 +955,19 @@ function inferSourcesFromFfxivCollect(raw: any): {
         const rules = Array.isArray(n?.rules)
           ? n.rules.map((r: any) => (typeof r === 'string' ? r : String(r?.name || ''))).filter(Boolean)
           : [];
-        npcs.push({
-          npcName: String(n?.name || 'Triple Triad NPC'),
-          zone: String(n?.location?.name || n?.location || 'Eorzea'),
-          coords: n?.x && n?.y ? `X:${n.x}, Y:${n.y}` : String(n?.coordinates || 'See Map'),
-          rules: rules.length > 0 ? rules : ['Regional Rules'],
-          unlockQuest: n?.quest?.name || undefined,
-        });
+        npcs.push(
+          hydrateNpcSource(
+            {
+              npcId: typeof n?.id === 'number' ? n.id : undefined,
+              npcName: String(n?.name || 'Triple Triad NPC'),
+              zone: String(n?.location?.name || n?.location || ''),
+              coords: sanitizeCoords(n?.x && n?.y ? `X:${n.x}, Y:${n.y}` : n?.coordinates),
+              rules,
+              unlockQuest: n?.quest?.name || undefined,
+            },
+            liveNpcById
+          )
+        );
       }
     }
     if (Array.isArray(rawSources.drops)) {
@@ -951,7 +1015,10 @@ function inferSourcesFromFfxivCollect(raw: any): {
   };
 }
 
-export function normalizeFfxivCollectCard(raw: any): TripleTriadCardDef | null {
+export function normalizeFfxivCollectCard(
+  raw: any,
+  liveNpcById?: Map<number, TripleTriadNpcDirectoryEntry>
+): TripleTriadCardDef | null {
   if (!raw || typeof raw !== 'object') return null;
   const id = Number(raw.id);
   const name = typeof raw.name === 'string' ? raw.name.trim() : '';
@@ -976,7 +1043,7 @@ export function normalizeFfxivCollectCard(raw: any): TripleTriadCardDef | null {
       ? raw.item.name.trim()
       : `${name} Card`;
 
-  const parsedSources = inferSourcesFromFfxivCollect(raw);
+  const parsedSources = inferSourcesFromFfxivCollect(raw, liveNpcById);
 
   return {
     id,
@@ -995,6 +1062,15 @@ export function normalizeFfxivCollectCard(raw: any): TripleTriadCardDef | null {
   };
 }
 
+function hydrateCachedCards(cards: TripleTriadCardDef[]): TripleTriadCardDef[] {
+  return cards.map((card) => ({
+    ...card,
+    npcs: Array.isArray(card.npcs)
+      ? card.npcs.map((npc) => hydrateNpcSource(npc))
+      : [],
+  }));
+}
+
 export function loadCachedTripleTriadCatalog(): CachedTripleTriadCatalog | null {
   if (memoryTriadCatalog) return memoryTriadCatalog;
   try {
@@ -1004,7 +1080,7 @@ export function loadCachedTripleTriadCatalog(): CachedTripleTriadCatalog | null 
     if (!parsed || !Array.isArray(parsed.cards)) return null;
     memoryTriadCatalog = {
       updatedAt: Number(parsed.updatedAt) || 0,
-      cards: parsed.cards,
+      cards: hydrateCachedCards(parsed.cards),
     };
     return memoryTriadCatalog;
   } catch {
@@ -1027,20 +1103,62 @@ export async function fetchMasterTripleTriadCatalog(): Promise<{
   }
 
   try {
-    const res = await fetch('https://ffxivcollect.com/api/triad/cards', {
-      headers: { Accept: 'application/json' },
-    });
-    if (!res.ok) {
-      throw new Error(`FFXIV Collect returned HTTP ${res.status}`);
+    const [cardsRes, npcsRes] = await Promise.all([
+      fetch('https://ffxivcollect.com/api/triad/cards', {
+        headers: { Accept: 'application/json' },
+      }),
+      fetch('https://ffxivcollect.com/api/triad/npcs', {
+        headers: { Accept: 'application/json' },
+      }).catch(() => null),
+    ]);
+    if (!cardsRes.ok) {
+      throw new Error(`FFXIV Collect returned HTTP ${cardsRes.status}`);
     }
-    const json = await res.json();
+
+    const liveNpcById = new Map<number, TripleTriadNpcDirectoryEntry>();
+    if (npcsRes && npcsRes.ok) {
+      try {
+        const npcsJson = await npcsRes.json();
+        const npcRows = Array.isArray(npcsJson?.results)
+          ? npcsJson.results
+          : Array.isArray(npcsJson)
+          ? npcsJson
+          : [];
+        for (const n of npcRows) {
+          const id = Number(n?.id);
+          const name = String(n?.name || '').trim();
+          const zone = String(n?.location?.name || '').trim();
+          const x = parseFloat(n?.location?.x);
+          const y = parseFloat(n?.location?.y);
+          const coords = Number.isFinite(x) && Number.isFinite(y) ? `X:${x}, Y:${y}` : '';
+          if (Number.isFinite(id) && name && zone) {
+            liveNpcById.set(id, {
+              id,
+              name,
+              zone,
+              coords,
+              nearestAetheryte: resolveNearestAetheryte(zone, coords),
+              rules: Array.isArray(n.rules) ? n.rules.filter(Boolean) : [],
+              unlockQuest: n.quest?.name ? String(n.quest.name).trim() : undefined,
+              rewardCardIds: Array.isArray(n.rewards)
+                ? n.rewards.map((r: any) => Number(r.id)).filter(Number.isFinite)
+                : [],
+            });
+          }
+        }
+      } catch {
+        // Fallback cleanly to local TRIPLE_TRIAD_NPC_DIRECTORY
+      }
+    }
+
+    const json = await cardsRes.json();
     const rawList = Array.isArray(json?.results) ? json.results : Array.isArray(json) ? json : [];
     const mergedByNum = new Map<number, TripleTriadCardDef>();
-    for (const curated of CURATED_TRIPLE_TRIAD_CARDS) {
+    for (const curated of hydrateCachedCards(CURATED_TRIPLE_TRIAD_CARDS)) {
       mergedByNum.set(curated.cardNumber, curated);
     }
     for (const row of rawList) {
-      const normalized = normalizeFfxivCollectCard(row);
+      const normalized = normalizeFfxivCollectCard(row, liveNpcById);
       if (normalized) {
         const existing = mergedByNum.get(normalized.cardNumber);
         if (existing) {
@@ -1083,7 +1201,7 @@ export async function fetchMasterTripleTriadCatalog(): Promise<{
   }
 
   return {
-    cards: CURATED_TRIPLE_TRIAD_CARDS,
+    cards: hydrateCachedCards(CURATED_TRIPLE_TRIAD_CARDS),
     updatedAt: Date.now(),
     fromCache: true,
   };
@@ -1178,210 +1296,6 @@ export const GOLD_SAUCER_ACHIEVEMENTS: GoldSaucerAchievementDef[] = [
     rewardItem: 'Magicked Card (Cardian Mount)',
     achievementPatterns: ['a card in the hand'],
     questIds: [69693],
-  },
-];
-
-export const GOLD_SAUCER_PRIZE_CATALOG: GoldSaucerPrizeDef[] = [
-  {
-    id: 'prize_blackjack',
-    name: 'Blackjack',
-    itemName: 'Blackjack Identification Key',
-    category: 'Mount',
-    mgpCost: 4000000,
-    vendor: 'Gold Saucer Attendant (Prize Claim)',
-    coords: 'The Gold Saucer (X:5.1, Y:6.6)',
-    itemId: 38922,
-    icon: xivapiIcon('068000', '068482'),
-  },
-  {
-    id: 'prize_sabotender',
-    name: 'Sabotender Emperador',
-    itemName: 'Sabotender Emperador Horn',
-    category: 'Mount',
-    mgpCost: 2000000,
-    vendor: 'Gold Saucer Attendant (Prize Claim)',
-    coords: 'The Gold Saucer (X:5.1, Y:6.6)',
-    itemId: 24831,
-    icon: xivapiIcon('068000', '068381'),
-  },
-  {
-    id: 'prize_fenrir',
-    name: 'Fenrir',
-    itemName: 'Fenrir Horn',
-    category: 'Mount',
-    mgpCost: 1000000,
-    vendor: 'Gold Saucer Attendant (Prize Claim)',
-    coords: 'The Gold Saucer (X:5.1, Y:6.6)',
-    itemId: 10114,
-    icon: xivapiIcon('068000', '068159'),
-  },
-  {
-    id: 'prize_archon_throne',
-    name: 'Archon Throne',
-    itemName: 'Archon Throne',
-    category: 'Mount',
-    mgpCost: 750000,
-    vendor: 'Gold Saucer Attendant (Prize Claim)',
-    coords: 'The Gold Saucer (X:5.1, Y:6.6)',
-    itemId: 20591,
-    icon: xivapiIcon('068000', '068341'),
-  },
-  {
-    id: 'prize_korpokkur',
-    name: 'Korpokkur Kolossus',
-    itemName: 'Korpokkur Kolossus Horn',
-    category: 'Mount',
-    mgpCost: 750000,
-    vendor: 'Gold Saucer Attendant (Prize Claim)',
-    coords: 'The Gold Saucer (X:5.1, Y:6.6)',
-    itemId: 22364,
-    icon: xivapiIcon('068000', '068356'),
-  },
-  {
-    id: 'prize_typhon',
-    name: 'Typhon',
-    itemName: 'Typhon Horn',
-    category: 'Mount',
-    mgpCost: 750000,
-    vendor: 'Gold Saucer Attendant (Prize Claim)',
-    coords: 'The Gold Saucer (X:5.1, Y:6.6)',
-    itemId: 16918,
-    icon: xivapiIcon('068000', '068304'),
-  },
-  {
-    id: 'prize_adamantoise',
-    name: 'Adamantoise',
-    itemName: 'Adamantoise Whistle',
-    category: 'Mount',
-    mgpCost: 200000,
-    vendor: 'Gold Saucer Attendant (Prize Claim)',
-    coords: 'The Gold Saucer (X:5.1, Y:6.6)',
-    itemId: 10113,
-    icon: xivapiIcon('068000', '068160'),
-  },
-  {
-    id: 'prize_angel_wings',
-    name: 'Angel Wings',
-    itemName: 'Angel Wings',
-    category: 'Fashion Accessory',
-    mgpCost: 500000,
-    vendor: 'Gold Saucer Attendant (Prize Claim)',
-    coords: 'The Gold Saucer (X:5.1, Y:6.6)',
-    itemId: 33669,
-    icon: xivapiIcon('059000', '059202'),
-  },
-  {
-    id: 'prize_gambler_set',
-    name: "Gambler's Attire (Set)",
-    itemName: "Gambler's Trenchcoat",
-    category: 'Glamour',
-    mgpCost: 200000,
-    costNote: '100k Coat · 30k Gloves · 40k Trousers · 30k Boots',
-    vendor: 'Gold Saucer Attendant (Prize Claim)',
-    coords: 'The Gold Saucer (X:5.1, Y:6.6)',
-    itemId: 10035,
-    icon: xivapiIcon('042000', '042514'),
-  },
-  {
-    id: 'prize_cactuar_pajamas',
-    name: 'Cactuar Pajamas',
-    itemName: 'Cactuar Pajama Shirt',
-    category: 'Glamour',
-    mgpCost: null,
-    costNote: 'Crafted (WVR) / Market Board · Popular Fashion Report Staple',
-    vendor: 'Weaver Master Craft / Treasure Map Cloth',
-    coords: 'Gold Saucer / Market Board',
-    unlockNote: 'Checks inventory, Glamour Dresser, and Armoire for Cactuar Pajama Shirt / Bottoms.',
-    icon: xivapiIcon('042000', '042964'),
-  },
-  {
-    id: 'prize_lexen_tails',
-    name: 'Modern Aesthetics - Lexen-tails',
-    itemName: 'Modern Aesthetics - Lexen-tails',
-    category: 'Hairstyle',
-    mgpCost: 50000,
-    vendor: 'Gold Saucer Attendant (Prize Claim)',
-    coords: 'The Gold Saucer (X:5.1, Y:6.6)',
-    unlockNote: 'Requires Return to Ivalice quest "The City of Lost Angels".',
-    itemId: 24234,
-    icon: xivapiIcon('026000', '026048'),
-  },
-  {
-    id: 'prize_great_lengths',
-    name: 'Modern Aesthetics - Great Lengths',
-    itemName: 'Modern Aesthetics - Great Lengths',
-    category: 'Hairstyle',
-    mgpCost: 30000,
-    vendor: 'Gold Saucer Attendant (Prize Claim)',
-    coords: 'The Gold Saucer (X:5.1, Y:6.6)',
-    itemId: 19986,
-    icon: xivapiIcon('026000', '026048'),
-  },
-  {
-    id: 'prize_curls',
-    name: 'Modern Aesthetics - Curls',
-    itemName: 'Modern Aesthetics - Curls',
-    category: 'Hairstyle',
-    mgpCost: 9600,
-    vendor: 'Gold Saucer Attendant (Prize Claim)',
-    coords: 'The Gold Saucer (X:5.1, Y:6.6)',
-    itemId: 10052,
-    icon: xivapiIcon('026000', '026048'),
-  },
-  {
-    id: 'prize_ponytails',
-    name: 'Modern Aesthetics - Ponytails',
-    itemName: 'Modern Aesthetics - Ponytails',
-    category: 'Hairstyle',
-    mgpCost: 8000,
-    vendor: 'Gold Saucer Attendant (Prize Claim)',
-    coords: 'The Gold Saucer (X:5.1, Y:6.6)',
-    itemId: 10053,
-    icon: xivapiIcon('026000', '026048'),
-  },
-  {
-    id: 'prize_rainmaker',
-    name: 'Modern Aesthetics - Rainmaker',
-    itemName: 'Modern Aesthetics - Rainmaker',
-    category: 'Hairstyle',
-    mgpCost: 5000,
-    vendor: 'Modern Aesthetics Saleswoman',
-    coords: 'The Gold Saucer (X:5.4, Y:6.5)',
-    itemId: 15810,
-    icon: xivapiIcon('026000', '026048'),
-  },
-  {
-    id: 'prize_black_coeurl',
-    name: 'Black Coeurl',
-    itemName: 'Black Coeurl',
-    category: 'Minion',
-    mgpCost: 20000,
-    vendor: 'Minion Trader / Prize Claim',
-    coords: 'Minion Square (X:7.7, Y:6.9)',
-    itemId: 10099,
-    icon: xivapiIcon('059000', '059499'),
-  },
-  {
-    id: 'prize_water_imp',
-    name: 'Water Imp',
-    itemName: 'Water Imp',
-    category: 'Minion',
-    mgpCost: 10000,
-    vendor: 'Minion Trader / Prize Claim',
-    coords: 'Minion Square (X:7.7, Y:6.9)',
-    itemId: 10100,
-    icon: xivapiIcon('059000', '059498'),
-  },
-  {
-    id: 'prize_heavy_hatchling',
-    name: 'Heavy Hatchling',
-    itemName: 'Heavy Hatchling',
-    category: 'Minion',
-    mgpCost: 20000,
-    vendor: 'Minion Trader / Prize Claim',
-    coords: 'Minion Square (X:7.7, Y:6.9)',
-    itemId: 10101,
-    icon: xivapiIcon('059000', '059500'),
   },
 ];
 

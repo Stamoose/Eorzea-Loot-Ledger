@@ -6,7 +6,6 @@ import {
   Wand2,
   Radio,
   Clock,
-  Sparkles,
   PackagePlus,
   Layers,
   Palette,
@@ -866,7 +865,7 @@ export const GlamourView: React.FC<GlamourViewProps> = ({
               }`}
               title="Show items inside your Glamour Dresser that can be moved to the Armoire or condensed into a single Outfit Glamour slot"
             >
-              <Sparkles className="w-3.5 h-3.5" />
+              <Layers className="w-3.5 h-3.5" />
               <span>Space Savers ({spaceSaverDresserCount})</span>
             </button>
           </div>
@@ -958,7 +957,7 @@ export const GlamourView: React.FC<GlamourViewProps> = ({
           }`}
         >
           <div className="flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-amber-400 shrink-0" />
+            <Layers className="w-4 h-4 text-amber-400 shrink-0" />
             <span>
               <strong>Glamour Dresser Space Optimization:</strong>{' '}
               {spaceSaverDresserCount > 0 ? (
@@ -1362,7 +1361,7 @@ export const GlamourView: React.FC<GlamourViewProps> = ({
                             }`}
                             title="Can be stored in the unlimited Armoire for free"
                           >
-                            <Sparkles className="w-3 h-3 shrink-0" />
+                            <PackagePlus className="w-3 h-3 shrink-0" />
                             <span>Armoire Eligible</span>
                           </span>
                         ) : readyOutfitMatch ? (
@@ -1399,7 +1398,7 @@ export const GlamourView: React.FC<GlamourViewProps> = ({
                             }`}
                             title="Move this item out of your Glamour Dresser into the unlimited Armoire to free 1 slot"
                           >
-                            <Sparkles className="w-3 h-3 shrink-0" />
+                            <PackagePlus className="w-3 h-3 shrink-0" />
                             <span>Armoire Eligible · Frees 1 slot</span>
                           </span>
                         )}

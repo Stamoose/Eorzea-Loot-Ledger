@@ -6,7 +6,7 @@ import {
   Layers,
   HardDrive,
   History,
-  Sparkles,
+  Gift,
   ShoppingBag,
   Swords,
   Store,
@@ -104,7 +104,7 @@ function getSourceBadgeStyle(sourceType: LootAcquisitionSourceType, isDarkMode: 
         badge: isDarkMode
           ? 'bg-purple-950/90 text-purple-300 border-purple-500/40'
           : 'bg-purple-100 text-purple-800 border-purple-300',
-        icon: <Sparkles className="w-3 h-3 text-purple-400" />,
+        icon: <Gift className="w-3 h-3 text-purple-400" />,
       };
   }
 }
