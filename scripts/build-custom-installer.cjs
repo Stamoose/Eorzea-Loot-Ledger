@@ -187,7 +187,7 @@ VIAddVersionKey "FileDescription" "Uninstall Eorzea Loot Ledger"
 VIAddVersionKey "FileVersion" "${appVersion}"
 VIAddVersionKey "ProductVersion" "${appVersion}"
 
-Section "Uninstall"
+Section "Main"
   Exec '"$EXEDIR\\Eorzea Loot Ledger.exe" --uninstall --install-dir="$EXEDIR"'
 SectionEnd
 `;
