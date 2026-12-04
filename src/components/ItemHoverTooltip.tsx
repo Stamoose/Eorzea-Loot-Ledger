@@ -294,7 +294,7 @@ export function getSynthesizedCraftingSources(
 
       if (classification.sourceCategory === 'crafting') {
         craftingDiscipline = `${gearCraftJob} Mastercraft`;
-        acquisitionMethod = 'Master Recipe Tome Synthesis / Market Board';
+        acquisitionMethod = 'Master Recipe Tome Synthesis';
       } else {
         craftingDiscipline = classification.relicInfo
           ? `${classification.relicInfo.series} Forging`
@@ -402,7 +402,8 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
     slot.isHQ,
     isDarkMode,
     enrichedItemForProfile.utility?.patchVersion,
-    enrichedItemForProfile.description
+    enrichedItemForProfile.description,
+    enrichedItemForProfile.equipSlotCategory
   );
 
   const rarityInfo = deriveAuthenticRarity(slot, classification, isDarkMode);
@@ -530,10 +531,6 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
   const effectiveQuantity = isUniqueItem ? 1 : Math.max(1, slot.quantity || 1);
 
   const isItemTradable = !classification.isUntradable && item.utility?.marketBoard?.isTradable !== false;
-  const hasLiveMarketPrice =
-    isItemTradable &&
-    Boolean(item.utility?.marketBoard?.isLiveUniversalis) &&
-    (item.utility?.marketBoard?.marketEstimateGil || 0) > 0;
   const isNpcUnsellable = isVendorUnsellableItem(
     item.name,
     classification.authenticCategory,
@@ -543,10 +540,7 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
     item.description
   );
   const rawVendorSellPrice = isNpcUnsellable ? 0 : getNpcSellPrice(item);
-  const unitGil = hasLiveMarketPrice
-    ? item.utility?.marketBoard?.marketEstimateGil || 0
-    : rawVendorSellPrice;
-  const totalGil = unitGil * effectiveQuantity;
+  const totalNpcGil = rawVendorSellPrice * effectiveQuantity;
 
   const rawRetainerName = slot.retainerName?.trim();
   const cleanRetainerName =
@@ -871,19 +865,59 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
           </div>
         </div>
 
-        {/* Custom Utility Note (if assigned) */}
-        {slot.purposeNote && (
-          <div
-            className={`px-2.5 py-1.5 rounded-lg border text-[11px] flex items-start gap-1.5 ${
-              isDarkMode
-                ? 'bg-cyan-950/40 border-cyan-500/35 text-cyan-200'
-                : 'bg-sky-50 border-sky-200 text-sky-900'
-            }`}
-          >
-            <Tag className="w-3.5 h-3.5 text-cyan-400 shrink-0 mt-0.5" />
-            <span className="break-words leading-snug">{slot.purposeNote}</span>
-          </div>
-        )}
+        {/* Custom Utility Note (if assigned, sanitized & deduplicated) */}
+        {(() => {
+          if (!slot.purposeNote) return null;
+          const rawSegments = slot.purposeNote
+            .split('•')
+            .map((seg) =>
+              seg
+                .replace(/(?:\s*\/\s*|\s+or\s+)Market Board\b/gi, '')
+                .replace(/~?\s*[\d,]+(?:\s*[–-]\s*[\d,]+)?\s*Gil\b/gi, '')
+                .replace(/\bMarket\s*Board\s*(?:Value|Price|Estimate)\s*:?\s*/gi, '')
+                .replace(/\s{2,}/g, ' ')
+                .trim()
+            )
+            .filter(Boolean);
+
+          const hasMasterCrafted = rawSegments.some((s) => s.toLowerCase() === 'master crafted');
+          const cleanSegments: string[] = [];
+          const seenSegments = new Set<string>();
+          for (const seg of rawSegments) {
+            if (hasMasterCrafted && /^crafted\s*\//i.test(seg)) {
+              continue;
+            }
+            const subParts = seg.split('/').map((p) => p.trim()).filter(Boolean);
+            const dedupedSubParts: string[] = [];
+            const seenSub = new Set<string>();
+            for (const sub of subParts) {
+              const subKey = sub.toLowerCase();
+              if (seenSub.has(subKey)) continue;
+              seenSub.add(subKey);
+              dedupedSubParts.push(sub);
+            }
+            const normalizedSeg = dedupedSubParts.join(' / ');
+            const segKey = normalizedSeg.toLowerCase();
+            if (!normalizedSeg || seenSegments.has(segKey)) continue;
+            seenSegments.add(segKey);
+            cleanSegments.push(normalizedSeg);
+          }
+
+          const cleanNote = cleanSegments.join(' • ');
+          if (!cleanNote) return null;
+          return (
+            <div
+              className={`px-2.5 py-1.5 rounded-lg border text-[11px] flex items-start gap-1.5 ${
+                isDarkMode
+                  ? 'bg-cyan-950/40 border-cyan-500/35 text-cyan-200'
+                  : 'bg-sky-50 border-sky-200 text-sky-900'
+              }`}
+            >
+              <Tag className="w-3.5 h-3.5 text-cyan-400 shrink-0 mt-0.5" />
+              <span className="break-words leading-snug">{cleanNote}</span>
+            </div>
+          );
+        })()}
 
         {/* Visual Usage & Materia vs Item Distinction Pill */}
         <ItemUsageIndicator
@@ -1243,17 +1277,12 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
           {isItemTradable ? (
             <>
               <TrendingUp className="w-3.5 h-3.5 text-emerald-400 flex-shrink-0" />
-              <span className={isDarkMode ? (hasLiveMarketPrice ? 'text-amber-300 font-bold' : 'text-emerald-300 font-semibold') : 'text-amber-700 font-bold'}>
-                {hasLiveMarketPrice ? `${totalGil.toLocaleString()} Gil` : 'Market Tradable'}
+              <span className={isDarkMode ? 'text-emerald-300 font-semibold' : 'text-emerald-700 font-bold'}>
+                Market Tradable
               </span>
-              {hasLiveMarketPrice && effectiveQuantity > 1 && unitGil > 0 && (
+              {totalNpcGil > 0 && (
                 <span className={`text-[10px] ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                  ({unitGil.toLocaleString()}/ea)
-                </span>
-              )}
-              {!hasLiveMarketPrice && totalGil > 0 && (
-                <span className={`text-[10px] ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                  • NPC: {totalGil.toLocaleString()}g
+                  • NPC: {totalNpcGil.toLocaleString()}g
                 </span>
               )}
             </>
@@ -1261,8 +1290,8 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
             <>
               <Coins className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
               <span className={isDarkMode ? 'text-slate-300' : 'text-slate-600'}>
-                {totalGil > 0
-                  ? `Vendor: ${totalGil.toLocaleString()} Gil`
+                {totalNpcGil > 0
+                  ? `Vendor: ${totalNpcGil.toLocaleString()} Gil`
                   : isEquippableGear
                   ? 'Soulbound / Non-Market'
                   : 'Market Prohibited'}

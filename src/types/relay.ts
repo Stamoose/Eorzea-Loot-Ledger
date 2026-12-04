@@ -59,6 +59,7 @@ export interface SyncedFieldOperationsProgress {
   bozja?: {
     resistanceRank?: number | null;
     mettle?: number | null;
+    nextRankMettle?: number | null;
     valor?: number | null;
     fortitude?: number | null;
     succor?: number | null;
@@ -103,6 +104,7 @@ export interface RelayPacket {
     items?: InGameItemPayload[];
     item?: InGameItemPayload;
     retainers?: RelayRetainerSummary[];
+    retainerJobs?: Record<string, string>;
     unlockedItemIds?: number[];
     unlockedItemNames?: string[];
     unlockedTitleIds?: number[];

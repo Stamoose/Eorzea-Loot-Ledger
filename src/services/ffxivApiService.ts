@@ -2259,6 +2259,7 @@ interface RawSearchCandidate {
   icon: string;
   rawIlvl: number;
   equipLevel: number;
+  equipSlotCategory?: number;
   hasEquipSlot: boolean;
   uiCategory?: string;
   classJobCategory?: string;
@@ -2340,6 +2341,7 @@ export async function searchFFXIVItemsOnline(query: string): Promise<FFXIVItem[]
           icon,
           rawIlvl,
           equipLevel: equipSlotId > 0 ? rawEquip : 0,
+          equipSlotCategory: equipSlotId,
           hasEquipSlot: equipSlotId > 0,
           uiCategory: f.ItemUICategory?.fields?.Name || undefined,
           classJobCategory: f.ClassJobCategory?.fields?.Name || undefined,
@@ -2528,6 +2530,7 @@ export async function searchFFXIVItemsOnline(query: string): Promise<FFXIVItem[]
       icon: cand.icon || getSmartIconFallback(cand.name, cand.id),
       itemLevel,
       equipLevel: cand.equipLevel,
+      ...(typeof cand.equipSlotCategory === 'number' ? { equipSlotCategory: cand.equipSlotCategory } : {}),
       uiCategory: typeof effectiveUiCat === 'string' ? effectiveUiCat : undefined,
       classJobCategory: cand.classJobCategory,
       rarity: relicInfo ? 'relic' : cand.rarity || 'common',
@@ -2649,6 +2652,7 @@ export async function batchResolveItemsFromServer(itemIds: number[]): Promise<Re
             icon,
             itemLevel: ilvl,
             equipLevel,
+            ...(typeof rawItem.equipSlotCategory === 'number' ? { equipSlotCategory: rawItem.equipSlotCategory } : {}),
             uiCategory: rawItem.uiCategory,
             classJobCategory: rawItem.classJobCategory,
             dyeCount: typeof rawItem.dyeCount === 'number' ? rawItem.dyeCount : undefined,
@@ -2952,13 +2956,20 @@ export async function enrichInventoryItems(
       (item.itemLevel <= 1 ||
         item.category === 'Miscellany & Salvage' ||
         (item.category === 'Gear & Glamour' && (item.equipLevel || 0) <= 1));
+    const needsJobCategoryForGear =
+      (!item.classJobCategory || !item.uiCategory) &&
+      (item.category === 'Gear & Glamour' || Boolean(slot.armorySlot)) &&
+      (slot.location === 'armory_chest' ||
+        slot.location.startsWith('inventory_') ||
+        slot.location === 'saddlebag' ||
+        slot.location.startsWith('retainer_'));
     const needsEquipLevelBackfill =
       item.category === 'Gear & Glamour' && (item.itemLevel || 0) >= 50 && (item.equipLevel || 0) <= 1;
     const needsIlvlBackfill = isSlotMissingCanonicalLevelItem(slot);
     const needsSortMeta =
       (slot.location === 'saddlebag' || slot.location.startsWith('retainer_') || slot.location === 'armory_chest') &&
       !resolvedSortMetaIds.has(slot.itemId);
-    return isUnnamed || isMissingIcon || needsCategoryVerify || needsEquipLevelBackfill || needsIlvlBackfill || needsSortMeta;
+    return isUnnamed || isMissingIcon || needsCategoryVerify || needsJobCategoryForGear || needsEquipLevelBackfill || needsIlvlBackfill || needsSortMeta;
   });
 
   if (slotsNeedingServerResolve.length > 0) {
@@ -2986,6 +2997,8 @@ export async function enrichInventoryItems(
             const nextIcon = resolved.icon || slot.item.icon;
             const nextCategory = resolved.category || slot.item.category;
             const nextUiCategory = resolved.uiCategory ?? slot.item.uiCategory;
+            const nextClassJobCategory = resolved.classJobCategory ?? slot.item.classJobCategory;
+            const nextEquipSlotCategory = resolved.equipSlotCategory ?? slot.item.equipSlotCategory;
             const nextIlvl =
               typeof resolved.itemLevel === 'number' && resolved.itemLevel > 0
                 ? resolved.itemLevel
@@ -3004,6 +3017,8 @@ export async function enrichInventoryItems(
               slot.item.icon !== nextIcon ||
               slot.item.category !== nextCategory ||
               slot.item.uiCategory !== nextUiCategory ||
+              slot.item.classJobCategory !== nextClassJobCategory ||
+              slot.item.equipSlotCategory !== nextEquipSlotCategory ||
               slot.item.itemLevel !== nextIlvl ||
               slot.item.equipLevel !== nextEquip ||
               prevUntradable !== nextUntradable
@@ -3993,6 +4008,7 @@ export async function fetchItemTradabilityAndMetadata(
             icon: iconUrl || undefined,
             itemLevel,
             equipLevel,
+            equipSlotCategory: equipSlotId,
             uiCategory: uiCatName,
             classJobCategory,
             category,
@@ -4293,6 +4309,7 @@ export async function prefetchItemMetadataBatch(
               icon: iconUrl || baseFallback.icon,
               itemLevel,
               equipLevel,
+              equipSlotCategory: equipSlotId,
               uiCategory: uiCatName,
               classJobCategory,
               category,

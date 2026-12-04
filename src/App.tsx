@@ -125,6 +125,7 @@ import {
   loadTitleUserTrackingState,
   resolveVerifiedEquippedTitle,
 } from './services/titleService';
+import { prewarmCompendiumCache } from './utils/compendiumDb';
 
 const DEFAULT_CHARACTER: LodestoneCharacter = {
   id: '',
@@ -229,6 +230,14 @@ function computeSnapshotPayloadFingerprint(payloadData: any): string {
       h1 = hashStringFnv1a(h1, `${k}=${retNames[k] || ''};`);
     }
   }
+  const retJobs = payloadData.retainerJobs || payloadData.RetainerJobs;
+  if (retJobs && typeof retJobs === 'object') {
+    const keys = Object.keys(retJobs).sort();
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i];
+      h1 = hashStringFnv1a(h1, `job:${k}=${retJobs[k] || ''};`);
+    }
+  }
 
   const equipped = payloadData.equipped || payloadData.Equipped || payloadData.equippedGear || payloadData.EquippedGear || payloadData.equipment;
   let eqCount = 0;
@@ -285,6 +294,12 @@ function computeSnapshotPayloadFingerprint(payloadData: any): string {
     payloadData.FieldOperations ??
     payloadData.data?.fieldOperations;
   const fieldOpsSig = rawFieldOps && typeof rawFieldOps === 'object' ? JSON.stringify(rawFieldOps) : '';
+  const curByName = payloadData.currencies ?? payloadData.Currencies ?? payloadData.data?.currencies;
+  const curById = payloadData.currenciesById ?? payloadData.CurrenciesById ?? payloadData.data?.currenciesById;
+  const currencySig =
+    (curByName && typeof curByName === 'object' ? JSON.stringify(curByName) : '') +
+    '|' +
+    (curById && typeof curById === 'object' ? JSON.stringify(curById) : '');
   const rawActiveTitleId = payloadData.activeTitleId ?? payloadData.ActiveTitleId ?? payloadData.data?.activeTitleId ?? '';
   const { questIds: rawQuestIds } = extractCompletedQuestIdsFromPayload(payloadData);
   let questHash = 0;
@@ -310,7 +325,7 @@ function computeSnapshotPayloadFingerprint(payloadData: any): string {
     (Array.isArray(rawAchievementIds) ? rawAchievementIds.length : 0) +
     (Array.isArray(rawCardIds) ? rawCardIds.length : 0);
 
-  return `${items.length}:${eqCount}:${unlockCount}:${rawActiveTitleId}:${rawQuestIds.length}:${questHash.toString(16)}:${achHash.toString(16)}:${cardHash.toString(16)}:${hashStringFnv1a(2166136261, fieldOpsSig).toString(16)}:${h1.toString(16)}:${h2.toString(16)}`;
+  return `${items.length}:${eqCount}:${unlockCount}:${rawActiveTitleId}:${rawQuestIds.length}:${questHash.toString(16)}:${achHash.toString(16)}:${cardHash.toString(16)}:${hashStringFnv1a(2166136261, fieldOpsSig).toString(16)}:${hashStringFnv1a(2166136261, currencySig).toString(16)}:${h1.toString(16)}:${h2.toString(16)}`;
 }
 
 function areEquippedGearMapsEquivalent(
@@ -966,6 +981,7 @@ export default function App() {
 
   useEffect(() => {
     let active = true;
+    void prewarmCompendiumCache();
     resolveAppVersion().then((resolved) => {
       if (!active) return;
       setAppVersion(resolved);
@@ -1715,6 +1731,18 @@ export default function App() {
     // Persist any custom retainer names dictionary sent directly by the Dalamud plugin
     const incomingRetainerNames = payloadData.retainerNames || payloadData.RetainerNames;
     let activeRetainerNames = loadRetainerNames();
+    const incomingRetainerJobs = payloadData.retainerJobs || payloadData.RetainerJobs;
+    const activeRetainerJobs: Record<string, string> = {};
+    if (incomingRetainerJobs && typeof incomingRetainerJobs === 'object') {
+      Object.entries(incomingRetainerJobs).forEach(([k, v]) => {
+        if (typeof v === 'string') {
+          const trimmed = v.trim();
+          if (trimmed && !trimmed.includes('Span<') && !trimmed.startsWith('System.')) {
+            activeRetainerJobs[k] = trimmed;
+          }
+        }
+      });
+    }
     const demoScionNames = new Set(["y'shtola", 'urianger', 'tataru']);
     if (incomingRetainerNames && typeof incomingRetainerNames === 'object') {
       const validIncoming: Record<string, string> = {};
@@ -1960,17 +1988,39 @@ export default function App() {
         : Array.isArray(it.meldedMateria)
         ? it.meldedMateria
         : undefined;
+      const rawEquipSlotCat =
+        typeof it.equipSlotCategory === 'number'
+          ? it.equipSlotCategory
+          : typeof it.EquipSlotCategory === 'number'
+          ? it.EquipSlotCategory
+          : typeof itemObj.equipSlotCategory === 'number'
+          ? itemObj.equipSlotCategory
+          : undefined;
+      const itemWithEquipCat =
+        typeof rawEquipSlotCat === 'number' && typeof itemObj.equipSlotCategory !== 'number'
+          ? { ...itemObj, equipSlotCategory: rawEquipSlotCat }
+          : itemObj;
       const enrichedItemObj =
-        typeof rawMateriaSlotCount === 'number' && typeof itemObj.actualStats?.materiaSlots !== 'number'
+        typeof rawMateriaSlotCount === 'number' && typeof itemWithEquipCat.actualStats?.materiaSlots !== 'number'
           ? {
-              ...itemObj,
+              ...itemWithEquipCat,
               actualStats: {
-                ...(itemObj.actualStats || {}),
+                ...(itemWithEquipCat.actualStats || {}),
                 materiaSlots: rawMateriaSlotCount,
                 ...(typeof rawCanPentameld === 'boolean' ? { canPentameld: rawCanPentameld } : {}),
               },
             }
-          : itemObj;
+          : itemWithEquipCat;
+
+      const resolvedRetainerJobRaw =
+        it.retainerJob ||
+        it.RetainerJob ||
+        (loc === 'retainer_equipped' && resolvedRetainerId ? activeRetainerJobs[resolvedRetainerId] : undefined) ||
+        (loc.startsWith('retainer_') && loc !== 'retainer_equipped' ? activeRetainerJobs[loc] : undefined);
+      const resolvedRetainerJob =
+        typeof resolvedRetainerJobRaw === 'string' && resolvedRetainerJobRaw.trim()
+          ? resolvedRetainerJobRaw.trim()
+          : undefined;
 
       return {
         id:
@@ -1985,6 +2035,7 @@ export default function App() {
         armorySlot: it.armorySlot || it.ArmorySlot || it.compartment || it.Compartment,
         retainerId: resolvedRetainerId,
         retainerName: resolvedRetainerName,
+        ...(resolvedRetainerJob ? { retainerJob: resolvedRetainerJob } : {}),
         containerLabel: resolvedContainerLabel,
         isHQ: isHQ,
         ...(typeof rawMateriaSlotCount === 'number' ? { materiaSlots: rawMateriaSlotCount } : {}),
@@ -4224,6 +4275,7 @@ export default function App() {
                     {activeTab === 'relic_planner' && (
                       <RelicAndQuestPlanner
                         inventory={inventory}
+                        syncedQuestState={syncedQuestState}
                         onSelectItem={(item, slot) => setSelectedInspectItem({ item, slot: slot || null })}
                         externalTargetSeriesRequest={externalRelicJumpRequest}
                         isDarkMode={isDarkMode}
@@ -4266,6 +4318,7 @@ export default function App() {
                         character={character}
                         syncedUnlocks={syncedUnlocks}
                         syncedQuestState={syncedQuestState}
+                        syncedCurrencies={syncedCurrencies}
                         onSelectItem={(item, slot) => setSelectedInspectItem({ item, slot: slot || null })}
                         onInspectAction={(target) => setInspectedFieldAction(target)}
                         onJumpToRelicSeries={(seriesId, expansion) => {

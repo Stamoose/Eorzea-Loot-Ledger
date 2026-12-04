@@ -36,20 +36,101 @@ try {
 } catch {}
 
 const SNAPSHOT_CACHE_FILE = path.join(cacheDir, 'snapshot_cache.json');
+const CURRENCY_CACHE_FILE = path.join(cacheDir, 'currency_cache.json');
 const ITEM_METADATA_CACHE_FILE = path.join(cacheDir, 'item_metadata_cache.json');
 const DESKTOP_CONFIG_FILE = path.join(userDataPath, 'desktop_config.json');
 
 // In-memory relay state for desktop
 let latestGlobalSnapshot = null;
+let cachedCurrencyState = null;
 let itemMetadataCache = {};
 const sseClients = new Map();
 const globalEventLog = [];
 const channelHistory = new Map();
 
 try {
+  if (fs.existsSync(CURRENCY_CACHE_FILE)) {
+    const rawCur = fs.readFileSync(CURRENCY_CACHE_FILE, 'utf-8');
+    const parsedCur = JSON.parse(rawCur);
+    if (parsedCur && typeof parsedCur === 'object') {
+      cachedCurrencyState = {
+        currencies: parsedCur.currencies && typeof parsedCur.currencies === 'object' ? parsedCur.currencies : {},
+        currenciesById: parsedCur.currenciesById && typeof parsedCur.currenciesById === 'object' ? parsedCur.currenciesById : {},
+        character: typeof parsedCur.character === 'string' ? parsedCur.character : undefined,
+        world: typeof parsedCur.world === 'string' ? parsedCur.world : undefined,
+        updatedAt: Number(parsedCur.updatedAt) || Date.now(),
+      };
+    }
+  }
+} catch {}
+
+function extractDesktopCurrencyMaps(payload) {
+  const currencies = {};
+  const currenciesById = {};
+  if (!payload || typeof payload !== 'object') return { currencies, currenciesById };
+  const ingest = (obj, target) => {
+    if (!obj || typeof obj !== 'object') return;
+    for (const [k, v] of Object.entries(obj)) {
+      const n = Number(v);
+      if (!isNaN(n) && n >= 0) {
+        target[String(k)] = Math.floor(n);
+      }
+    }
+  };
+  const scan = (node) => {
+    if (!node || typeof node !== 'object') return;
+    ingest(node.currencies, currencies);
+    ingest(node.Currencies, currencies);
+    ingest(node.currency, currencies);
+    ingest(node.Currency, currencies);
+    ingest(node.currenciesById, currenciesById);
+    ingest(node.CurrenciesById, currenciesById);
+  };
+  scan(payload);
+  if (payload.data) scan(payload.data);
+  if (payload.payload) scan(payload.payload);
+  return { currencies, currenciesById };
+}
+
+function mergeAndPersistDesktopCurrencies(payload, charName, worldName) {
+  const { currencies, currenciesById } = extractDesktopCurrencyMaps(payload);
+  const hasIncoming = Object.keys(currencies).length > 0 || Object.keys(currenciesById).length > 0;
+  if (!hasIncoming) return cachedCurrencyState;
+
+  const sameChar =
+    !cachedCurrencyState ||
+    !charName ||
+    !cachedCurrencyState.character ||
+    (cachedCurrencyState.character === charName &&
+      (!worldName || !cachedCurrencyState.world || cachedCurrencyState.world === worldName));
+
+  const nextState = {
+    currencies: sameChar ? { ...(cachedCurrencyState?.currencies || {}), ...currencies } : { ...currencies },
+    currenciesById: sameChar ? { ...(cachedCurrencyState?.currenciesById || {}), ...currenciesById } : { ...currenciesById },
+    character: charName || cachedCurrencyState?.character,
+    world: worldName || cachedCurrencyState?.world,
+    updatedAt: Date.now(),
+  };
+  cachedCurrencyState = nextState;
+  try {
+    fs.writeFileSync(CURRENCY_CACHE_FILE, JSON.stringify(nextState), 'utf-8');
+  } catch {}
+  return cachedCurrencyState;
+}
+
+try {
   if (fs.existsSync(SNAPSHOT_CACHE_FILE)) {
     const raw = fs.readFileSync(SNAPSHOT_CACHE_FILE, 'utf-8');
     latestGlobalSnapshot = JSON.parse(raw);
+    if (latestGlobalSnapshot) {
+      const snapCur = extractDesktopCurrencyMaps(latestGlobalSnapshot);
+      if (Object.keys(snapCur.currencies).length > 0 || Object.keys(snapCur.currenciesById).length > 0) {
+        mergeAndPersistDesktopCurrencies(latestGlobalSnapshot, latestGlobalSnapshot.character, latestGlobalSnapshot.world);
+      } else if (cachedCurrencyState) {
+        if (Object.keys(cachedCurrencyState.currencies).length > 0) latestGlobalSnapshot.currencies = cachedCurrencyState.currencies;
+        if (Object.keys(cachedCurrencyState.currenciesById).length > 0) latestGlobalSnapshot.currenciesById = cachedCurrencyState.currenciesById;
+      }
+    }
   }
 } catch {}
 
@@ -86,14 +167,20 @@ function formatXivapiAssetUrl(iconNumOrPath) {
 
 async function resolveItemDataFromRemote(itemId) {
   if (!itemId || itemId <= 0) return null;
+  const existing = itemMetadataCache[itemId];
+  const needsGearJobMeta =
+    existing &&
+    (existing.equipSlotCategory > 0 || String(existing.category || '').toLowerCase().includes('gear')) &&
+    (!existing.classJobCategory || !existing.uiCategory);
   if (
-    itemMetadataCache[itemId] &&
-    itemMetadataCache[itemId].name &&
-    !itemMetadataCache[itemId].name.startsWith('Item #') &&
-    itemMetadataCache[itemId].icon &&
-    !itemMetadataCache[itemId].icon.includes('garlandtools.org/files/icons/')
+    existing &&
+    existing.name &&
+    !existing.name.startsWith('Item #') &&
+    existing.icon &&
+    !existing.icon.includes('garlandtools.org/files/icons/') &&
+    !needsGearJobMeta
   ) {
-    return itemMetadataCache[itemId];
+    return existing;
   }
 
   // 1. Try XIVAPI v2 first for crisp _hr1 icons
@@ -101,7 +188,7 @@ async function resolveItemDataFromRemote(itemId) {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 4500);
     const v2Res = await fetch(
-      `https://v2.xivapi.com/api/sheet/Item/${itemId}?fields=Name,Icon,LevelItem.value,LevelEquip,EquipSlotCategory.row_id,Rarity,ItemUICategory.Name,IsUntradable`,
+      `https://v2.xivapi.com/api/sheet/Item/${itemId}?fields=Name,Icon,LevelItem.value,LevelEquip,EquipSlotCategory.row_id,Rarity,ItemUICategory.Name,ClassJobCategory.Name,IsUntradable`,
       { signal: controller.signal }
     );
     clearTimeout(timeout);
@@ -110,14 +197,23 @@ async function resolveItemDataFromRemote(itemId) {
       const f = data?.fields;
       if (f?.Name) {
         const iconPath = f.Icon?.path_hr1 || f.Icon?.path || '';
+        const equipSlotId = Number(f.EquipSlotCategory?.row_id || f.EquipSlotCategory?.value || 0);
+        const uiCatName = f.ItemUICategory?.fields?.Name || undefined;
+        const classJobCategory =
+          typeof f.ClassJobCategory?.fields?.Name === 'string' && f.ClassJobCategory.fields.Name.trim()
+            ? f.ClassJobCategory.fields.Name.trim()
+            : undefined;
         const itemObj = {
           id: itemId,
           name: String(f.Name).trim(),
           icon: iconPath ? formatXivapiAssetUrl(iconPath) : '',
           itemLevel: Number(f.LevelItem?.value || 1),
-          equipLevel: Number(f.LevelEquip || 0),
+          equipLevel: equipSlotId > 0 ? Number(f.LevelEquip || 0) : 0,
+          equipSlotCategory: equipSlotId,
+          uiCategory: uiCatName,
+          classJobCategory,
           rarity: f.Rarity === 7 ? 'relic' : f.Rarity >= 3 ? 'rare' : 'common',
-          category: f.ItemUICategory?.fields?.Name || 'Gear & Glamour',
+          category: uiCatName || 'Gear & Glamour',
           canBeHQ: false,
           vendorSellPrice: 100,
           isUntradable: Boolean(f.IsUntradable),
@@ -142,12 +238,20 @@ async function resolveItemDataFromRemote(itemId) {
       if (data?.item?.name) {
         const it = data.item;
         const isUntradable = it.unlistable === 1 || it.tradeable === 0;
+        const uiCatName = Number(it.category) === 62 ? 'Soul Crystal' : (typeof it.category === 'string' ? it.category : undefined);
+        const classJobCategory =
+          typeof it.jobCategories === 'string' && it.jobCategories.trim()
+            ? it.jobCategories.trim()
+            : undefined;
         const itemObj = {
           id: itemId,
           name: it.name,
           icon: it.icon ? formatXivapiAssetUrl(it.icon) : '',
           itemLevel: it.ilvl || 1,
           equipLevel: it.elvl || 0,
+          equipSlotCategory: Number(it.slot) || 0,
+          uiCategory: uiCatName,
+          classJobCategory,
           rarity: it.rarity >= 3 ? 'rare' : 'common',
           category: typeof it.category === 'string' ? it.category : 'Crafting Material',
           canBeHQ: Boolean(it.hq),
@@ -569,6 +673,18 @@ function startEmbeddedRelayServer() {
               }
             }
           });
+          const rawRetainerJobs = body.retainerJobs || body.RetainerJobs || (latestGlobalSnapshot && latestGlobalSnapshot.retainerJobs) || {};
+          const cleanRetainerJobs = {};
+          if (rawRetainerJobs && typeof rawRetainerJobs === 'object') {
+            Object.entries(rawRetainerJobs).forEach(([k, v]) => {
+              if (typeof v === 'string') {
+                const trimmed = v.trim();
+                if (trimmed && !trimmed.includes('Span<') && !trimmed.startsWith('System.')) {
+                  cleanRetainerJobs[k] = trimmed;
+                }
+              }
+            });
+          }
 
           // Explicit mapping across all 7 Retainer Pages (10000..10006 -> slots 0..174)
           const SERVER_RETAINER_PAGE_MAP = {
@@ -688,6 +804,9 @@ function startEmbeddedRelayServer() {
                 it.retainerId = resolvedRetId;
                 if (!rName && cleanRetainerNames[resolvedRetId]) {
                   it.retainerName = cleanRetainerNames[resolvedRetId];
+                }
+                if (!it.retainerJob && !it.RetainerJob && cleanRetainerJobs[resolvedRetId]) {
+                  it.retainerJob = cleanRetainerJobs[resolvedRetId];
                 }
               }
               const effectiveRetName = String(it.retainerName ?? it.RetainerName ?? '').trim();
@@ -963,6 +1082,93 @@ function startEmbeddedRelayServer() {
             }
           });
 
+          const rawUnlockIds = body.unlockedItemIds ?? body.UnlockedItemIds ?? body.data?.unlockedItemIds;
+          const rawUnlockNames = body.unlockedItemNames ?? body.UnlockedItemNames ?? body.data?.unlockedItemNames;
+          const rawAchievementIds =
+            body.completedAchievementIds ??
+            body.CompletedAchievementIds ??
+            body.unlockedAchievementIds ??
+            body.UnlockedAchievementIds ??
+            body.achievementIds ??
+            body.AchievementIds ??
+            body.data?.completedAchievementIds ??
+            body.data?.unlockedAchievementIds ??
+            body.data?.achievementIds;
+          const rawQuestIds =
+            body.completedQuestIds ??
+            body.CompletedQuestIds ??
+            body.questIds ??
+            body.QuestIds ??
+            body.data?.completedQuestIds ??
+            body.data?.questIds;
+          const rawCardIds =
+            body.unlockedCardIds ??
+            body.UnlockedCardIds ??
+            body.completedCardIds ??
+            body.CompletedCardIds ??
+            body.cardIds ??
+            body.CardIds ??
+            body.data?.unlockedCardIds ??
+            body.data?.completedCardIds;
+          const rawFieldOps = body.fieldOperations ?? body.FieldOperations ?? body.data?.fieldOperations;
+
+          const hasUnlockIdPayload = Array.isArray(rawUnlockIds);
+          const hasUnlockNamePayload = Array.isArray(rawUnlockNames);
+          const hasAchievementPayload = Array.isArray(rawAchievementIds);
+          const hasQuestPayload = Array.isArray(rawQuestIds);
+          const hasCardPayload = Array.isArray(rawCardIds);
+
+          let normalizedUnlockIds = hasUnlockIdPayload
+            ? Array.from(new Set(rawUnlockIds.map((id) => Number(id)).filter((id) => Number.isFinite(id) && id > 0)))
+            : [];
+          let normalizedUnlockNames = hasUnlockNamePayload
+            ? Array.from(new Set(rawUnlockNames.map((n) => String(n || '').trim()).filter(Boolean)))
+            : [];
+          let normalizedAchievementIds = hasAchievementPayload
+            ? Array.from(new Set(rawAchievementIds.map((id) => Number(id)).filter((id) => Number.isFinite(id) && id > 0)))
+            : [];
+          let normalizedQuestIds = hasQuestPayload
+            ? Array.from(new Set(rawQuestIds.map((id) => Number(id)).filter((id) => Number.isFinite(id) && id > 0)))
+            : [];
+          let normalizedCardIds = hasCardPayload
+            ? Array.from(new Set(rawCardIds.map((id) => Number(id)).filter((id) => Number.isFinite(id) && id > 0)))
+            : [];
+
+          if (samePrevChar && latestGlobalSnapshot) {
+            if (!hasUnlockIdPayload && Array.isArray(latestGlobalSnapshot.unlockedItemIds)) normalizedUnlockIds = latestGlobalSnapshot.unlockedItemIds;
+            if (!hasUnlockNamePayload && Array.isArray(latestGlobalSnapshot.unlockedItemNames)) normalizedUnlockNames = latestGlobalSnapshot.unlockedItemNames;
+            if (!hasAchievementPayload && Array.isArray(latestGlobalSnapshot.unlockedAchievementIds)) normalizedAchievementIds = latestGlobalSnapshot.unlockedAchievementIds;
+            if (!hasQuestPayload && Array.isArray(latestGlobalSnapshot.completedQuestIds)) normalizedQuestIds = latestGlobalSnapshot.completedQuestIds;
+            if (!hasCardPayload && Array.isArray(latestGlobalSnapshot.unlockedCardIds)) normalizedCardIds = latestGlobalSnapshot.unlockedCardIds;
+          }
+
+          const mergeFieldOpsPayload = (prev, next, sameChar) => {
+            if (!next || typeof next !== 'object') {
+              return sameChar && prev && typeof prev === 'object' ? prev : undefined;
+            }
+            const merged = sameChar && prev && typeof prev === 'object' ? { ...prev } : {};
+            for (const [key, val] of Object.entries(next)) {
+              if (val !== null && val !== undefined && typeof val === 'object' && !Array.isArray(val)) {
+                const prevSub = sameChar && merged[key] && typeof merged[key] === 'object' && !Array.isArray(merged[key]) ? { ...merged[key] } : {};
+                for (const [subKey, subVal] of Object.entries(val)) {
+                  if (Array.isArray(subVal)) {
+                    if (subVal.length > 0 || !Array.isArray(prevSub[subKey])) prevSub[subKey] = subVal;
+                  } else if (subVal !== null && subVal !== undefined) {
+                    prevSub[subKey] = subVal;
+                  }
+                }
+                merged[key] = prevSub;
+              } else if (val !== null && val !== undefined) {
+                merged[key] = val;
+              }
+            }
+            return Object.keys(merged).length > 0 ? merged : undefined;
+          };
+          const mergedFieldOps = mergeFieldOpsPayload(latestGlobalSnapshot?.fieldOperations, rawFieldOps, samePrevChar);
+          const mergedCurrenciesState = mergeAndPersistDesktopCurrencies(body, charName, worldName);
+          const resolvedCurrencies = mergedCurrenciesState && Object.keys(mergedCurrenciesState.currencies).length > 0 ? mergedCurrenciesState.currencies : undefined;
+          const resolvedCurrenciesById = mergedCurrenciesState && Object.keys(mergedCurrenciesState.currenciesById).length > 0 ? mergedCurrenciesState.currenciesById : undefined;
+
           const packet = {
             ...body,
             id: `evt-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
@@ -984,7 +1190,18 @@ function startEmbeddedRelayServer() {
             jobAbbr,
             level: jobLevel,
             ...(pluginVersion ? { pluginVersion } : {}),
-            retainerNames: body.retainerNames || body.RetainerNames || latestGlobalSnapshot?.retainerNames || {},
+            retainerNames: cleanRetainerNames,
+            ...(Object.keys(cleanRetainerJobs).length > 0 ? { retainerJobs: cleanRetainerJobs } : {}),
+            ...(resolvedCurrencies ? { currencies: resolvedCurrencies } : {}),
+            ...(resolvedCurrenciesById ? { currenciesById: resolvedCurrenciesById } : {}),
+            unlockedItemIds: normalizedUnlockIds,
+            unlockedItemNames: normalizedUnlockNames,
+            ...(hasAchievementPayload || normalizedAchievementIds.length > 0
+              ? { unlockedAchievementIds: normalizedAchievementIds, completedAchievementIds: normalizedAchievementIds }
+              : {}),
+            ...(hasQuestPayload || normalizedQuestIds.length > 0 ? { completedQuestIds: normalizedQuestIds } : {}),
+            ...(hasCardPayload || normalizedCardIds.length > 0 ? { unlockedCardIds: normalizedCardIds } : {}),
+            ...(mergedFieldOps ? { fieldOperations: mergedFieldOps } : {}),
             equipped,
             items,
             receivedAt: Date.now(),
@@ -1001,6 +1218,22 @@ function startEmbeddedRelayServer() {
             latestGlobalSnapshot = packet;
             try {
               fs.writeFileSync(SNAPSHOT_CACHE_FILE, JSON.stringify(packet), 'utf-8');
+            } catch {}
+          } else if (
+            latestGlobalSnapshot &&
+            (resolvedCurrencies || resolvedCurrenciesById || hasAchievementPayload || hasQuestPayload || hasCardPayload || mergedFieldOps)
+          ) {
+            if (resolvedCurrencies) latestGlobalSnapshot.currencies = resolvedCurrencies;
+            if (resolvedCurrenciesById) latestGlobalSnapshot.currenciesById = resolvedCurrenciesById;
+            if (hasAchievementPayload) {
+              latestGlobalSnapshot.unlockedAchievementIds = normalizedAchievementIds;
+              latestGlobalSnapshot.completedAchievementIds = normalizedAchievementIds;
+            }
+            if (hasQuestPayload) latestGlobalSnapshot.completedQuestIds = normalizedQuestIds;
+            if (hasCardPayload) latestGlobalSnapshot.unlockedCardIds = normalizedCardIds;
+            if (mergedFieldOps) latestGlobalSnapshot.fieldOperations = mergedFieldOps;
+            try {
+              fs.writeFileSync(SNAPSHOT_CACHE_FILE, JSON.stringify(latestGlobalSnapshot), 'utf-8');
             } catch {}
           }
 
@@ -1042,20 +1275,104 @@ function startEmbeddedRelayServer() {
 
     // Query latest snapshot
     if (pathname === '/api/relay/latest') {
-      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
       if (latestGlobalSnapshot) {
         res.end(JSON.stringify({
           success: true,
           hasSnapshot: true,
           snapshot: latestGlobalSnapshot,
+          currencies: latestGlobalSnapshot.currencies || cachedCurrencyState?.currencies || {},
+          currenciesById: latestGlobalSnapshot.currenciesById || cachedCurrencyState?.currenciesById || {},
           itemCount: latestGlobalSnapshot.items?.length || 0,
           character: latestGlobalSnapshot.character || 'Warrior of Light',
           world: latestGlobalSnapshot.world || 'Eorzea',
           receivedAt: latestGlobalSnapshot.receivedAt || latestGlobalSnapshot.timestamp,
         }));
       } else {
-        res.end(JSON.stringify({ success: true, hasSnapshot: false, snapshot: null }));
+        res.end(JSON.stringify({
+          success: true,
+          hasSnapshot: false,
+          snapshot: null,
+          currencies: cachedCurrencyState?.currencies || {},
+          currenciesById: cachedCurrencyState?.currenciesById || {},
+        }));
       }
+      return;
+    }
+
+    // Read / persist wallet currency balances in Desktop mode
+    if (pathname === '/api/relay/currencies') {
+      if (req.method === 'POST') {
+        let bodyData = '';
+        req.on('data', (chunk) => { bodyData += chunk; });
+        req.on('end', () => {
+          try {
+            const body = JSON.parse(bodyData || '{}');
+            const replace = Boolean(body.replace);
+            if (replace) {
+              const { currencies, currenciesById } = extractDesktopCurrencyMaps(body);
+              cachedCurrencyState = {
+                currencies,
+                currenciesById,
+                character: body.character || latestGlobalSnapshot?.character,
+                world: body.world || latestGlobalSnapshot?.world,
+                updatedAt: Date.now(),
+              };
+              try {
+                fs.writeFileSync(CURRENCY_CACHE_FILE, JSON.stringify(cachedCurrencyState), 'utf-8');
+              } catch {}
+            } else {
+              mergeAndPersistDesktopCurrencies(
+                body,
+                body.character || latestGlobalSnapshot?.character,
+                body.world || latestGlobalSnapshot?.world
+              );
+            }
+            if (latestGlobalSnapshot && cachedCurrencyState) {
+              if (Object.keys(cachedCurrencyState.currencies).length > 0 || replace) {
+                latestGlobalSnapshot.currencies = cachedCurrencyState.currencies;
+              }
+              if (Object.keys(cachedCurrencyState.currenciesById).length > 0 || replace) {
+                latestGlobalSnapshot.currenciesById = cachedCurrencyState.currenciesById;
+              }
+              try {
+                fs.writeFileSync(SNAPSHOT_CACHE_FILE, JSON.stringify(latestGlobalSnapshot), 'utf-8');
+              } catch {}
+            }
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({
+              success: true,
+              currencies: cachedCurrencyState?.currencies || {},
+              currenciesById: cachedCurrencyState?.currenciesById || {},
+              updatedAt: cachedCurrencyState?.updatedAt || Date.now(),
+            }));
+          } catch {
+            res.writeHead(400, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: 'Invalid currency JSON payload' }));
+          }
+        });
+        return;
+      }
+
+      const currencies =
+        cachedCurrencyState?.currencies ||
+        (latestGlobalSnapshot?.currencies && typeof latestGlobalSnapshot.currencies === 'object'
+          ? latestGlobalSnapshot.currencies
+          : {});
+      const currenciesById =
+        cachedCurrencyState?.currenciesById ||
+        (latestGlobalSnapshot?.currenciesById && typeof latestGlobalSnapshot.currenciesById === 'object'
+          ? latestGlobalSnapshot.currenciesById
+          : {});
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify({
+        success: true,
+        currencies,
+        currenciesById,
+        character: cachedCurrencyState?.character || latestGlobalSnapshot?.character || null,
+        world: cachedCurrencyState?.world || latestGlobalSnapshot?.world || null,
+        updatedAt: cachedCurrencyState?.updatedAt || null,
+      }));
       return;
     }
 
@@ -1095,9 +1412,13 @@ function startEmbeddedRelayServer() {
     // Purge endpoint
     if (pathname === '/api/relay/purge' && req.method === 'POST') {
       latestGlobalSnapshot = null;
+      cachedCurrencyState = null;
       try {
         if (fs.existsSync(SNAPSHOT_CACHE_FILE)) {
           fs.unlinkSync(SNAPSHOT_CACHE_FILE);
+        }
+        if (fs.existsSync(CURRENCY_CACHE_FILE)) {
+          fs.unlinkSync(CURRENCY_CACHE_FILE);
         }
       } catch {}
       res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -1540,11 +1861,13 @@ function startEmbeddedRelayServer() {
               if (best?.fields?.Name) {
                 const id = Number(best.row_id);
                 const iconPath = best.fields.Icon?.path_hr1 || best.fields.Icon?.path || '';
+                const equipSlotId = Number(best.fields.EquipSlotCategory?.row_id || best.fields.EquipSlotCategory?.value || 0);
                 const itemObj = {
                   id,
                   name: best.fields.Name,
                   icon: iconPath ? formatXivapiAssetUrl(iconPath) : '',
                   itemLevel: Number(best.fields.LevelItem?.value || 1),
+                  equipSlotCategory: equipSlotId,
                   category: best.fields.ItemUICategory?.fields?.Name || 'Gear & Glamour',
                   rarity: best.fields.Rarity === 7 ? 'relic' : best.fields.Rarity >= 3 ? 'rare' : 'common',
                 };
@@ -1732,11 +2055,13 @@ function startEmbeddedRelayServer() {
                         const id = Number(best.row_id);
                         resolvedByLowerName[lower] = { id, name: best.fields.Name, icon: iconUrl };
                         if (id > 0) {
+                          const equipSlotId = Number(best.fields.EquipSlotCategory?.row_id || best.fields.EquipSlotCategory?.value || 0);
                           itemMetadataCache[id] = {
                             id,
                             name: best.fields.Name,
                             icon: iconUrl,
                             itemLevel: Number(best.fields.LevelItem?.value || 1),
+                            equipSlotCategory: equipSlotId,
                             category: best.fields.ItemUICategory?.fields?.Name || 'Gear & Glamour',
                           };
                           saveItemMetadataCache();
@@ -2798,21 +3123,42 @@ function scheduleDetachedFolderCleanup(installDir, extraAppDataDir = '') {
   if (process.platform !== 'win32' || uninstallCleanupDispatched) return;
   uninstallCleanupDispatched = true;
 
-  const cmds = ['ping 127.0.0.1 -n 3 > nul'];
-  if (installDir && originalFs.existsSync(installDir)) {
-    cmds.push(`rmdir /s /q "${installDir}"`);
-  }
-  if (extraAppDataDir && originalFs.existsSync(extraAppDataDir)) {
-    cmds.push(`rmdir /s /q "${extraAppDataDir}"`);
-  }
-  if (cmds.length <= 1) return;
+  const targets = [installDir, extraAppDataDir].filter((d) => d && d.trim());
+  if (targets.length === 0) return;
 
-  const child = spawn('cmd.exe', ['/c', cmds.join(' & ')], {
-    detached: true,
-    stdio: 'ignore',
-    windowsHide: true,
-    cwd: os.tmpdir(),
-  });
+  const psTargets = targets
+    .map((d) => `'${escapePsSingleQuote(path.resolve(d))}'`)
+    .join(', ');
+  const psScript = `
+$targets = @(${psTargets});
+for ($i = 0; $i -lt 15; $i++) {
+  Start-Sleep -Milliseconds 600;
+  $allGone = $true;
+  foreach ($dir in $targets) {
+    if (Test-Path -LiteralPath $dir) {
+      Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($dir, [System.StringComparison]::OrdinalIgnoreCase) } | Stop-Process -Force -ErrorAction SilentlyContinue;
+      Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue;
+      if (Test-Path -LiteralPath $dir) { $allGone = $false }
+    }
+  }
+  if ($allGone) { break }
+}
+foreach ($dir in $targets) {
+  if (Test-Path -LiteralPath $dir) {
+    cmd.exe /c "rmdir /s /q \`"$dir\`"" | Out-Null
+  }
+}`;
+
+  const child = spawn(
+    'powershell.exe',
+    ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', psScript],
+    {
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: true,
+      cwd: os.tmpdir(),
+    }
+  );
   child.unref();
 }
 
@@ -2820,10 +3166,29 @@ function scheduleElevatedWaitCleanup(parentPid, installDir, extraAppDataDir = ''
   if (process.platform !== 'win32' || !parentPid) return;
   const targets = [installDir, extraAppDataDir]
     .filter((d) => d && originalFs.existsSync(d))
-    .map((d) => `Remove-Item -LiteralPath '${escapePsSingleQuote(d)}' -Recurse -Force -ErrorAction SilentlyContinue`);
+    .map((d) => `'${escapePsSingleQuote(path.resolve(d))}'`);
   if (targets.length === 0) return;
 
-  const psScript = `Wait-Process -Id ${Number(parentPid)} -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 800; ${targets.join('; ')}`;
+  const psScript = `
+Wait-Process -Id ${Number(parentPid)} -ErrorAction SilentlyContinue;
+$targets = @(${targets.join(', ')});
+for ($i = 0; $i -lt 15; $i++) {
+  Start-Sleep -Milliseconds 600;
+  $allGone = $true;
+  foreach ($dir in $targets) {
+    if (Test-Path -LiteralPath $dir) {
+      Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($dir, [System.StringComparison]::OrdinalIgnoreCase) } | Stop-Process -Force -ErrorAction SilentlyContinue;
+      Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue;
+      if (Test-Path -LiteralPath $dir) { $allGone = $false }
+    }
+  }
+  if ($allGone) { break }
+}
+foreach ($dir in $targets) {
+  if (Test-Path -LiteralPath $dir) {
+    cmd.exe /c "rmdir /s /q \`"$dir\`"" | Out-Null
+  }
+}`;
   const child = spawn(
     'powershell.exe',
     ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', psScript],
@@ -3146,6 +3511,25 @@ async function createUtilityWizardWindow(mode, windowTitle) {
 
   mainWindow.setMenu(null);
 
+  const revealUtilityWindow = () => {
+    if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isVisible()) {
+      mainWindow.show();
+    }
+  };
+  mainWindow.once('ready-to-show', revealUtilityWindow);
+  mainWindow.webContents.once('did-finish-load', () => {
+    setTimeout(revealUtilityWindow, 120);
+  });
+  const showFallbackTimer = setTimeout(revealUtilityWindow, 1500);
+
+  mainWindow.on('closed', () => {
+    clearTimeout(showFallbackTimer);
+    mainWindow = null;
+    if (pendingUninstallCleanup && !uninstallCleanupDispatched) {
+      scheduleDetachedFolderCleanup(pendingUninstallCleanup.installDir, pendingUninstallCleanup.userDataDir);
+    }
+  });
+
   if (isDev && process.env.VITE_DEV_SERVER_URL) {
     const baseUrl = process.env.VITE_DEV_SERVER_URL;
     const sep = baseUrl.includes('?') ? '&' : '?';
@@ -3154,19 +3538,6 @@ async function createUtilityWizardWindow(mode, windowTitle) {
     const indexPath = path.join(__dirname, '..', 'dist', 'index.html');
     await mainWindow.loadFile(indexPath, { query: { mode } });
   }
-
-  mainWindow.once('ready-to-show', () => {
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.show();
-    }
-  });
-
-  mainWindow.on('closed', () => {
-    mainWindow = null;
-    if (pendingUninstallCleanup && !uninstallCleanupDispatched) {
-      scheduleDetachedFolderCleanup(pendingUninstallCleanup.installDir, pendingUninstallCleanup.userDataDir);
-    }
-  });
 }
 
 async function createInstallerWindow() {
@@ -3250,6 +3621,22 @@ async function createWindow() {
     }
   });
 
+  const revealMainWindow = () => {
+    if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isVisible()) {
+      mainWindow.show();
+    }
+  };
+  mainWindow.once('ready-to-show', revealMainWindow);
+  mainWindow.webContents.once('did-finish-load', () => {
+    setTimeout(revealMainWindow, 120);
+  });
+  const mainShowFallback = setTimeout(revealMainWindow, 2000);
+
+  mainWindow.on('closed', () => {
+    clearTimeout(mainShowFallback);
+    mainWindow = null;
+  });
+
   if (isDev && process.env.VITE_DEV_SERVER_URL) {
     await mainWindow.loadURL(process.env.VITE_DEV_SERVER_URL);
   } else {
@@ -3257,14 +3644,6 @@ async function createWindow() {
     const indexPath = path.join(__dirname, '..', 'dist', 'index.html');
     await mainWindow.loadFile(indexPath);
   }
-
-  mainWindow.once('ready-to-show', () => {
-    mainWindow.show();
-  });
-
-  mainWindow.on('closed', () => {
-    mainWindow = null;
-  });
 }
 
 // Window Management & App Metadata IPC Handlers

@@ -44,8 +44,8 @@ import {
   checkItemSafeToDiscard,
   detectPartialRelicTools,
   detectSeriesJobWeapons,
+  evaluateOneTimePrereqStatus,
   getEffectiveJobStep,
-  isOneTimePrereqCompleted,
   loadCompletedProjectIds,
   loadRelicSeriesProgress,
   RelicSeriesProgressState,
@@ -58,10 +58,12 @@ import {
   getEffectiveDohDolStep,
   getOwnedInfoForDohDolReq,
   loadCompletionistProgress,
+  SyncedQuestState,
 } from '../utils/completionistProgressManager';
 
 interface RelicAndQuestPlannerProps {
   inventory: InventorySlot[];
+  syncedQuestState?: SyncedQuestState | null;
   onSelectItem: (item: FFXIVItem, slot?: InventorySlot | null) => void;
   externalTargetSeriesRequest?: {
     seriesId: string;
@@ -73,6 +75,7 @@ interface RelicAndQuestPlannerProps {
 
 export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
   inventory,
+  syncedQuestState,
   onSelectItem,
   externalTargetSeriesRequest,
   isDarkMode,
@@ -148,15 +151,38 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
     setExpandedReqKeys((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
-  const handleToggleOneTimePrereq = (prereqId: string, legacyProjectId: string) => {
+  const completedQuestSet = useMemo(
+    () => new Set<number>(syncedQuestState?.completedQuestIds || []),
+    [syncedQuestState?.completedQuestIds]
+  );
+
+  const handleToggleOneTimePrereq = (
+    prereqId: string,
+    legacyProjectId: string,
+    currentlyDone?: boolean
+  ) => {
+    const isCurrentlyDone =
+      typeof currentlyDone === 'boolean'
+        ? currentlyDone
+        : relicProgress.completedOneTimePrereqs.includes(prereqId);
+
     setRelicProgress((prev) => {
-      const exists = prev.completedOneTimePrereqs.includes(prereqId);
-      const nextPrereqs = exists
+      const prevDismissed = prev.dismissedOneTimePrereqs || [];
+      const nextPrereqs = isCurrentlyDone
         ? prev.completedOneTimePrereqs.filter((id) => id !== prereqId)
+        : prev.completedOneTimePrereqs.includes(prereqId)
+        ? prev.completedOneTimePrereqs
         : [...prev.completedOneTimePrereqs, prereqId];
+      const nextDismissed = isCurrentlyDone
+        ? prevDismissed.includes(prereqId)
+          ? prevDismissed
+          : [...prevDismissed, prereqId]
+        : prevDismissed.filter((id) => id !== prereqId);
+
       const next: RelicSeriesProgressState = {
         ...prev,
         completedOneTimePrereqs: nextPrereqs,
+        dismissedOneTimePrereqs: nextDismissed,
       };
       saveRelicSeriesProgress(next);
       return next;
@@ -165,11 +191,10 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
     // Keep legacy completedIds synced for one-time prereq items
     setCompletedIds((prev) => {
       const hasLegacy = prev.includes(legacyProjectId);
-      const alreadyDone = relicProgress.completedOneTimePrereqs.includes(prereqId);
       let next = prev;
-      if (alreadyDone && hasLegacy) {
+      if (isCurrentlyDone && hasLegacy) {
         next = prev.filter((id) => id !== legacyProjectId);
-      } else if (!alreadyDone && !hasLegacy) {
+      } else if (!isCurrentlyDone && !hasLegacy) {
         next = [...prev, legacyProjectId];
       }
       if (next !== prev) saveCompletedProjectIds(next);
@@ -414,7 +439,9 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
           req.itemId,
           completedIds,
           relicProgress,
-          detectedBySeries
+          detectedBySeries,
+          undefined,
+          completedQuestSet
         );
         if (discardStatus.isSafe) {
           seenIds.add(req.itemId);
@@ -434,6 +461,7 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
     completedIds,
     relicProgress,
     detectedBySeries,
+    completedQuestSet,
     inventoryCountsById,
     inventoryCountsByName,
   ]);
@@ -1681,15 +1709,18 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
 
                         <div className="space-y-2">
                           {series.oneTimePrereqs.map((prereq) => {
-                            const isDone = isOneTimePrereqCompleted(
+                            const status = evaluateOneTimePrereqStatus(
                               series,
                               prereq.id,
                               prereq.projectId,
                               prereq.unlocksStep,
                               relicProgress,
                               completedIds,
-                              detectedBySeries
+                              detectedBySeries,
+                              completedQuestSet,
+                              prereq.questIds
                             );
+                            const isDone = status.completed;
                             const prereqProject: PlannerProject = {
                               id: prereq.projectId,
                               title: prereq.title,
@@ -1720,8 +1751,22 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                               >
                                 <div className="flex flex-wrap items-center justify-between gap-2">
                                   <div>
-                                    <div className={`text-xs font-bold ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
-                                      {prereq.title}
+                                    <div className={`text-xs font-bold flex flex-wrap items-center gap-2 ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
+                                      <span>{prereq.title}</span>
+                                      {status.autoVerified && (
+                                        <span
+                                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10.5px] font-semibold ${
+                                            isDarkMode
+                                              ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-300'
+                                              : 'bg-emerald-100 border-emerald-300 text-emerald-800'
+                                          }`}
+                                        >
+                                          <CheckCircle2 className="w-3 h-3 shrink-0" />
+                                          <span>
+                                            Auto-Verified ({status.reason === 'quest' ? 'Quest Synced' : 'Weapon Synced'})
+                                          </span>
+                                        </span>
+                                      )}
                                     </div>
                                     <p className={`font-readable text-[13px] tracking-[0.01em] ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>
                                       {prereq.description}
@@ -1730,9 +1775,9 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                                   <button
                                     type="button"
                                     onClick={() =>
-                                      handleToggleOneTimePrereq(prereq.id, prereq.projectId)
+                                      handleToggleOneTimePrereq(prereq.id, prereq.projectId, isDone)
                                     }
-                                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
+                                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                                       isDone
                                         ? isDarkMode
                                           ? 'bg-emerald-600/25 border-emerald-400 text-emerald-200'

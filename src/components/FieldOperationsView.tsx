@@ -20,6 +20,7 @@ import {
 import { FFXIVItem, InventorySlot, LodestoneCharacter } from '../types/ffxiv';
 import { SyncedCharacterUnlocks } from '../types/relay';
 import { SyncedQuestState } from '../utils/completionistProgressManager';
+import { SyncedCurrencyBalances } from '../utils/currencyTracker';
 import { ExpansionName } from '../data/relicSeriesData';
 import {
   BOZJA_LOST_ACTIONS,
@@ -61,6 +62,7 @@ interface FieldOperationsViewProps {
   character?: LodestoneCharacter | null;
   syncedUnlocks?: SyncedCharacterUnlocks | null;
   syncedQuestState?: SyncedQuestState | null;
+  syncedCurrencies?: SyncedCurrencyBalances | null;
   onSelectItem: (item: FFXIVItem, slot?: InventorySlot | null) => void;
   onInspectAction: (target: InspectedFieldActionTarget) => void;
   onJumpToRelicSeries: (seriesId: string, expansion: ExpansionName) => void;
@@ -118,6 +120,7 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
   character,
   syncedUnlocks,
   syncedQuestState,
+  syncedCurrencies,
   onSelectItem,
   onInspectAction,
   onJumpToRelicSeries,
@@ -181,7 +184,37 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
     [inventory, character, syncedUnlocks, syncedQuestState]
   );
 
-  // Live total tracked Field Operations items in bags/retainers
+  const getWalletCurrencyOwned = (matName: string, itemId?: number): number => {
+    const keyLower = matName.trim().toLowerCase();
+    if (keyLower === 'bozjan cluster' || itemId === 31135) {
+      const raw =
+        syncedCurrencies?.bozjan_cluster ??
+        syncedCurrencies?.['31135'] ??
+        syncedCurrencies?.['Bozjan Cluster'];
+      if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) {
+        return Math.floor(raw);
+      }
+    }
+    return 0;
+  };
+
+  const holsterCountByName = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const entry of syncSummary.bozjaLostFindsHolster || []) {
+      const nameLower = entry?.name?.trim().toLowerCase();
+      const qty = Math.floor(Number(entry?.quantity) || 0);
+      if (!nameLower || qty <= 0) continue;
+      map.set(nameLower, (map.get(nameLower) || 0) + qty);
+    }
+    return map;
+  }, [syncSummary.bozjaLostFindsHolster]);
+
+  const getLostActionHolsterCount = (actionName: string): number => {
+    const lower = actionName.trim().toLowerCase();
+    return holsterCountByName.get(lower) || 0;
+  };
+
+  // Live total tracked Field Operations items in bags/retainers + Currency wallet
   const totalFieldMaterialsOwned = useMemo(() => {
     let total = 0;
     const seenNames = new Set<string>();
@@ -189,17 +222,21 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
       const key = mat.name.trim().toLowerCase();
       if (seenNames.has(key)) continue;
       seenNames.add(key);
-      total += getOwnedQuantityByName(countsByName, mat.name);
+      const bagQty = getOwnedQuantityByName(countsByName, mat.name);
+      const walletQty = getWalletCurrencyOwned(mat.name);
+      total += Math.max(bagQty, walletQty);
     }
     return total;
-  }, [countsByName]);
+  }, [countsByName, syncedCurrencies]);
 
   const lostReadyCount = useMemo(
     () =>
       BOZJA_LOST_ACTIONS.filter(
-        (act) => getOwnedQuantityByName(countsByName, act.fragmentName) > 0
+        (act) =>
+          getOwnedQuantityByName(countsByName, act.fragmentName) > 0 ||
+          getLostActionHolsterCount(act.name) > 0
       ).length,
-    [countsByName]
+    [countsByName, holsterCountByName]
   );
 
   const logosReadyCount = useMemo(
@@ -216,8 +253,9 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
   const filteredLostActions = useMemo(() => {
     const list = BOZJA_LOST_ACTIONS.filter((act) => {
       if (lostCategoryFilter !== 'All' && act.category !== lostCategoryFilter) return false;
-      const owned = getOwnedQuantityByName(countsByName, act.fragmentName);
-      if (lostOwnedOnly && owned <= 0) return false;
+      const ownedFrags = getOwnedQuantityByName(countsByName, act.fragmentName);
+      const ownedHolster = getLostActionHolsterCount(act.name);
+      if (lostOwnedOnly && ownedFrags <= 0 && ownedHolster <= 0) return false;
       if (!normalizedQuery) return true;
       return (
         act.name.toLowerCase().includes(normalizedQuery) ||
@@ -228,8 +266,10 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
     });
 
     return [...list].sort((a, b) => {
-      const ownedA = getOwnedQuantityByName(countsByName, a.fragmentName);
-      const ownedB = getOwnedQuantityByName(countsByName, b.fragmentName);
+      const ownedA =
+        getOwnedQuantityByName(countsByName, a.fragmentName) + getLostActionHolsterCount(a.name);
+      const ownedB =
+        getOwnedQuantityByName(countsByName, b.fragmentName) + getLostActionHolsterCount(b.name);
       if (lostSortMode === 'owned_desc') {
         if (ownedB !== ownedA) return ownedB - ownedA;
         if (a.rankRequired !== b.rankRequired) return a.rankRequired - b.rankRequired;
@@ -247,7 +287,7 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
       }
       return a.name.localeCompare(b.name);
     });
-  }, [lostCategoryFilter, lostOwnedOnly, lostSortMode, normalizedQuery, countsByName]);
+  }, [lostCategoryFilter, lostOwnedOnly, lostSortMode, normalizedQuery, countsByName, holsterCountByName]);
 
   // Filtered & Sorted Logos Actions (driven strictly by live Logogram inventory)
   const filteredLogosActions = useMemo(() => {
@@ -377,10 +417,19 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
   };
 
   const renderMaterialCard = (mat: FieldOperationMaterialDef) => {
-    const owned = getOwnedQuantityByName(countsByName, mat.name);
+    const bagOwned = getOwnedQuantityByName(countsByName, mat.name);
     const { item, slot } = buildFieldOpInspectableItem(mat, inventory);
+    const walletOwned = getWalletCurrencyOwned(mat.name, item.id);
+    const owned = Math.max(bagOwned, walletOwned);
+    const effectiveSlot: InventorySlot =
+      walletOwned > 0 && slot.quantity === 0 ? { ...slot, quantity: walletOwned } : slot;
     const locs = getItemLocations(inventory, item.id || -1, mat.name);
-    const primaryLoc = locs.length > 0 ? formatSlotLocationLabel(locs[0]) : 'Not in storage';
+    const primaryLoc =
+      locs.length > 0
+        ? formatSlotLocationLabel(locs[0])
+        : walletOwned > 0
+        ? 'Currency Wallet'
+        : 'Not in storage';
     const extraLocs = locs.length > 1 ? ` +${locs.length - 1}` : '';
 
     return (
@@ -389,13 +438,13 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
         type="button"
         onMouseEnter={(e) => {
           const rect = e.currentTarget.getBoundingClientRect();
-          setHoveredSlotState({ slot, rect });
+          setHoveredSlotState({ slot: effectiveSlot, rect });
           prewarmItemInspector(item);
         }}
         onMouseLeave={() => setHoveredSlotState(null)}
         onClick={() => {
           setHoveredSlotState(null);
-          onSelectItem(item, slot);
+          onSelectItem(item, effectiveSlot);
         }}
         className={`group rounded-xl border p-3 text-left transition-colors cursor-pointer flex items-center justify-between gap-2.5 ${
           owned > 0
@@ -855,12 +904,12 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
                                     ? 'text-lime-400'
                                     : syncSummary.bozjaResistanceRank !== null
                                     ? 'text-cyan-300'
-                                    : 'text-slate-300'
+                                    : 'text-slate-400'
                                 }`}
                               >
                                 {syncSummary.bozjaResistanceRank !== null
-                                  ? `Rank ${syncSummary.bozjaResistanceRank} / ${BOZJA_MAX_RESISTANCE_RANK}${syncSummary.bozjaRank25Verified ? ' Verified' : ''}`
-                                  : `Cap Rank ${BOZJA_MAX_RESISTANCE_RANK}`}
+                                  ? `Rank ${syncSummary.bozjaResistanceRank} / ${BOZJA_MAX_RESISTANCE_RANK}${syncSummary.bozjaRank25Verified ? ' · Max Rank' : ''}`
+                                  : 'Not Synced'}
                               </span>
                             </div>
 
@@ -871,8 +920,6 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
                                   width: `${
                                     syncSummary.bozjaResistanceRank !== null
                                       ? Math.min(100, Math.round((syncSummary.bozjaResistanceRank / BOZJA_MAX_RESISTANCE_RANK) * 100))
-                                      : syncSummary.bozjaRank25Verified
-                                      ? 100
                                       : 0
                                   }%`,
                                 }}
@@ -884,6 +931,11 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
                                 {syncSummary.bozjaMettle !== null && (
                                   <span>
                                     Mettle: <strong className="text-lime-300">{syncSummary.bozjaMettle.toLocaleString()}</strong>
+                                    {syncSummary.bozjaNextRankMettle !== null && syncSummary.bozjaNextRankMettle > 0 && (
+                                      <span className="text-slate-400">
+                                        {' '}/ {syncSummary.bozjaNextRankMettle.toLocaleString()} next
+                                      </span>
+                                    )}
                                   </span>
                                 )}
                                 {syncSummary.bozjaLostFindsCacheCount !== null && (
@@ -924,7 +976,7 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
                                 syncSummary.bozjaFortitudeRank !== null &&
                                 syncSummary.bozjaSuccorRank !== null
                                   ? `${syncSummary.bozjaValorRank + syncSummary.bozjaFortitudeRank + syncSummary.bozjaSuccorRank} / ${BOZJA_MAX_HONOR_RANK * 3} Stacks`
-                                  : `Max ${BOZJA_MAX_HONOR_RANK * 3} Stacks`}
+                                  : 'Not Synced'}
                               </span>
                             </div>
 
@@ -949,7 +1001,7 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
                                         rankVal !== null && rankVal > 0 ? 'text-lime-300' : 'text-slate-400'
                                       }`}
                                     >
-                                      {rankVal !== null ? `${rankVal}/${BOZJA_MAX_HONOR_RANK}` : `Max ${BOZJA_MAX_HONOR_RANK}`}
+                                      {rankVal !== null ? `${rankVal}/${BOZJA_MAX_HONOR_RANK}` : `— / ${BOZJA_MAX_HONOR_RANK}`}
                                     </span>
                                   </div>
                                   <div className="text-[10.5px] text-slate-400">{sub}</div>
@@ -1017,7 +1069,7 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
                               <h3 className="text-sm font-bold text-white flex items-center gap-2">
                                 <Swords className="w-4 h-4 text-lime-400" />
                                 <span>
-                                  Lost Actions Codex ({lostReadyCount} / {BOZJA_LOST_ACTIONS.length} with Fragments in Storage)
+                                  Lost Actions Codex ({lostReadyCount} / {BOZJA_LOST_ACTIONS.length} with Fragments or Holster)
                                 </span>
                               </h3>
                               <p className="text-xs text-slate-400">
@@ -1111,6 +1163,8 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
                           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6 gap-2">
                             {filteredLostActions.map((act) => {
                               const fragCount = getOwnedQuantityByName(countsByName, act.fragmentName);
+                              const holsterCount = getLostActionHolsterCount(act.name);
+                              const hasReady = fragCount > 0 || holsterCount > 0;
                               const target: InspectedFieldActionTarget = { kind: 'lost', action: act };
 
                               return (
@@ -1131,7 +1185,7 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
                                     onInspectAction(target);
                                   }}
                                   className={`group rounded-xl border p-2.5 text-left transition-colors cursor-pointer flex flex-col justify-between gap-2 ${
-                                    fragCount > 0
+                                    hasReady
                                       ? 'bg-[#09120D] border-lime-500/35 hover:border-lime-400/75'
                                       : 'bg-[#0B101B] border-slate-800/90 hover:border-lime-500/45'
                                   }`}
@@ -1142,7 +1196,7 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
                                       name={act.name}
                                       category={act.category}
                                       cornerMaterialName={act.fragmentName}
-                                      cornerOwned={fragCount > 0}
+                                      cornerOwned={hasReady}
                                       sizeClassName="w-9 h-9"
                                       cornerSizeClassName="w-3.5 h-3.5"
                                     />
@@ -1153,19 +1207,26 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
                                     </div>
                                   </div>
 
-                                  <div className="flex items-center justify-between gap-1 text-[10px] font-mono tabular-nums">
+                                  <div className="flex flex-wrap items-center justify-between gap-1 text-[10px] font-mono tabular-nums">
                                     <span className="px-1.5 py-0.5 rounded bg-[#070A12] border border-slate-800 text-slate-300 font-semibold">
                                       R{act.rankRequired}+
                                     </span>
-                                    <span
-                                      className={`px-1.5 py-0.5 rounded border font-bold whitespace-nowrap ${
-                                        fragCount > 0
-                                          ? 'bg-lime-500/15 border-lime-500/40 text-lime-300'
-                                          : 'bg-[#070A12] border-slate-800/80 text-slate-500'
-                                      }`}
-                                    >
-                                      ×{fragCount.toLocaleString()} Owned
-                                    </span>
+                                    <div className="flex items-center gap-1 flex-wrap justify-end">
+                                      {holsterCount > 0 && (
+                                        <span className="px-1.5 py-0.5 rounded border font-bold whitespace-nowrap bg-cyan-500/15 border-cyan-500/40 text-cyan-300">
+                                          ×{holsterCount} Holster
+                                        </span>
+                                      )}
+                                      <span
+                                        className={`px-1.5 py-0.5 rounded border font-bold whitespace-nowrap ${
+                                          fragCount > 0
+                                            ? 'bg-lime-500/15 border-lime-500/40 text-lime-300'
+                                            : 'bg-[#070A12] border-slate-800/80 text-slate-500'
+                                        }`}
+                                      >
+                                        ×{fragCount.toLocaleString()} {holsterCount > 0 ? 'Frags' : 'Owned'}
+                                      </span>
+                                    </div>
                                   </div>
                                 </button>
                               );
@@ -1175,6 +1236,8 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
                           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5">
                             {filteredLostActions.map((act) => {
                               const fragCount = getOwnedQuantityByName(countsByName, act.fragmentName);
+                              const holsterCount = getLostActionHolsterCount(act.name);
+                              const hasReady = fragCount > 0 || holsterCount > 0;
                               const target: InspectedFieldActionTarget = { kind: 'lost', action: act };
 
                               return (
@@ -1195,7 +1258,7 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
                                     onInspectAction(target);
                                   }}
                                   className={`group rounded-xl border p-3.5 text-left transition-colors cursor-pointer flex flex-col justify-between gap-2.5 ${
-                                    fragCount > 0
+                                    hasReady
                                       ? 'bg-[#09120D] border-lime-500/35 hover:border-lime-400/75'
                                       : 'bg-[#0B101B] border-slate-800/90 hover:border-lime-500/45'
                                   }`}
@@ -1208,7 +1271,7 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
                                           name={act.name}
                                           category={act.category}
                                           cornerMaterialName={act.fragmentName}
-                                          cornerOwned={fragCount > 0}
+                                          cornerOwned={hasReady}
                                           sizeClassName="w-10 h-10"
                                           cornerSizeClassName="w-4 h-4"
                                         />
@@ -1233,13 +1296,20 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
                                     <span className="text-slate-400 truncate">
                                       {act.fragmentName}
                                     </span>
-                                    <span
-                                      className={`font-mono tabular-nums font-bold shrink-0 whitespace-nowrap ${
-                                        fragCount > 0 ? 'text-lime-400' : 'text-slate-500'
-                                      }`}
-                                    >
-                                      ×{fragCount.toLocaleString()} Owned
-                                    </span>
+                                    <div className="flex items-center gap-1.5 shrink-0">
+                                      {holsterCount > 0 && (
+                                        <span className="px-1.5 py-0.5 rounded bg-cyan-500/15 border border-cyan-500/35 font-mono tabular-nums font-bold text-cyan-300 whitespace-nowrap">
+                                          ×{holsterCount} in Holster
+                                        </span>
+                                      )}
+                                      <span
+                                        className={`font-mono tabular-nums font-bold whitespace-nowrap ${
+                                          fragCount > 0 ? 'text-lime-400' : 'text-slate-500'
+                                        }`}
+                                      >
+                                        ×{fragCount.toLocaleString()} {holsterCount > 0 ? 'Frags' : 'Owned'}
+                                      </span>
+                                    </div>
                                   </div>
                                 </button>
                               );

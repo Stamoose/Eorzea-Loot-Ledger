@@ -88,10 +88,9 @@ export const PRESET_GEAR_SETS: CharacterGearSet[] = [
               { statName: 'Critical Hit', gain: 62 },
             ],
             whereToGet: {
-              method: 'Crafted (Master Armorer XII) or Market Board',
-              location: 'Tuliyollal / Market Board',
+              method: 'Master Armorer XII Synthesis',
+              location: 'Tuliyollal',
               recipeRequirements: 'Level 100 ARM (4-Star Recipe, 2x Heavy Tungsten Ingot)',
-              marketCost: '~120,000 Gil',
             },
           },
           {
@@ -188,10 +187,9 @@ export const PRESET_GEAR_SETS: CharacterGearSet[] = [
               { statName: 'Critical Hit', gain: 95 },
             ],
             whereToGet: {
-              method: 'Master Armorer XII Crafting or Market Board',
-              location: 'Tuliyollal / Market Board',
+              method: 'Master Armorer XII Synthesis',
+              location: 'Tuliyollal',
               recipeRequirements: 'Level 100 ARM (3x Heavy Tungsten Ingot, 2x Thunderyards Silk)',
-              marketCost: '~240,000 Gil',
             },
           },
           {
@@ -287,9 +285,8 @@ export const PRESET_GEAR_SETS: CharacterGearSet[] = [
               { statName: 'Direct Hit Rate', gain: 58 },
             ],
             whereToGet: {
-              method: 'Crafted (Master Armorer XII) or Market Board',
-              location: 'Market Board / Crafter Commission',
-              marketCost: '~110,000 Gil',
+              method: 'Master Armorer XII Synthesis',
+              location: 'Tuliyollal',
             },
           },
           {
@@ -383,9 +380,8 @@ export const PRESET_GEAR_SETS: CharacterGearSet[] = [
               { statName: 'Critical Hit', gain: 92 },
             ],
             whereToGet: {
-              method: 'Master Leatherworker XII Crafting or Market Board',
-              location: 'Market Board',
-              marketCost: '~230,000 Gil',
+              method: 'Master Leatherworker XII Synthesis',
+              location: 'Tuliyollal',
             },
           },
           {
@@ -479,9 +475,8 @@ export const PRESET_GEAR_SETS: CharacterGearSet[] = [
               { statName: 'Critical Hit', gain: 60 },
             ],
             whereToGet: {
-              method: 'Crafted (Master Armorer XII) or Market Board',
-              location: 'Market Board',
-              marketCost: '~115,000 Gil',
+              method: 'Master Armorer XII Synthesis',
+              location: 'Tuliyollal',
             },
           },
           {
@@ -574,10 +569,9 @@ export const PRESET_GEAR_SETS: CharacterGearSet[] = [
               { statName: 'Critical Hit', gain: 65 },
             ],
             whereToGet: {
-              method: 'Crafted (Master Blacksmith XII) or Market Board',
-              location: 'Market Board',
+              method: 'Master Blacksmith XII Synthesis',
+              location: 'Tuliyollal',
               recipeRequirements: 'Level 100 BSM (2x Heavy Tungsten Ingot, 1x Claro Walnut Lumber)',
-              marketCost: '~180,000 Gil',
             },
           },
           {
@@ -669,9 +663,8 @@ export const PRESET_GEAR_SETS: CharacterGearSet[] = [
               { statName: 'Vitality', gain: 45 },
             ],
             whereToGet: {
-              method: 'Crafted (Master Armorer XII) or Market Board',
-              location: 'Market Board',
-              marketCost: '~65,000 Gil',
+              method: 'Master Armorer XII Synthesis',
+              location: 'Tuliyollal',
             },
           },
           {
@@ -762,9 +755,8 @@ export const PRESET_GEAR_SETS: CharacterGearSet[] = [
               { statName: 'Critical Hit', gain: 45 },
             ],
             whereToGet: {
-              method: 'Master Goldsmith XII or Market Board',
-              location: 'Market Board',
-              marketCost: '~90,000 Gil',
+              method: 'Master Goldsmith XII Synthesis',
+              location: 'Tuliyollal',
             },
           },
           {
@@ -856,9 +848,8 @@ export const PRESET_GEAR_SETS: CharacterGearSet[] = [
               { statName: 'Critical Hit', gain: 48 },
             ],
             whereToGet: {
-              method: 'Master Goldsmith XII or Market Board',
-              location: 'Market Board',
-              marketCost: '~95,000 Gil',
+              method: 'Master Goldsmith XII Synthesis',
+              location: 'Tuliyollal',
             },
           },
           {
@@ -933,9 +924,8 @@ export const PRESET_GEAR_SETS: CharacterGearSet[] = [
               { statName: 'Critical Hit', gain: 45 },
             ],
             whereToGet: {
-              method: 'Master Goldsmith XII / Market Board',
-              location: 'Market Board',
-              marketCost: '~90,000 Gil',
+              method: 'Master Goldsmith XII Synthesis',
+              location: 'Tuliyollal',
             },
           },
           {
@@ -993,9 +983,8 @@ export const PRESET_GEAR_SETS: CharacterGearSet[] = [
               { statName: 'Critical Hit', gain: 45 },
             ],
             whereToGet: {
-              method: 'Master Goldsmith XII / Market Board',
-              location: 'Market Board',
-              marketCost: '~85,000 Gil',
+              method: 'Master Goldsmith XII Synthesis',
+              location: 'Tuliyollal',
             },
           },
           {
@@ -1105,7 +1094,7 @@ export const PRESET_GEAR_SETS: CharacterGearSet[] = [
           { name: 'Savage Aim Materia XII', stat: 'Critical Hit', value: 54, tier: 'Grade XII' },
           { name: 'Heavens\' Eye Materia XII', stat: 'Direct Hit Rate', value: 54, tier: 'Grade XII' },
         ],
-        sourceSummary: 'Master Leatherworker XII Crafting / Market Board',
+        sourceSummary: 'Master Leatherworker XII Crafting',
         upgrades: [
           {
             targetItemName: 'Quetzalli Circlet of Scouting',
@@ -1161,7 +1150,7 @@ export const PRESET_GEAR_SETS: CharacterGearSet[] = [
           { name: 'Savage Aim Materia XII', stat: 'Critical Hit', value: 54, tier: 'Grade XII' },
           { name: 'Savage Aim Materia XII', stat: 'Critical Hit', value: 54, tier: 'Grade XII' },
         ],
-        sourceSummary: 'Master Weaver XII Crafting / Market Board',
+        sourceSummary: 'Master Weaver XII Crafting',
         upgrades: [
           {
             targetItemName: 'AAC Light-heavyweight Gambison of Scouting (BiS)',
@@ -1358,7 +1347,7 @@ export const PRESET_GEAR_SETS: CharacterGearSet[] = [
           { name: 'Savage Aim Materia XII', stat: 'Critical Hit', value: 54, tier: 'Grade XII' },
           { name: 'Savage Aim Materia XII', stat: 'Critical Hit', value: 54, tier: 'Grade XII' },
         ],
-        sourceSummary: 'Master Goldsmith XII Crafting / Market Board',
+        sourceSummary: 'Master Goldsmith XII Crafting',
         upgrades: [
           {
             targetItemName: 'AAC Light-heavyweight Choker of Aiming (BiS)',
@@ -1575,7 +1564,7 @@ export const PRESET_GEAR_SETS: CharacterGearSet[] = [
           { name: 'Savage Aim Materia XII', stat: 'Critical Hit', value: 54, tier: 'Grade XII' },
           { name: 'Savage Aim Materia XII', stat: 'Critical Hit', value: 54, tier: 'Grade XII' },
         ],
-        sourceSummary: 'Master Weaver XII Crafting / Market Board',
+        sourceSummary: 'Master Weaver XII Crafting',
         upgrades: [
           {
             targetItemName: 'AAC Light-heavyweight Headband of Casting (BiS)',
@@ -1766,7 +1755,7 @@ export const PRESET_GEAR_SETS: CharacterGearSet[] = [
           { name: 'Savage Aim Materia XII', stat: 'Critical Hit', value: 54, tier: 'Grade XII' },
           { name: 'Savage Aim Materia XII', stat: 'Critical Hit', value: 54, tier: 'Grade XII' },
         ],
-        sourceSummary: 'Master Carpenter XII Crafting / Market Board',
+        sourceSummary: 'Master Carpenter XII Crafting',
         upgrades: [
           {
             targetItemName: 'Quetzalli Round Brush',
@@ -2123,7 +2112,7 @@ export function inferGearItemLevel(
 export function inferGearSourceSummary(itemName: string, itemLevel: number, slotKey: GearSlotKey): string {
   if (slotKey === 'soul_crystal') return 'Job Quest / Specialization Stone';
   const lower = (itemName || '').toLowerCase();
-  if (lower.includes("courtly lover")) return 'Master Crafted (ilvl 770) / Market Board';
+  if (lower.includes("courtly lover")) return 'Master Crafted (ilvl 770)';
   if (lower.includes('augmented bygone brass')) return 'Augmented Tomestone Exchange — Solution Nine (ilvl 790)';
   if (lower.includes('bygone brass')) return 'Tomestone Exchange — Solution Nine (ilvl 780)';
   if (lower.includes('grand champion') || lower.includes('heavyweight')) {
@@ -2151,7 +2140,7 @@ export function inferGearSourceSummary(itemName: string, itemLevel: number, slot
   }
   if (itemLevel >= 790) return 'Savage Raid / Augmented Endgame BiS';
   if (itemLevel === 780) return 'Tomestone Vendor — Solution Nine (X:8.6, Y:13.5)';
-  if (itemLevel === 770) return 'Master Crafted (HQ) / Market Board';
+  if (itemLevel === 770) return 'Master Crafted (HQ)';
   if (itemLevel < 700) return `Leveling Gear / Poetics Vendor (ilvl ${itemLevel})`;
   return 'Solution Nine Endgame Vendor / Duty';
 }
@@ -2193,7 +2182,6 @@ interface LevelingTierMeta {
   npcName?: string;
   dutyName?: string;
   currencyCost?: string;
-  marketCost?: string;
   notes?: string;
   isCrafted?: boolean;
 }
@@ -2231,9 +2219,8 @@ const LEVELING_TIER_META: Record<string, LevelingTierMeta> = {
   },
   '64_273': {
     tierCategory: 'Master Crafted',
-    method: 'Crafted / Azim Steppe Vendor / Market Board',
-    location: 'Reunion — The Azim Steppe (X:33.0, Y:28.1) / Market Board',
-    marketCost: '~18,000–35,000 Gil',
+    method: 'Crafted / Azim Steppe Vendor',
+    location: 'Reunion — The Azim Steppe (X:33.0, Y:28.1)',
     notes: 'First Stormblood leveling tier that beats ilvl 270 Augmented Shire.',
     isCrafted: true,
   },
@@ -2246,9 +2233,8 @@ const LEVELING_TIER_META: Record<string, LevelingTierMeta> = {
   },
   '66_279': {
     tierCategory: 'Master Crafted',
-    method: 'Crafted / Yanxia Vendor / Market Board',
-    location: 'Namai — Yanxia (X:29.5, Y:18.2) / Market Board',
-    marketCost: '~24,000–45,000 Gil',
+    method: 'Crafted / Yanxia Vendor',
+    location: 'Namai — Yanxia (X:29.5, Y:18.2)',
     notes: 'HQ crafted Lv. 66 Stormblood gear provides strong stat gains.',
     isCrafted: true,
   },
@@ -2261,9 +2247,8 @@ const LEVELING_TIER_META: Record<string, LevelingTierMeta> = {
   },
   '68_285': {
     tierCategory: 'Master Crafted',
-    method: 'Crafted / The Lochs Vendor / Market Board',
-    location: 'Porta Praetoria — The Lochs (X:10.3, Y:21.5) / Market Board',
-    marketCost: '~30,000–55,000 Gil',
+    method: 'Crafted / The Lochs Vendor',
+    location: 'Porta Praetoria — The Lochs (X:10.3, Y:21.5)',
     notes: 'Lv. 68 crafted Molybdenum / Gazelleskin / Twinsilk / Palladium gear.',
     isCrafted: true,
   },
@@ -2284,9 +2269,8 @@ const LEVELING_TIER_META: Record<string, LevelingTierMeta> = {
   },
   '74_403': {
     tierCategory: 'Master Crafted',
-    method: 'Crafted / Fanow Vendor / Market Board',
-    location: 'Fanow — The Rak’tika Greatwood / Market Board',
-    marketCost: '~35,000–60,000 Gil',
+    method: 'Crafted / Fanow Vendor',
+    location: 'Fanow — The Rak’tika Greatwood',
     isCrafted: true,
   },
   '75_406': {
@@ -2317,9 +2301,8 @@ const LEVELING_TIER_META: Record<string, LevelingTierMeta> = {
   },
   '84_533': {
     tierCategory: 'Master Crafted',
-    method: 'Crafted / Thavnair Vendor / Market Board',
-    location: 'Yedlihmad — Thavnair / Market Board',
-    marketCost: '~40,000–70,000 Gil',
+    method: 'Crafted / Thavnair Vendor',
+    location: 'Yedlihmad — Thavnair',
     isCrafted: true,
   },
   '85_536': {
@@ -2336,9 +2319,8 @@ const LEVELING_TIER_META: Record<string, LevelingTierMeta> = {
   },
   '88_545': {
     tierCategory: 'Master Crafted',
-    method: 'Crafted / Labyrinthos Vendor / Market Board',
-    location: 'Sharlayan / Market Board',
-    marketCost: '~45,000–80,000 Gil',
+    method: 'Crafted / Labyrinthos Vendor',
+    location: 'Old Sharlayan',
     isCrafted: true,
   },
   '90_660': {
@@ -2351,9 +2333,8 @@ const LEVELING_TIER_META: Record<string, LevelingTierMeta> = {
   },
   '94_663': {
     tierCategory: 'Master Crafted',
-    method: 'Crafted / Kozama’uka Vendor / Market Board',
-    location: 'Tuliyollal / Market Board',
-    marketCost: '~55,000–95,000 Gil',
+    method: 'Crafted / Kozama’uka Vendor',
+    location: 'Tuliyollal',
     isCrafted: true,
   },
   '95_666': {
@@ -2370,9 +2351,8 @@ const LEVELING_TIER_META: Record<string, LevelingTierMeta> = {
   },
   '98_675': {
     tierCategory: 'Master Crafted',
-    method: 'Crafted / Heritage Found Vendor / Market Board',
-    location: 'Tuliyollal / Market Board',
-    marketCost: '~70,000–120,000 Gil',
+    method: 'Crafted / Heritage Found Vendor',
+    location: 'Tuliyollal',
     isCrafted: true,
   },
 };
@@ -2673,7 +2653,6 @@ export function generateDynamicUpgradesForGear(
           npcName: tier.npcName,
           dutyName: tier.dutyName,
           currencyCost: tier.currencyCost,
-          marketCost: tier.marketCost,
           notes: tier.notes,
         },
       });
@@ -2697,9 +2676,8 @@ export function generateDynamicUpgradesForGear(
           { statName: 'Critical Hit', gain: Math.max(12, Math.round((770 - currentIlvl) * 1.8)) },
         ],
         whereToGet: {
-          method: 'Master Crafter / Market Board',
-          location: 'Solution Nine / Market Board',
-          marketCost: '~350,000 Gil',
+          method: 'Master Recipe XII Synthesis',
+          location: 'Solution Nine',
           notes: 'Supports 5-materia pentamelding for immediate raid entry.',
         },
       });
@@ -2807,9 +2785,8 @@ export function generateDynamicUpgradesForGear(
         { statName: 'Critical Hit', gain: Math.max(10, Math.round((770 - currentIlvl) * subStatMultiplier)) },
       ],
       whereToGet: {
-        method: 'Master Crafter / Market Board',
-        location: 'Solution Nine / Market Board',
-        marketCost: '~180,000 Gil',
+        method: 'Master Recipe XII Synthesis',
+        location: 'Solution Nine',
         notes: 'Overmeldable up to 5 materia slots.',
       },
     });

@@ -4,7 +4,7 @@ import { InventorySlot } from '../types/ffxiv';
 import { FFXIVItemIcon } from './FFXIVItemIcon';
 import { deriveAuthenticRarity } from './ItemHoverTooltip';
 import { classifyFFXIVItem } from '../utils/itemClassificationHelper';
-import { resolveJobProfile } from '../utils/jobHelper';
+import { resolveRetainerJobProfile } from '../utils/jobHelper';
 
 interface RetainerEquippedPaperdollProps {
   equippedSlots: InventorySlot[];
@@ -101,12 +101,15 @@ export const RetainerEquippedPaperdoll: React.FC<RetainerEquippedPaperdollProps>
 
     const mainHand = map.get('main_hand');
     const soulCrystal = map.get('soul_crystal');
+    const syncedRetainerJob = equippedSlots.find((s) => s.retainerJob && s.retainerJob.trim())?.retainerJob || mainHand?.retainerJob;
     const resolvedJob =
-      soulCrystal || mainHand
-        ? resolveJobProfile({
+      syncedRetainerJob || soulCrystal || mainHand
+        ? resolveRetainerJobProfile({
+            jobName: syncedRetainerJob,
             soulCrystalName: soulCrystal?.item.name,
             mainHandName: mainHand?.item.name,
-            mainHandClassJobCategory: mainHand?.item.uiCategory,
+            mainHandUiCategory: mainHand?.item.uiCategory,
+            mainHandClassJobCategory: mainHand?.item.classJobCategory,
           })
         : null;
 
@@ -286,7 +289,7 @@ export const RetainerEquippedPaperdoll: React.FC<RetainerEquippedPaperdollProps>
         </div>
 
         <div className="flex items-center flex-wrap gap-1.5">
-          {jobProfile && (
+          {jobProfile ? (
             <span
               className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10.5px] font-semibold ${
                 isDarkMode
@@ -297,7 +300,17 @@ export const RetainerEquippedPaperdoll: React.FC<RetainerEquippedPaperdollProps>
               <span className="font-mono font-bold">{jobProfile.abbr}</span>
               <span className="opacity-85">· {jobProfile.name}</span>
             </span>
-          )}
+          ) : equippedSlots.length > 0 ? (
+            <span
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10.5px] font-medium ${
+                isDarkMode
+                  ? 'bg-slate-900/75 border-slate-700/70 text-slate-300'
+                  : 'bg-white border-slate-300 text-slate-600'
+              }`}
+            >
+              Class/Job Unassigned
+            </span>
+          ) : null}
           {avgIlvl > 0 && (
             <span
               className={`px-2 py-0.5 rounded-md border text-[10.5px] font-mono font-bold tabular-nums ${

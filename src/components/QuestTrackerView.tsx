@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { FFXIVItem, InventorySlot } from '../types/ffxiv';
 import {
+  filterReachableQuests,
   QUEST_CATALOG,
   QUEST_CATEGORY_LABELS,
   QUEST_EXPANSIONS,
@@ -52,6 +53,7 @@ interface ZoneQuestGroup {
   minLevel: number;
   maxLevel: number;
   quests: QuestCatalogEntry[];
+  totalCount: number;
   completedCount: number;
   turnInReadyCount: number;
 }
@@ -59,6 +61,7 @@ interface ZoneQuestGroup {
 interface ExpansionQuestGroup {
   expansion: QuestExpansion;
   quests: QuestCatalogEntry[];
+  totalCount: number;
   completedCount: number;
   msqCompleted: number;
   msqTotal: number;
@@ -146,13 +149,18 @@ export const QuestTrackerView: React.FC<QuestTrackerViewProps> = ({
     [syncedQuestState.completedQuestIds]
   );
 
-  // Fast O(N) scan of incomplete quests whose required turn-in/catalyst items exist in storage/retainers
-  const turnInMatchesByQuestId = useMemo(
-    () => detectQuestTurnInItemsInInventory(inventory, QUEST_CATALOG, completedQuestSet),
-    [inventory, completedQuestSet]
+  const reachableCatalog = useMemo(
+    () => filterReachableQuests(QUEST_CATALOG, completedQuestSet),
+    [completedQuestSet]
   );
 
-  // Global summary KPIs across entire catalog
+  // Fast O(N) scan of incomplete quests whose required turn-in/catalyst items exist in storage/retainers
+  const turnInMatchesByQuestId = useMemo(
+    () => detectQuestTurnInItemsInInventory(inventory, reachableCatalog, completedQuestSet),
+    [inventory, reachableCatalog, completedQuestSet]
+  );
+
+  // Global summary KPIs across reachable catalog
   const summaryStats = useMemo(() => {
     let completed = 0;
     let msqTotal = 0;
@@ -162,7 +170,7 @@ export const QuestTrackerView: React.FC<QuestTrackerViewProps> = ({
     let sideTotal = 0;
     let sideCompleted = 0;
 
-    for (const q of QUEST_CATALOG) {
+    for (const q of reachableCatalog) {
       const done = completedQuestSet.has(q.id);
       if (done) completed++;
       if (q.category === 'msq') {
@@ -178,9 +186,9 @@ export const QuestTrackerView: React.FC<QuestTrackerViewProps> = ({
     }
 
     return {
-      total: QUEST_CATALOG.length,
+      total: reachableCatalog.length,
       completed,
-      pct: QUEST_CATALOG.length > 0 ? Math.round((completed / QUEST_CATALOG.length) * 100) : 0,
+      pct: reachableCatalog.length > 0 ? Math.round((completed / reachableCatalog.length) * 100) : 0,
       msqTotal,
       msqCompleted,
       blueTotal,
@@ -189,12 +197,12 @@ export const QuestTrackerView: React.FC<QuestTrackerViewProps> = ({
       sideCompleted,
       turnInReadyCount: turnInMatchesByQuestId.size,
     };
-  }, [completedQuestSet, turnInMatchesByQuestId]);
+  }, [reachableCatalog, completedQuestSet, turnInMatchesByQuestId]);
 
   // Available zones scoped by active Expansion + Quest Type + Quest Tier
   const availableZones = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const q of QUEST_CATALOG) {
+    for (const q of reachableCatalog) {
       if (selectedExpansion !== 'All' && q.expansion !== selectedExpansion) continue;
       if (!matchesQuestType(q, selectedQuestType)) continue;
       if (!matchesQuestTier(q, selectedQuestTier)) continue;
@@ -203,7 +211,7 @@ export const QuestTrackerView: React.FC<QuestTrackerViewProps> = ({
     return Array.from(counts.entries())
       .sort((a, b) => a[0].localeCompare(b[0]))
       .map(([zone, count]) => ({ zone, count }));
-  }, [selectedExpansion, selectedQuestType, selectedQuestTier]);
+  }, [reachableCatalog, selectedExpansion, selectedQuestType, selectedQuestTier]);
 
   useEffect(() => {
     if (selectedZone !== 'All' && !availableZones.some((z) => z.zone === selectedZone)) {
@@ -211,17 +219,14 @@ export const QuestTrackerView: React.FC<QuestTrackerViewProps> = ({
     }
   }, [availableZones, selectedZone]);
 
-  // Filtered quests (deferred search prevents input lag)
-  const filteredQuests = useMemo(() => {
+  // Scope quests by expansion, type, tier, zone, and search BEFORE visibility toggles so progress totals stay accurate
+  const scopedQuests = useMemo(() => {
     const qLower = deferredSearch.trim().toLowerCase();
-    return QUEST_CATALOG.filter((quest) => {
+    return reachableCatalog.filter((quest) => {
       if (selectedExpansion !== 'All' && quest.expansion !== selectedExpansion) return false;
       if (!matchesQuestType(quest, selectedQuestType)) return false;
       if (!matchesQuestTier(quest, selectedQuestTier)) return false;
       if (selectedZone !== 'All' && quest.zone !== selectedZone) return false;
-      const isDone = completedQuestSet.has(quest.id);
-      if (hideCompleted && isDone) return false;
-      if (onlyTurnInReady && (isDone || !turnInMatchesByQuestId.has(quest.id))) return false;
 
       if (qLower) {
         const nameMatch = quest.name.toLowerCase().includes(qLower);
@@ -239,21 +244,29 @@ export const QuestTrackerView: React.FC<QuestTrackerViewProps> = ({
       return true;
     });
   }, [
+    reachableCatalog,
     deferredSearch,
     selectedExpansion,
     selectedQuestType,
     selectedQuestTier,
     selectedZone,
-    hideCompleted,
-    onlyTurnInReady,
-    completedQuestSet,
-    turnInMatchesByQuestId,
   ]);
 
-  // Group filtered quests into Expansion -> Zone hierarchy
+  // Visible quests after Hide Completed & Turn-In Ready filters
+  const filteredQuests = useMemo(() => {
+    if (!hideCompleted && !onlyTurnInReady) return scopedQuests;
+    return scopedQuests.filter((quest) => {
+      const isDone = completedQuestSet.has(quest.id);
+      if (hideCompleted && isDone) return false;
+      if (onlyTurnInReady && (isDone || !turnInMatchesByQuestId.has(quest.id))) return false;
+      return true;
+    });
+  }, [scopedQuests, hideCompleted, onlyTurnInReady, completedQuestSet, turnInMatchesByQuestId]);
+
+  // Group quests into Expansion -> Zone hierarchy using full scoped totals + filtered display quests
   const expansionGroups: ExpansionQuestGroup[] = useMemo(() => {
     const byExpansion = new Map<QuestExpansion, QuestCatalogEntry[]>();
-    for (const q of filteredQuests) {
+    for (const q of scopedQuests) {
       const list = byExpansion.get(q.expansion);
       if (list) list.push(q);
       else byExpansion.set(q.expansion, [q]);
@@ -261,8 +274,8 @@ export const QuestTrackerView: React.FC<QuestTrackerViewProps> = ({
 
     const groups: ExpansionQuestGroup[] = [];
     for (const expansion of QUEST_EXPANSIONS) {
-      const quests = byExpansion.get(expansion);
-      if (!quests || quests.length === 0) continue;
+      const allInExpansion = byExpansion.get(expansion);
+      if (!allInExpansion || allInExpansion.length === 0) continue;
 
       let completedCount = 0;
       let msqCompleted = 0;
@@ -274,7 +287,7 @@ export const QuestTrackerView: React.FC<QuestTrackerViewProps> = ({
       let turnInReadyCount = 0;
 
       const zoneMap = new Map<string, QuestCatalogEntry[]>();
-      for (const q of quests) {
+      for (const q of allInExpansion) {
         const done = completedQuestSet.has(q.id);
         if (done) completedCount++;
         if (q.category === 'msq') {
@@ -295,38 +308,51 @@ export const QuestTrackerView: React.FC<QuestTrackerViewProps> = ({
         else zoneMap.set(q.zone, [q]);
       }
 
-      const zones: ZoneQuestGroup[] = Array.from(zoneMap.entries())
-        .map(([zone, zQuests]) => {
-          let zCompleted = 0;
-          let zTurnInReady = 0;
-          let nonOneMin = 999;
-          let allMin = 999;
-          let maxLevel = 0;
-          for (const zq of zQuests) {
-            const lvl = zq.level || 1;
-            if (lvl < allMin) allMin = lvl;
-            if (lvl > 1 && lvl < nonOneMin) nonOneMin = lvl;
-            if (lvl > maxLevel) maxLevel = lvl;
-            const done = completedQuestSet.has(zq.id);
-            if (done) zCompleted++;
-            else if (turnInMatchesByQuestId.has(zq.id)) zTurnInReady++;
-          }
-          const minLevel = nonOneMin !== 999 ? nonOneMin : allMin === 999 ? 1 : allMin;
-          const resolvedMaxLevel = maxLevel > 0 ? Math.max(minLevel, maxLevel) : minLevel;
-          return {
-            zone,
-            minLevel,
-            maxLevel: resolvedMaxLevel,
-            quests: zQuests,
-            completedCount: zCompleted,
-            turnInReadyCount: zTurnInReady,
-          };
-        })
-        .sort((a, b) => a.minLevel - b.minLevel || a.zone.localeCompare(b.zone));
+      const zones: ZoneQuestGroup[] = [];
+      for (const [zone, zAllQuests] of zoneMap.entries()) {
+        let zCompleted = 0;
+        let zTurnInReady = 0;
+        let nonOneMin = 999;
+        let allMin = 999;
+        let maxLevel = 0;
+        const zVisibleQuests: QuestCatalogEntry[] = [];
 
+        for (const zq of zAllQuests) {
+          const lvl = zq.level || 1;
+          if (lvl < allMin) allMin = lvl;
+          if (lvl > 1 && lvl < nonOneMin) nonOneMin = lvl;
+          if (lvl > maxLevel) maxLevel = lvl;
+          const done = completedQuestSet.has(zq.id);
+          if (done) zCompleted++;
+          else if (turnInMatchesByQuestId.has(zq.id)) zTurnInReady++;
+
+          if (hideCompleted && done) continue;
+          if (onlyTurnInReady && (done || !turnInMatchesByQuestId.has(zq.id))) continue;
+          zVisibleQuests.push(zq);
+        }
+
+        if (zVisibleQuests.length === 0) continue;
+        const minLevel = nonOneMin !== 999 ? nonOneMin : allMin === 999 ? 1 : allMin;
+        const resolvedMaxLevel = maxLevel > 0 ? Math.max(minLevel, maxLevel) : minLevel;
+        zones.push({
+          zone,
+          minLevel,
+          maxLevel: resolvedMaxLevel,
+          quests: zVisibleQuests,
+          totalCount: zAllQuests.length,
+          completedCount: zCompleted,
+          turnInReadyCount: zTurnInReady,
+        });
+      }
+
+      if (zones.length === 0) continue;
+      zones.sort((a, b) => a.minLevel - b.minLevel || a.zone.localeCompare(b.zone));
+
+      const visibleExpQuests = zones.flatMap((z) => z.quests);
       groups.push({
         expansion,
-        quests,
+        quests: visibleExpQuests,
+        totalCount: allInExpansion.length,
         completedCount,
         msqCompleted,
         msqTotal,
@@ -340,7 +366,7 @@ export const QuestTrackerView: React.FC<QuestTrackerViewProps> = ({
     }
 
     return groups;
-  }, [filteredQuests, completedQuestSet, turnInMatchesByQuestId]);
+  }, [scopedQuests, hideCompleted, onlyTurnInReady, completedQuestSet, turnInMatchesByQuestId]);
 
   const hasNarrowingFilter = Boolean(
     deferredSearch.trim() ||
@@ -746,7 +772,7 @@ export const QuestTrackerView: React.FC<QuestTrackerViewProps> = ({
                         <span className={`text-xs ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
                           {group.zones.length} {group.zones.length === 1 ? 'zone' : 'zones'} ·{' '}
                           <span className="font-mono tabular-nums">
-                            {group.completedCount.toLocaleString()}/{group.quests.length.toLocaleString()}
+                            {group.completedCount.toLocaleString()}/{group.totalCount.toLocaleString()}
                           </span>
                         </span>
                         {group.turnInReadyCount > 0 && (
@@ -854,8 +880,8 @@ export const QuestTrackerView: React.FC<QuestTrackerViewProps> = ({
                       const visibleZoneQuests = zoneGroup.quests.slice(0, renderLimit);
                       const remainingInZone = zoneGroup.quests.length - visibleZoneQuests.length;
                       const zPct =
-                        zoneGroup.quests.length > 0
-                          ? Math.round((zoneGroup.completedCount / zoneGroup.quests.length) * 100)
+                        zoneGroup.totalCount > 0
+                          ? Math.round((zoneGroup.completedCount / zoneGroup.totalCount) * 100)
                           : 0;
 
                       return (
@@ -906,7 +932,7 @@ export const QuestTrackerView: React.FC<QuestTrackerViewProps> = ({
                                     : 'text-slate-700'
                                 }`}
                               >
-                                {zoneGroup.completedCount}/{zoneGroup.quests.length}
+                                {zoneGroup.completedCount}/{zoneGroup.totalCount}
                               </span>
                               <ChevronDown
                                 className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-200 ${

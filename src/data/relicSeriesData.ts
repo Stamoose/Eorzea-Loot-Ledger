@@ -45,6 +45,7 @@ export interface RelicOneTimePrereq {
   projectId: string;
   title: string;
   unlocksStep: number;
+  questIds?: number[];
   description: string;
   requirements: ProjectRequirement[];
 }
@@ -286,6 +287,7 @@ export const RELIC_SERIES_CATALOG: RelicSeriesDefinition[] = [
         projectId: 'shb-resistance-step4b-haunting-memories',
         title: 'One-Time Unlock (Step 5): "The Resistance Remembers"',
         unlocksStep: 5,
+        questIds: [69575, 69576, 69581],
         description:
           'Completed once per character (18 Haunting + 18 Vexatious Memories) to unlock Augmented Law\'s Order upgrades for all 17 jobs.',
         requirements: reqFromProject('shb-resistance-step4b-haunting-memories'),
@@ -295,6 +297,7 @@ export const RELIC_SERIES_CATALOG: RelicSeriesDefinition[] = [
         projectId: 'shb-resistance-step6a-zadnor-prereq',
         title: 'One-Time Unlock (Step 6): Zadnor Spare Parts',
         unlocksStep: 6,
+        questIds: [69633, 69634, 69635, 69636, 69637],
         description:
           'Completed once per character (30 Compact Axles & 30 Compact Springs) to unlock Blade\'s Final upgrades for all 17 jobs.',
         requirements: reqFromProject('shb-resistance-step6a-zadnor-prereq'),

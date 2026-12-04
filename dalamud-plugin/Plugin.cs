@@ -95,6 +95,7 @@ namespace EorzeaLootLedger
 
         private uint cachedBozjaRank = 0;
         private uint cachedBozjaMettle = 0;
+        private uint cachedBozjaNextRankMettle = 0;
         private uint cachedBozjaValor = 0;
         private uint cachedBozjaFortitude = 0;
         private uint cachedBozjaSuccor = 0;
@@ -296,7 +297,7 @@ namespace EorzeaLootLedger
                 bridge = $"127.0.0.1:{LocalBridgePort}",
                 isLoggedIn = ClientState.IsLoggedIn,
                 itemCount = lastItemCount,
-                pluginVersion = typeof(Plugin).Assembly.GetName().Version?.ToString(3) ?? "1.5.0",
+                pluginVersion = typeof(Plugin).Assembly.GetName().Version?.ToString(3) ?? "1.5.2",
                 timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
             });
         }
@@ -422,6 +423,7 @@ namespace EorzeaLootLedger
             cachedUnlockedCardIds = new();
             cachedBozjaRank = 0;
             cachedBozjaMettle = 0;
+            cachedBozjaNextRankMettle = 0;
             cachedBozjaValor = 0;
             cachedBozjaFortitude = 0;
             cachedBozjaSuccor = 0;
@@ -609,8 +611,8 @@ namespace EorzeaLootLedger
                 string charKey = $"{player.Name.TextValue}@{player.HomeWorld.Value.Name}";
                 ResetProgressionCachesIfCharacterChanged(charKey);
 
-                // Salt with Job and Level only (never HP/MP so combat never triggers syncs)
-                int checksumLevel = (int)player.Level;
+                // Salt with Job and unsynced Level only (never HP/MP or level-sync caps so combat/bozja never triggers false swaps)
+                int checksumLevel = GetUnsyncedPlayerLevel(player);
                 currentChecksum ^= ((ulong)player.ClassJob.RowId << 8) ^ ((ulong)checksumLevel << 16);
                 currentChecksum *= 1099511628211UL;
 
@@ -1307,6 +1309,42 @@ namespace EorzeaLootLedger
             return 0;
         }
 
+        private static unsafe int GetUnsyncedPlayerLevel(Dalamud.Game.ClientState.Objects.SubKinds.IPlayerCharacter player)
+        {
+            try
+            {
+                var playerState = FFXIVClientStructs.FFXIV.Client.Game.UI.PlayerState.Instance();
+                if (playerState != null)
+                {
+                    int expIdx = player.ClassJob.Value.ExpArrayIndex;
+                    if (expIdx >= 0 && expIdx < 32)
+                    {
+                        int storedLevel = playerState->ClassJobLevels[expIdx];
+                        if (storedLevel > 0)
+                            return storedLevel;
+                    }
+                }
+            }
+            catch { }
+            return (int)player.Level;
+        }
+
+        private static unsafe object? UnboxReflectivePointer(object? obj, Type? fallbackStructType)
+        {
+            if (obj == null) return null;
+            if (obj is System.Reflection.Pointer ptr && fallbackStructType != null)
+            {
+                try
+                {
+                    void* rawPtr = System.Reflection.Pointer.Unbox(ptr);
+                    if (rawPtr != null)
+                        return System.Runtime.InteropServices.Marshal.PtrToStructure(new IntPtr(rawPtr), fallbackStructType);
+                }
+                catch { }
+            }
+            return obj;
+        }
+
         private unsafe object CollectFieldOperationsProgress(InventoryManager* invManager)
         {
             try
@@ -1333,14 +1371,36 @@ namespace EorzeaLootLedger
                 var bozjaType = csAsm.GetType("FFXIVClientStructs.FFXIV.Client.Game.InstanceContent.PublicContentBozja");
                 if (bozjaType != null)
                 {
+                    var stateNestedType = bozjaType.GetNestedType("State", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
                     var getState = bozjaType.GetMethod("GetState", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
-                    var statePtrObj = getState?.Invoke(null, null);
-                    if (statePtrObj != null)
+                    var stateObj = UnboxReflectivePointer(getState?.Invoke(null, null), stateNestedType);
+                    if (stateObj == null)
                     {
-                        uint rank = TryReadReflectiveUInt(statePtrObj, "CurrentRank", "ResistanceRank", "Rank");
-                        uint mettle = TryReadReflectiveUInt(statePtrObj, "Mettle", "CurrentMettle");
-                        if (rank > 0) cachedBozjaRank = rank;
+                        var getInst = bozjaType.GetMethod("GetInstance", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)
+                            ?? bozjaType.GetMethod("Instance", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+                        var instObj = UnboxReflectivePointer(getInst?.Invoke(null, null), bozjaType);
+                        if (instObj != null)
+                        {
+                            var stateField = bozjaType.GetField("State", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                            var stateProp = bozjaType.GetProperty("State", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                            stateObj = stateProp?.GetValue(instObj) ?? stateField?.GetValue(instObj) ?? instObj;
+                        }
+                    }
+
+                    if (stateObj != null)
+                    {
+                        uint rank = TryReadReflectiveUInt(stateObj, "CurrentRank", "ResistanceRank", "Rank");
+                        uint mettle = TryReadReflectiveUInt(stateObj, "Mettle", "CurrentMettle");
+                        uint nextMettle = TryReadReflectiveUInt(stateObj, "NextRankMettle", "MettleToNextRank", "RequiredMettle", "NextMettle");
+                        uint valor = TryReadReflectiveUInt(stateObj, "Valor", "ValorStacks", "ValorRank", "HonorsValor");
+                        uint fortitude = TryReadReflectiveUInt(stateObj, "Fortitude", "FortitudeStacks", "FortitudeRank", "HonorsFortitude");
+                        uint succor = TryReadReflectiveUInt(stateObj, "Succor", "SuccorStacks", "SuccorRank", "HonorsSuccor");
+                        if (rank > 0 && rank <= 25) cachedBozjaRank = rank;
                         if (mettle > 0) cachedBozjaMettle = mettle;
+                        if (nextMettle > 0) cachedBozjaNextRankMettle = nextMettle;
+                        if (valor > 0 && valor <= 10) cachedBozjaValor = valor;
+                        if (fortitude > 0 && fortitude <= 10) cachedBozjaFortitude = fortitude;
+                        if (succor > 0 && succor <= 10) cachedBozjaSuccor = succor;
                     }
                 }
 
@@ -1349,7 +1409,7 @@ namespace EorzeaLootLedger
                 {
                     var getInst = eurekaType.GetMethod("GetInstance", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)
                         ?? eurekaType.GetMethod("Instance", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
-                    var instObj = getInst?.Invoke(null, null);
+                    var instObj = UnboxReflectivePointer(getInst?.Invoke(null, null), eurekaType);
                     if (instObj != null)
                     {
                         uint lvl = TryReadReflectiveUInt(instObj, "MaxElementalLevel", "ElementalLevel");
@@ -1367,34 +1427,44 @@ namespace EorzeaLootLedger
                 if (invManager != null)
                 {
                     var itemSheet = DataManager.GetExcelSheet<Lumina.Excel.Sheets.Item>();
+                    var aggregatedEntries = new List<object>();
+                    int aggregatedUses = 0;
+                    bool scannedLoadedHolsterContainer = false;
+
                     foreach (InventoryType invType in Enum.GetValues(typeof(InventoryType)))
                     {
                         string enumName = invType.ToString();
-                        if (!enumName.Contains("Bozja", StringComparison.OrdinalIgnoreCase) &&
-                            !enumName.Contains("Holster", StringComparison.OrdinalIgnoreCase) &&
-                            !enumName.Contains("Myc", StringComparison.OrdinalIgnoreCase))
+                        bool isBozjaCacheName =
+                            enumName.Contains("Bozja", StringComparison.OrdinalIgnoreCase) ||
+                            enumName.Contains("Holster", StringComparison.OrdinalIgnoreCase) ||
+                            enumName.Contains("LostFinds", StringComparison.OrdinalIgnoreCase) ||
+                            enumName.Contains("Cache", StringComparison.OrdinalIgnoreCase) ||
+                            enumName.Contains("Myc", StringComparison.OrdinalIgnoreCase);
+
+                        if (!isBozjaCacheName ||
+                            enumName.Contains("Armory", StringComparison.OrdinalIgnoreCase) ||
+                            enumName.Contains("Retainer", StringComparison.OrdinalIgnoreCase))
                         {
                             continue;
                         }
 
                         var container = invManager->GetInventoryContainer(invType);
                         if (container == null || !container->IsLoaded) continue;
+                        scannedLoadedHolsterContainer = true;
 
-                        var holsterEntries = new List<object>();
-                        int totalUses = 0;
                         int maxSlot = Math.Min((int)container->Size, 120);
                         for (int s = 0; s < maxSlot; s++)
                         {
                             var item = container->GetInventorySlot(s);
                             if (item == null || item->ItemId == 0 || item->ItemId >= 2000000) continue;
                             int qty = Math.Max(1, (int)item->Quantity);
-                            totalUses += qty;
+                            aggregatedUses += qty;
                             string itemName = string.Empty;
                             if (itemSheet != null)
                             {
                                 try { itemName = itemSheet.GetRow(item->ItemId).Name.ExtractText(); } catch { }
                             }
-                            holsterEntries.Add(new
+                            aggregatedEntries.Add(new
                             {
                                 itemId = (int)item->ItemId,
                                 name = string.IsNullOrWhiteSpace(itemName) ? $"Lost Action #{item->ItemId}" : itemName,
@@ -1402,12 +1472,12 @@ namespace EorzeaLootLedger
                                 slot = s
                             });
                         }
+                    }
 
-                        if (holsterEntries.Count > 0 || cachedBozjaHolsterItems.Count == 0)
-                        {
-                            cachedBozjaHolsterItems = holsterEntries;
-                            cachedBozjaHolsterCount = totalUses > 0 ? totalUses : holsterEntries.Count;
-                        }
+                    if (aggregatedEntries.Count > 0 || (scannedLoadedHolsterContainer && cachedBozjaHolsterItems.Count == 0))
+                    {
+                        cachedBozjaHolsterItems = aggregatedEntries;
+                        cachedBozjaHolsterCount = aggregatedUses > 0 ? aggregatedUses : aggregatedEntries.Count;
                     }
                 }
             }
@@ -1419,6 +1489,7 @@ namespace EorzeaLootLedger
                 {
                     resistanceRank = cachedBozjaRank > 0 ? (int?)cachedBozjaRank : null,
                     mettle = cachedBozjaMettle > 0 ? (int?)cachedBozjaMettle : null,
+                    nextRankMettle = cachedBozjaNextRankMettle > 0 ? (int?)cachedBozjaNextRankMettle : null,
                     valor = cachedBozjaValor > 0 ? (int?)cachedBozjaValor : null,
                     fortitude = cachedBozjaFortitude > 0 ? (int?)cachedBozjaFortitude : null,
                     succor = cachedBozjaSuccor > 0 ? (int?)cachedBozjaSuccor : null,
@@ -1605,6 +1676,8 @@ namespace EorzeaLootLedger
 
                 // 3. Retainers - Read all 7 physical RetainerPage containers directly from InventoryManager (page * 25 + slot)
                 var retainerNamesDict = new Dictionary<string, string>();
+                var retainerJobsDict = new Dictionary<string, string>();
+                var classJobSheet = DataManager.GetExcelSheet<Lumina.Excel.Sheets.ClassJob>();
                 if (Configuration.IncludeRetainers)
                 {
                     var retainerTypes = new[]
@@ -1641,6 +1714,22 @@ namespace EorzeaLootLedger
                                         if (!string.IsNullOrWhiteSpace(rawName) && !rawName.StartsWith("System."))
                                         {
                                             retainerNamesDict[$"retainer_{i + 1}"] = rawName;
+                                        }
+
+                                        uint retJobId = ret.ClassJob;
+                                        if (retJobId > 0 && classJobSheet != null)
+                                        {
+                                            try
+                                            {
+                                                var jobRow = classJobSheet.GetRow(retJobId);
+                                                string rawRetJob = jobRow.Name.ExtractText();
+                                                if (!string.IsNullOrWhiteSpace(rawRetJob))
+                                                {
+                                                    string cleanRetJob = System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToTitleCase(rawRetJob.ToLowerInvariant());
+                                                    retainerJobsDict[$"retainer_{i + 1}"] = cleanRetJob;
+                                                }
+                                            }
+                                            catch { }
                                         }
                                     }
                                 }
@@ -1776,6 +1865,7 @@ namespace EorzeaLootLedger
                                 if (!isValidEquipItem) continue;
 
                                 string slotLabel = eqSlot < equipSlotLabels.Length ? equipSlotLabels[eqSlot] : $"Slot {eqSlot + 1}";
+                                retainerJobsDict.TryGetValue(locationKey, out var activeRetainerJob);
                                 retEquipItems.Add(new
                                 {
                                     itemId = (int)eqItem->ItemId,
@@ -1785,6 +1875,7 @@ namespace EorzeaLootLedger
                                     retainerId = locationKey,
                                     containerId = (int)InventoryType.RetainerEquippedItems,
                                     retainerName = resolvedRetName,
+                                    retainerJob = activeRetainerJob ?? string.Empty,
                                     containerLabel = resolvedRetName,
                                     armorySlot = slotLabel,
                                     slot = eqSlot
@@ -2094,7 +2185,7 @@ namespace EorzeaLootLedger
                 string jobAbbr = activePlayer.ClassJob.Value.Abbreviation.ToString() ?? "ADV";
                 string worldName = activePlayer.HomeWorld.Value.Name.ToString() ?? "Eorzea";
                 string dcName = activePlayer.HomeWorld.Value.DataCenter.Value.Name.ToString() ?? "Aether";
-                int playerLevel = (int)(ObjectTable.LocalPlayer?.Level ?? activePlayer.Level);
+                int playerLevel = GetUnsyncedPlayerLevel(activePlayer);
 
                 string charKey = $"{activePlayer.Name.TextValue}@{worldName}";
                 ResetProgressionCachesIfCharacterChanged(charKey);
@@ -2129,11 +2220,12 @@ namespace EorzeaLootLedger
                     maxMp = (int)activePlayer.MaxMp,
                     timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
                     source = "Dalamud_EorzeaLootLedger",
-                    pluginVersion = typeof(Plugin).Assembly.GetName().Version?.ToString(3) ?? "1.5.0",
+                    pluginVersion = typeof(Plugin).Assembly.GetName().Version?.ToString(3) ?? "1.5.2",
                     bagSortMode = usedVisualBagSort ? "visual_odr" : "physical",
                     saddleBagSortMode = "physical",
                     retainerSortMode = "physical",
                     retainerNames = retainerNamesDict,
+                    retainerJobs = retainerJobsDict,
                     syncedRetainerEquippedIds = new List<string>(cachedRetainerEquippedItems.Keys),
                     currenciesById = currenciesById,
                     unlockedItemIds = unlockedItemIds,

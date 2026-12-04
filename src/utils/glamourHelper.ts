@@ -72,6 +72,7 @@ const NON_GEAR_SUBSTRINGS = [
  */
 export function isEquippableGear(item: FFXIVItem | null | undefined): boolean {
   if (!item || !item.name) return false;
+  if (typeof item.equipSlotCategory === 'number' && item.equipSlotCategory <= 0) return false;
   if (item.utility?.isGlamourEligible === false) return false;
 
   const lowerName = item.name.toLowerCase().trim();
@@ -573,27 +574,27 @@ export function getGlamourJobRoleInfo(
   if (/^royal\b/.test(nameLower)) return { badgeLabel: 'Healing', tone: 'healer', roles: ['Healer'] };
 
   // Job-specific weapon fallbacks
-  if (/\b(gunblade|manatrigger|bayonet)\b/.test(nameLower)) return { badgeLabel: 'GNB', tone: 'tank', roles: ['Tank'] };
+  if (/\b(gunblade|manatrigger|bayonet|sawback)\b/.test(nameLower)) return { badgeLabel: 'GNB', tone: 'tank', roles: ['Tank'] };
   if (/\b(greatsword|claymore|zweihander|guillotine)\b/.test(nameLower)) return { badgeLabel: 'DRK', tone: 'tank', roles: ['Tank'] };
-  if (/\b(battleaxe|bardiche|labrys|bhuj|voulge|axe)\b/.test(nameLower)) return { badgeLabel: 'WAR', tone: 'tank', roles: ['Tank'] };
-  if (/\b(shield|buckler|scutum|targe|hoplon|wall of|sword|blade|shamshir|falchion|scimitar|burtgang)\b/.test(nameLower)) return { badgeLabel: 'PLD', tone: 'tank', roles: ['Tank'] };
-  if (/\b(nouliths|milpreves|pendulums)\b/.test(nameLower)) return { badgeLabel: 'SGE', tone: 'healer', roles: ['Healer'] };
-  if (/\b(astrometer|star globe|planisphere|torquetum)\b/.test(nameLower)) return { badgeLabel: 'AST', tone: 'healer', roles: ['Healer'] };
+  if (/\b(greataxe|battleaxe|bardiche|labrys|bhuj|voulge|axe)\b/.test(nameLower)) return { badgeLabel: 'WAR', tone: 'tank', roles: ['Tank'] };
+  if (/\b(shield|buckler|scutum|targe|hoplon|wall of|sword|longsword|blade|shamshir|falchion|scimitar|burtgang|katzbalger|anelace)\b/.test(nameLower)) return { badgeLabel: 'PLD', tone: 'tank', roles: ['Tank'] };
+  if (/\b(nouliths|milpreves|pendulums|wings)\b/.test(nameLower)) return { badgeLabel: 'SGE', tone: 'healer', roles: ['Healer'] };
+  if (/\b(astrometer|star globe|planisphere|torquetum|orrery)\b/.test(nameLower)) return { badgeLabel: 'AST', tone: 'healer', roles: ['Healer'] };
   if (/\b(codex)\b/.test(nameLower)) return { badgeLabel: 'SCH', tone: 'healer', roles: ['Healer'] };
-  if (/\b(cane)\b/.test(nameLower)) return { badgeLabel: 'WHM', tone: 'healer', roles: ['Healer'] };
-  if (/\b(katana|uchigatana|tachi|odachi)\b/.test(nameLower)) return { badgeLabel: 'SAM', tone: 'melee', roles: ['Melee'] };
-  if (/\b(scythe|zaghnal)\b/.test(nameLower)) return { badgeLabel: 'RPR', tone: 'melee', roles: ['Melee'] };
-  if (/\b(twinfangs)\b/.test(nameLower)) return { badgeLabel: 'VPR', tone: 'melee', roles: ['Melee'] };
-  if (/\b(daggers|knives|dirks|poniards|cleavers)\b/.test(nameLower)) return { badgeLabel: 'NIN', tone: 'melee', roles: ['Melee'] };
-  if (/\b(spear|lance|halberd|trident|glaive)\b/.test(nameLower)) return { badgeLabel: 'DRG', tone: 'melee', roles: ['Melee'] };
-  if (/\b(knuckles|cesti|claws|fangs|patas|tonfa|sainti)\b/.test(nameLower)) return { badgeLabel: 'MNK', tone: 'melee', roles: ['Melee'] };
-  if (/\b(chakram|chakrams|war quoits|tathlum)\b/.test(nameLower)) return { badgeLabel: 'DNC', tone: 'ranged', roles: ['Ranged'] };
-  if (/\b(musketoon|firearm|pistol|carbine|culverin|handgonne)\b/.test(nameLower)) return { badgeLabel: 'MCH', tone: 'ranged', roles: ['Ranged'] };
+  if (/\b(cane|crook)\b/.test(nameLower)) return { badgeLabel: 'WHM', tone: 'healer', roles: ['Healer'] };
+  if (/\b(katana|uchigatana|tachi|odachi|samurai blade)\b/.test(nameLower)) return { badgeLabel: 'SAM', tone: 'melee', roles: ['Melee'] };
+  if (/\b(war scythe|scythe|zaghnal)\b/.test(nameLower)) return { badgeLabel: 'RPR', tone: 'melee', roles: ['Melee'] };
+  if (/\b(twinfangs|twinblades)\b/.test(nameLower)) return { badgeLabel: 'VPR', tone: 'melee', roles: ['Melee'] };
+  if (/\b(daggers|knives|dirks|poniards|cleavers|main gauches|cinquedea)\b/.test(nameLower)) return { badgeLabel: 'NIN', tone: 'melee', roles: ['Melee'] };
+  if (/\b(spear|lance|halberd|trident|glaive|partisan)\b/.test(nameLower)) return { badgeLabel: 'DRG', tone: 'melee', roles: ['Melee'] };
+  if (/\b(knuckles|cesti|claws|fangs|patas|tonfa|sainti|baghnakhs|jamadhars)\b/.test(nameLower)) return { badgeLabel: 'MNK', tone: 'melee', roles: ['Melee'] };
+  if (/\b(chakram|chakrams|war quoits|tathlum|tathlums|glaives)\b/.test(nameLower)) return { badgeLabel: 'DNC', tone: 'ranged', roles: ['Ranged'] };
+  if (/\b(musketoon|firearm|pistol|carbine|culverin|handgonne|blunderbuss|rimfire)\b/.test(nameLower)) return { badgeLabel: 'MCH', tone: 'ranged', roles: ['Ranged'] };
   if (/\b(bow|greatbow|longbow|shortbow|harp)\b/.test(nameLower)) return { badgeLabel: 'BRD', tone: 'ranged', roles: ['Ranged'] };
-  if (/\b(rapier|estoc|tuck|foil|smallsword)\b/.test(nameLower)) return { badgeLabel: 'RDM', tone: 'caster', roles: ['Caster'] };
+  if (/\b(rapier|estoc|tuck|foil|smallsword|hanger|degen)\b/.test(nameLower)) return { badgeLabel: 'RDM', tone: 'caster', roles: ['Caster'] };
   if (/\b(brush)\b/.test(nameLower)) return { badgeLabel: 'PCT', tone: 'caster', roles: ['Caster'] };
   if (/\b(grimoire|index|picatrix)\b/.test(nameLower)) return { badgeLabel: 'SMN', tone: 'caster', roles: ['Caster'] };
-  if (/\b(rod|staff|scepter)\b/.test(nameLower)) return { badgeLabel: 'BLM', tone: 'caster', roles: ['Caster'] };
+  if (/\b(longpole|rod|staff|scepter|stave|cudgel)\b/.test(nameLower)) return { badgeLabel: 'BLM', tone: 'caster', roles: ['Caster'] };
   if (/\b(pickaxe|hatchet|fishing rod)\b/.test(nameLower)) return { badgeLabel: 'DoL', tone: 'dohdol', roles: ['DoH / DoL'] };
 
   if ((item.equipLevel || 1) <= 1 && (item.itemLevel || 1) <= 1) {

@@ -11,7 +11,7 @@ export interface CurrencyWalletDef {
   label: string;
   shortLabel: string;
   cap: number;
-  group: 'tomestones' | 'combat_hunt' | 'pvp_saucer' | 'scrips' | 'allied_societies';
+  group: 'tomestones' | 'combat_hunt' | 'pvp_saucer' | 'scrips' | 'allied_societies' | 'field_operations';
   icon: string;
 }
 
@@ -58,6 +58,8 @@ export const CURRENCY_WALLET_DEFINITIONS: CurrencyWalletDef[] = [
   { key: 'steel_amaljok', itemId: 21076, label: "Steel Amalj'ok", shortLabel: "Steel Amalj'ok", cap: 999, group: 'allied_societies', icon: xivapiIcon('065000', '065050') },
   { key: 'rainbowtide_psashp', itemId: 21077, label: 'Rainbowtide Psashp (Sahagin)', shortLabel: 'Rainbowtide Psashp', cap: 999, group: 'allied_societies', icon: xivapiIcon('065000', '065053') },
   { key: 'titan_cobaltpiece', itemId: 21078, label: 'Titan Cobaltpiece (Kobolds)', shortLabel: 'Titan Cobaltpiece', cap: 999, group: 'allied_societies', icon: xivapiIcon('065000', '065052') },
+  // Field Operations Currencies
+  { key: 'bozjan_cluster', itemId: 31135, label: 'Bozjan Cluster', shortLabel: 'Bozjan Cluster', cap: 99, group: 'field_operations', icon: xivapiIcon('065000', '065082') },
 ];
 
 export const DEFAULT_RAID_TOTEM_ICON = xivapiIcon('026000', '026663'); // Resilient Totem
@@ -155,6 +157,7 @@ export function extractCurrenciesFromRelayPayload(payloadData: any): SyncedCurre
     if (k === 'purplecrafterscrips' || k === 'purplecraftersscrips' || k === 'purple_crafter_scrips' || (k.includes('purple') && k.includes('crafter'))) return 'purple_crafter_scrips';
     if (k === 'orangegathererscrips' || k === 'orangegatherersscrips' || k === 'orange_gatherer_scrips' || (k.includes('orange') && k.includes('gatherer'))) return 'orange_gatherer_scrips';
     if (k === 'purplegathererscrips' || k === 'purplegatherersscrips' || k === 'purple_gatherer_scrips' || (k.includes('purple') && k.includes('gatherer'))) return 'purple_gatherer_scrips';
+    if (k === 'bozjancluster' || k === 'bozjan_cluster' || k.includes('bozjan cluster')) return 'bozjan_cluster';
 
     const compact = k.replace(/[^a-z0-9]/g, '');
     if (NORMALIZED_COMPACT_KEY_MAP.has(compact)) {

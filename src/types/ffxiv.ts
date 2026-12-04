@@ -140,6 +140,7 @@ export interface FFXIVItem {
   icon: string;
   itemLevel: number;
   equipLevel?: number;
+  equipSlotCategory?: number;
   uiCategory?: string;
   classJobCategory?: string;
   dyeCount?: number;
@@ -227,6 +228,7 @@ export interface InventorySlot {
   armorySlot?: string;
   retainerId?: string;
   retainerName?: string;
+  retainerJob?: string;
   containerLabel?: string;
   targetGoalQuantity?: number;
   purposeNote?: string;

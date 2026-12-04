@@ -44,11 +44,16 @@ import {
   isCollectibleUnlockedInSet,
 } from '../utils/compendiumTracker';
 import {
+  getCachedCategoryCollectiblesSync,
+  getCachedCompendiumCatalogSync,
+  getCachedDutyLootSync,
+  isCompendiumCacheHydratedSync,
   loadAllCachedDutyLoot,
   loadCachedCompendiumCatalog,
   saveCachedCompendiumCatalog,
   saveCachedDutyLoot,
   saveCachedDutyLootBatch,
+  setCachedCategoryCollectibles,
 } from '../utils/compendiumDb';
 import { FFXIVItemIcon } from './FFXIVItemIcon';
 import { ItemHoverTooltip } from './ItemHoverTooltip';
@@ -806,20 +811,30 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
     []
   );
 
-  // Full XIVAPI Duty Catalog (seeded from IndexedDB offline cache -> automatically updated on version/TTL expiration)
-  const [catalogDuties, setCatalogDuties] = useState<CompendiumDutySummary[]>(COMPENDIUM_DUTIES);
-  const [isLoadingCatalog, setIsLoadingCatalog] = useState<boolean>(true);
-  const [catalogUpdatedAt, setCatalogUpdatedAt] = useState<number | null>(null);
+  // Full XIVAPI Duty Catalog (initialized synchronously from in-memory/localStorage cache to eliminate 0 -> N jump on mount)
+  const [baseDuties, setBaseDuties] = useState<CompendiumDutySummary[]>(() => {
+    const syncCatalog = getCachedCompendiumCatalogSync();
+    if (syncCatalog && syncCatalog.duties.length > 0) {
+      return syncCatalog.duties.filter((d) => d.dutyType !== 'field_operations');
+    }
+    return COMPENDIUM_DUTIES.filter((d) => d.dutyType !== 'field_operations');
+  });
+  const [isLoadingCatalog, setIsLoadingCatalog] = useState<boolean>(
+    () => !getCachedCompendiumCatalogSync()
+  );
+  const [catalogUpdatedAt, setCatalogUpdatedAt] = useState<number | null>(
+    () => getCachedCompendiumCatalogSync()?.updatedAt ?? null
+  );
 
-  // Lazy-loaded duty loot cache (hydrated from IndexedDB)
+  // Lazy-loaded duty loot cache (initialized synchronously from prewarmed in-memory cache)
   const [loadedLootTables, setLoadedLootTables] = useState<
     Record<string, CompendiumDutyLootTable>
-  >({});
+  >(() => getCachedDutyLootSync());
   const [isLoadingDutyLoot, setIsLoadingDutyLoot] = useState<boolean>(false);
 
-  // Lazy-loaded all-category collectibles
+  // Lazy-loaded all-category collectibles (reuses prewarmed in-memory list when available)
   const [categoryCollectibles, setCategoryCollectibles] = useState<CompendiumRareDrop[] | null>(
-    null
+    () => getCachedCategoryCollectiblesSync()
   );
   const [isLoadingCategories, setIsLoadingCategories] = useState<boolean>(false);
   const [visibleCollectiblesCount, setVisibleCollectiblesCount] = useState<number>(
@@ -853,37 +868,57 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
       dynamicDuties: CompendiumDutySummary[],
       lootMap: Record<string, CompendiumDutyLootTable>
     ): CompendiumDutySummary[] => {
-      const mergedDynamic = dynamicDuties.map((d) => {
-        const cachedTable = lootMap[d.id];
-        if (cachedTable) {
-          const rebuiltKeys = [
-            ...cachedTable.rareDrops.map((r) => ({
-              name: r.name,
-              itemId: r.itemId,
-              kind: 'rare' as const,
-              isConsumable: true,
-            })),
-            ...cachedTable.gearDrops.map((g) => ({
-              name: g.name,
-              itemId: g.itemId,
-              kind: 'gear' as const,
-              cofferMatch: g.cofferMatch,
-            })),
-          ];
-          return { ...d, summaryKeys: rebuiltKeys };
-        }
-        return d;
-      });
+      const mergedDynamic = dynamicDuties
+        .filter((d) => d.dutyType !== 'field_operations')
+        .map((d) => {
+          const cachedTable = lootMap[d.id];
+          if (cachedTable) {
+            const rebuiltKeys = [
+              ...cachedTable.rareDrops.map((r) => ({
+                name: r.name,
+                itemId: r.itemId,
+                kind: 'rare' as const,
+                isConsumable: true,
+              })),
+              ...cachedTable.gearDrops.map((g) => ({
+                name: g.name,
+                itemId: g.itemId,
+                kind: 'gear' as const,
+                cofferMatch: g.cofferMatch,
+              })),
+            ];
+            return { ...d, summaryKeys: rebuiltKeys };
+          }
+          return d;
+        });
       return [...mergedDynamic, ...FIELD_OPS_DUTIES];
     },
     [FIELD_OPS_DUTIES]
   );
 
-  // Initial load: hydrate instantly from IndexedDB, then fetch/sync XIVAPI catalog if needed
+  // Derive the full catalog synchronously during render from baseDuties + loadedLootTables + field ops
+  const catalogDuties = useMemo(
+    () => mergeWithFieldOpsAndCachedLoot(baseDuties, loadedLootTables),
+    [baseDuties, loadedLootTables, mergeWithFieldOpsAndCachedLoot]
+  );
+
+  // Background cache verification & stale catalog refresh (runs without clobbering synchronous initial state)
   useEffect(() => {
     let cancelled = false;
+    const CATALOG_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
-    async function initCatalog() {
+    async function syncCatalogInBackground() {
+      const syncCatalog = getCachedCompendiumCatalogSync();
+      if (
+        isCompendiumCacheHydratedSync() &&
+        syncCatalog &&
+        syncCatalog.duties.length > 50 &&
+        Date.now() - (syncCatalog.updatedAt || 0) < CATALOG_TTL_MS
+      ) {
+        setIsLoadingCatalog(false);
+        return;
+      }
+
       const [cachedCatalog, cachedLoot] = await Promise.all([
         loadCachedCompendiumCatalog(),
         loadAllCachedDutyLoot(),
@@ -892,15 +927,24 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
       if (cancelled || !isMountedRef.current) return;
 
       if (Object.keys(cachedLoot).length > 0) {
-        setLoadedLootTables((prev) => ({ ...cachedLoot, ...prev }));
+        setLoadedLootTables((prev) => {
+          const hasNew = Object.keys(cachedLoot).some((k) => !prev[k]);
+          return hasNew ? { ...cachedLoot, ...prev } : prev;
+        });
       }
 
-      const CATALOG_TTL_MS = 7 * 24 * 60 * 60 * 1000;
       const hasValidCache = Boolean(cachedCatalog && cachedCatalog.duties.length > 50);
 
       if (hasValidCache && cachedCatalog) {
-        setCatalogDuties(mergeWithFieldOpsAndCachedLoot(cachedCatalog.duties, cachedLoot));
-        setCatalogUpdatedAt(cachedCatalog.updatedAt);
+        const cleanDuties = cachedCatalog.duties.filter((d) => d.dutyType !== 'field_operations');
+        setBaseDuties((prev) =>
+          prev.length === cleanDuties.length && syncCatalog?.updatedAt === cachedCatalog.updatedAt
+            ? prev
+            : cleanDuties
+        );
+        setCatalogUpdatedAt((prev) =>
+          prev === cachedCatalog.updatedAt ? prev : cachedCatalog.updatedAt
+        );
         setIsLoadingCatalog(false);
         // Automatically refresh in background if cached catalog is older than 7 days
         if (Date.now() - (cachedCatalog.updatedAt || 0) < CATALOG_TTL_MS) {
@@ -915,10 +959,12 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
           const json = await res.json();
           if (!cancelled && isMountedRef.current && Array.isArray(json?.duties) && json.duties.length > 0) {
             const updatedAt = typeof json.updatedAt === 'number' ? json.updatedAt : Date.now();
-            const merged = mergeWithFieldOpsAndCachedLoot(json.duties, cachedLoot);
-            setCatalogDuties(merged);
+            const cleanDuties = (json.duties as CompendiumDutySummary[]).filter(
+              (d) => d.dutyType !== 'field_operations'
+            );
+            setBaseDuties(cleanDuties);
             setCatalogUpdatedAt(updatedAt);
-            await saveCachedCompendiumCatalog({ duties: json.duties, updatedAt });
+            await saveCachedCompendiumCatalog({ duties: cleanDuties, updatedAt });
           }
         }
       } catch {
@@ -930,16 +976,16 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
       }
     }
 
-    initCatalog();
+    syncCatalogInBackground();
     return () => {
       cancelled = true;
     };
-  }, [mergeWithFieldOpsAndCachedLoot]);
+  }, []);
 
   // Memoized inventory ownership lookup across all synced containers
   const ownedItemLookup = useMemo(() => buildOwnedItemLookup(inventory), [inventory]);
 
-  // Compute progress per duty from catalog metadata
+  // Compute progress per duty from catalog metadata synchronously during render
   const dutyProgressMap = useMemo(() => {
     const map = new Map<
       string,
@@ -1020,6 +1066,11 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
         dutyType: CompendiumDutyType;
         duties: CompendiumDutySummary[];
       }>;
+      totalDutiesInExp: number;
+      expCollectedDrops: number;
+      expTotalDrops: number;
+      expPct: number;
+      isExpComplete: boolean;
     }> = [];
 
     for (const exp of EXPANSION_ORDER) {
@@ -1027,18 +1078,44 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
       if (expDuties.length === 0) continue;
 
       const groups: Array<{ dutyType: CompendiumDutyType; duties: CompendiumDutySummary[] }> = [];
+      let totalDutiesInExp = 0;
+      let expCollectedDrops = 0;
+      let expTotalDrops = 0;
+
       for (const dt of DUTY_TYPE_ORDER) {
         const list = expDuties.filter((d) => d.dutyType === dt);
         if (list.length > 0) {
           groups.push({ dutyType: dt, duties: list });
+          totalDutiesInExp += list.length;
+          for (const d of list) {
+            const prog = dutyProgressMap.get(d.id);
+            if (prog) {
+              expCollectedDrops += prog.collected;
+              expTotalDrops += prog.total;
+            }
+          }
         }
       }
+
       if (groups.length > 0) {
-        byExpansion.push({ expansion: exp, groups });
+        const isExpComplete = expTotalDrops > 0 && expCollectedDrops >= expTotalDrops;
+        const expPct =
+          expTotalDrops > 0
+            ? Math.min(100, Math.round((expCollectedDrops / expTotalDrops) * 100))
+            : 0;
+        byExpansion.push({
+          expansion: exp,
+          groups,
+          totalDutiesInExp,
+          expCollectedDrops,
+          expTotalDrops,
+          expPct,
+          isExpComplete,
+        });
       }
     }
     return byExpansion;
-  }, [filteredDuties]);
+  }, [filteredDuties, dutyProgressMap]);
 
   const groupedDutiesRef = useRef(groupedDuties);
   groupedDutiesRef.current = groupedDuties;
@@ -1336,7 +1413,7 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
                 cofferMatch: g.cofferMatch,
               })),
             ];
-            setCatalogDuties((prev) => {
+            setBaseDuties((prev) => {
               const next = prev.map((d) =>
                 d.id === activeDuty.id
                   ? {
@@ -1469,7 +1546,7 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
           });
           saveCachedDutyLootBatch(newTables);
 
-          setCatalogDuties((prev) => {
+          setBaseDuties((prev) => {
             const next = prev.map((d) => {
               const info = patchMap.get(d.id);
               return info
@@ -1516,6 +1593,7 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
       .then((mod) => {
         if (cancelled || !isMountedRef.current) return;
         const baseList = mod.getAllCategoryCollectibles();
+        setCachedCategoryCollectibles(baseList);
         setCategoryCollectibles(baseList);
       })
       .finally(() => {
@@ -2046,25 +2124,16 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
               </p>
             </div>
           ) : (
-            groupedDuties.map(({ expansion, groups }) => {
+            groupedDuties.map(({
+              expansion,
+              groups,
+              totalDutiesInExp,
+              expCollectedDrops,
+              expTotalDrops,
+              expPct,
+              isExpComplete,
+            }) => {
               const isExpanded = Boolean(expandedExpansions[expansion]);
-              const totalDutiesInExp = groups.reduce((sum, g) => sum + g.duties.length, 0);
-              let expCollectedDrops = 0;
-              let expTotalDrops = 0;
-              for (const g of groups) {
-                for (const d of g.duties) {
-                  const prog = dutyProgressMap.get(d.id);
-                  if (prog) {
-                    expCollectedDrops += prog.collected;
-                    expTotalDrops += prog.total;
-                  }
-                }
-              }
-              const isExpComplete = expTotalDrops > 0 && expCollectedDrops >= expTotalDrops;
-              const expPct =
-                expTotalDrops > 0
-                  ? Math.min(100, Math.round((expCollectedDrops / expTotalDrops) * 100))
-                  : 0;
 
               return (
                 <section
@@ -2121,7 +2190,7 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
 
                     <div className="w-full h-1.5 rounded-full bg-slate-800/80 overflow-hidden">
                       <div
-                        className={`h-full rounded-full transition-all duration-300 ${
+                        className={`h-full rounded-full ${
                           isExpComplete
                             ? 'bg-emerald-400'
                             : 'bg-gradient-to-r from-cyan-400 to-amber-400'
@@ -2232,7 +2301,7 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
 
                                 <div className="w-full h-1.5 rounded-full bg-slate-800/90 overflow-hidden mt-2">
                                   <div
-                                    className={`h-full rounded-full transition-all ${
+                                    className={`h-full rounded-full ${
                                       prog.total > 0 && prog.isCompleted
                                         ? 'bg-emerald-400'
                                         : 'bg-cyan-400'
@@ -2300,7 +2369,7 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
                                     {activeDutyProgress && (
                                       <div className="w-full h-2 rounded-full bg-slate-900 border border-slate-800/80 overflow-hidden">
                                         <div
-                                          className={`h-full rounded-full transition-all duration-300 ${
+                                          className={`h-full rounded-full ${
                                             activeDutyProgress.isCompleted
                                               ? 'bg-emerald-400'
                                               : 'bg-gradient-to-r from-cyan-500 to-sky-400'

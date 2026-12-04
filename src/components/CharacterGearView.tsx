@@ -15,7 +15,6 @@ import {
   CheckCircle2,
   ExternalLink,
   RefreshCw,
-  ShoppingBag,
   X,
   Camera,
   UserCheck,
@@ -34,7 +33,7 @@ import { buildDynamicGearSetFromLodestone, getSlotMaxBiSItemLevel, inferGearItem
 import { findLevelingGearEntryByName } from '../data/levelingGearCatalog';
 import { FFXIVItemIcon } from './FFXIVItemIcon';
 import { ItemHoverTooltip } from './ItemHoverTooltip';
-import { formatJobName, JobProfile, JobStatCategory, resolveJobProfile } from '../utils/jobHelper';
+import { formatJobName, JobProfile, JobStatCategory, matchToolOrWeaponToJobProfile, resolveJobProfile } from '../utils/jobHelper';
 import { getGlamourJobRoleInfo, getGlamourSlotCategory } from '../utils/glamourHelper';
 import { resolveMateriaInfo } from '../utils/materiaHelper';
 import { cleanRetainerDisplayName, formatSlotLocationLabel, LocationQuantity } from '../utils/locationHelper';
@@ -161,6 +160,17 @@ const JOB_EQUIP_ABBRS: Record<string, string[]> = {
   RDM: ['RDM'],
   PCT: ['PCT'],
   BLU: ['BLU'],
+  CRP: ['CRP'],
+  BSM: ['BSM'],
+  ARM: ['ARM'],
+  GSM: ['GSM'],
+  LTW: ['LTW'],
+  WVR: ['WVR'],
+  ALC: ['ALC'],
+  CUL: ['CUL'],
+  MIN: ['MIN'],
+  BTN: ['BTN'],
+  FSH: ['FSH'],
 };
 
 const WEAPON_UI_CATEGORY_OWNERS: Array<[RegExp, string[]]> = [
@@ -186,7 +196,18 @@ const WEAPON_UI_CATEGORY_OWNERS: Array<[RegExp, string[]]> = [
   [/red mage'?s arm/i, ['RDM']],
   [/pictomancer'?s arm/i, ['PCT']],
   [/blue mage'?s arm/i, ['BLU']],
-  [/shield/i, ['PLD', 'GLA']],
+  [/carpenter'?s (?:primary|secondary) tool/i, ['CRP']],
+  [/blacksmith'?s (?:primary|secondary) tool/i, ['BSM']],
+  [/armorer'?s (?:primary|secondary) tool/i, ['ARM']],
+  [/goldsmith'?s (?:primary|secondary) tool/i, ['GSM']],
+  [/leatherworker'?s (?:primary|secondary) tool/i, ['LTW']],
+  [/weaver'?s (?:primary|secondary) tool/i, ['WVR']],
+  [/alchemist'?s (?:primary|secondary) tool/i, ['ALC']],
+  [/culinarian'?s (?:primary|secondary) tool/i, ['CUL']],
+  [/miner'?s (?:primary|secondary) tool/i, ['MIN']],
+  [/botanist'?s (?:primary|secondary) tool/i, ['BTN']],
+  [/(?:fisher'?s (?:primary|secondary) tool|fishing tackle)/i, ['FSH']],
+  [/\bshield\b/i, ['PLD', 'GLA']],
 ];
 
 function inferEquipLevelFromItemLevel(ilvl: number, itemName?: string): number {
@@ -279,8 +300,15 @@ function doesInventorySlotMatchGearSlot(invSlot: InventorySlot, targetSlotKey: G
   const item = invSlot.item;
   if (!item) return false;
 
-  const ui = (item.uiCategory || '').toLowerCase().trim();
+  const cachedMeta = item.id && item.id > 0 ? getCachedItemMetadata(item.id) : null;
+  const ui = (item.uiCategory || cachedMeta?.uiCategory || '').toLowerCase().trim();
   if (ui === 'soul crystal' || ui === 'outfits') return false;
+
+  const equipSlotCat = item.equipSlotCategory ?? cachedMeta?.equipSlotCategory;
+  if (typeof equipSlotCat === 'number' && equipSlotCat > 0) {
+    if (equipSlotCat === 2 && targetSlotKey !== 'off_hand') return false;
+    if ((equipSlotCat === 1 || equipSlotCat === 13) && targetSlotKey !== 'main_hand') return false;
+  }
 
   const armory = (invSlot.armorySlot || '').toLowerCase().trim();
   if (armory) {
@@ -302,8 +330,8 @@ function doesInventorySlotMatchGearSlot(invSlot: InventorySlot, targetSlotKey: G
   }
 
   if (ui) {
-    if (ui === 'shield') return targetSlotKey === 'off_hand';
-    if (ui.endsWith('arm') || ui.includes('grimoire')) return targetSlotKey === 'main_hand';
+    if (ui === 'shield' || ui.includes('secondary tool') || ui === 'fishing tackle') return targetSlotKey === 'off_hand';
+    if (ui.endsWith('arm') || ui.includes('grimoire') || ui.includes('primary tool')) return targetSlotKey === 'main_hand';
     if (ui === 'head') return targetSlotKey === 'head';
     if (ui === 'body') return targetSlotKey === 'body';
     if (ui === 'hands') return targetSlotKey === 'hands';
@@ -346,39 +374,117 @@ function canActiveJobEquipInventoryItem(
   const abbrUpper = (jobProfile.abbr || '').toUpperCase();
   const allowedAbbrs = JOB_EQUIP_ABBRS[abbrUpper] || [abbrUpper];
   const isAccessory = ['ears', 'neck', 'wrists', 'right_ring', 'left_ring'].includes(targetSlotKey);
-  const isWeapon = targetSlotKey === 'main_hand' || targetSlotKey === 'off_hand';
+  const isWeaponSlot = targetSlotKey === 'main_hand' || targetSlotKey === 'off_hand';
 
-  const rawCjc = (item.classJobCategory || item.actualStats?.classJobAbbrs || '').trim();
-  if (rawCjc) {
-    const cjcUpper = rawCjc.toUpperCase();
-    if (cjcUpper === 'ALL CLASSES') return true;
+  const cachedMeta = item.id && item.id > 0 ? getCachedItemMetadata(item.id) : null;
+  const catalogEntry = findLevelingGearEntryByName(item.name);
+
+  const effectiveUiCat = (item.uiCategory || cachedMeta?.uiCategory || '').trim();
+  const uiLower = effectiveUiCat.toLowerCase();
+  const effectiveCjc = (
+    item.classJobCategory ||
+    item.actualStats?.classJobAbbrs ||
+    cachedMeta?.classJobCategory ||
+    cachedMeta?.actualStats?.classJobAbbrs ||
+    catalogEntry?.jobs ||
+    ''
+  ).trim();
+
+  // Check weapon/shield/tool UI category ownership (e.g. Marauder's Arm -> MRD/WAR, Thaumaturge's Arm -> THM/BLM)
+  let matchedWeaponUiOwners: string[] | null = null;
+  if (uiLower) {
+    for (const [pattern, owners] of WEAPON_UI_CATEGORY_OWNERS) {
+      if (pattern.test(uiLower)) {
+        matchedWeaponUiOwners = owners;
+        break;
+      }
+    }
+  }
+
+  if (isWeaponSlot) {
+    if (targetSlotKey === 'off_hand') {
+      const canUseOffHand =
+        allowedAbbrs.includes('PLD') ||
+        allowedAbbrs.includes('GLA') ||
+        jobProfile.role === 'crafter' ||
+        jobProfile.role === 'gatherer';
+      if (!canUseOffHand) return false;
+    }
+
+    if (matchedWeaponUiOwners) {
+      if (!matchedWeaponUiOwners.some((o) => allowedAbbrs.includes(o))) {
+        return false;
+      }
+    } else if (
+      uiLower &&
+      (uiLower.endsWith('arm') ||
+        uiLower.includes('grimoire') ||
+        uiLower === 'shield' ||
+        uiLower.includes('primary tool') ||
+        uiLower.includes('secondary tool') ||
+        uiLower === 'fishing tackle')
+    ) {
+      return false;
+    }
+  }
+
+  // Enforce authoritative ClassJobCategory when available
+  if (effectiveCjc) {
+    const cjcUpper = effectiveCjc.toUpperCase();
+    if (cjcUpper === 'ALL CLASSES') {
+      if (!isWeaponSlot) return true;
+      if (matchedWeaponUiOwners) {
+        return matchedWeaponUiOwners.some((o) => allowedAbbrs.includes(o));
+      }
+      const inferredWeaponJob = matchToolOrWeaponToJobProfile(item.name, effectiveUiCat);
+      return Boolean(inferredWeaponJob && allowedAbbrs.includes(inferredWeaponJob.abbr));
+    }
     if (cjcUpper.includes('DISCIPLE OF WAR') || cjcUpper.includes('DISCIPLES OF WAR') || cjcUpper === 'DOW') {
+      if (isWeaponSlot) {
+        if (matchedWeaponUiOwners) return matchedWeaponUiOwners.some((o) => allowedAbbrs.includes(o));
+        const inferredWeaponJob = matchToolOrWeaponToJobProfile(item.name, effectiveUiCat);
+        return Boolean(inferredWeaponJob && allowedAbbrs.includes(inferredWeaponJob.abbr));
+      }
       return jobProfile.role === 'tank' || jobProfile.role === 'melee' || jobProfile.role === 'phys_ranged';
     }
     if (cjcUpper.includes('DISCIPLE OF MAGIC') || cjcUpper.includes('DISCIPLES OF MAGIC') || cjcUpper === 'DOM') {
+      if (isWeaponSlot) {
+        if (matchedWeaponUiOwners) return matchedWeaponUiOwners.some((o) => allowedAbbrs.includes(o));
+        const inferredWeaponJob = matchToolOrWeaponToJobProfile(item.name, effectiveUiCat);
+        return Boolean(inferredWeaponJob && allowedAbbrs.includes(inferredWeaponJob.abbr));
+      }
       return jobProfile.role === 'healer' || jobProfile.role === 'magic_ranged';
     }
     if (cjcUpper.includes('DISCIPLE OF THE HAND') || cjcUpper.includes('DISCIPLES OF THE HAND') || cjcUpper === 'DOH') {
+      if (isWeaponSlot) {
+        if (matchedWeaponUiOwners) return matchedWeaponUiOwners.some((o) => allowedAbbrs.includes(o));
+        const inferredWeaponJob = matchToolOrWeaponToJobProfile(item.name, effectiveUiCat);
+        return Boolean(inferredWeaponJob && allowedAbbrs.includes(inferredWeaponJob.abbr));
+      }
       return jobProfile.role === 'crafter';
     }
     if (cjcUpper.includes('DISCIPLE OF THE LAND') || cjcUpper.includes('DISCIPLES OF THE LAND') || cjcUpper === 'DOL') {
+      if (isWeaponSlot) {
+        if (matchedWeaponUiOwners) return matchedWeaponUiOwners.some((o) => allowedAbbrs.includes(o));
+        const inferredWeaponJob = matchToolOrWeaponToJobProfile(item.name, effectiveUiCat);
+        return Boolean(inferredWeaponJob && allowedAbbrs.includes(inferredWeaponJob.abbr));
+      }
       return jobProfile.role === 'gatherer';
     }
     const tokens = new Set(cjcUpper.split(/[\s,/]+/).filter(Boolean));
     return allowedAbbrs.some((abbr) => tokens.has(abbr));
   }
 
-  const uiLower = (item.uiCategory || '').toLowerCase();
-  if (uiLower && (uiLower.endsWith('arm') || uiLower.includes('grimoire') || uiLower === 'shield')) {
-    for (const [pattern, owners] of WEAPON_UI_CATEGORY_OWNERS) {
-      if (pattern.test(uiLower)) {
-        return owners.some((o) => allowedAbbrs.includes(o));
-      }
+  // Fallback when ClassJobCategory is not yet hydrated on the item
+  if (isWeaponSlot) {
+    if (matchedWeaponUiOwners) {
+      return matchedWeaponUiOwners.some((o) => allowedAbbrs.includes(o));
+    }
+    const inferredWeaponJob = matchToolOrWeaponToJobProfile(item.name, effectiveUiCat);
+    if (inferredWeaponJob) {
+      return allowedAbbrs.includes(inferredWeaponJob.abbr);
     }
     return false;
-  }
-  if (uiLower.includes('primary tool') || uiLower.includes('secondary tool')) {
-    return jobProfile.role === 'crafter' || jobProfile.role === 'gatherer';
   }
 
   const nameLower = (item.name || '').toLowerCase();
@@ -402,8 +508,12 @@ function canActiveJobEquipInventoryItem(
     if (suffix === 'gathering') return jobProfile.role === 'gatherer';
   }
 
-  const inferred = getGlamourJobRoleInfo(item);
-  if (inferred.tone === 'all') return true;
+  const inferred = getGlamourJobRoleInfo({
+    ...item,
+    ...(effectiveUiCat ? { uiCategory: effectiveUiCat } : {}),
+  });
+  // Never assume unverified 'All Classes' when ClassJobCategory metadata is missing
+  if (inferred.tone === 'all') return false;
   if (JOB_EQUIP_ABBRS[inferred.badgeLabel.toUpperCase()]) {
     return allowedAbbrs.includes(inferred.badgeLabel.toUpperCase());
   }
@@ -418,7 +528,6 @@ function canActiveJobEquipInventoryItem(
   if (inferred.badgeLabel === 'Scouting') return allowedAbbrs.some((a) => ['NIN', 'ROG', 'VPR'].includes(a));
   if (inferred.badgeLabel === 'Slaying') return allowedAbbrs.some((a) => ['MNK', 'PGL', 'SAM', 'DRG', 'LNC', 'RPR'].includes(a));
 
-  if (isWeapon) return false;
   return false;
 }
 
@@ -828,6 +937,8 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
   const connectorFilterId = useId().replace(/:/g, '');
   const [connectorOverlay, setConnectorOverlay] = useState<GearConnectorOverlayState | null>(null);
   const [hoveredTooltip, setHoveredTooltip] = useState<{ slot: InventorySlot; rect: DOMRect } | null>(null);
+  const [storageMetaVersion, setStorageMetaVersion] = useState<number>(0);
+  const requestedStorageMetaRef = useRef<Set<number>>(new Set());
 
   const activeGearSet: CharacterGearSet = useMemo(() => {
     return buildDynamicGearSetFromLodestone(character);
@@ -1010,16 +1121,27 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
         if (!normInvName || normInvName === slotNormName) continue;
         if (otherRingNorm && normInvName === otherRingNorm && invItem.utility?.isUnique !== false) continue;
 
+        const cachedMeta = invItem.id && invItem.id > 0 ? getCachedItemMetadata(invItem.id) : null;
         const catalogEntry = findLevelingGearEntryByName(invItem.name);
+        const rawKnownIlvl =
+          invItem.itemLevel && invItem.itemLevel > 1 && invItem.itemLevel !== 400 && invItem.itemLevel !== 710
+            ? invItem.itemLevel
+            : cachedMeta?.itemLevel && cachedMeta.itemLevel > 1
+            ? cachedMeta.itemLevel
+            : invItem.itemLevel;
         const effectiveIlvl =
           catalogEntry?.itemLevel ||
-          (invItem.itemLevel && invItem.itemLevel > 1 && invItem.itemLevel !== 400 && invItem.itemLevel !== 710
-            ? invItem.itemLevel
-            : inferGearItemLevel(invItem.name, invItem.itemLevel, sk, 1));
+          (rawKnownIlvl && rawKnownIlvl > 1 && rawKnownIlvl !== 400 && rawKnownIlvl !== 710
+            ? rawKnownIlvl
+            : inferGearItemLevel(invItem.name, rawKnownIlvl, sk, 1));
 
         if (effectiveIlvl <= currentIlvl) continue;
 
-        const itemEquipLevel = resolveEffectiveEquipLevel(invItem.equipLevel, effectiveIlvl, invItem.name);
+        const itemEquipLevel = resolveEffectiveEquipLevel(
+          invItem.equipLevel || cachedMeta?.equipLevel,
+          effectiveIlvl,
+          invItem.name
+        );
 
         if (activeJobLevel > 0 && itemEquipLevel > activeJobLevel) continue;
 
@@ -1083,6 +1205,7 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
     inventory,
     isUpgradeEquippableNow,
     getUpgradeStorageLocations,
+    storageMetaVersion,
   ]);
 
   const isSlotUpgradeOwnedInStorage = useCallback(
@@ -1170,6 +1293,52 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
       });
     }
   }, [activeGearSet, character, onUpdateCharacter]);
+
+  // Background-resolve ClassJobCategory and ItemUICategory for physical-storage gear items so upgrade scanning strictly enforces active job permissions
+  useEffect(() => {
+    if (!inventory || inventory.length === 0) return;
+    const unresolvedIds: number[] = [];
+
+    for (const invSlot of inventory) {
+      if (!TRACKED_PHYSICAL_STORAGE_LOCATIONS.has(invSlot.location)) continue;
+      if ((invSlot.quantity ?? 1) <= 0) continue;
+      const invItem = invSlot.item;
+      if (!invItem || !invItem.name || invItem.name.startsWith('Item #')) continue;
+      if (invItem.category !== 'Gear & Glamour' && !invSlot.armorySlot) continue;
+      if (invSlot.armorySlot?.toLowerCase().includes('soul')) continue;
+
+      const rawId = invSlot.itemId > 1000000 ? invSlot.itemId % 1000000 : invSlot.itemId;
+      if (!rawId || rawId <= 0 || rawId >= 500000) continue;
+      if (requestedStorageMetaRef.current.has(rawId)) continue;
+      if (findLevelingGearEntryByName(invItem.name)) continue;
+
+      const cached = getCachedItemMetadata(rawId);
+      const hasClassJob = Boolean(invItem.classJobCategory || invItem.actualStats?.classJobAbbrs || cached?.classJobCategory);
+      const hasUiCat = Boolean(invItem.uiCategory || cached?.uiCategory);
+      if (!hasClassJob || !hasUiCat) {
+        unresolvedIds.push(rawId);
+      }
+    }
+
+    const uniqueIds = Array.from(new Set(unresolvedIds)).slice(0, 150);
+    if (uniqueIds.length === 0) return;
+    uniqueIds.forEach((id) => requestedStorageMetaRef.current.add(id));
+
+    let active = true;
+    batchResolveItemsFromServer(uniqueIds)
+      .then((batch) => {
+        if (active && batch && Object.keys(batch).length > 0) {
+          setStorageMetaVersion((v) => v + 1);
+        }
+      })
+      .catch(() => {
+        uniqueIds.forEach((id) => requestedStorageMetaRef.current.delete(id));
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [inventory]);
 
   // Selected gear slot (null by default until clicked) and transient hovered gear slot
   const [selectedSlot, setSelectedSlot] = useState<GearSlotKey | null>(null);
@@ -1322,26 +1491,71 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
       resolvedUpgradeMeta[targetNorm] || getCachedItemIconAndIdByName(upgrade.targetItemName);
 
     const tierLower = (upgrade.tierCategory || '').toLowerCase();
+    const cleanSourceSegment = (val?: string): string =>
+      (val || '')
+        .replace(/(?:\s*\/\s*|\s+or\s+)Market Board\b/gi, '')
+        .replace(/•?\s*~?\s*[\d,]+(?:\s*[–-]\s*[\d,]+)?\s*Gil\b/gi, '')
+        .replace(/\s{2,}/g, ' ')
+        .trim();
+
+    const cleanedMethod = cleanSourceSegment(upgrade.whereToGet.method);
+    const cleanedLocation = cleanSourceSegment(upgrade.whereToGet.location);
+    const cleanedDutyName = cleanSourceSegment(upgrade.whereToGet.dutyName);
+    const cleanedNpcName = cleanSourceSegment(upgrade.whereToGet.npcName);
+    const cleanedCurrencyCost = cleanSourceSegment(upgrade.whereToGet.currencyCost);
+
     const isCraftedUpgrade =
       tierLower.includes('crafted') ||
       /\(hq\)\s*$/i.test(upgrade.targetItemName || '') ||
-      Boolean(upgrade.whereToGet.marketCost);
+      cleanedMethod.toLowerCase().includes('craft');
     const isTomestoneOrRaidUpgrade = !isCraftedUpgrade;
     const isHQUpgrade = Boolean(/\s*\(hq\)\s*$/i.test(upgrade.targetItemName || '') || isCraftedUpgrade);
 
-    const statSummary = upgrade.statGains.map((sg) => `+${sg.gain} ${sg.statName}`).join(', ');
-    const whereSummary = [
-      upgrade.whereToGet.method,
-      upgrade.whereToGet.npcName ? `${upgrade.whereToGet.npcName} (${upgrade.whereToGet.location})` : upgrade.whereToGet.location,
-      upgrade.whereToGet.currencyCost || upgrade.whereToGet.marketCost,
-    ]
-      .filter(Boolean)
-      .join(' • ');
+    const locationWithNpc = cleanedNpcName && cleanedLocation
+      ? `${cleanedNpcName} (${cleanedLocation})`
+      : cleanedNpcName || cleanedLocation;
 
-    const upgradeSourceOrigin = upgrade.whereToGet.npcName
-      ? `${upgrade.whereToGet.npcName} — ${upgrade.whereToGet.location}`
-      : upgrade.whereToGet.location;
-    const upgradeDescription = `${upgrade.tierCategory} upgrade (${statSummary || `ilvl ${upgrade.targetItemLevel}`}). ${whereSummary}`.trim();
+    const dedupeSourceParts = (parts: Array<string | undefined>): string => {
+      const result: string[] = [];
+      const seen = new Set<string>();
+      for (const part of parts) {
+        const trimmed = (part || '').trim();
+        if (!trimmed) continue;
+        const key = trimmed.toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        result.push(trimmed);
+      }
+      return result.join(' • ');
+    };
+
+    // Keep tooltip/note concise and non-redundant (e.g. "Master Crafted • Namai — Yanxia (X:29.5, Y:18.2)")
+    const includeMethodInSummary =
+      Boolean(cleanedMethod) &&
+      !tierLower.includes('crafted') &&
+      !cleanedDutyName &&
+      !(tierLower.includes('tomestone') && cleanedMethod.toLowerCase().includes('tomestone'));
+
+    const whereSummary = dedupeSourceParts([
+      includeMethodInSummary ? cleanedMethod : undefined,
+      cleanedDutyName,
+      locationWithNpc,
+      cleanedCurrencyCost,
+    ]);
+
+    const purposeNote = dedupeSourceParts([
+      upgrade.tierCategory,
+      includeMethodInSummary ? cleanedMethod : undefined,
+      cleanedDutyName,
+      locationWithNpc,
+      cleanedCurrencyCost,
+    ]);
+
+    const statSummary = upgrade.statGains.map((sg) => `+${sg.gain} ${sg.statName}`).join(', ');
+    const upgradeSourceOrigin = cleanedNpcName && cleanedLocation
+      ? `${cleanedNpcName} — ${cleanedLocation}`
+      : cleanedLocation || cleanedDutyName || cleanedMethod;
+    const upgradeDescription = `${upgrade.tierCategory} upgrade (${statSummary || `ilvl ${upgrade.targetItemLevel}`})${whereSummary ? `. ${whereSummary}` : ''}`.trim();
 
     const baseItem = invMatch?.item;
     const resolvedId =
@@ -1412,7 +1626,7 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
       quantity: invMatch?.quantity || 0,
       armorySlot: slotKey,
       isHQ: invMatch ? Boolean(invMatch.isHQ || isHQUpgrade) : isHQUpgrade,
-      purposeNote: `${upgrade.tierCategory} • ${whereSummary}`,
+      purposeNote: purposeNote || upgrade.tierCategory,
       lastUpdated: new Date().toISOString(),
     };
     return { item: ffxivItem, slot: invSlot };
@@ -2858,15 +3072,6 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
                           <Coins className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
                           <span>
                             Cost / Exchange: <strong>{upgrade.whereToGet.currencyCost}</strong>
-                          </span>
-                        </div>
-                      )}
-
-                      {upgrade.whereToGet.marketCost && (
-                        <div className="flex items-center gap-1.5 text-emerald-300">
-                          <ShoppingBag className="w-3.5 h-3.5 text-emerald-400 flex-shrink-0" />
-                          <span>
-                            Market Board Value: <strong>{upgrade.whereToGet.marketCost}</strong>
                           </span>
                         </div>
                       )}

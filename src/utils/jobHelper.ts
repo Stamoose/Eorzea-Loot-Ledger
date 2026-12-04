@@ -181,9 +181,62 @@ const CRAFTER_TOOL_REGEX =
 const GATHERER_TOOL_REGEX =
   /\b(pickaxe|dolabra|hatchet|fishing rod|tacklekeep)\b/i;
 
+export function matchToolOrWeaponToJobProfile(mainHandName?: string | null, uiCategory?: string | null): JobProfile | null {
+  const combined = `${uiCategory || ''} ${mainHandName || ''}`.trim().toLowerCase();
+  if (!combined) return null;
+
+  // Check explicit "'s Arm" or UI category job labels first
+  const direct = matchJobProfileFromText(uiCategory);
+  if (direct) return direct;
+
+  const mh = (mainHandName || '').trim().toLowerCase();
+  if (!mh) return null;
+
+  // Gatherer tools
+  if (/\b(fishing rod|tacklekeep)\b/.test(mh)) return JOB_PROFILES.fsh;
+  if (/\bhatchet\b/.test(mh)) return JOB_PROFILES.btn;
+  if (/\b(pickaxe|dolabra)\b/.test(mh)) return JOB_PROFILES.min;
+
+  // Crafter tools
+  if (/\b(frypan|skillet|culinary knife)\b/.test(mh)) return JOB_PROFILES.cul;
+  if (/\b(alembic|mortar)\b/.test(mh)) return JOB_PROFILES.alc;
+  if (/\b(needle|spinning wheel)\b/.test(mh)) return JOB_PROFILES.wvr;
+  if (/\b(round knife|head knife|awl)\b/.test(mh)) return JOB_PROFILES.ltw;
+  if (/\b(mallet|pliers|grinding wheel|chaser hammer)\b/.test(mh)) return JOB_PROFILES.gsm;
+  if (/\b(raising hammer|claw hammer|lapidary hammer)\b/.test(mh)) return JOB_PROFILES.arm;
+  if (/\b(cross-pein hammer|file)\b/.test(mh)) return JOB_PROFILES.bsm;
+  if (/\bsaw\b/.test(mh)) return JOB_PROFILES.crp;
+
+  // Specific combat weapon families
+  if (/\b(nouliths|milpreves|millepreves|pendulums|wings)\b/.test(mh)) return JOB_PROFILES.sge;
+  if (/\b(planisphere|star globe|astrometer|orrery|torquetum)\b/.test(mh)) return JOB_PROFILES.ast;
+  if (/\b(codex|book of )\b/.test(mh)) return JOB_PROFILES.sch;
+  if (/\b(grimoire|index|picatrix)\b/.test(mh)) return JOB_PROFILES.smn;
+  if (/\b(cane|crook|wand)\b/.test(mh)) return JOB_PROFILES.whm;
+  if (/\b(brush|round brush|flat brush|filbert brush)\b/.test(mh)) return JOB_PROFILES.pct;
+  if (/\b(rapier|foil|epee|smallsword|fencing|hanger|degen|estoc|tuck)\b/.test(mh)) return JOB_PROFILES.rdm;
+  if (/\b(longpole|rod|staff|scepter|stave|cudgel)\b/.test(mh)) return JOB_PROFILES.blm;
+  if (/\b(gunblade|revolver|manatrigger|bayonet|sawback)\b/.test(mh)) return JOB_PROFILES.gnb;
+  if (/\b(greatsword|claymore|zweihander|guillotine)\b/.test(mh)) return JOB_PROFILES.drk;
+  if (/\b(greataxe|battleaxe|labrys|bardiche|bhuj|voulge|axe)\b/.test(mh)) return JOB_PROFILES.war;
+  if (/\b(knuckles|claws|cesti|baghnakhs|patas|hora|fists|tonfa|sainti|jamadhars)\b/.test(mh)) return JOB_PROFILES.mnk;
+  if (/\b(spear|lance|halberd|partizan|partisan|pike|trident|harpoon)\b/.test(mh)) return JOB_PROFILES.drg;
+  if (/\b(twinfangs|twinblades)\b/.test(mh)) return JOB_PROFILES.vpr;
+  if (/\b(daggers|knives|dirks|kris|stilettos|cleavers|main gauches|cinquedea)\b/.test(mh)) return JOB_PROFILES.nin;
+  if (/\b(katana|uchigatana|tachi|odachi|samurai blade|blade of )\b/.test(mh)) return JOB_PROFILES.sam;
+  if (/\b(war scythe|scythe|zaghnal)\b/.test(mh)) return JOB_PROFILES.rpr;
+  if (/\b(bow|greatbow|longbow|shortbow|composite bow|harp bow)\b/.test(mh)) return JOB_PROFILES.brd;
+  if (/\b(pistol|musket|musketoon|culverin|firearm|carbine|handgonne|arquebus|blunderbuss|rimfire)\b/.test(mh)) return JOB_PROFILES.mch;
+  if (/\b(chakram|chakrams|war quoits|tathlum|tathlums|glaives|pinwheels)\b/.test(mh)) return JOB_PROFILES.dnc;
+  if (/\b(sword|longsword|blade|scimitar|sabre|falchion|spatha|shamshir|macuahuitl|katzbalger|anelace|burtgang)\b/.test(mh)) return JOB_PROFILES.pld;
+
+  return null;
+}
+
 export function formatJobName(jobName?: string | null): string {
-  if (!jobName) return 'Paladin';
+  if (!jobName) return '';
   const trimmed = jobName.trim();
+  if (!trimmed) return '';
   const matched = matchJobProfileFromText(trimmed);
   if (matched) {
     return matched.name;
@@ -272,4 +325,37 @@ export function resolveJobProfile(options: {
     role,
     statCategory,
   };
+}
+
+export function resolveRetainerJobProfile(options: {
+  jobName?: string | null;
+  soulCrystalName?: string | null;
+  mainHandName?: string | null;
+  mainHandUiCategory?: string | null;
+  mainHandClassJobCategory?: string | null;
+}): JobProfile | null {
+  const {
+    jobName,
+    soulCrystalName,
+    mainHandName,
+    mainHandUiCategory,
+    mainHandClassJobCategory,
+  } = options;
+
+  const fromExplicitJob = matchJobProfileFromText(jobName);
+  if (fromExplicitJob) return fromExplicitJob;
+
+  const fromSoul = matchJobProfileFromText(soulCrystalName);
+  if (fromSoul) return fromSoul;
+
+  const fromUiCat = matchJobProfileFromText(mainHandUiCategory);
+  if (fromUiCat) return fromUiCat;
+
+  const fromJobCat = matchJobProfileFromText(mainHandClassJobCategory);
+  if (fromJobCat) return fromJobCat;
+
+  const fromWeaponOrTool = matchToolOrWeaponToJobProfile(mainHandName, mainHandUiCategory);
+  if (fromWeaponOrTool) return fromWeaponOrTool;
+
+  return null;
 }

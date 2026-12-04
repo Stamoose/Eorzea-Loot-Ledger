@@ -207,7 +207,8 @@ function computeInitialItemModalState(
     inventorySlot?.isHQ || false,
     isDarkMode,
     effectiveItem.utility?.patchVersion,
-    effectiveItem.description
+    effectiveItem.description,
+    effectiveItem.equipSlotCategory
   );
   const cachedMb =
     effectiveItem.id > 0
@@ -742,7 +743,8 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
         Boolean(inventorySlot?.isHQ),
         isDarkMode,
         workingItem.utility?.patchVersion,
-        workingItem.description
+        workingItem.description,
+        workingItem.equipSlotCategory
       );
       const isBlockedFromMarket =
         cls.isUntradable ||
@@ -855,7 +857,8 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
       Boolean(inventorySlot?.isHQ),
       isDarkMode,
       currentItem.utility?.patchVersion,
-      currentItem.description
+      currentItem.description,
+      currentItem.equipSlotCategory
     );
     if (
       cls.isUntradable ||
@@ -957,7 +960,8 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
       isHQ,
       isDarkMode,
       currentItem.utility?.patchVersion,
-      currentItem.description
+      currentItem.description,
+      currentItem.equipSlotCategory
     );
   }, [currentItem, isHQ, isDarkMode]);
 
@@ -2118,7 +2122,7 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
                                         isDarkMode ? 'border-cyan-500/70' : 'border-slate-400'
                                       }`}
                                     />
-                                    <span className="text-xs italic truncate">
+                                    <span className="text-xs italic truncate pr-1">
                                       Empty Slot — Ready to meld
                                     </span>
                                   </div>

@@ -50,6 +50,7 @@ export interface FieldOperationsSyncSummary {
   bozjaRank25Verified: boolean;
   bozjaResistanceRank: number | null;
   bozjaMettle: number | null;
+  bozjaNextRankMettle: number | null;
   bozjaValorRank: number | null;
   bozjaFortitudeRank: number | null;
   bozjaSuccorRank: number | null;
@@ -213,6 +214,12 @@ export function deriveFieldOperationsSyncSummary(params: {
     typeof fo?.bozja?.mettle === 'number' && Number.isFinite(fo.bozja.mettle) && fo.bozja.mettle >= 0
       ? Math.floor(fo.bozja.mettle)
       : null;
+  const liveBozjaNextRankMettle =
+    typeof fo?.bozja?.nextRankMettle === 'number' &&
+    Number.isFinite(fo.bozja.nextRankMettle) &&
+    fo.bozja.nextRankMettle >= 0
+      ? Math.floor(fo.bozja.nextRankMettle)
+      : null;
   const liveBozjaValorRank =
     typeof fo?.bozja?.valor === 'number' && Number.isFinite(fo.bozja.valor) && fo.bozja.valor >= 0
       ? Math.floor(fo.bozja.valor)
@@ -347,13 +354,9 @@ export function deriveFieldOperationsSyncSummary(params: {
     hasAchievementMatching(['hell to pay']) ||
     hasTitleMatching(['dalriada raider', "queen's elect"]);
 
-  const bozjaRank25Verified =
-    (liveBozjaRank !== null && liveBozjaRank >= 25) ||
-    bzDalriadaCleared ||
-    hasAchievementMatching(['carry on, carry on']) ||
-    hasTitleMatching(["queen's elect"]);
+  const bozjaRank25Verified = liveBozjaRank !== null && liveBozjaRank >= 25;
 
-  const bozjaResistanceRank = liveBozjaRank !== null ? liveBozjaRank : bozjaRank25Verified ? 25 : null;
+  const bozjaResistanceRank = liveBozjaRank;
 
   const bozjaMilestones: Record<string, SyncedMilestoneResult> = {
     bz_cll: {
@@ -452,6 +455,7 @@ export function deriveFieldOperationsSyncSummary(params: {
     bozjaRank25Verified,
     bozjaResistanceRank,
     bozjaMettle: liveBozjaMettle,
+    bozjaNextRankMettle: liveBozjaNextRankMettle,
     bozjaValorRank: liveBozjaValorRank,
     bozjaFortitudeRank: liveBozjaFortitudeRank,
     bozjaSuccorRank: liveBozjaSuccorRank,

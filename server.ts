@@ -550,6 +550,7 @@ async function resolveItemDataFromRemote(itemId: number): Promise<any | null> {
           icon: iconUrl,
           itemLevel: isGearForIlvl || equipSlotId > 0 ? resolvedIlvl : 0,
           equipLevel: equipLvl,
+          equipSlotCategory: equipSlotId,
           uiCategory: uiCatName || undefined,
           classJobCategory: fields.ClassJobCategory?.fields?.Name || undefined,
           dyeCount: typeof fields.DyeCount === 'number' ? fields.DyeCount : undefined,
@@ -734,6 +735,10 @@ async function resolveItemBatchFromRemote(ids: number[]): Promise<Record<number,
       cached &&
       (cached.category === 'Gear & Glamour' || isSoulCrystalItem(cached)) &&
       !cached.verifiedActualStats;
+    const needsClassJobRefresh =
+      cached &&
+      cached.category === 'Gear & Glamour' &&
+      (!cached.classJobCategory || !cached.uiCategory);
     if (
       cached &&
       cached.name &&
@@ -743,7 +748,8 @@ async function resolveItemBatchFromRemote(ids: number[]): Promise<Record<number,
       hasSortTuple &&
       !missingUiCat &&
       !needsLevelItemRefresh &&
-      !needsActualStatsRefresh
+      !needsActualStatsRefresh &&
+      !needsClassJobRefresh
     ) {
       registerFfxivSortMeta(itemId, cached.sortTuple);
       const cachedGear = isActualEquippableGear(
@@ -846,6 +852,7 @@ async function resolveItemBatchFromRemote(ids: number[]): Promise<Record<number,
                 icon: iconUrl,
                 itemLevel: isGearForIlvl || equipSlotId > 0 ? resolvedIlvl : 0,
                 equipLevel: equipLvl,
+                equipSlotCategory: equipSlotId,
                 uiCategory: uiCatName || undefined,
                 classJobCategory: fields.ClassJobCategory?.fields?.Name || undefined,
                 dyeCount: typeof fields.DyeCount === 'number' ? fields.DyeCount : undefined,
@@ -1621,6 +1628,19 @@ function extractAllInventoryItems(payload: any): any[] {
       }
     });
 
+    const rawRetainerJobs = body.retainerJobs || body.RetainerJobs || latestGlobalSnapshot?.retainerJobs || {};
+    const cleanRetainerJobs: Record<string, string> = {};
+    if (rawRetainerJobs && typeof rawRetainerJobs === 'object') {
+      Object.entries(rawRetainerJobs).forEach(([k, v]) => {
+        if (typeof v === 'string') {
+          const trimmed = v.trim();
+          if (trimmed && !trimmed.includes('Span<') && !trimmed.startsWith('System.')) {
+            cleanRetainerJobs[k] = trimmed;
+          }
+        }
+      });
+    }
+
     // Explicit mapping across all 7 Retainer Pages (10000..10006 -> slots 0..174)
     const SERVER_RETAINER_PAGE_MAP: Record<number, { pageIndex: number; slotOffset: number }> = {
       10000: { pageIndex: 0, slotOffset: 0 },
@@ -1739,6 +1759,9 @@ function extractAllInventoryItems(payload: any): any[] {
           it.retainerId = resolvedRetId;
           if (!rName && cleanRetainerNames[resolvedRetId]) {
             it.retainerName = cleanRetainerNames[resolvedRetId];
+          }
+          if (!it.retainerJob && !it.RetainerJob && cleanRetainerJobs[resolvedRetId]) {
+            it.retainerJob = cleanRetainerJobs[resolvedRetId];
           }
         }
         const effectiveRetName = String(it.retainerName ?? it.RetainerName ?? '').trim();
@@ -1979,6 +2002,7 @@ function extractAllInventoryItems(payload: any): any[] {
           it.itemLevel = cached.itemLevel;
         }
         if (cached.equipLevel && !it.equipLevel) it.equipLevel = cached.equipLevel;
+        if (typeof cached.equipSlotCategory === 'number') it.equipSlotCategory = cached.equipSlotCategory;
         if (cached.uiCategory) it.uiCategory = cached.uiCategory;
         if (cached.description && !it.description) it.description = cached.description;
         if (cached.category) it.category = cached.category;
@@ -2225,6 +2249,7 @@ function extractAllInventoryItems(payload: any): any[] {
       mp: body.mp,
       maxMp: body.maxMp,
       retainerNames: cleanRetainerNames,
+      ...(Object.keys(cleanRetainerJobs).length > 0 ? { retainerJobs: cleanRetainerJobs } : {}),
       equipped,
       items,
       ...(resolvedCurrencies ? { currencies: resolvedCurrencies } : {}),
@@ -3084,6 +3109,7 @@ function extractAllInventoryItems(payload: any): any[] {
               icon: iconUrl,
               itemLevel: isGearForIlvl ? inferServerGearItemLevel(match.fields.Name, rawIlvl) : 0,
               equipLevel: equipLvl,
+              equipSlotCategory: equipSlotId,
               uiCategory: uiCatName || undefined,
               category: normalizedCat,
               rarity: match.fields.Rarity === 7 ? 'relic' : match.fields.Rarity >= 3 ? 'rare' : 'common',
@@ -3325,6 +3351,7 @@ function extractAllInventoryItems(payload: any): any[] {
                       icon: iconUrl,
                       itemLevel: isGearForIlvl ? inferServerGearItemLevel(match.fields.Name, rawIlvl) : 0,
                       equipLevel: equipLvl,
+                      equipSlotCategory: equipSlotId,
                       uiCategory: uiCatName || undefined,
                       category: normalizedCat,
                       rarity: match.fields.Rarity === 7 ? 'relic' : match.fields.Rarity >= 3 ? 'rare' : 'common',

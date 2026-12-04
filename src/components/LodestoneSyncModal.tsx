@@ -212,35 +212,65 @@ export const LodestoneSyncModal: React.FC<LodestoneSyncModalProps> = ({
       }
 
       if (char) {
-        const isSameChar = Boolean(currentCharacter.id && String(currentCharacter.id) === String(char.ID || charId));
-        const rawJobName = char.ActiveClassJob?.UnlockedState?.Name || char.ActiveClassJob?.Name || '';
-        const cleanJobName = rawJobName ? formatJobName(rawJobName) : '';
-        const syncedGear = char.EquippedGear || (isSameChar ? currentCharacter.equippedGear : {}) || {};
-        const syncedRawEquipped = char.RawEquipped || (isSameChar ? currentCharacter.rawEquipped : undefined);
+        const normName = String(char.Name || searchName.trim()).trim().toLowerCase();
+        const normServer = String(char.Server || selectedServer.trim()).trim().toLowerCase();
+        const curName = String(currentCharacter.name || '').trim().toLowerCase();
+        const curServer = String(currentCharacter.server || '').trim().toLowerCase();
+        const isSameChar = Boolean(
+          (currentCharacter.id && String(currentCharacter.id) === String(char.ID || charId)) ||
+          (curName && normName && curName === normName && (!curServer || !normServer || curServer === normServer))
+        );
+        const existingGearCount = Object.keys(currentCharacter.equippedGear || {}).length;
+        const incomingGear = char.EquippedGear || {};
+        const incomingGearCount = Object.keys(incomingGear).length;
+        const preserveExistingGear = isSameChar && existingGearCount > 0;
+        const syncedGear = preserveExistingGear
+          ? currentCharacter.equippedGear!
+          : (incomingGearCount > 0 ? incomingGear : (isSameChar ? currentCharacter.equippedGear : {}) || {});
+        const syncedRawEquipped = preserveExistingGear
+          ? (currentCharacter.rawEquipped ?? char.RawEquipped)
+          : (char.RawEquipped ?? (isSameChar ? currentCharacter.rawEquipped : undefined));
         const gearSlotCount = Object.keys(syncedGear).length;
 
-        const fcName = char.FreeCompanyName || '';
-        const rawTitleName = char.Title?.Name || '';
+        const rawJobName = char.ActiveClassJob?.UnlockedState?.Name || char.ActiveClassJob?.Name || '';
+        const cleanJobName = rawJobName ? formatJobName(rawJobName) : '';
+        const incomingJobLevel = Number(char.ActiveClassJob?.Level) || 0;
+        const preserveExistingJob = Boolean(
+          isSameChar &&
+          currentCharacter.activeJob?.name &&
+          currentCharacter.activeJob.name !== 'Adventurer' &&
+          (existingGearCount > 0 || !cleanJobName)
+        );
+        const resolvedJobName = preserveExistingJob
+          ? currentCharacter.activeJob.name
+          : (cleanJobName || currentCharacter.activeJob?.name || '');
+        const resolvedJobLevel = preserveExistingJob
+          ? (currentCharacter.activeJob.level || incomingJobLevel)
+          : (incomingJobLevel || (isSameChar ? currentCharacter.activeJob?.level || 0 : 0));
+
+        const fcName = char.FreeCompanyName || (isSameChar ? currentCharacter.freeCompany : '') || '';
+        const rawTitleName = char.Title?.Name || (isSameChar ? currentCharacter.title : '') || '';
         const safeTitleName =
           rawTitleName && fcName && rawTitleName.trim().toLowerCase() === fcName.trim().toLowerCase()
             ? ''
             : rawTitleName;
 
         const syncedChar: LodestoneCharacter = {
+          ...(isSameChar ? currentCharacter : {}),
           id: String(char.ID || charId),
           name: char.Name || searchName.trim(),
           server: char.Server || selectedServer.trim(),
-          datacenter: char.DC || '',
-          avatar: char.Avatar || '',
-          portrait: char.Portrait || char.Avatar || '',
+          datacenter: char.DC || (isSameChar ? currentCharacter.datacenter : '') || '',
+          avatar: char.Avatar || (isSameChar ? currentCharacter.avatar : '') || '',
+          portrait: char.Portrait || char.Avatar || (isSameChar ? currentCharacter.portrait : '') || '',
           title: safeTitleName,
           freeCompany: fcName,
           companyTag: fcName,
-          grandCompany: char.GrandCompanyName || '',
+          grandCompany: char.GrandCompanyName || (isSameChar ? currentCharacter.grandCompany : '') || '',
           activeJob: {
-            name: cleanJobName,
-            level: Number(char.ActiveClassJob?.Level) || 0,
-            role: resolveJobRole(cleanJobName || 'Adventurer'),
+            name: resolvedJobName,
+            level: resolvedJobLevel,
+            role: resolveJobRole(resolvedJobName || 'Adventurer', isSameChar ? currentCharacter.activeJob?.role : undefined),
           },
           equippedGear: syncedGear,
           rawEquipped: syncedRawEquipped,
@@ -251,7 +281,7 @@ export const LodestoneSyncModal: React.FC<LodestoneSyncModalProps> = ({
         setSearchStatus({
           type: 'success',
           message: gearSlotCount > 0
-            ? `Successfully synced ${syncedChar.name} (${syncedChar.freeCompany || syncedChar.server || 'Lodestone'}) and ${gearSlotCount} equipped gear slots from Lodestone!`
+            ? `Successfully updated ${syncedChar.name} (${syncedChar.freeCompany || syncedChar.server || 'Lodestone'}) profile while preserving ${gearSlotCount} equipped gear slots!`
             : `Successfully synced ${syncedChar.name} (${syncedChar.freeCompany || syncedChar.server || 'Lodestone'}) from Lodestone!`,
         });
         setTimeout(() => {
@@ -278,15 +308,41 @@ export const LodestoneSyncModal: React.FC<LodestoneSyncModalProps> = ({
         const data = await res.json();
         const detail = data?.Character;
         if (detail) {
+          const normName = String(detail.Name || char.name || '').trim().toLowerCase();
+          const normServer = String(detail.Server || char.server || '').trim().toLowerCase();
+          const curName = String(currentCharacter.name || '').trim().toLowerCase();
+          const curServer = String(currentCharacter.server || '').trim().toLowerCase();
+          const isSameAsActive = Boolean(
+            (currentCharacter.id && String(currentCharacter.id) === String(detail.ID || char.id)) ||
+            (curName && normName && curName === normName && (!curServer || !normServer || curServer === normServer))
+          );
+          const existingGear = isSameAsActive ? currentCharacter.equippedGear : char.equippedGear;
+          const existingRaw = isSameAsActive ? currentCharacter.rawEquipped : char.rawEquipped;
+          const hasExistingGear = Object.keys(existingGear || {}).length > 0;
+          const detailGear = detail.EquippedGear || {};
+          const hasDetailGear = Object.keys(detailGear).length > 0;
+
           const detailJobName = detail.ActiveClassJob?.UnlockedState?.Name || detail.ActiveClassJob?.Name || char.activeJob?.name || '';
           const formattedJob = detailJobName ? formatJobName(detailJobName) : '';
-          const detailFcName = detail.FreeCompanyName ?? char.freeCompany ?? '';
-          const candidateTitle = detail.Title?.Name ?? char.title ?? '';
+          const preserveActiveJob = Boolean(
+            isSameAsActive &&
+            currentCharacter.activeJob?.name &&
+            currentCharacter.activeJob.name !== 'Adventurer' &&
+            (hasExistingGear || !formattedJob)
+          );
+          const resolvedJobName = preserveActiveJob ? currentCharacter.activeJob.name : (formattedJob || char.activeJob?.name || '');
+          const resolvedJobLevel = preserveActiveJob
+            ? (currentCharacter.activeJob.level || Number(detail.ActiveClassJob?.Level) || char.activeJob?.level || 0)
+            : (Number(detail.ActiveClassJob?.Level) || char.activeJob?.level || 0);
+
+          const detailFcName = detail.FreeCompanyName ?? char.freeCompany ?? (isSameAsActive ? currentCharacter.freeCompany : '') ?? '';
+          const candidateTitle = detail.Title?.Name ?? char.title ?? (isSameAsActive ? currentCharacter.title : '') ?? '';
           const safeDetailTitle =
             candidateTitle && detailFcName && candidateTitle.trim().toLowerCase() === detailFcName.trim().toLowerCase()
               ? ''
               : candidateTitle;
           onSelectCharacter({
+            ...(isSameAsActive ? currentCharacter : {}),
             ...char,
             id: String(detail.ID || char.id),
             name: detail.Name || char.name,
@@ -297,14 +353,14 @@ export const LodestoneSyncModal: React.FC<LodestoneSyncModalProps> = ({
             title: safeDetailTitle,
             freeCompany: detailFcName,
             companyTag: detail.FreeCompanyName ?? char.companyTag ?? '',
-            grandCompany: detail.GrandCompanyName ?? char.grandCompany ?? '',
+            grandCompany: detail.GrandCompanyName ?? char.grandCompany ?? (isSameAsActive ? currentCharacter.grandCompany : '') ?? '',
             activeJob: {
-              name: formattedJob,
-              level: Number(detail.ActiveClassJob?.Level) || char.activeJob?.level || 0,
-              role: resolveJobRole(formattedJob || 'Adventurer', char.activeJob?.role),
+              name: resolvedJobName,
+              level: resolvedJobLevel,
+              role: resolveJobRole(resolvedJobName || 'Adventurer', isSameAsActive ? currentCharacter.activeJob?.role : char.activeJob?.role),
             },
-            equippedGear: detail.EquippedGear || {},
-            rawEquipped: detail.RawEquipped || undefined,
+            equippedGear: hasExistingGear ? (existingGear || {}) : (hasDetailGear ? detailGear : (char.equippedGear || {})),
+            rawEquipped: hasExistingGear ? (existingRaw ?? detail.RawEquipped) : (detail.RawEquipped ?? char.rawEquipped ?? undefined),
             lastSynced: new Date().toISOString(),
           });
           onClose();
@@ -313,9 +369,16 @@ export const LodestoneSyncModal: React.FC<LodestoneSyncModalProps> = ({
       }
     } catch {}
     setIsDirectSyncing(false);
+    const sameFallback = Boolean(
+      currentCharacter.id && String(currentCharacter.id) === String(char.id)
+    );
+    const existingFallbackGear = sameFallback && Object.keys(currentCharacter.equippedGear || {}).length > 0
+      ? currentCharacter.equippedGear
+      : char.equippedGear;
     onSelectCharacter({
+      ...(sameFallback ? currentCharacter : {}),
       ...char,
-      equippedGear: char.equippedGear || {},
+      equippedGear: existingFallbackGear || {},
       lastSynced: new Date().toISOString(),
     });
     onClose();

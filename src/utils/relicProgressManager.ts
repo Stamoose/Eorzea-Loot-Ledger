@@ -32,6 +32,8 @@ export interface RelicSeriesProgressState {
   jobSteps: Record<string, Record<string, number>>;
   // one-time prerequisite IDs marked complete by the player
   completedOneTimePrereqs: string[];
+  // one-time prerequisite IDs explicitly dismissed/unchecked by the player despite auto-verification
+  dismissedOneTimePrereqs?: string[];
 }
 
 export interface DetectedJobWeapon {
@@ -93,12 +95,15 @@ export function loadRelicSeriesProgress(): RelicSeriesProgressState {
         completedOneTimePrereqs: Array.isArray(parsed?.completedOneTimePrereqs)
           ? parsed.completedOneTimePrereqs
           : [],
+        dismissedOneTimePrereqs: Array.isArray(parsed?.dismissedOneTimePrereqs)
+          ? parsed.dismissedOneTimePrereqs
+          : [],
       };
     }
   } catch {
     // fallback
   }
-  return { jobSteps: {}, completedOneTimePrereqs: [] };
+  return { jobSteps: {}, completedOneTimePrereqs: [], dismissedOneTimePrereqs: [] };
 }
 
 export function saveRelicSeriesProgress(state: RelicSeriesProgressState): void {
@@ -108,12 +113,37 @@ export function saveRelicSeriesProgress(state: RelicSeriesProgressState): void {
       completedOneTimePrereqs: Array.isArray(state.completedOneTimePrereqs)
         ? state.completedOneTimePrereqs
         : [],
+      dismissedOneTimePrereqs: Array.isArray(state.dismissedOneTimePrereqs)
+        ? state.dismissedOneTimePrereqs
+        : [],
     };
     localStorage.setItem(STORAGE_KEY_RELIC_PROGRESS, JSON.stringify(sanitized));
     window.dispatchEvent(new CustomEvent('ffxiv_projects_updated', { detail: { relicProgress: sanitized } }));
   } catch (e) {
     console.error('Failed to save relic series progress:', e);
   }
+}
+
+function loadCachedSyncedQuestIdsSet(): Set<number> {
+  const set = new Set<number>();
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!k || !k.startsWith('ffxiv_synced_quests_v1:')) continue;
+      const raw = localStorage.getItem(k);
+      if (!raw) continue;
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed?.completedQuestIds)) {
+        for (const id of parsed.completedQuestIds) {
+          const n = Math.floor(Number(id));
+          if (Number.isFinite(n) && n > 0) set.add(n);
+        }
+      }
+    }
+  } catch {
+    // ignore storage read error
+  }
+  return set;
 }
 
 /**
@@ -210,6 +240,44 @@ export function getEffectiveJobStep(
   };
 }
 
+export interface OneTimePrereqEvaluation {
+  completed: boolean;
+  autoVerified: boolean;
+  reason?: 'manual' | 'quest' | 'weapon';
+}
+
+export function evaluateOneTimePrereqStatus(
+  series: RelicSeriesDefinition,
+  prereqId: string,
+  prereqProjectId: string,
+  unlocksStep: number,
+  progress: RelicSeriesProgressState,
+  completedIds: string[],
+  detectedBySeries?: Record<string, Record<string, DetectedJobWeapon[]>>,
+  completedQuestIds?: Set<number>,
+  prereqQuestIds?: number[]
+): OneTimePrereqEvaluation {
+  if (progress.dismissedOneTimePrereqs?.includes(prereqId)) {
+    return { completed: false, autoVerified: false };
+  }
+  if (progress.completedOneTimePrereqs.includes(prereqId) || completedIds.includes(prereqProjectId)) {
+    return { completed: true, autoVerified: false, reason: 'manual' };
+  }
+  if (prereqQuestIds && prereqQuestIds.length > 0 && completedQuestIds && completedQuestIds.size > 0) {
+    if (prereqQuestIds.some((qid) => completedQuestIds.has(qid))) {
+      return { completed: true, autoVerified: true, reason: 'quest' };
+    }
+  }
+  // If any job has already reached or passed unlocksStep, that one-time unlock quest was already cleared on this character.
+  const anyJobPassed = series.jobs.some(
+    (j) => getEffectiveJobStep(series, j.code, progress, detectedBySeries).effectiveStep >= unlocksStep
+  );
+  if (anyJobPassed) {
+    return { completed: true, autoVerified: true, reason: 'weapon' };
+  }
+  return { completed: false, autoVerified: false };
+}
+
 export function isOneTimePrereqCompleted(
   series: RelicSeriesDefinition,
   prereqId: string,
@@ -217,17 +285,21 @@ export function isOneTimePrereqCompleted(
   unlocksStep: number,
   progress: RelicSeriesProgressState,
   completedIds: string[],
-  detectedBySeries?: Record<string, Record<string, DetectedJobWeapon[]>>
+  detectedBySeries?: Record<string, Record<string, DetectedJobWeapon[]>>,
+  completedQuestIds?: Set<number>,
+  prereqQuestIds?: number[]
 ): boolean {
-  if (progress.completedOneTimePrereqs.includes(prereqId) || completedIds.includes(prereqProjectId)) {
-    return true;
-  }
-  // If the user has already reached or passed unlocksStep on at least one job manually or via real weapon,
-  // or completed all jobs in the series: still let explicit toggle/prereq check decide unless all jobs passed unlocksStep.
-  const allJobsPassed = series.jobs.every(
-    (j) => getEffectiveJobStep(series, j.code, progress, detectedBySeries).effectiveStep >= unlocksStep
-  );
-  return allJobsPassed;
+  return evaluateOneTimePrereqStatus(
+    series,
+    prereqId,
+    prereqProjectId,
+    unlocksStep,
+    progress,
+    completedIds,
+    detectedBySeries,
+    completedQuestIds,
+    prereqQuestIds
+  ).completed;
 }
 
 /**
@@ -242,10 +314,12 @@ export function checkItemSafeToDiscard(
   completedIds?: string[],
   relicProgress?: RelicSeriesProgressState,
   detectedBySeries?: Record<string, Record<string, DetectedJobWeapon[]>>,
-  raidOwnershipIndex?: RaidOwnershipIndex
+  raidOwnershipIndex?: RaidOwnershipIndex,
+  completedQuestIds?: Set<number>
 ): SafeDiscardStatus {
   const completed = completedIds || loadCompletedProjectIds();
   const progress = relicProgress || loadRelicSeriesProgress();
+  const resolvedQuests = completedQuestIds || loadCachedSyncedQuestIdsSet();
 
   const { repeatableSteps, oneTimePrereqs } = findRelicUsagesForItem(itemId);
 
@@ -281,7 +355,9 @@ export function checkItemSafeToDiscard(
         prereq.unlocksStep,
         progress,
         completed,
-        detectedBySeries
+        detectedBySeries,
+        resolvedQuests,
+        prereq.questIds
       )
     );
     if (allDone) {

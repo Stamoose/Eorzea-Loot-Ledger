@@ -212,9 +212,23 @@ export function isGenuineMateriaOrCatalyst(name: string, rawCategory?: string | 
 /**
  * Helper to check if an item is a Raid Token, Savage Book, Boss Totem, or Raid Exchange Part.
  */
+function isBozjanFieldCurrency(nameLower: string): boolean {
+  if (!nameLower) return false;
+  return (
+    nameLower === 'bozjan cluster' ||
+    /\bbozjan\s+(?:silver\s+|gold\s+|mythril\s+|platinum\s+)?coin\b/i.test(nameLower)
+  );
+}
+
+function isFieldLockboxItem(nameLower: string): boolean {
+  if (!nameLower) return false;
+  return /\b(?:anemos|pagos|pyros|hydatos|southern front|bozjan|zadnor|eastern|damaged|unidentified)\s+lockbox\b/i.test(nameLower);
+}
+
 export function isRaidTokenOrTotemByName(name: string): boolean {
   const n = (name || '').trim().toLowerCase();
   if (!n) return false;
+  if (isBozjanFieldCurrency(n) || isFieldLockboxItem(n)) return false;
   // Exclude actual gear pieces like Gordian Musketoon, Gordian Shield, Gordian Blade, Alexandrian Metal Cannon/Buckler, or wearable Raid Gear (e.g. Asphodelos Necklace of Casting, Edengate Bracelet of Casting)
   if (
     n.includes('gordian musketoon') ||
@@ -933,11 +947,23 @@ export function getAuthenticCategory(
   categoryInput?: string,
   itemLevel: number = 1,
   equipLevel: number = 0,
-  description?: string
+  description?: string,
+  equipSlotCategory?: number
 ): ItemCategory {
   const n = (name || '').trim().toLowerCase();
   const cat = (categoryInput || '').toLowerCase();
   const desc = (description || '').trim().toLowerCase();
+  const hasNonEquipSlotCategory = typeof equipSlotCategory === 'number' && equipSlotCategory <= 0;
+
+  // 0. Bozjan / Zadnor Coins & Clusters (route before generic coin/cluster rules)
+  if (isBozjanFieldCurrency(n)) {
+    return 'Currency & Scrip';
+  }
+
+  // 0b. Field Operation Lockboxes (Eureka / Bozja / Zadnor)
+  if (isFieldLockboxItem(n)) {
+    return 'Miscellany & Salvage';
+  }
 
   // 1. Relic Materials (check before Relic Weapons so crystals/components like "Anemos Crystal" aren't matched as weapons)
   if (isRelicMaterialByName(n)) {
@@ -945,7 +971,7 @@ export function getAuthenticCategory(
   }
 
   // 2. Relic Weapons
-  if (identifyRelicWeapon(name)) return 'Gear & Glamour';
+  if (!hasNonEquipSlotCategory && identifyRelicWeapon(name)) return 'Gear & Glamour';
 
   // 3. Raid Tokens & Datalogs & Boss Totems (check before Gear/Housing)
   if (isRaidTokenOrTotemByName(n) || cat.includes('raid') || cat.includes('totem')) {
@@ -1011,7 +1037,7 @@ export function getAuthenticCategory(
   }
 
   // 8. Explicit Wearable Gear via Lumina ItemUICategory or Known Gear / Weapon / Tool / Coffer Name
-  if (isWearableUICategory(cat) || isGearOrWeaponByName(n, itemLevel, equipLevel, categoryInput, description)) {
+  if (!hasNonEquipSlotCategory && (isWearableUICategory(cat) || isGearOrWeaponByName(n, itemLevel, equipLevel, categoryInput, description))) {
     return 'Gear & Glamour';
   }
 
@@ -1151,7 +1177,7 @@ export function getAuthenticCategory(
   }
 
   // 12. EquipLevel > 1 fallback for true wearable gear not matched by any non-gear rule above
-  if (equipLevel > 1 && itemLevel > 1 && !isExplicitNonGearUICategory(cat)) {
+  if (!hasNonEquipSlotCategory && equipLevel > 1 && itemLevel > 1 && !isExplicitNonGearUICategory(cat)) {
     return 'Gear & Glamour';
   }
 
@@ -1160,9 +1186,9 @@ export function getAuthenticCategory(
     return 'Miscellany & Salvage';
   }
 
-  // Only preserve pre-tagged Gear & Glamour if equipLevel > 1; otherwise do not perpetuate poisoned Gear caches
+  // Only preserve pre-tagged Gear & Glamour if equipLevel > 1 and equipSlotCategory isn't 0; otherwise do not perpetuate poisoned Gear caches
   if (categoryInput === 'Gear & Glamour') {
-    return equipLevel > 1 ? 'Gear & Glamour' : 'Miscellany & Salvage';
+    return !hasNonEquipSlotCategory && equipLevel > 1 ? 'Gear & Glamour' : 'Miscellany & Salvage';
   }
 
   if (
@@ -2260,8 +2286,34 @@ function internalClassifyFFXIVItem(
     };
   }
 
-  // 16. CURRENCY & SCRIP (Tomestones, Scrips, Certificates, Potsherds, Vouchers, Beast Tribe Tokens)
+  // 16. CURRENCY & SCRIP (Tomestones, Scrips, Certificates, Potsherds, Vouchers, Beast Tribe Tokens, Bozjan Currency)
   if (authenticCategory === 'Currency & Scrip') {
+    if (isBozjanFieldCurrency(n)) {
+      const isCluster = n.includes('cluster');
+      return {
+        sourceOrigin: 'Bozjan Southern Front / Zadnor',
+        sourceBadge: isCluster ? 'Bozjan Cluster' : 'Bozjan Coin',
+        sourceCategory: 'tomestone',
+        actionLabel: 'Exchange: Resistance Quartermaster (Bozjan / Zadnor Gear & Items)',
+        actionDetail: isCluster
+          ? 'Field currency dropped from magitek enemies in the Bozjan Southern Front and Zadnor. Exchange with the Resistance Quartermaster for mounts, emotes, fragments, and field gear.'
+          : 'Resistance coin earned in Bozjan Southern Front Skirmishes, Critical Engagements, and Castrum Lacus Litore / Delubrum Reginae. Exchange with the Resistance Quartermaster for Bozjan gear and upgrade mats.',
+        actionType: 'exchange',
+        isUnique: false,
+        isUntradable: true,
+        isGlamourEligible: false,
+        isArmoireEligible: false,
+        enhancedDescription:
+          ITEM_CURATED_DESCRIPTIONS[n] ||
+          `Save the Queen currency (${name}) traded at the Resistance Quartermaster for Bozjan / Zadnor rewards.`,
+        badgeClass: isDarkMode
+          ? 'bg-emerald-950/70 text-emerald-300 border border-emerald-500/40'
+          : 'bg-emerald-50 text-emerald-800 border border-emerald-200',
+        cardBorderClass: isDarkMode ? 'border-emerald-500/35' : 'border-emerald-200',
+        glowClass: '',
+      };
+    }
+
     let badge = 'Currency & Scrip';
     let action = 'Spend at Regional Vendors';
     if (n.includes('certificate of commendation')) {
@@ -2294,6 +2346,29 @@ function internalClassifyFFXIVItem(
         ? 'bg-amber-950/60 text-amber-300 border border-amber-500/30'
         : 'bg-amber-50 text-amber-800 border border-amber-200',
       cardBorderClass: isDarkMode ? 'border-amber-500/30' : 'border-amber-200',
+      glowClass: '',
+    };
+  }
+
+  // 16a. FIELD OPERATION LOCKBOXES (Eureka / Bozja / Zadnor)
+  if (isFieldLockboxItem(n)) {
+    const isBozjaBox = n.includes('southern front') || n.includes('bozjan') || n.includes('zadnor');
+    return {
+      sourceOrigin: isBozjaBox ? 'Bozjan Southern Front / Zadnor' : 'Forbidden Land, Eureka',
+      sourceBadge: 'Field Lockbox',
+      sourceCategory: 'miscellany',
+      actionLabel: isBozjaBox ? 'Unlock with Resistance Locksmith' : 'Unlock with Expedition Lockpick',
+      actionDetail: 'Sealed field operation chest containing glamour attire, materia, furnishings, or rare mounts.',
+      actionType: 'exchange',
+      isUnique: false,
+      isUntradable: true,
+      isGlamourEligible: false,
+      isArmoireEligible: false,
+      enhancedDescription: `Sealed field operation lockbox (${name}). Speak with the regional Locksmith / Lockpick to appraise.`,
+      badgeClass: isDarkMode
+        ? 'bg-indigo-950/60 text-indigo-300 border border-indigo-500/30'
+        : 'bg-indigo-50 text-indigo-800 border border-indigo-200',
+      cardBorderClass: isDarkMode ? 'border-indigo-500/30' : 'border-indigo-200',
       glowClass: '',
     };
   }
@@ -2499,21 +2574,32 @@ export function classifyFFXIVItem(
   isHQ: boolean = false,
   isDarkMode: boolean = true,
   explicitPatch?: string | number,
-  description?: string
+  description?: string,
+  equipSlotCategory?: number
 ): FFXIVClassification {
-  const authenticCategory = getAuthenticCategory(name, categoryInput, itemLevel, equipLevel, description);
+  const authenticCategory = getAuthenticCategory(name, categoryInput, itemLevel, equipLevel, description, equipSlotCategory);
   const base = internalClassifyFFXIVItem(name, authenticCategory, itemLevel, equipLevel, rawTradable, isHQ, isDarkMode);
   const relicInfo = identifyRelicWeapon(name);
   const expAndPatch = relicInfo
     ? { expansion: relicInfo.expansion, patchVersion: relicInfo.patchVersion }
     : getExpansionAndPatchForItem(name, itemLevel, equipLevel, explicitPatch);
 
+  const disallowEquip = typeof equipSlotCategory === 'number' && equipSlotCategory <= 0;
+  const normalizedBase = disallowEquip
+    ? {
+        ...base,
+        isGlamourEligible: false,
+        isArmoireEligible: false,
+        actionType: base.actionType === 'equip' ? ('exchange' as const) : base.actionType,
+      }
+    : base;
+
   return {
     authenticCategory,
     expansion: expAndPatch.expansion,
     patchVersion: expAndPatch.patchVersion,
     relicInfo,
-    ...base,
+    ...normalizedBase,
   };
 }
 
@@ -2531,7 +2617,8 @@ export function enrichItemWithClassification(item: FFXIVItem, isDarkMode: boolea
     item.canBeHQ,
     isDarkMode,
     item.utility?.patchVersion,
-    item.description
+    item.description,
+    item.equipSlotCategory
   );
 
   return {
@@ -2575,8 +2662,12 @@ export function isActualEquippableGear(
   name?: string,
   category?: string,
   equipLevel?: number,
-  description?: string
+  description?: string,
+  equipSlotCategory?: number
 ): boolean {
+  if (typeof equipSlotCategory === 'number' && equipSlotCategory <= 0) {
+    return false;
+  }
   const n = (name || '').trim().toLowerCase();
   const cat = (category || '').trim().toLowerCase();
   const desc = (description || '').trim().toLowerCase();
