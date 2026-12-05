@@ -70,6 +70,7 @@ const LAWS_ORDER_JOB_WEAPONS: Record<string, string> = {
   'astrometer': 'Astrologian',
   'knuckles': 'Monk',
   'spear': 'Dragoon',
+  'knives': 'Ninja',
   'daggers': 'Ninja',
   'samurai blade': 'Samurai',
   'composite bow': 'Bard',
@@ -83,21 +84,26 @@ const LAWS_ORDER_JOB_WEAPONS: Record<string, string> = {
 const RESISTANCE_FINAL_WEAPONS: Record<string, { job: string }> = {
   "blade's honor": { job: 'Paladin' },
   "blade's fortitude": { job: 'Paladin' },
-  "blade's justice": { job: 'Warrior' },
-  "blade's resolve": { job: 'Dark Knight' },
-  "blade's ingenuity": { job: 'Gunbreaker' },
-  "blade's temperance": { job: 'White Mage' },
+  "blade's valor": { job: 'Warrior' },
+  "blade's justice": { job: 'Dark Knight' },
+  "blade's resolve": { job: 'Gunbreaker' },
+  "blade's mercy": { job: 'White Mage' },
   "blade's wisdom": { job: 'Scholar' },
-  "blade's serenity": { job: 'Astrologian' },
-  "blade's mercy": { job: 'Monk' },
-  "blade's fealty": { job: 'Dragoon' },
+  "blade's providence": { job: 'Astrologian' },
+  "blade's serenity": { job: 'Monk' },
+  "blade's glory": { job: 'Dragoon' },
   "blade's subtlety": { job: 'Ninja' },
-  "blade's breath": { job: 'Samurai' },
+  "blade's fealty": { job: 'Samurai' },
   "blade's muse": { job: 'Bard' },
-  "blade's voice": { job: 'Machinist' },
-  "blade's epiphany": { job: 'Dancer' },
+  "blade's ingenuity": { job: 'Machinist' },
+  "blade's euphoria": { job: 'Dancer' },
+  "blade's fury": { job: 'Black Mage' },
+  "blade's acumen": { job: 'Summoner' },
+  "blade's temperance": { job: 'Red Mage' },
   "blade's malice": { job: 'Black Mage' },
-  "blade's fury": { job: 'Summoner' },
+  "blade's epiphany": { job: 'Dancer' },
+  "blade's voice": { job: 'Machinist' },
+  "blade's breath": { job: 'Samurai' },
   "blade's acuity": { job: 'Red Mage' },
 };
 
@@ -247,10 +253,22 @@ const WEAPON_TYPE_TO_JOB: [string, string][] = [
   ['staff', 'Black Mage'],
   ['rapier', 'Red Mage'],
   ['hanger', 'Red Mage'],
+  ['degen', 'Red Mage'],
   ['tuck', 'Red Mage'],
   ['murgleis', 'Red Mage'],
-  ['brush', 'Pictomancer'],
   ['round brush', 'Pictomancer'],
+  ['flat brush', 'Pictomancer'],
+  ['brush', 'Pictomancer'],
+  ['tonfa', 'Monk'],
+  ['jamadhars', 'Monk'],
+  ['war hammer', 'Warrior'],
+  ['fork', 'Dragoon'],
+  ['longpole', 'Black Mage'],
+  ['khukuri', 'Ninja'],
+  ['musketoon', 'Machinist'],
+  ['star pendant', 'Astrologian'],
+  ['terpna', 'Dancer'],
+  ['fans', 'Dancer'],
 ];
 
 function inferJobFromWeaponName(cleanName: string): string {
@@ -380,30 +398,47 @@ export function identifyRelicWeapon(itemName: string): RelicWeaponInfo | null {
   }
 
   // 0. Phantom Weapons (Dawntrail Lv. 100 - Occult Crescent)
+  if (cleanReplica.startsWith('phantom ') && cleanReplica.endsWith(' occultum')) {
+    return {
+      series: 'Phantom (DT)',
+      step: 5,
+      totalSteps: 5,
+      stepName: 'Phantom Occultum (Final Form i795)',
+      isComplete: true,
+      isReplica,
+      baseJob: inferJobFromWeaponName(cleanReplica),
+      badgeLabel: 'Phantom 5/5 (Complete)',
+      expansion: 'Dawntrail',
+      patchVersion: '7.55',
+    };
+  }
   if (cleanReplica.startsWith('phantom ') && cleanReplica.endsWith(' eclipticum')) {
     return {
       series: 'Phantom (DT)',
       step: 4,
-      totalSteps: 4,
-      stepName: 'Phantom Eclipticum (Final Form i790)',
-      isComplete: true,
+      totalSteps: 5,
+      stepName: 'Phantom Eclipticum (i790)',
+      isComplete: false,
       isReplica,
       baseJob: inferJobFromWeaponName(cleanReplica),
-      badgeLabel: 'Phantom 4/4 (Complete)',
+      badgeLabel: 'Phantom 4/5',
       expansion: 'Dawntrail',
       patchVersion: '7.45',
+      nextStepName: 'Phantom Occultum (Final Form i795)',
+      nextMaterials: 'Occult Crescent Upgrades (Patch 7.55)',
+      nextProjectId: 'dt-phantom-step4-eclipticum',
     };
   }
   if (cleanReplica.startsWith('phantom ') && cleanReplica.endsWith(' obscurum')) {
     return {
       series: 'Phantom (DT)',
       step: 3,
-      totalSteps: 4,
+      totalSteps: 5,
       stepName: 'Phantom Obscurum (i775)',
       isComplete: false,
       isReplica,
       baseJob: inferJobFromWeaponName(cleanReplica),
-      badgeLabel: 'Phantom 3/4',
+      badgeLabel: 'Phantom 3/5',
       expansion: 'Dawntrail',
       patchVersion: '7.4',
       nextStepName: 'Phantom Eclipticum (i790)',
@@ -415,12 +450,12 @@ export function identifyRelicWeapon(itemName: string): RelicWeaponInfo | null {
     return {
       series: 'Phantom (DT)',
       step: 2,
-      totalSteps: 4,
+      totalSteps: 5,
       stepName: 'Phantom Umbrae (i760)',
       isComplete: false,
       isReplica,
       baseJob: inferJobFromWeaponName(cleanReplica),
-      badgeLabel: 'Phantom 2/4',
+      badgeLabel: 'Phantom 2/5',
       expansion: 'Dawntrail',
       patchVersion: '7.35',
       nextStepName: 'Phantom Obscurum (i775)',
@@ -432,12 +467,12 @@ export function identifyRelicWeapon(itemName: string): RelicWeaponInfo | null {
     return {
       series: 'Phantom (DT)',
       step: 1,
-      totalSteps: 4,
+      totalSteps: 5,
       stepName: 'Phantom Penumbrae (Base i745)',
       isComplete: false,
       isReplica,
       baseJob: inferJobFromWeaponName(cleanReplica),
-      badgeLabel: 'Phantom 1/4',
+      badgeLabel: 'Phantom 1/5',
       expansion: 'Dawntrail',
       patchVersion: '7.25',
       nextStepName: 'Phantom Umbrae (i760)',
@@ -708,7 +743,24 @@ export function identifyRelicWeapon(itemName: string): RelicWeaponInfo | null {
     };
   }
 
+  const ANIMA_RECONDITIONED_WEAPONS: Record<string, string> = {
+    'sword of the twin thegns': 'Paladin',
+    'shield of the twin thegns': 'Paladin',
+    "sultan's fists": 'Monk',
+    'axe of the blood emperor': 'Warrior',
+    'trident of the overlord': 'Dragoon',
+    'bow of the autarch': 'Bard',
+    'spurs of the thorn prince': 'Ninja',
+    'guillotine of the tyrant': 'Dark Knight',
+    'flame of the dynast': 'Machinist',
+    'cane of the white tsar': 'White Mage',
+    'rod of the black khan': 'Black Mage',
+    'book of the mad queen': 'Summoner',
+    'word of the magnate': 'Scholar',
+    'sphere of the last heir': 'Astrologian',
+  };
   if (cleanReplica.includes('sharpened ')) {
+    const cleanSharpened = cleanReplica.replace(/^sharpened\s+/, '').trim();
     return {
       series: 'Anima (HW)',
       step: 6,
@@ -716,7 +768,7 @@ export function identifyRelicWeapon(itemName: string): RelicWeaponInfo | null {
       stepName: 'Sharpened Anima (i260)',
       isComplete: false,
       isReplica,
-      baseJob: inferJobFromWeaponName(cleanReplica),
+      baseJob: ANIMA_RECONDITIONED_WEAPONS[cleanSharpened] || inferJobFromWeaponName(cleanReplica),
       badgeLabel: 'Anima 6/8',
       expansion: 'Heavensward',
       patchVersion: '3.45',
@@ -726,7 +778,7 @@ export function identifyRelicWeapon(itemName: string): RelicWeaponInfo | null {
     };
   }
 
-  if (cleanReplica.includes('reconditioned ')) {
+  if (ANIMA_RECONDITIONED_WEAPONS[cleanReplica] || cleanReplica.includes('reconditioned ')) {
     return {
       series: 'Anima (HW)',
       step: 5,
@@ -734,7 +786,7 @@ export function identifyRelicWeapon(itemName: string): RelicWeaponInfo | null {
       stepName: 'Reconditioned Anima (i240)',
       isComplete: false,
       isReplica,
-      baseJob: inferJobFromWeaponName(cleanReplica),
+      baseJob: ANIMA_RECONDITIONED_WEAPONS[cleanReplica] || inferJobFromWeaponName(cleanReplica),
       badgeLabel: 'Anima 5/8',
       expansion: 'Heavensward',
       patchVersion: '3.3',
@@ -1682,5 +1734,9 @@ export function identifyRelicTool(itemName: string): RelicToolInfo | null {
 
   return null;
 }
+
+export { lookupRelicChainStage } from './relicChainData';
+export type { RelicChainLookupResult, RelicChainStage } from './relicChainData';
+
 
 

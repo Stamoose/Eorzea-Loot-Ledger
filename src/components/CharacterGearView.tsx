@@ -26,7 +26,6 @@ import {
   Layers,
   CircleDot,
   ArrowUp,
-  Crown,
 } from 'lucide-react';
 import { LodestoneCharacter, GearItem, GearSlotKey, GearUpgradeOption, CharacterGearSet, InventorySlot, FFXIVItem, StorageLocation } from '../types/ffxiv';
 import { buildDynamicGearSetFromLodestone, getSlotMaxBiSItemLevel, inferGearItemLevel } from '../data/gearDatabase';
@@ -919,13 +918,11 @@ const CosmicAstrolabeBackdrop: React.FC = React.memo(() => {
 export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
   character,
   inventory = [],
-  equippedTitle,
   isDarkMode,
   isActive = true,
   onUpdateCharacter,
   onSelectItem,
   onNavigateToTab,
-  onNavigateToTitles,
   onOpenLodestoneSyncModal,
 }) => {
   const [imageLoadFailed, setImageLoadFailed] = useState<boolean>(false);
@@ -2132,41 +2129,36 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
       {/* Main Interactive Stage */}
       <div className="relative z-10 flex-1 max-w-7xl w-full mx-auto px-2 sm:px-6 py-3 flex flex-col items-center justify-between">
         
-        {/* Character Title, Guild/FC, Name & Job Headline */}
-        <div className="text-center my-1">
-          {/* Free Company Name in Yellow Gold font */}
-          {(character.freeCompany || character.companyTag) && (
-            <div className="flex items-center justify-center gap-2 flex-wrap mb-0.5">
-              <span className="text-xs font-bold tracking-widest uppercase text-amber-400 drop-shadow-[0_1px_8px_rgba(251,191,36,0.35)]">
-                « {character.freeCompany || character.companyTag} »
-              </span>
-            </div>
-          )}
-
-          {/* Character Main Name */}
-          <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-[0.03em] text-white drop-shadow-[0_2px_12px_rgba(0,0,0,0.9)] flex items-center justify-center">
-            <span>{hasSyncedCharacter ? (character.name || activeGearSet.characterName) : 'No Character Synced'}</span>
-          </h1>
-
-          {/* Current Job, Avg ilvl & Server/DataCenter Headline */}
+        {/* Centered Character-Sheet Header Above Portrait */}
+        <div className="w-full max-w-4xl flex flex-col items-center text-center pt-1 pb-2">
           {hasSyncedCharacter ? (
             <>
-              <div className="flex items-center justify-center flex-wrap gap-2 text-xs sm:text-sm font-medium text-cyan-300/90 tracking-wide mt-1.5 drop-shadow">
-                {(character.activeJob?.name || activeGearSet.job) && (
-                  <span className="px-3 py-1 rounded-full bg-cyan-950/70 border border-cyan-500/30 text-cyan-200 font-semibold shadow-[0_0_10px_rgba(34,211,238,0.2)]">
-                    {activeJobLevel > 0 ? `Level ${activeJobLevel} ` : ''}
-                    {formatJobName(character.activeJob?.name || activeGearSet.job)}
-                  </span>
-                )}
-                {currentAvgIL > 0 && (
-                  <span className="px-2.5 py-1 rounded-full bg-amber-950/70 border border-amber-500/40 text-amber-300 font-mono text-xs font-bold shadow-[0_0_10px_rgba(245,158,11,0.2)]">
-                    Avg ilvl {currentAvgIL}
-                  </span>
-                )}
+              {(character.freeCompany || character.companyTag) && (
+                <div className="text-[11px] font-bold uppercase tracking-[0.2em] text-amber-400/95 mb-0.5">
+                  « {character.freeCompany || character.companyTag} »
+                </div>
+              )}
+
+              <h1 className="font-display text-2xl sm:text-[28px] font-bold tracking-[0.04em] text-white leading-tight">
+                {character.name || activeGearSet.characterName}
+              </h1>
+
+              <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 mt-1.5 text-xs">
+                <span className="text-cyan-400 font-semibold">
+                  {activeJobLevel > 0 ? `Level ${activeJobLevel} ` : ''}
+                  {formatJobName(character.activeJob?.name || activeGearSet.job)}
+                </span>
+
+                <span className="text-slate-600" aria-hidden="true">•</span>
+
+                <span className="text-amber-400 font-semibold font-mono tabular-nums">
+                  Avg ilvl {currentAvgIL > 0 ? currentAvgIL : '—'}
+                </span>
+
                 {(character.server || activeGearSet.server) && (
                   <>
-                    <span className="text-slate-500">•</span>
-                    <span className="text-slate-300 font-medium">
+                    <span className="text-slate-600" aria-hidden="true">•</span>
+                    <span className="text-slate-400">
                       {character.server || activeGearSet.server}
                       {(character.datacenter || activeGearSet.datacenter)
                         ? ` (${character.datacenter || activeGearSet.datacenter})`
@@ -2175,53 +2167,19 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
                   </>
                 )}
               </div>
-
-              {(() => {
-                const fcLower = (character.freeCompany || '').trim().toLowerCase();
-                const tagLower = (character.companyTag || '').trim().toLowerCase();
-                const propTitle = (equippedTitle || '').trim();
-                const fallbackTitle =
-                  character.activeTitleId !== 0 ? (character.title || '').trim() : '';
-                const candidate = propTitle || fallbackTitle;
-                const resolvedTitle =
-                  candidate &&
-                  (!fcLower || candidate.toLowerCase() !== fcLower) &&
-                  (!tagLower || candidate.toLowerCase() !== tagLower)
-                    ? candidate
-                    : '';
-
-                if (!resolvedTitle) return null;
-
-                return (
-                  <div className="mt-2 flex items-center justify-center">
-                    {onNavigateToTitles ? (
-                      <button
-                        id="gear-equipped-title-badge"
-                        type="button"
-                        onClick={onNavigateToTitles}
-                        title={`Equipped Title: ${resolvedTitle} — View in Titles & Achievements`}
-                        className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-orange-950/45 border border-orange-500/40 text-[11px] font-semibold text-orange-300 hover:bg-orange-500/20 hover:border-orange-400/60 transition-colors cursor-pointer shadow-[0_0_10px_rgba(249,115,22,0.12)]"
-                      >
-                        <Crown className="w-3 h-3 text-orange-400 shrink-0" />
-                        <span>{resolvedTitle}</span>
-                      </button>
-                    ) : (
-                      <span
-                        id="gear-equipped-title-badge"
-                        className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-orange-950/45 border border-orange-500/40 text-[11px] font-semibold text-orange-300"
-                      >
-                        <Crown className="w-3 h-3 text-orange-400 shrink-0" />
-                        <span>{resolvedTitle}</span>
-                      </span>
-                    )}
-                  </div>
-                );
-              })()}
             </>
           ) : (
-            <p className="text-xs text-slate-400 mt-1.5">
-              Connect via Dalamud or search the Lodestone to view equipped gear and job-specific upgrade paths.
-            </p>
+            <>
+              <div className="text-[11px] font-bold uppercase tracking-[0.2em] text-cyan-400/95 mb-0.5">
+                Equipment &amp; Upgrades
+              </div>
+              <h1 className="font-display text-2xl sm:text-[28px] font-bold tracking-[0.04em] text-white leading-tight">
+                Character Equipment
+              </h1>
+              <p className="text-xs text-slate-400 mt-1">
+                Connect via Dalamud or search the Lodestone to view equipped gear and job-specific upgrade paths.
+              </p>
+            </>
           )}
         </div>
 
@@ -2360,16 +2318,15 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
                     }
                   }}
                   title="Click to inspect your higher-ilvl upgrade sitting in storage"
-                  className="absolute bottom-full mb-2.5 left-1/2 -translate-x-1/2 z-30 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-950/85 hover:bg-emerald-900/90 border border-emerald-400/55 text-emerald-200 text-[11px] font-semibold whitespace-nowrap shadow-[0_0_14px_rgba(52,211,153,0.3)] transition-all cursor-pointer backdrop-blur-md"
+                  className="absolute bottom-full mb-2.5 left-1/2 -translate-x-1/2 z-30 inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-400 hover:bg-emerald-500/20 hover:border-emerald-400/50 transition-colors cursor-pointer whitespace-nowrap backdrop-blur-md"
                 >
-                  <span className="w-3.5 h-3.5 rounded-full bg-emerald-400 text-slate-950 flex items-center justify-center shrink-0 shadow-[0_0_8px_rgba(52,211,153,0.95)]">
-                    <ArrowUp className="w-2.5 h-2.5 stroke-[3]" />
-                  </span>
+                  <ArrowUp className="w-3.5 h-3.5 stroke-[2.5] shrink-0" />
                   <span>
                     {ownedStorageUpgradeSlots.length === 1
                       ? 'Upgrade owned in storage'
                       : `${ownedStorageUpgradeSlots.length} Upgrades owned in storage`}
                   </span>
+                  <ChevronRight className="w-3.5 h-3.5 shrink-0 opacity-80" />
                 </button>
               )}
 

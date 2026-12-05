@@ -153,9 +153,10 @@ const getRarityVisuals = (slot: InventorySlot, isDarkMode: boolean) => {
     slot.item.description
   );
   const relicInfo = classification.relicInfo ?? null;
+  const relicToolInfo = classification.relicToolInfo ?? null;
 
-  // Relic Weapon or Relic Material
-  if (relicInfo || classification.sourceCategory === 'relic') {
+  // Relic Weapon, Relic Tool, or Relic Material
+  if (relicInfo || relicToolInfo || classification.sourceCategory === 'relic') {
     return {
       cardClass: isDarkMode
         ? 'bg-gradient-to-b from-purple-950/25 via-[#0B101B] to-[#0B101B] border-purple-500/50 hover:border-purple-400'
@@ -165,6 +166,7 @@ const getRarityVisuals = (slot: InventorySlot, isDarkMode: boolean) => {
         : 'bg-purple-100 text-purple-900 border-purple-300 font-semibold',
       label: classification.sourceBadge,
       relicInfo,
+      relicToolInfo,
       classification,
     };
   }
@@ -569,31 +571,40 @@ const InventoryRow: React.FC<InventoryRowProps> = React.memo(
               )}
             </div>
 
-            {rarityVisuals.relicInfo ? (
-              <div
-                className={`w-fit max-w-full px-2.5 py-1 rounded-lg border text-[11px] flex flex-wrap items-center justify-between gap-x-3 gap-y-1 min-w-0 ${
-                  isDarkMode
-                    ? 'bg-purple-950/55 border-purple-500/45 text-purple-200'
-                    : 'bg-purple-50 border-purple-200 text-purple-900'
-                }`}
-              >
-                <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                  <Award className="w-3.5 h-3.5 shrink-0 text-purple-400" />
-                  <span className="font-semibold break-words leading-snug">
-                    {rarityVisuals.relicInfo.series}: {rarityVisuals.relicInfo.stepName}
-                  </span>
-                </div>
-                <span
-                  className={`text-[10px] font-mono font-bold px-1.5 py-0.2 rounded border shrink-0 ${
-                    rarityVisuals.relicInfo.isComplete
-                      ? 'bg-emerald-950 text-emerald-300 border-emerald-500/50'
-                      : 'bg-purple-900/80 text-purple-200 border-purple-400/40'
+            {(rarityVisuals.relicInfo || rarityVisuals.relicToolInfo) ? (() => {
+              const rInfo = rarityVisuals.relicInfo;
+              const rTool = rarityVisuals.relicToolInfo;
+              const seriesLabel = rInfo ? rInfo.series : rTool!.seriesShort;
+              const stepName = rInfo ? rInfo.stepName : rTool!.stepName;
+              const step = rInfo ? rInfo.step : rTool!.step;
+              const totalSteps = rInfo ? rInfo.totalSteps : rTool!.totalSteps;
+              const isComplete = rInfo ? rInfo.isComplete : rTool!.isComplete;
+              return (
+                <div
+                  className={`w-fit max-w-full px-2.5 py-1 rounded-lg border text-[11px] flex flex-wrap items-center justify-between gap-x-3 gap-y-1 min-w-0 ${
+                    isDarkMode
+                      ? 'bg-purple-950/55 border-purple-500/45 text-purple-200'
+                      : 'bg-purple-50 border-purple-200 text-purple-900'
                   }`}
                 >
-                  {rarityVisuals.relicInfo.step}/{rarityVisuals.relicInfo.totalSteps} {rarityVisuals.relicInfo.isComplete ? '★ Max' : 'Steps'}
-                </span>
-              </div>
-            ) : (
+                  <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                    <Award className="w-3.5 h-3.5 shrink-0 text-purple-400" />
+                    <span className="font-semibold break-words leading-snug">
+                      {seriesLabel}: {stepName}
+                    </span>
+                  </div>
+                  <span
+                    className={`text-[10px] font-mono font-bold px-1.5 py-0.2 rounded border shrink-0 ${
+                      isComplete
+                        ? 'bg-emerald-950 text-emerald-300 border-emerald-500/50'
+                        : 'bg-purple-900/80 text-purple-200 border-purple-400/40'
+                    }`}
+                  >
+                    {step}/{totalSteps} {isComplete ? '★ Max' : 'Steps'}
+                  </span>
+                </div>
+              );
+            })() : (
               <ItemUsageIndicator
                 itemName={slot.item.name}
                 classification={rarityVisuals.classification}
@@ -666,63 +677,45 @@ const InventoryRow: React.FC<InventoryRowProps> = React.memo(
           <div className="flex flex-col items-end text-right font-mono tabular-nums min-w-0 max-w-full">
           {isItemTradable && liveGil > 0 ? (
             (() => {
-              const isVendorTrash = vendorGil > 0 && liveGil < vendorGil;
+              const isNpcBest = vendorGil > 0 && vendorGil >= liveGil;
+              const isMbBest = !isNpcBest;
               return (
                 <div className="flex flex-col items-end min-w-0 max-w-full">
-                  <div
+                  <span
                     title={`Lowest ${marketScope === 'all_na' ? 'NA' : activeWorld} unit listing: ${liveGil.toLocaleString()} Gil${priceWorld ? ` on ${priceWorld}` : ''}`}
-                    className="inline-flex flex-wrap items-center justify-end gap-x-1 gap-y-0.5 max-w-full text-right"
+                    className={`inline-flex items-center justify-end gap-1 text-[11px] whitespace-nowrap max-w-full truncate ${
+                      isMbBest
+                        ? isDarkMode
+                          ? 'text-emerald-400 font-semibold'
+                          : 'text-emerald-600 font-semibold'
+                        : isDarkMode
+                        ? 'text-slate-300'
+                        : 'text-slate-600'
+                    }`}
                   >
                     {isPriceLoading && (
                       <Loader2 className="w-2.5 h-2.5 animate-spin text-cyan-400 shrink-0" />
                     )}
-
-                    <span
-                      className={`font-bold text-xs whitespace-nowrap ${
-                        isDarkMode ? 'text-amber-300' : 'text-amber-700'
-                      }`}
-                    >
+                    <span className="truncate">
+                      {priceWorld ? `MB (${priceWorld}): ` : 'MB: '}
                       {liveGil.toLocaleString()} Gil
                     </span>
-
-                    <span
-                      className={`text-[9px] font-sans font-semibold px-1 py-0.2 rounded border uppercase tracking-wide whitespace-nowrap shrink-0 ${
-                        isDarkMode
-                          ? 'bg-cyan-950/70 text-cyan-300/90 border-cyan-500/30'
-                          : 'bg-sky-50 text-sky-700 border-sky-200'
-                      }`}
-                    >
-                      MB
-                    </span>
-
-                    {priceWorld && (
-                      <>
-                        <span className="text-[10px] text-slate-500">·</span>
-                        <span
-                          className={`text-[10px] truncate max-w-[100px] ${
-                            isDarkMode ? 'text-slate-400' : 'text-slate-500'
-                          }`}
-                        >
-                          {priceWorld}
-                        </span>
-                      </>
-                    )}
-                  </div>
+                  </span>
 
                   {vendorGil > 0 && (
                     <span
-                      className={`text-[9.5px] mt-0.5 whitespace-nowrap max-w-full truncate ${
-                        isVendorTrash
+                      className={`text-[11px] mt-0.5 whitespace-nowrap max-w-full truncate ${
+                        isNpcBest
                           ? isDarkMode
                             ? 'text-emerald-400 font-semibold'
                             : 'text-emerald-600 font-semibold'
                           : isDarkMode
-                          ? 'text-slate-400'
-                          : 'text-slate-500'
+                          ? 'text-slate-300'
+                          : 'text-slate-600'
                       }`}
                       title={
-                        isVendorTrash
-                          ? `NPC Vendor pays ${vendorGil.toLocaleString()} Gil per unit, which is higher than the Market Board (${liveGil.toLocaleString()} Gil per unit). Sell to an NPC vendor instead!`
+                        isNpcBest
+                          ? `NPC Vendor pays ${vendorGil.toLocaleString()} Gil per unit, which equals or exceeds the Market Board (${liveGil.toLocaleString()} Gil per unit). Sell to an NPC vendor instead!`
                           : `NPC Vendor unit value: ${vendorGil.toLocaleString()} Gil`
                       }
                     >
@@ -761,7 +754,7 @@ const InventoryRow: React.FC<InventoryRowProps> = React.memo(
                     }}
                     disabled={isPriceLoading}
                     title={`Fetch live ${marketScope === 'all_na' ? 'North America' : activeWorld} Market Board price from Universalis`}
-                    className={`inline-flex items-center gap-1 text-[9.5px] mt-0.5 transition-colors cursor-pointer whitespace-nowrap ${
+                    className={`inline-flex items-center gap-1 text-[10px] mt-0.5 transition-colors cursor-pointer whitespace-nowrap ${
                       isPriceLoading
                         ? 'text-cyan-400 cursor-wait'
                         : isDarkMode
@@ -785,8 +778,14 @@ const InventoryRow: React.FC<InventoryRowProps> = React.memo(
                   </button>
                   {vendorGil > 0 && (
                     <span
-                      className={`text-[9.5px] mt-0.5 whitespace-nowrap ${
-                        isDarkMode ? 'text-slate-400' : 'text-slate-500'
+                      className={`text-[11px] mt-0.5 whitespace-nowrap ${
+                        noActiveListings
+                          ? isDarkMode
+                            ? 'text-emerald-400 font-semibold'
+                            : 'text-emerald-600 font-semibold'
+                          : isDarkMode
+                          ? 'text-slate-300'
+                          : 'text-slate-600'
                       }`}
                     >
                       NPC: {vendorGil.toLocaleString()} Gil
@@ -798,14 +797,12 @@ const InventoryRow: React.FC<InventoryRowProps> = React.memo(
           ) : (
             <div className="flex flex-col items-end min-w-0 max-w-full">
               <span
-                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-sans font-medium whitespace-nowrap max-w-full ${
-                  isDarkMode
-                    ? 'bg-[#07090E]/90 text-slate-400 border-slate-800'
-                    : 'bg-slate-100 text-slate-600 border-slate-200'
+                className={`inline-flex items-center gap-1 text-[10.5px] font-sans font-medium whitespace-nowrap max-w-full ${
+                  isDarkMode ? 'text-slate-400' : 'text-slate-500'
                 }`}
                 title={isEquippableGear ? 'Untradable / Soulbound' : 'Untradable / Market Prohibited'}
               >
-                <Lock className="w-3 h-3 shrink-0 opacity-80" />
+                <Lock className="w-3 h-3 shrink-0 opacity-75" />
                 <span className="truncate">
                   {vendorGil > 0
                     ? `${vendorGil.toLocaleString()} Gil · NPC`
@@ -1646,20 +1643,91 @@ const InventoryViewComponent: React.FC<InventoryViewProps> = ({
     return formatContainerTimestamp(rawIso);
   }, [selectedLocation, inventory]);
 
+  const activeContainerMetrics = useMemo(() => {
+    let maxSlots = 35;
+    let usedSlots = 0;
+    if (selectedLocation === 'all_storage') {
+      usedSlots =
+        bagItems.reduce((s, b) => s + b.count, 0) +
+        armoryItem.count +
+        retainerItems.reduce((s, r) => s + r.count, 0);
+      maxSlots = 140 + 70 + 700 + retainerItems.length * 175;
+    } else if (selectedLocation === 'all_character_bags') {
+      usedSlots = bagItems.reduce((s, b) => s + b.count, 0) + armoryItem.count;
+      maxSlots = 910;
+    } else if (selectedLocation === 'all_retainers') {
+      usedSlots = retainerItems.reduce((s, r) => s + r.count, 0);
+      maxSlots = Math.max(175, retainerItems.length * 175);
+    } else if (selectedLocation === 'saddlebag') {
+      usedSlots = locationTabs.find((t) => t.id === 'saddlebag')?.count || 0;
+      maxSlots = 70;
+    } else if (selectedLocation === 'armory_chest') {
+      usedSlots = armoryItem.count;
+      maxSlots = 700;
+    } else if (selectedLocation.startsWith('retainer_')) {
+      usedSlots = locationTabs.find((t) => t.id === selectedLocation)?.count || 0;
+      maxSlots = 175;
+    } else {
+      usedSlots = locationTabs.find((t) => t.id === selectedLocation)?.count || 0;
+      maxSlots = 35;
+    }
+    const slotPct = maxSlots > 0 ? Math.min(100, Math.round((usedSlots / maxSlots) * 100)) : 0;
+    const totalUnits = filteredInventory.reduce((sum, s) => sum + (s.quantity || 1), 0);
+    const hqCount = filteredInventory.filter((s) => s.isHQ).length;
+    return { usedSlots, maxSlots, slotPct, totalUnits, hqCount };
+  }, [selectedLocation, bagItems, retainerItems, armoryItem, locationTabs, filteredInventory]);
+
   return (
     <div className="space-y-5 animate-fade-in">
-      {/* Search, Filter Chips & Sorting Toolbar */}
-      <div
-        className={`p-4 rounded-2xl border flex flex-col gap-3.5 shadow-md ${
+      {/* Unified Header, KPI & Filter Container */}
+      <section
+        className={`p-5 sm:px-6 sm:py-5 rounded-2xl border flex flex-col gap-4 shadow-[0_4px_24px_rgba(0,0,0,0.5)] ${
           isDarkMode
-            ? 'bg-[#0B101B]/85 border-orange-950/70 backdrop-blur-xl shadow-[0_4px_30px_rgba(0,0,0,0.5)]'
+            ? 'bg-[#0d1018] bg-gradient-to-r from-sky-950/45 via-[#111520] to-[#0d1018] border-sky-500/35'
             : 'bg-white border-slate-200'
         }`}
       >
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="space-y-1 min-w-0">
+            <div className={`text-xs font-semibold tracking-wide ${isDarkMode ? 'text-sky-400' : 'text-sky-700'}`}>
+              Inventory &amp; Storage · {activeLocationLabel}
+            </div>
+            <h1 className={`font-display text-xl font-bold tracking-[0.02em] ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
+              Inventory &amp; Bags
+            </h1>
+            <p className={`text-xs mt-0.5 max-w-2xl ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
+              Character bags, Chocobo Saddlebag, Armoury Chest, and retainer storage with live Market Board scope.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2.5 shrink-0 font-mono tabular-nums">
+            <div className={`rounded-xl border px-3 py-2 ${isDarkMode ? 'border-slate-800/90 bg-[#070A12]' : 'border-slate-200 bg-slate-50'}`}>
+              <div className="text-[11px] font-sans text-slate-400 truncate">{activeLocationLabel}</div>
+              <div className={`text-sm font-bold mt-0.5 ${isDarkMode ? 'text-sky-300' : 'text-sky-700'}`}>
+                {activeContainerMetrics.usedSlots.toLocaleString()} / {activeContainerMetrics.maxSlots.toLocaleString()}{' '}
+                <span className="text-xs font-normal text-sky-400/90">({activeContainerMetrics.slotPct}%)</span>
+              </div>
+            </div>
+            <div className={`rounded-xl border px-3 py-2 ${isDarkMode ? 'border-slate-800/90 bg-[#070A12]' : 'border-slate-200 bg-slate-50'}`}>
+              <div className="text-[11px] font-sans text-slate-400">Filtered Items</div>
+              <div className={`text-sm font-bold mt-0.5 ${isDarkMode ? 'text-sky-300' : 'text-sky-700'}`}>
+                {filteredInventory.length.toLocaleString()}
+              </div>
+            </div>
+            <div className={`rounded-xl border px-3 py-2 ${isDarkMode ? 'border-slate-800/90 bg-[#070A12]' : 'border-slate-200 bg-slate-50'}`}>
+              <div className="text-[11px] font-sans text-slate-400">Total Units</div>
+              <div className={`text-sm font-bold mt-0.5 ${isDarkMode ? 'text-sky-300' : 'text-sky-700'}`}>
+                {activeContainerMetrics.totalUnits.toLocaleString()}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className={`pt-4 border-t flex flex-col gap-3.5 ${isDarkMode ? 'border-slate-800/80' : 'border-slate-200'}`}>
         {/* Mobile / Tablet Container Picker (< lg where left sidebar is hidden) */}
         <div
           className={`flex items-center justify-between gap-2 pb-2.5 border-b lg:hidden ${
-            isDarkMode ? 'border-orange-950/50' : 'border-slate-200/60'
+            isDarkMode ? 'border-slate-800/70' : 'border-slate-200/60'
           }`}
         >
           <label htmlFor="mobile-container-select" className="text-[11px] font-medium text-slate-400">
@@ -1710,12 +1778,12 @@ const InventoryViewComponent: React.FC<InventoryViewProps> = ({
           />
         </div>
         {syncFeedback && (
-          <div className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-orange-500/15 border border-orange-400/50 text-orange-300 flex items-center justify-between animate-fade-in">
+          <div className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-sky-500/15 border border-sky-400/50 text-sky-300 flex items-center justify-between animate-fade-in">
             <span className="flex items-center gap-2">
-              <Compass className="w-3.5 h-3.5 text-orange-400" />
+              <Compass className="w-3.5 h-3.5 text-sky-400" />
               {syncFeedback}
             </span>
-            <button onClick={() => setSyncFeedback(null)} className="text-orange-400/70 hover:text-orange-200 text-xs">
+            <button onClick={() => setSyncFeedback(null)} className="text-sky-400/70 hover:text-sky-200 text-xs">
               ✕
             </button>
           </div>
@@ -1736,11 +1804,11 @@ const InventoryViewComponent: React.FC<InventoryViewProps> = ({
               }
               className={`w-full h-9 pl-8 pr-7 text-xs rounded-xl border outline-none transition-all ${
                 isDarkMode
-                  ? 'bg-[#07090E]/90 border-orange-950/80 focus:border-orange-400 focus:ring-1 focus:ring-orange-400/40 text-slate-100 placeholder-slate-500'
-                  : 'bg-slate-50 border-slate-300 focus:border-orange-500 text-slate-900 placeholder-slate-400'
+                  ? 'bg-[#070A12] border-slate-800 focus:border-sky-400/70 focus:ring-1 focus:ring-sky-400/30 text-slate-100 placeholder-slate-500'
+                  : 'bg-slate-50 border-slate-300 focus:border-sky-500 text-slate-900 placeholder-slate-400'
               }`}
             />
-            <Search className="w-3.5 h-3.5 text-orange-500/70 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-3.5 h-3.5 text-sky-400/80 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             {searchQuery && (
               <button
                 type="button"
@@ -1773,10 +1841,10 @@ const InventoryViewComponent: React.FC<InventoryViewProps> = ({
             className={`h-9 inline-flex items-center gap-1.5 px-3 rounded-xl text-xs font-semibold border transition-all whitespace-nowrap shrink-0 cursor-pointer ${
               filterHighValue
                 ? isDarkMode
-                  ? 'bg-orange-500/20 text-orange-300 border-orange-400/50 shadow-[0_0_8px_rgba(249,115,22,0.25)]'
-                  : 'bg-orange-100 text-orange-900 border-orange-300'
+                  ? 'bg-sky-500/20 text-sky-300 border-sky-400/50 shadow-[0_0_8px_rgba(56,189,248,0.2)]'
+                  : 'bg-sky-100 text-sky-900 border-sky-300'
                 : isDarkMode
-                ? 'bg-[#07090E]/90 text-slate-400 hover:text-slate-200 border-orange-950/70'
+                ? 'bg-[#070A12] text-slate-400 hover:text-slate-200 border-slate-800'
                 : 'bg-slate-100 text-slate-600 hover:text-slate-900 border-slate-300'
             }`}
           >
@@ -1793,7 +1861,7 @@ const InventoryViewComponent: React.FC<InventoryViewProps> = ({
                   ? 'bg-amber-500/20 text-amber-300 border-amber-400/50 shadow-[0_0_8px_rgba(245,158,11,0.25)]'
                   : 'bg-amber-100 text-amber-900 border-amber-300'
                 : isDarkMode
-                ? 'bg-[#07090E]/90 text-slate-400 hover:text-slate-200 border-orange-950/70'
+                ? 'bg-[#070A12] text-slate-400 hover:text-slate-200 border-slate-800'
                 : 'bg-slate-100 text-slate-600 hover:text-slate-900 border-slate-300'
             }`}
           >
@@ -1806,10 +1874,10 @@ const InventoryViewComponent: React.FC<InventoryViewProps> = ({
             className={`h-9 inline-flex items-center gap-1.5 px-3 rounded-xl border text-xs font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
               searchAllBags
                 ? isDarkMode
-                  ? 'bg-cyan-500/15 text-cyan-300 border-cyan-500/40 hover:bg-cyan-500/25'
+                  ? 'bg-sky-500/15 text-sky-300 border-sky-500/40 hover:bg-sky-500/25'
                   : 'bg-sky-50 text-sky-700 border-sky-300 hover:bg-sky-100'
                 : isDarkMode
-                ? 'bg-[#07090E]/90 text-slate-400 border-orange-950/70 hover:text-slate-200'
+                ? 'bg-[#070A12] text-slate-400 border-slate-800 hover:text-slate-200'
                 : 'bg-slate-100 text-slate-600 border-slate-300 hover:bg-slate-200'
             }`}
             title={
@@ -1826,19 +1894,19 @@ const InventoryViewComponent: React.FC<InventoryViewProps> = ({
         {/* Row 2: Context & View Controls Bar */}
         <div
           className={`flex flex-wrap items-center justify-between gap-2.5 pt-2.5 border-t ${
-            isDarkMode ? 'border-orange-950/40' : 'border-slate-200/80'
+            isDarkMode ? 'border-slate-800/70' : 'border-slate-200/80'
           }`}
         >
           {/* Far Left: Last Updated Indicator for the active container */}
           <div
             className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border text-[11px] max-w-full whitespace-nowrap ${
               isDarkMode
-                ? 'bg-[#07090E]/90 border-orange-950/70 text-slate-300'
+                ? 'bg-[#070A12] border-slate-800 text-slate-300'
                 : 'bg-slate-50 border-slate-200 text-slate-600'
             }`}
             title={`Last time ${activeLocationLabel} was updated from FFXIV`}
           >
-            <Clock className="w-3.5 h-3.5 text-orange-400/80 flex-shrink-0" />
+            <Clock className="w-3.5 h-3.5 text-sky-400/80 flex-shrink-0" />
             <span className="text-slate-400 font-medium hidden sm:inline">
               {activeLocationLabel} Last Updated:
             </span>
@@ -1847,8 +1915,8 @@ const InventoryViewComponent: React.FC<InventoryViewProps> = ({
                 activeLocationLastUpdated === 'Not yet synced'
                   ? 'text-slate-500'
                   : isDarkMode
-                  ? 'text-orange-300'
-                  : 'text-orange-700'
+                  ? 'text-sky-300'
+                  : 'text-sky-700'
               }`}
             >
               {activeLocationLastUpdated}
@@ -1941,14 +2009,15 @@ const InventoryViewComponent: React.FC<InventoryViewProps> = ({
 
             <ViewDensitySwitcher
               isDarkMode={isDarkMode}
-              accent="orange"
+              accent="cyan"
               modes={['grid', 'detailed']}
               value={viewMode}
               onChange={(mode) => setViewMode(mode === 'grid' ? 'grid' : 'detailed')}
             />
           </div>
         </div>
-      </div>
+        </div>
+      </section>
 
       {/* Cross-Bag Search Status Banner */}
       {isCrossBagSearchActive && (

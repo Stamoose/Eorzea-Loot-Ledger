@@ -481,8 +481,8 @@ export function getConsumableBuffProfile(item: FFXIVItem, isHQ = false): Consuma
       duration: 'Instant Cast',
       recastTime: '300s',
       effects: [
-        { label: 'Target Effect', value: 'Revives KO Party Member from Incapacitation' },
-        { label: 'Duty Restriction', value: 'Usable in Deep Dungeons, Field Zones & Exploratory Missions' },
+        { label: 'Target Effect', value: 'Revives KO Party Member' },
+        { label: 'Duty Restriction', value: 'Deep Dungeons & Field Zones' },
       ],
     };
   }

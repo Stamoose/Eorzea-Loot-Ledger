@@ -1,9 +1,6 @@
 import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import {
   PieChart,
-  Coins,
-  Shield,
-  Layers,
   HardDrive,
   History,
   Gift,
@@ -538,38 +535,28 @@ export const StorageAnalytics: React.FC<StorageAnalyticsProps> = ({
 
   return (
     <div className="space-y-6 animate-fade-in">
-      {/* Header Banner */}
-      <div
-        className={`p-6 rounded-2xl border relative overflow-hidden shadow-md transition-all ${
+      {/* Unified Header Banner & KPI Metrics */}
+      <section
+        className={`p-5 sm:px-6 sm:py-5 rounded-2xl border shadow-[0_4px_24px_rgba(0,0,0,0.5)] transition-all ${
           isDarkMode
-            ? 'bg-gradient-to-r from-[#0C111F] via-[#0D1E16] to-[#0E281F] border-emerald-900/50 backdrop-blur-xl shadow-[0_4px_30px_rgba(16,185,129,0.18)]'
-            : 'bg-gradient-to-r from-emerald-50 via-teal-50 to-white border-emerald-200'
+            ? 'bg-[#0d1018] bg-gradient-to-r from-emerald-950/45 via-[#111520] to-[#0d1018] border-emerald-500/35'
+            : 'bg-white border-slate-200'
         }`}
       >
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="space-y-1 min-w-0 flex-1">
-            <div className="flex items-center gap-2">
-              <span
-                className={`text-xs px-2.5 py-0.5 rounded-full font-bold border tracking-wide ${
-                  isDarkMode
-                    ? 'bg-emerald-950/80 text-emerald-300 border-emerald-500/40 shadow-[0_0_10px_rgba(16,185,129,0.2)]'
-                    : 'bg-emerald-100 text-emerald-800 border-emerald-300'
-                }`}
-              >
-                Vault & Market Metrics
-              </span>
+            <div className={`text-xs font-semibold tracking-wide ${isDarkMode ? 'text-emerald-400' : 'text-emerald-700'}`}>
+              Vault &amp; Market Metrics
             </div>
-            <div>
-              <h1 className={`font-display text-xl font-bold tracking-[0.02em] ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
-                Storage Capacity & Gil Valuation
-              </h1>
-              <p className={`text-xs ${isDarkMode ? 'text-slate-400' : 'text-slate-600'} mt-0.5 max-w-xl`}>
-                Aggregate breakdown of all item categories, total estimated market board liquidity, Grand Company expert delivery seals, bag occupancy, and chronological loot history.
-              </p>
-            </div>
+            <h1 className={`font-display text-xl font-bold tracking-[0.02em] ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
+              Storage Capacity &amp; Gil Valuation
+            </h1>
+            <p className={`text-xs ${isDarkMode ? 'text-slate-400' : 'text-slate-600'} mt-0.5 max-w-2xl`}>
+              Aggregate breakdown of item categories, Market Board liquidity, Grand Company seals, bag occupancy, and loot history.
+            </p>
           </div>
 
-          <div className="flex flex-col items-end gap-1 shrink-0 self-start lg:self-auto">
+          <div className="flex flex-col items-start lg:items-end gap-1 shrink-0 self-start lg:self-auto">
             <button
               type="button"
               onClick={handleRefreshUniversalisPrices}
@@ -579,7 +566,7 @@ export const StorageAnalytics: React.FC<StorageAnalyticsProps> = ({
                   ? 'No tradable items in storage to price'
                   : `Fetch live Universalis Market Board prices for ${tradableItemIds.length} tradable items`
               }
-              className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold border transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+              className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap shrink-0 ${
                 isDarkMode
                   ? 'bg-emerald-950/70 hover:bg-emerald-900/70 text-emerald-200 border-emerald-500/40 hover:border-emerald-400/70 shadow-[0_0_14px_rgba(16,185,129,0.2)]'
                   : 'bg-white hover:bg-emerald-50 text-emerald-800 border-emerald-300 shadow-xs'
@@ -594,7 +581,7 @@ export const StorageAnalytics: React.FC<StorageAnalyticsProps> = ({
                   ? new Date(lastRefreshedAt).toLocaleString()
                   : 'No Universalis price fetch recorded yet'
               }
-              className={`text-[11px] font-medium tabular-nums text-right ${
+              className={`text-[11px] font-medium tabular-nums ${
                 isDarkMode ? 'text-slate-400/80' : 'text-slate-500'
               }`}
             >
@@ -612,107 +599,50 @@ export const StorageAnalytics: React.FC<StorageAnalyticsProps> = ({
             </span>
           </div>
         </div>
-      </div>
 
-      {/* Top 4 KPI Metrics */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        {/* Metric 1: Total Live Market Gil */}
+        {/* Top 4 Compact Dark Inset KPI Tiles */}
         <div
-          className={`p-5 rounded-2xl border transition-all duration-300 ${
-            isDarkMode ? 'bg-[#0A0E1A]/90 border-emerald-950/70 hover:border-amber-500/50 hover:shadow-[0_0_20px_rgba(245,158,11,0.2)] shadow-md backdrop-blur-xl' : 'bg-white border-slate-200 shadow-sm'
+          className={`mt-4 pt-4 border-t grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2.5 font-mono tabular-nums ${
+            isDarkMode ? 'border-slate-800/80' : 'border-slate-200'
           }`}
         >
-          <div className="flex items-center justify-between">
-            <span className={`text-xs font-semibold ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>Total Market Value</span>
-            <div className={`p-2 rounded-xl ${isDarkMode ? 'bg-amber-950/50 text-amber-300 border border-amber-500/30 shadow-[0_0_10px_rgba(245,158,11,0.2)]' : 'bg-amber-500/10 text-amber-600'}`}>
-              <Coins className="w-5 h-5" />
-            </div>
-          </div>
-          <div className="mt-3">
-            <h3 className={`text-2xl font-bold font-mono ${isDarkMode ? 'text-amber-300' : 'text-amber-600'}`}>
+          <div className={`rounded-xl border px-3 py-2 ${isDarkMode ? 'bg-[#070A12] border-slate-800/90' : 'bg-slate-50 border-slate-200'}`}>
+            <div className="text-[11px] font-sans text-slate-400">Total Market Value</div>
+            <div className={`text-sm font-bold mt-0.5 ${isDarkMode ? 'text-emerald-300' : 'text-emerald-700'}`}>
               {totalGilValue > 0 ? totalGilValue.toLocaleString() : '0'}{' '}
-              <span className={`text-xs font-sans font-normal ${isDarkMode ? 'text-slate-400' : 'text-slate-400'}`}>Gil</span>
-            </h3>
-            <p className={`text-[11px] mt-1 ${isDarkMode ? 'text-slate-400' : 'text-slate-400'}`}>
-              {totalGilValue > 0
-                ? 'Sum of live Universalis-looked-up tradables'
-                : 'Inspect tradable items for live Universalis prices'}
-            </p>
-          </div>
-        </div>
-
-        {/* Metric 2: Grand Company Seals */}
-        <div
-          className={`p-5 rounded-2xl border transition-all duration-300 ${
-            isDarkMode ? 'bg-[#0A0E1A]/90 border-emerald-950/70 hover:border-emerald-500/50 hover:shadow-[0_0_20px_rgba(16,185,129,0.2)] shadow-md backdrop-blur-xl' : 'bg-white border-slate-200 shadow-sm'
-          }`}
-        >
-          <div className="flex items-center justify-between">
-            <span className={`text-xs font-semibold ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>Claimable GC Seals</span>
-            <div className={`p-2 rounded-xl ${isDarkMode ? 'bg-emerald-950/50 text-emerald-300 border border-emerald-500/30 shadow-[0_0_10px_rgba(16,185,129,0.2)]' : 'bg-emerald-500/15 text-emerald-400'}`}>
-              <Shield className="w-5 h-5" />
+              <span className="text-xs font-sans font-normal text-slate-400">Gil</span>
             </div>
           </div>
-          <div className="mt-3">
-            <h3 className="text-2xl font-bold font-mono text-emerald-400">
+
+          <div className={`rounded-xl border px-3 py-2 ${isDarkMode ? 'bg-[#070A12] border-slate-800/90' : 'bg-slate-50 border-slate-200'}`}>
+            <div className="text-[11px] font-sans text-slate-400">Claimable GC Seals</div>
+            <div className={`text-sm font-bold mt-0.5 ${isDarkMode ? 'text-emerald-300' : 'text-emerald-700'}`}>
               {totalGcSeals.toLocaleString()}{' '}
-              <span className={`text-xs font-sans font-normal ${isDarkMode ? 'text-slate-400' : 'text-slate-400'}`}>Seals</span>
-            </h3>
-            <p className={`text-[11px] mt-1 ${isDarkMode ? 'text-slate-400' : 'text-slate-400'}`}>
-              {eligibleGcPieceCount > 0
-                ? `From ${eligibleGcPieceCount.toLocaleString()} Expert Delivery gear ${eligibleGcPieceCount === 1 ? 'piece' : 'pieces'}`
-                : 'No eligible Expert Delivery gear in bags'}
-            </p>
-          </div>
-        </div>
-
-        {/* Metric 3: Storage Utilization */}
-        <div
-          className={`p-5 rounded-2xl border transition-all duration-300 ${
-            isDarkMode ? 'bg-[#0A0E1A]/90 border-emerald-950/70 hover:border-purple-500/50 hover:shadow-[0_0_20px_rgba(168,85,247,0.2)] shadow-md backdrop-blur-xl' : 'bg-white border-slate-200 shadow-sm'
-          }`}
-        >
-          <div className="flex items-center justify-between">
-            <span className={`text-xs font-semibold ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>Storage Utilization</span>
-            <div className={`p-2 rounded-xl ${isDarkMode ? 'bg-purple-950/50 text-purple-300 border border-purple-500/30 shadow-[0_0_10px_rgba(168,85,247,0.2)]' : 'bg-purple-500/10 text-purple-600'}`}>
-              <HardDrive className="w-5 h-5" />
-            </div>
-          </div>
-          <div className="mt-3">
-            <h3 className={`text-2xl font-bold font-mono ${isDarkMode ? 'text-purple-300' : 'text-purple-700'}`}>
-              {storageUtilizationPct}%{' '}
-              <span className={`text-xs font-sans font-normal ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                ({storageUsedSlots.toLocaleString()} / {storageTotalSlots.toLocaleString()} slots)
+              <span className="text-xs font-sans font-normal text-slate-400">
+                Seals ({eligibleGcPieceCount.toLocaleString()} {eligibleGcPieceCount === 1 ? 'pc' : 'pcs'})
               </span>
-            </h3>
-            <p className={`text-[11px] mt-1 ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-              Bags {bagsAndSaddlebagUsed}/{bagsAndSaddlebagMax} · Armoury {armoryUsed}/{armoryMax}
-              {retainerBags.length > 0 ? ` · Retainers ${retainerUsedTotal}/${retainerMaxTotal}` : ''}
-            </p>
-          </div>
-        </div>
-
-        {/* Metric 4: Total Tracked Slots */}
-        <div
-          className={`p-5 rounded-2xl border transition-all duration-300 ${
-            isDarkMode ? 'bg-[#0A0E1A]/90 border-emerald-950/70 hover:border-emerald-500/50 hover:shadow-[0_0_20px_rgba(16,185,129,0.2)] shadow-md backdrop-blur-xl' : 'bg-white border-slate-200 shadow-sm'
-          }`}
-        >
-          <div className="flex items-center justify-between">
-            <span className={`text-xs font-semibold ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>Total Tracked Items</span>
-            <div className={`p-2 rounded-xl ${isDarkMode ? 'bg-emerald-950/50 text-emerald-300 border border-emerald-500/30 shadow-[0_0_10px_rgba(16,185,129,0.2)]' : 'bg-emerald-500/10 text-emerald-600'}`}>
-              <Layers className="w-5 h-5" />
             </div>
           </div>
-          <div className="mt-3">
-            <h3 className={`text-2xl font-bold font-mono ${isDarkMode ? 'text-emerald-300' : 'text-slate-900'}`}>
+
+          <div className={`rounded-xl border px-3 py-2 ${isDarkMode ? 'bg-[#070A12] border-slate-800/90' : 'bg-slate-50 border-slate-200'}`}>
+            <div className="text-[11px] font-sans text-slate-400">Storage Utilization</div>
+            <div className={`text-sm font-bold mt-0.5 ${isDarkMode ? 'text-emerald-300' : 'text-emerald-700'}`}>
+              {storageUsedSlots.toLocaleString()} / {storageTotalSlots.toLocaleString()}{' '}
+              <span className="text-xs font-normal text-emerald-400/90">({storageUtilizationPct}%)</span>
+            </div>
+          </div>
+
+          <div className={`rounded-xl border px-3 py-2 ${isDarkMode ? 'bg-[#070A12] border-slate-800/90' : 'bg-slate-50 border-slate-200'}`}>
+            <div className="text-[11px] font-sans text-slate-400">Total Tracked Items</div>
+            <div className={`text-sm font-bold mt-0.5 ${isDarkMode ? 'text-emerald-300' : 'text-emerald-700'}`}>
               {totalItemsCount.toLocaleString()}{' '}
-              <span className={`text-xs font-sans font-normal ${isDarkMode ? 'text-slate-400' : 'text-slate-400'}`}>Units</span>
-            </h3>
-            <p className={`text-[11px] mt-1 ${isDarkMode ? 'text-slate-400' : 'text-slate-400'}`}>In {inventory.length} unique inventory slots</p>
+              <span className="text-xs font-sans font-normal text-slate-400">
+                Units ({inventory.length.toLocaleString()} slots)
+              </span>
+            </div>
           </div>
         </div>
-      </div>
+      </section>
 
       {/* Bag Capacity & Category Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -929,9 +859,9 @@ export const StorageAnalytics: React.FC<StorageAnalyticsProps> = ({
                 <History className="w-4 h-4" />
               </div>
               <div>
-                <div className="flex items-center gap-2">
-                  <h4 className="font-bold text-base text-slate-100">Recently Looted & Acquired</h4>
-                  <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-emerald-950/80 text-emerald-300 border border-emerald-500/40">
+                <div className="flex items-baseline gap-2.5 flex-wrap">
+                  <h4 className="font-bold text-base text-slate-100">Recently Looted &amp; Acquired</h4>
+                  <span className="text-xs font-mono tabular-nums text-emerald-400/90">
                     {recentLoot.length} / 75 Tracked
                   </span>
                 </div>

@@ -24,9 +24,47 @@ export function getApiUrl(path: string): string {
   return base ? `${base}${cleanPath}` : cleanPath;
 }
 
+export const METADATA_FETCH_TIMEOUT_MS = 4000;
+
+export async function fetchWithTimeout(
+  input: RequestInfo | URL,
+  init: RequestInit = {},
+  timeoutMs: number = METADATA_FETCH_TIMEOUT_MS
+): Promise<Response> {
+  const controller = new AbortController();
+  const externalSignal = init.signal;
+  const onExternalAbort = () => controller.abort();
+
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      controller.abort();
+    } else {
+      externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+    }
+  }
+
+  const timer = globalThis.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(input, { ...init, signal: controller.signal });
+  } finally {
+    globalThis.clearTimeout(timer);
+    if (externalSignal) {
+      externalSignal.removeEventListener('abort', onExternalAbort);
+    }
+  }
+}
+
 export async function apiFetch(path: string, init?: RequestInit): Promise<Response> {
   const url = getApiUrl(path);
   return fetch(url, init);
+}
+
+export async function apiFetchWithTimeout(
+  path: string,
+  init: RequestInit = {},
+  timeoutMs: number = METADATA_FETCH_TIMEOUT_MS
+): Promise<Response> {
+  return fetchWithTimeout(getApiUrl(path), init, timeoutMs);
 }
 
 export function createApiEventSource(path: string): EventSource {

@@ -1,5 +1,5 @@
 import { FFXIVItem, ItemCategory } from '../types/ffxiv';
-import { identifyRelicWeapon, RelicWeaponInfo } from './relicWeaponData';
+import { identifyRelicWeapon, identifyRelicTool, RelicWeaponInfo, RelicToolInfo } from './relicWeaponData';
 import { getExpansionAndPatchForItem } from '../services/ffxivApiService';
 
 export interface FFXIVClassification {
@@ -10,6 +10,7 @@ export interface FFXIVClassification {
   expansion?: 'A Realm Reborn' | 'Heavensward' | 'Stormblood' | 'Shadowbringers' | 'Endwalker' | 'Dawntrail';
   patchVersion?: string;
   relicInfo?: RelicWeaponInfo | null;
+  relicToolInfo?: RelicToolInfo | null;
 
   // Origin & Source ("Where did it come from?")
   sourceOrigin: string; // Full descriptive origin: e.g. "Tomestone Gear (Poetics / Aesthetics)", "Raid Token (Omega: Alphascape)", "Housing (Painting / Wall-mounted)", "Grand Company Squadron Mission"
@@ -970,8 +971,8 @@ export function getAuthenticCategory(
     return 'Relic Weapon Material';
   }
 
-  // 2. Relic Weapons
-  if (!hasNonEquipSlotCategory && identifyRelicWeapon(name)) return 'Gear & Glamour';
+  // 2. Relic Weapons & DoH/DoL Relic Tools
+  if (!hasNonEquipSlotCategory && (identifyRelicWeapon(name) || identifyRelicTool(name))) return 'Gear & Glamour';
 
   // 3. Raid Tokens & Datalogs & Boss Totems (check before Gear/Housing)
   if (isRaidTokenOrTotemByName(n) || cat.includes('raid') || cat.includes('totem')) {
@@ -1219,8 +1220,9 @@ function internalClassifyFFXIVItem(
   const n = (name || '').trim().toLowerCase();
   const cat = (authenticCategory || '').toLowerCase();
   const relicInfo = !isRelicMaterialByName(n) ? identifyRelicWeapon(name) : null;
+  const relicToolInfo = !relicInfo && !isRelicMaterialByName(n) ? identifyRelicTool(name) : null;
 
-  // 1. RELIC WEAPON
+  // 1. RELIC WEAPON OR DOH/DOL RELIC TOOL
   if (relicInfo) {
     const seriesShort = relicInfo.series.replace(/ \([^)]*\)/, '');
     return {
@@ -1237,6 +1239,31 @@ function internalClassifyFFXIVItem(
       isGlamourEligible: true,
       isArmoireEligible: false,
       enhancedDescription: ITEM_CURATED_DESCRIPTIONS[n] || `${relicInfo.series} stage ${relicInfo.step} weapon (${relicInfo.stepName}). Unique progression weapon.`,
+      badgeClass: isDarkMode
+        ? 'bg-purple-950/80 text-purple-300 border border-purple-500/50 shadow-[0_0_10px_rgba(168,85,247,0.3)]'
+        : 'bg-purple-100 text-purple-900 border border-purple-300 shadow-xs',
+      cardBorderClass: isDarkMode ? 'border-purple-500/50 hover:border-purple-400' : 'border-purple-300 hover:border-purple-400',
+      glowClass: isDarkMode ? 'shadow-[0_0_16px_rgba(168,85,247,0.15)]' : 'shadow-sm',
+    };
+  }
+
+  if (relicToolInfo) {
+    return {
+      sourceOrigin: `${relicToolInfo.seriesTitle} Questline`,
+      sourceBadge: `${relicToolInfo.seriesShort} Relic Tool`,
+      sourceCategory: 'relic',
+      actionLabel: relicToolInfo.isComplete ? '★ Complete (Relic Tool)' : `Tool Step ${relicToolInfo.step}/${relicToolInfo.totalSteps}`,
+      actionDetail: relicToolInfo.isComplete
+        ? 'Crafter/Gatherer relic tool perfected! Store in Glamour Dresser or equip for high-tier synthesis/gathering.'
+        : `Active relic tool stage: ${relicToolInfo.stepName}. Continue ${relicToolInfo.seriesTitle} progression.`,
+      actionType: 'relic',
+      isUnique: true,
+      isUntradable: true,
+      isGlamourEligible: true,
+      isArmoireEligible: false,
+      enhancedDescription:
+        ITEM_CURATED_DESCRIPTIONS[n] ||
+        `${relicToolInfo.seriesTitle} stage ${relicToolInfo.step} ${relicToolInfo.jobName} tool (${relicToolInfo.stepName}).`,
       badgeClass: isDarkMode
         ? 'bg-purple-950/80 text-purple-300 border border-purple-500/50 shadow-[0_0_10px_rgba(168,85,247,0.3)]'
         : 'bg-purple-100 text-purple-900 border border-purple-300 shadow-xs',
@@ -2068,7 +2095,7 @@ function internalClassifyFFXIVItem(
   if (authenticCategory === 'Food & Tincture') {
     if (n === 'phoenix down') {
       return {
-        sourceOrigin: 'Field & Dungeon Medicine',
+        sourceOrigin: 'Deep Dungeon Sacks (PotD / HoH) · Treasure Chests · Ventures',
         sourceBadge: 'Revival Item',
         sourceCategory: 'food',
         actionLabel: 'Revive KO\'d Party Member',
@@ -2580,8 +2607,11 @@ export function classifyFFXIVItem(
   const authenticCategory = getAuthenticCategory(name, categoryInput, itemLevel, equipLevel, description, equipSlotCategory);
   const base = internalClassifyFFXIVItem(name, authenticCategory, itemLevel, equipLevel, rawTradable, isHQ, isDarkMode);
   const relicInfo = identifyRelicWeapon(name);
+  const relicToolInfo = !relicInfo ? identifyRelicTool(name) : null;
   const expAndPatch = relicInfo
     ? { expansion: relicInfo.expansion, patchVersion: relicInfo.patchVersion }
+    : relicToolInfo
+    ? { expansion: relicToolInfo.expansion, patchVersion: relicToolInfo.patchVersion }
     : getExpansionAndPatchForItem(name, itemLevel, equipLevel, explicitPatch);
 
   const disallowEquip = typeof equipSlotCategory === 'number' && equipSlotCategory <= 0;
@@ -2599,6 +2629,7 @@ export function classifyFFXIVItem(
     expansion: expAndPatch.expansion,
     patchVersion: expAndPatch.patchVersion,
     relicInfo,
+    relicToolInfo,
     ...normalizedBase,
   };
 }
@@ -2936,7 +2967,7 @@ const MATERIA_VENDOR_SELL_BY_GRADE: Readonly<Record<string, number>> = {
 };
 
 const KNOWN_NPC_SELL_PRICES_BY_NAME: Readonly<Record<string, number>> = {
-  'phoenix down': 1,
+  'phoenix down': 14,
   'boiled egg': 1,
   'gysahl greens': 2,
   'allagan tin piece': 25,
@@ -2950,7 +2981,7 @@ const KNOWN_NPC_SELL_PRICES_BY_NAME: Readonly<Record<string, number>> = {
 };
 
 const KNOWN_NPC_SELL_PRICES_BY_ID: Readonly<Record<number, number>> = {
-  4570: 1, // Phoenix Down
+  4570: 14, // Phoenix Down
 };
 
 const NPC_SELL_PRICE_STORAGE_KEY = 'ffxiv_npc_sell_price_cache_v1';

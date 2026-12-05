@@ -97,6 +97,14 @@ import {
   classifyLootAcquisitionSource,
   isNewLootActive,
   NEW_LOOT_DURATION_MS,
+  buildInventoryBaselineCharacterKey,
+  areInventoryBaselineKeysCompatible,
+  getInventorySlotBaselineContainerKey,
+  computeInventoryBaselineTotals,
+  loadCharacterInventoryBaseline,
+  saveCharacterInventoryBaseline,
+  loadInventoryOwnerKey,
+  saveInventoryOwnerKey,
 } from './services/storageService';
 import { apiFetch, getApiUrl } from './services/apiConfig';
 import { MarketPriceScope, UniversalisPriceEntry, getEffectiveMarketPriceInfo, resolveValidWorldName } from './services/universalisService';
@@ -846,19 +854,69 @@ export default function App() {
   // so items looted BEFORE opening the app are never falsely marked as "New!"
   const seenContainerBaselinesRef = useRef<Set<string>>(new Set());
 
-  // Inventory Slots State with deep sanitation and hydration
+  // Inventory Slots State with deep sanitation, per-character baseline enforcement, and hydration
   const [inventory, setInventory] = useState<InventorySlot[]>(() => {
+    const initialCharKey = buildInventoryBaselineCharacterKey({
+      characterId: character.id,
+      name: character.name,
+      world: character.server,
+    });
+    const savedOwnerKey = loadInventoryOwnerKey();
     const savedInventory = loadInventoryFromStorage();
     if (savedInventory && savedInventory.length > 0) {
-      savedInventory.forEach((s) => {
+      if (
+        initialCharKey &&
+        savedOwnerKey &&
+        !areInventoryBaselineKeysCompatible(savedOwnerKey, initialCharKey)
+      ) {
+        return [];
+      }
+
+      const existingBaseline = initialCharKey
+        ? loadCharacterInventoryBaseline(initialCharKey)
+        : null;
+      const shouldEstablishBaselineNow = Boolean(initialCharKey && !existingBaseline);
+
+      const sanitizedSaved =
+        !existingBaseline
+          ? savedInventory.map((s) =>
+              s.isNewInSession || s.newDetectedAt
+                ? { ...s, isNewInSession: false, newDetectedAt: undefined }
+                : s
+            )
+          : savedInventory;
+
+      if (existingBaseline) {
+        existingBaseline.baselinedContainers.forEach((locKey) =>
+          seenContainerBaselinesRef.current.add(locKey)
+        );
+      }
+
+      sanitizedSaved.forEach((s) => {
         if (!s.location) return;
-        const baselineKey =
-          s.location === 'retainer_equipped'
-            ? `retainer_equipped:${(s.retainerId || s.retainerName || 'default').trim().toLowerCase()}`
-            : s.location;
-        seenContainerBaselinesRef.current.add(baselineKey);
+        seenContainerBaselinesRef.current.add(getInventorySlotBaselineContainerKey(s));
       });
-      return savedInventory;
+
+      if (shouldEstablishBaselineNow && initialCharKey) {
+        const now = Date.now();
+        const { globalTotals, containerTotals } = computeInventoryBaselineTotals(
+          sanitizedSaved,
+          seenContainerBaselinesRef.current
+        );
+        saveCharacterInventoryBaseline({
+          characterKey: initialCharKey,
+          baselinedContainers: Array.from(seenContainerBaselinesRef.current),
+          globalTotals,
+          containerTotals,
+          establishedAt: now,
+          updatedAt: now,
+        });
+        saveInventoryOwnerKey(initialCharKey);
+      } else if (initialCharKey && !savedOwnerKey) {
+        saveInventoryOwnerKey(initialCharKey);
+      }
+
+      return sanitizedSaved;
     }
     return [];
   });
@@ -1287,6 +1345,25 @@ export default function App() {
   // Core Live In-Game Actions
   const handleLiveLootAction = (payload: InGameItemPayload | any) => {
     if (!payload) return;
+    const activeCharKey =
+      activeSyncCharacterKeyRef.current ||
+      buildInventoryBaselineCharacterKey({
+        characterId: characterRef.current?.id,
+        name: characterRef.current?.name,
+        world: characterRef.current?.server,
+      });
+    const existingBaseline = activeCharKey
+      ? loadCharacterInventoryBaseline(activeCharKey)
+      : null;
+    const pktTimestamp = Number(payload.timestamp ?? payload.Timestamp ?? payload.receivedAt ?? 0);
+    if (
+      pktTimestamp > 0 &&
+      existingBaseline &&
+      existingBaseline.establishedAt > 0 &&
+      pktTimestamp < existingBaseline.establishedAt
+    ) {
+      return;
+    }
     const rawId = Number(payload.itemId ?? payload.ItemId ?? payload.id ?? payload.Id ?? payload.item?.id ?? payload.Item?.Id) || 1;
     const qty = Number(payload.quantity ?? payload.Quantity ?? payload.qty ?? payload.Qty ?? payload.count ?? payload.Count) || 1;
     const isHq = Boolean(payload.isHQ ?? payload.IsHQ ?? payload.ishq ?? payload.is_hq);
@@ -1309,8 +1386,9 @@ export default function App() {
         (s) => s.itemId === item.id && s.location === loc && s.isHQ === isHq
       );
 
+      let nextList: InventorySlot[];
       if (existingIndex >= 0) {
-        return prev.map((slot, idx) => {
+        nextList = prev.map((slot, idx) => {
           if (idx === existingIndex) {
             const updatedQty = isUniqueItem ? 1 : slot.quantity + effectiveQty;
             return {
@@ -1336,8 +1414,32 @@ export default function App() {
           newDetectedAt: Date.now(),
           lastUpdated: new Date().toISOString(),
         };
-        return [newSlot, ...prev];
+        nextList = [newSlot, ...prev];
       }
+
+      if (activeCharKey) {
+        const now = Date.now();
+        const baselineSet = new Set([
+          ...(existingBaseline?.baselinedContainers || []),
+          ...Array.from(seenContainerBaselinesRef.current),
+          loc,
+        ]);
+        const { globalTotals, containerTotals } = computeInventoryBaselineTotals(
+          nextList,
+          baselineSet
+        );
+        saveCharacterInventoryBaseline({
+          characterKey: activeCharKey,
+          baselinedContainers: Array.from(baselineSet),
+          globalTotals,
+          containerTotals,
+          establishedAt: existingBaseline?.establishedAt || now,
+          updatedAt: now,
+        });
+        saveInventoryOwnerKey(activeCharKey);
+      }
+
+      return nextList;
     });
     touchContainerTimestamps(['all', loc]);
     seenContainerBaselinesRef.current.add(loc);
@@ -1611,9 +1713,11 @@ export default function App() {
   const seenEventIdsRef = useRef<Set<string>>(new Set());
   const hasLoadedInitialInventoryRef = useRef<boolean>(inventory.length > 0);
   const activeSyncCharacterKeyRef = useRef<string>(
-    character.name
-      ? `${character.name.trim().toLowerCase()}@${(character.server || '').trim().toLowerCase()}`
-      : ''
+    buildInventoryBaselineCharacterKey({
+      characterId: character.id,
+      name: character.name,
+      world: character.server,
+    })
   );
   const inventoryRef = useRef<InventorySlot[]>(inventory);
   inventoryRef.current = inventory;
@@ -1703,6 +1807,13 @@ export default function App() {
     const rawEquippedList = payloadData.equipped || payloadData.Equipped || payloadData.equippedGear || payloadData.EquippedGear || payloadData.equipment;
     const statsData = payloadData.stats || (payloadData.hp ? { hp: payloadData.hp, mp: payloadData.mp } : undefined);
 
+    const rawIncomingCharId =
+      payloadData.characterId ??
+      payloadData.CharacterId ??
+      payloadData.contentId ??
+      payloadData.ContentId ??
+      payloadData.character?.id ??
+      payloadData.Character?.id;
     const normalizedIncomingName =
       typeof charName === 'string' && charName.trim() && charName.trim() !== 'Warrior of Light'
         ? charName.trim()
@@ -1711,14 +1822,23 @@ export default function App() {
       typeof worldName === 'string' && worldName.trim() && worldName.trim() !== 'Eorzea'
         ? worldName.trim()
         : '';
-    const incomingCharKey = normalizedIncomingName
-      ? `${normalizedIncomingName.toLowerCase()}@${normalizedIncomingWorld.toLowerCase()}`
-      : '';
+    const currentKnownName = (characterRef.current?.name || '').trim();
+    const currentKnownWorld = (characterRef.current?.server || '').trim();
+    const effectiveWorldForBaseline =
+      normalizedIncomingWorld ||
+      (!normalizedIncomingName || (currentKnownName && normalizedIncomingName.toLowerCase() === currentKnownName.toLowerCase())
+        ? currentKnownWorld
+        : '');
+    const incomingCharKey = buildInventoryBaselineCharacterKey({
+      characterId: rawIncomingCharId,
+      name: normalizedIncomingName || (currentKnownName !== 'Warrior of Light' ? currentKnownName : ''),
+      world: effectiveWorldForBaseline,
+    });
     const prevCharKey = activeSyncCharacterKeyRef.current;
     const isCharacterSwitch = Boolean(
       incomingCharKey &&
       prevCharKey &&
-      incomingCharKey !== prevCharKey
+      !areInventoryBaselineKeysCompatible(incomingCharKey, prevCharKey)
     );
     if (incomingCharKey) {
       activeSyncCharacterKeyRef.current = incomingCharKey;
@@ -2068,10 +2188,7 @@ export default function App() {
       ? new Date(snapshotTimeMs).toISOString()
       : new Date().toISOString();
 
-    const getBaselineKey = (s: InventorySlot) =>
-      s.location === 'retainer_equipped'
-        ? `retainer_equipped:${(s.retainerId || s.retainerName || 'default').trim().toLowerCase()}`
-        : s.location;
+    const getBaselineKey = getInventorySlotBaselineContainerKey;
 
     const allSnapshotContainers = Array.from(
       new Set([
@@ -2080,14 +2197,28 @@ export default function App() {
       ])
     );
 
-    const prevSnapshotList = isCharacterSwitch ? [] : inventoryRef.current;
-    const isInitialSessionSync =
-      isCharacterSwitch ||
-      !hasLoadedInitialInventoryRef.current ||
-      prevSnapshotList.length === 0;
+    const persistedOwnerKey = loadInventoryOwnerKey();
+    const persistedBaseline = incomingCharKey
+      ? loadCharacterInventoryBaseline(incomingCharKey)
+      : null;
+    const isOwnerMismatch = Boolean(
+      incomingCharKey &&
+      persistedOwnerKey &&
+      !areInventoryBaselineKeysCompatible(persistedOwnerKey, incomingCharKey)
+    );
+
+    const prevSnapshotList = isCharacterSwitch || isOwnerMismatch ? [] : inventoryRef.current;
+    const hasPriorBaselineForCharacter = Boolean(
+      persistedBaseline && persistedBaseline.baselinedContainers.length > 0
+    );
+    const isInitialSessionSync = !incomingCharKey || !hasPriorBaselineForCharacter;
+
     const previouslyBaselined = isInitialSessionSync
       ? new Set<string>()
-      : new Set(seenContainerBaselinesRef.current);
+      : new Set<string>([
+          ...(persistedBaseline?.baselinedContainers || []),
+          ...Array.from(seenContainerBaselinesRef.current),
+        ]);
     allSnapshotContainers.forEach((locKey) => seenContainerBaselinesRef.current.add(locKey));
 
     const nowMs = Date.now();
@@ -2103,7 +2234,7 @@ export default function App() {
           ? `${s.location}:${s.retainerId || s.retainerName || ''}:${s.itemId}:${s.isHQ ? '1' : '0'}:${s.slotIndex ?? ''}`
           : `${s.location}:${s.itemId}:${s.isHQ ? '1' : '0'}:${s.slotIndex ?? ''}`;
       prevSlotByKey.set(slotKey, s);
-      if (isNewLootActive(s, nowMs)) {
+      if (!isInitialSessionSync && isNewLootActive(s, nowMs)) {
         prevNewSlotTimestamps.set(slotKey, s.newDetectedAt || nowMs);
       }
       const locItemKey = `${s.location}:${s.itemId}:${s.isHQ ? '1' : '0'}`;
@@ -2113,6 +2244,15 @@ export default function App() {
         prevGlobalTotals.set(globalKey, (prevGlobalTotals.get(globalKey) || 0) + (s.quantity || 1));
       }
     });
+
+    if (!isInitialSessionSync && prevSnapshotList.length === 0 && persistedBaseline) {
+      Object.entries(persistedBaseline.globalTotals || {}).forEach(([k, val]) => {
+        if (typeof val === 'number' && val > 0) prevGlobalTotals.set(k, val);
+      });
+      Object.entries(persistedBaseline.containerTotals || {}).forEach(([k, val]) => {
+        if (typeof val === 'number' && val > 0) prevContainerTotals.set(k, val);
+      });
+    }
 
     const preservedFormatted = formatted.map((slot) => {
       const slotKey =
@@ -2250,79 +2390,106 @@ export default function App() {
     const recordedGainKeys = new Set<string>();
 
     const mergedInventory: InventorySlot[] = nextCombined.map((slot) => {
-      const slotKey =
-        slot.location === 'retainer_equipped'
-          ? `${slot.location}:${slot.retainerId || slot.retainerName || ''}:${slot.itemId}:${slot.isHQ ? '1' : '0'}:${slot.slotIndex ?? ''}`
-          : `${slot.location}:${slot.itemId}:${slot.isHQ ? '1' : '0'}:${slot.slotIndex ?? ''}`;
-      const existingNewTs = prevNewSlotTimestamps.get(slotKey);
-      if (!isCharacterSwitch && typeof existingNewTs === 'number') {
-        return { ...slot, isNewInSession: true, newDetectedAt: existingNewTs };
+      const cleanSlot =
+        slot.isNewInSession || slot.newDetectedAt
+          ? { ...slot, isNewInSession: false, newDetectedAt: undefined }
+          : slot;
+
+      if (isInitialSessionSync) {
+        return cleanSlot;
       }
 
-      // Only mark as "New!" if this container was ALREADY baselined while the app was open (never on initial sync or character switch)
-      if (!isInitialSessionSync && previouslyBaselined.has(getBaselineKey(slot))) {
-        const globalKey = `${slot.itemId}:${slot.isHQ ? '1' : '0'}`;
-        const locItemKey = `${slot.location}:${slot.itemId}:${slot.isHQ ? '1' : '0'}`;
+      const slotKey =
+        cleanSlot.location === 'retainer_equipped'
+          ? `${cleanSlot.location}:${cleanSlot.retainerId || cleanSlot.retainerName || ''}:${cleanSlot.itemId}:${cleanSlot.isHQ ? '1' : '0'}:${cleanSlot.slotIndex ?? ''}`
+          : `${cleanSlot.location}:${cleanSlot.itemId}:${cleanSlot.isHQ ? '1' : '0'}:${cleanSlot.slotIndex ?? ''}`;
+      const existingNewTs = prevNewSlotTimestamps.get(slotKey);
+      if (!isCharacterSwitch && !isOwnerMismatch && typeof existingNewTs === 'number') {
+        return { ...cleanSlot, isNewInSession: true, newDetectedAt: existingNewTs };
+      }
+
+      // Only mark as "New!" if this container was ALREADY baselined for this character (never on initial baseline snapshot)
+      if (previouslyBaselined.has(getBaselineKey(cleanSlot))) {
+        const globalKey = `${cleanSlot.itemId}:${cleanSlot.isHQ ? '1' : '0'}`;
+        const locItemKey = `${cleanSlot.location}:${cleanSlot.itemId}:${cleanSlot.isHQ ? '1' : '0'}`;
         const prevGlobal = prevGlobalTotals.get(globalKey) || 0;
         const nextGlobal = nextGlobalTotals.get(globalKey) || 0;
         const prevLoc = prevContainerTotals.get(locItemKey) || 0;
         const nextLoc = nextContainerTotals.get(locItemKey) || 0;
 
         if (nextGlobal > prevGlobal && nextLoc > prevLoc) {
-          const slotCls = classifyFFXIVItem(slot.item.name, slot.item.category, slot.item.itemLevel, slot.item.equipLevel || 0, slot.item.utility?.marketBoard?.isTradable, slot.isHQ, true, slot.item.utility?.patchVersion, slot.item.description);
-          const slotIsUnique = isExplicitlyNonUniqueItem(slot.item.name, slot.itemId)
+          const slotCls = classifyFFXIVItem(cleanSlot.item.name, cleanSlot.item.category, cleanSlot.item.itemLevel, cleanSlot.item.equipLevel || 0, cleanSlot.item.utility?.marketBoard?.isTradable, cleanSlot.isHQ, true, cleanSlot.item.utility?.patchVersion, cleanSlot.item.description);
+          const slotIsUnique = isExplicitlyNonUniqueItem(cleanSlot.item.name, cleanSlot.itemId)
             ? false
-            : Boolean(slot.item.utility?.isUnique || slotCls.isUnique);
+            : Boolean(cleanSlot.item.utility?.isUnique || slotCls.isUnique);
           const gainedQty = slotIsUnique ? 1 : Math.min(nextGlobal - prevGlobal, nextLoc - prevLoc);
           if (!recordedGainKeys.has(locItemKey) && gainedQty > 0) {
             recordedGainKeys.add(locItemKey);
-            const srcInfo = classifyLootAcquisitionSource(slot.item, slot.isHQ);
+            const srcInfo = classifyLootAcquisitionSource(cleanSlot.item, cleanSlot.isHQ);
             const snapDisplayIlvl = shouldShowItemLevel(
-              slot.item.itemLevel,
-              slot.item.category,
-              slot.item.name,
-              slot.item.equipLevel,
-              slot.item.description
+              cleanSlot.item.itemLevel,
+              cleanSlot.item.category,
+              cleanSlot.item.name,
+              cleanSlot.item.equipLevel,
+              cleanSlot.item.description
             )
-              ? (slot.item.itemLevel || 0)
+              ? (cleanSlot.item.itemLevel || 0)
               : 0;
             newlyDetectedLootEntries.push({
-              id: `recent-${Date.now()}-${slot.itemId}-${Math.random().toString(36).substring(2, 6)}`,
-              itemId: slot.itemId,
-              name: slot.item.name,
-              icon: slot.item.icon,
+              id: `recent-${Date.now()}-${cleanSlot.itemId}-${Math.random().toString(36).substring(2, 6)}`,
+              itemId: cleanSlot.itemId,
+              name: cleanSlot.item.name,
+              icon: cleanSlot.item.icon,
               quantity: gainedQty,
-              isHQ: slot.isHQ,
+              isHQ: cleanSlot.isHQ,
               itemLevel: snapDisplayIlvl,
-              category: slot.item.category,
-              location: slot.location,
+              category: cleanSlot.item.category,
+              location: cleanSlot.location,
               sourceType: srcInfo.sourceType,
               sourceDetail: srcInfo.sourceDetail,
               estimatedGil:
-                !slot.item.utility?.isUntradable &&
-                slot.item.utility?.marketBoard?.isTradable !== false &&
-                slot.item.utility?.marketBoard?.isLiveUniversalis
-                  ? slot.item.utility.marketBoard.marketEstimateGil
+                !cleanSlot.item.utility?.isUntradable &&
+                cleanSlot.item.utility?.marketBoard?.isTradable !== false &&
+                cleanSlot.item.utility?.marketBoard?.isLiveUniversalis
+                  ? cleanSlot.item.utility.marketBoard.marketEstimateGil
                   : undefined,
               isLiveUniversalis: Boolean(
-                !slot.item.utility?.isUntradable &&
-                  slot.item.utility?.marketBoard?.isTradable !== false &&
-                  slot.item.utility?.marketBoard?.isLiveUniversalis &&
-                  (slot.item.utility?.marketBoard?.marketEstimateGil || 0) > 0
+                !cleanSlot.item.utility?.isUntradable &&
+                  cleanSlot.item.utility?.marketBoard?.isTradable !== false &&
+                  cleanSlot.item.utility?.marketBoard?.isLiveUniversalis &&
+                  (cleanSlot.item.utility?.marketBoard?.marketEstimateGil || 0) > 0
               ),
               timestamp: snapshotIso,
             });
           }
-          return { ...slot, isNewInSession: true, newDetectedAt: nowMs };
+          return { ...cleanSlot, isNewInSession: true, newDetectedAt: nowMs };
         }
       }
 
-      return slot;
+      return cleanSlot;
     });
 
     hasLoadedInitialInventoryRef.current = mergedInventory.length > 0 || replaceAlwaysLoaded;
     if (payloadFingerprint) {
       lastAppliedPayloadFingerprintRef.current = payloadFingerprint;
+    }
+
+    if (incomingCharKey) {
+      const updatedBaselinedContainers = new Set<string>([
+        ...Array.from(previouslyBaselined),
+        ...allSnapshotContainers,
+      ]);
+      const { globalTotals: updatedGlobalTotals, containerTotals: updatedContainerTotals } =
+        computeInventoryBaselineTotals(mergedInventory, updatedBaselinedContainers);
+      saveCharacterInventoryBaseline({
+        characterKey: incomingCharKey,
+        baselinedContainers: Array.from(updatedBaselinedContainers),
+        globalTotals: updatedGlobalTotals,
+        containerTotals: updatedContainerTotals,
+        establishedAt: persistedBaseline?.establishedAt || nowMs,
+        updatedAt: nowMs,
+      });
+      saveInventoryOwnerKey(incomingCharKey);
     }
 
     const didInventoryMutate = !areInventoryArraysEquivalent(inventoryRef.current, mergedInventory);
@@ -3707,6 +3874,27 @@ export default function App() {
       inventoryRef.current = formatted;
       setInventory(formatted);
       saveInventoryToStorage(formatted);
+      importedLocs.forEach((l) => seenContainerBaselinesRef.current.add(l));
+      const importCharKey =
+        activeSyncCharacterKeyRef.current ||
+        buildInventoryBaselineCharacterKey({
+          characterId: characterRef.current?.id,
+          name: characterRef.current?.name,
+          world: characterRef.current?.server,
+        });
+      if (importCharKey) {
+        const importContainers = new Set(formatted.map((s) => getInventorySlotBaselineContainerKey(s)));
+        const { globalTotals, containerTotals } = computeInventoryBaselineTotals(formatted, importContainers);
+        saveCharacterInventoryBaseline({
+          characterKey: importCharKey,
+          baselinedContainers: Array.from(importContainers),
+          globalTotals,
+          containerTotals,
+          establishedAt: importTs,
+          updatedAt: importTs,
+        });
+        saveInventoryOwnerKey(importCharKey);
+      }
 
       // Background asynchronous enrichment for market prices, real names, and icons
       enrichInventoryItems(formatted, (enriched) => {
@@ -4530,10 +4718,16 @@ export default function App() {
               },
               stats: char.stats ?? (isSameChar ? prev.stats : undefined),
             };
-            const nextKey = mergedChar.name
-              ? `${mergedChar.name.trim().toLowerCase()}@${(mergedChar.server || '').trim().toLowerCase()}`
-              : '';
-            if (nextKey && activeSyncCharacterKeyRef.current && nextKey !== activeSyncCharacterKeyRef.current) {
+            const nextKey = buildInventoryBaselineCharacterKey({
+              characterId: mergedChar.id,
+              name: mergedChar.name,
+              world: mergedChar.server,
+            });
+            if (
+              nextKey &&
+              activeSyncCharacterKeyRef.current &&
+              !areInventoryBaselineKeysCompatible(nextKey, activeSyncCharacterKeyRef.current)
+            ) {
               seenContainerBaselinesRef.current.clear();
             }
             if (nextKey) {

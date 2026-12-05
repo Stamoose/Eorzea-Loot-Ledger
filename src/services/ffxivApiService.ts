@@ -1,7 +1,7 @@
-import { CraftingUtility, FFXIVItem, InventorySlot, ItemCategory, StorageLocation, VerdictType } from '../types/ffxiv';
+import { CofferContentsResult, CofferRewardItem, CraftingUtility, FFXIVItem, GearUpgradePathResult, InventorySlot, ItemCategory, StorageLocation, VerdictType } from '../types/ffxiv';
 import { FFXIV_DATABASE } from '../data/ffxivDatabase';
-import { apiFetch } from './apiConfig';
-import { identifyRelicWeapon } from '../utils/relicWeaponData';
+import { apiFetch, apiFetchWithTimeout, fetchWithTimeout, METADATA_FETCH_TIMEOUT_MS } from './apiConfig';
+import { identifyRelicTool, identifyRelicWeapon } from '../utils/relicWeaponData';
 import { cacheNpcSellPrice, classifyFFXIVItem, getAuthenticCategory, getNpcSellPrice, hasCachedNpcSellPriceEntry, isActualEquippableGear, isExplicitlyNonUniqueItem, isGenuineMateriaOrCatalyst, isNonItemQuestUnlock, isVendorUnsellableItem } from '../utils/itemClassificationHelper';
 import { registerFfxivSortMeta } from '../utils/ffxivBagSorter';
 import { lookupCatalogCrossReference, stripFFXIVDescriptionMarkup } from '../utils/catalogCrossReference';
@@ -231,19 +231,25 @@ export function getItemRarityVisuals(
   isDarkMode: boolean = true
 ) {
   const relicInfo = identifyRelicWeapon(itemName);
+  const relicToolInfo = !relicInfo ? identifyRelicTool(itemName) : null;
   let effectiveRarity = rawRarity || 'common';
 
-  if (relicInfo) {
+  if (relicInfo || relicToolInfo) {
     effectiveRarity = 'relic';
   } else if (rawRarity === 'relic' || (itemName && (itemName.includes('Relic') || itemName.includes('Manderville') || itemName.includes('Resistance') || itemName.includes('Anima') || itemName.includes('Zodiac')))) {
     effectiveRarity = 'relic';
   }
 
-  if (effectiveRarity === 'relic' || relicInfo) {
-    const label = relicInfo ? relicInfo.badgeLabel : 'Relic Tier';
+  if (effectiveRarity === 'relic' || relicInfo || relicToolInfo) {
+    const label = relicInfo
+      ? relicInfo.badgeLabel
+      : relicToolInfo
+      ? relicToolInfo.badgeLabel
+      : 'Relic Tier';
     return {
       effectiveRarity: 'relic',
       relicInfo,
+      relicToolInfo,
       badgeClass: isDarkMode
         ? 'bg-fuchsia-950/80 text-fuchsia-300 border border-fuchsia-500/50 shadow-[0_0_10px_rgba(217,70,239,0.3)]'
         : 'bg-fuchsia-100 text-fuchsia-900 border border-fuchsia-300 shadow-xs',
@@ -807,12 +813,19 @@ export function getExpansionAndPatchForItem(
   equipLevel: number = 0,
   explicitPatch?: string | number
 ): { expansion: 'A Realm Reborn' | 'Heavensward' | 'Stormblood' | 'Shadowbringers' | 'Endwalker' | 'Dawntrail'; patchVersion: string } {
-  // 1. Relic weapon check (Zodiac, Anima, Eureka, Resistance, Manderville) - 100% authentic historic metadata
+  // 1. Relic weapon & DoH/DoL relic tool check - 100% authentic historic metadata
   const relicInfo = identifyRelicWeapon(name);
   if (relicInfo) {
     return {
       expansion: relicInfo.expansion,
       patchVersion: relicInfo.patchVersion,
+    };
+  }
+  const relicToolInfo = identifyRelicTool(name);
+  if (relicToolInfo) {
+    return {
+      expansion: relicToolInfo.expansion,
+      patchVersion: relicToolInfo.patchVersion,
     };
   }
 
@@ -1490,7 +1503,11 @@ export async function fetchLiveItemData(itemId: number, itemName?: string, dataC
     let garlandFetched = false;
     if (resolvedId && resolvedId > 100) {
       try {
-        const gtDocRes = await fetch(`https://www.garlandtools.org/db/doc/item/en/3/${resolvedId}.json`);
+        const gtDocRes = await fetchWithTimeout(
+          `https://www.garlandtools.org/db/doc/item/en/3/${resolvedId}.json`,
+          {},
+          METADATA_FETCH_TIMEOUT_MS
+        );
         if (gtDocRes.ok) {
           const gtDoc = await gtDocRes.json();
           if (gtDoc && gtDoc.item) {
@@ -1523,7 +1540,11 @@ export async function fetchLiveItemData(itemId: number, itemName?: string, dataC
 
     if (!garlandFetched && itemName && itemName.length > 2) {
       try {
-        const gtSearchRes = await fetch(`https://www.garlandtools.org/api/search.php?text=${encodeURIComponent(itemName)}&lang=en&type=item`);
+        const gtSearchRes = await fetchWithTimeout(
+          `https://www.garlandtools.org/api/search.php?text=${encodeURIComponent(itemName)}&lang=en&type=item`,
+          {},
+          METADATA_FETCH_TIMEOUT_MS
+        );
         if (gtSearchRes.ok) {
           const gtData = await gtSearchRes.json();
           if (Array.isArray(gtData) && gtData.length > 0) {
@@ -1563,16 +1584,22 @@ export async function fetchLiveItemData(itemId: number, itemName?: string, dataC
       try {
         let xivData: any = null;
         if (resolvedId && resolvedId > 100) {
-          const res = await fetch(`https://xivapi.com/Item/${resolvedId}?columns=ID,Name,Icon,LevelItem,LevelEquip,Rarity,ItemUICategory,PriceLow,PriceMid,CanBeHq,Description`, {
-            headers: { Accept: 'application/json' },
-          });
+          const res = await fetchWithTimeout(
+            `https://xivapi.com/Item/${resolvedId}?columns=ID,Name,Icon,LevelItem,LevelEquip,Rarity,ItemUICategory,PriceLow,PriceMid,CanBeHq,Description`,
+            { headers: { Accept: 'application/json' } },
+            METADATA_FETCH_TIMEOUT_MS
+          );
           if (res.ok) {
             xivData = await res.json();
           }
         }
 
         if (!xivData && resolvedName && resolvedName.length > 2) {
-          const searchRes = await fetch(`https://xivapi.com/search?indexes=Item&string=${encodeURIComponent(resolvedName)}&columns=ID,Name,Icon,LevelItem,LevelEquip,ItemUICategory.Name&limit=8`);
+          const searchRes = await fetchWithTimeout(
+            `https://xivapi.com/search?indexes=Item&string=${encodeURIComponent(resolvedName)}&columns=ID,Name,Icon,LevelItem,LevelEquip,ItemUICategory.Name&limit=8`,
+            {},
+            METADATA_FETCH_TIMEOUT_MS
+          );
           if (searchRes.ok) {
             const searchJson = await searchRes.json();
             if (Array.isArray(searchJson.Results) && searchJson.Results.length > 0) {
@@ -1589,9 +1616,11 @@ export async function fetchLiveItemData(itemId: number, itemName?: string, dataC
               };
               const bestMatch = [...searchJson.Results].sort((a, b) => scoreXiv(b) - scoreXiv(a))[0];
               if (bestMatch?.ID) {
-                const fullRes = await fetch(`https://xivapi.com/Item/${bestMatch.ID}?columns=ID,Name,Icon,LevelItem,LevelEquip,Rarity,ItemUICategory,PriceLow,PriceMid,CanBeHq,Description`, {
-                  headers: { Accept: 'application/json' },
-                });
+                const fullRes = await fetchWithTimeout(
+                  `https://xivapi.com/Item/${bestMatch.ID}?columns=ID,Name,Icon,LevelItem,LevelEquip,Rarity,ItemUICategory,PriceLow,PriceMid,CanBeHq,Description`,
+                  { headers: { Accept: 'application/json' } },
+                  METADATA_FETCH_TIMEOUT_MS
+                );
                 xivData = fullRes.ok ? await fullRes.json() : bestMatch;
               }
             }
@@ -1801,10 +1830,11 @@ export async function fetchItemNpcSellPrice(itemId: number, itemName?: string): 
 
   const task = (async () => {
     let resolvedPrice = 0;
+    let confirmedZeroFromBackend = false;
 
     // 1. Backend /api/item/:id proxy (returns XIVAPI/GarlandTools PriceLow)
     try {
-      const res = await apiFetch(`/api/item/${itemId}`);
+      const res = await apiFetchWithTimeout(`/api/item/${itemId}`, {}, METADATA_FETCH_TIMEOUT_MS);
       if (res.ok) {
         const data = await res.json();
         const candidate = Number(
@@ -1812,6 +1842,13 @@ export async function fetchItemNpcSellPrice(itemId: number, itemName?: string): 
         );
         if (Number.isFinite(candidate) && candidate > 0) {
           resolvedPrice = Math.round(candidate);
+        } else if (
+          data?.name &&
+          typeof data.name === 'string' &&
+          !data.name.startsWith('Item #') &&
+          (data?.verifiedLevelItem === true || typeof data?.isUntradable === 'boolean')
+        ) {
+          confirmedZeroFromBackend = true;
         }
       }
     } catch {
@@ -1819,15 +1856,13 @@ export async function fetchItemNpcSellPrice(itemId: number, itemName?: string): 
     }
 
     // 2. Direct XIVAPI v2 Item sheet PriceLow lookup
-    if (resolvedPrice <= 0) {
+    if (resolvedPrice <= 0 && !confirmedZeroFromBackend) {
       try {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 4500);
-        const res = await fetch(
+        const res = await fetchWithTimeout(
           `https://v2.xivapi.com/api/sheet/Item/${itemId}?fields=PriceLow,Name`,
-          { headers: { Accept: 'application/json' }, signal: controller.signal }
+          { headers: { Accept: 'application/json' } },
+          METADATA_FETCH_TIMEOUT_MS
         );
-        clearTimeout(timer);
         if (res.ok) {
           const data = await res.json();
           const priceLow = Number(data?.fields?.PriceLow ?? 0);
@@ -1841,14 +1876,13 @@ export async function fetchItemNpcSellPrice(itemId: number, itemName?: string): 
     }
 
     // 3. GarlandTools direct item doc sell_price fallback
-    if (resolvedPrice <= 0) {
+    if (resolvedPrice <= 0 && !confirmedZeroFromBackend) {
       try {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 4500);
-        const res = await fetch(`https://www.garlandtools.org/db/doc/item/en/3/${itemId}.json`, {
-          signal: controller.signal,
-        });
-        clearTimeout(timer);
+        const res = await fetchWithTimeout(
+          `https://www.garlandtools.org/db/doc/item/en/3/${itemId}.json`,
+          {},
+          METADATA_FETCH_TIMEOUT_MS
+        );
         if (res.ok) {
           const data = await res.json();
           const sellPrice = Number(data?.item?.sell_price ?? 0);
@@ -1862,15 +1896,13 @@ export async function fetchItemNpcSellPrice(itemId: number, itemName?: string): 
     }
 
     // 4. XIVAPI v1 PriceLow fallback
-    if (resolvedPrice <= 0) {
+    if (resolvedPrice <= 0 && !confirmedZeroFromBackend) {
       try {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 4500);
-        const res = await fetch(`https://xivapi.com/Item/${itemId}?columns=ID,PriceLow`, {
-          headers: { Accept: 'application/json' },
-          signal: controller.signal,
-        });
-        clearTimeout(timer);
+        const res = await fetchWithTimeout(
+          `https://xivapi.com/Item/${itemId}?columns=ID,PriceLow`,
+          { headers: { Accept: 'application/json' } },
+          METADATA_FETCH_TIMEOUT_MS
+        );
         if (res.ok) {
           const data = await res.json();
           const priceLow = Number(data?.PriceLow ?? 0);
@@ -1990,13 +2022,11 @@ export async function batchFetchNpcSellPrices(
       const remaining = Array.from(unresolvedInChunk);
       if (remaining.length > 0) {
         try {
-          const controller = new AbortController();
-          const timer = setTimeout(() => controller.abort(), 6500);
-          const res = await fetch(
+          const res = await fetchWithTimeout(
             `https://v2.xivapi.com/api/sheet/Item?rows=${remaining.join(',')}&fields=PriceLow,Name,IsUntradable`,
-            { headers: { Accept: 'application/json' }, signal: controller.signal }
+            { headers: { Accept: 'application/json' } },
+            METADATA_FETCH_TIMEOUT_MS
           );
-          clearTimeout(timer);
           if (res.ok) {
             const data = await res.json();
             const rows = Array.isArray(data?.rows) ? data.rows : [];
@@ -2070,12 +2100,11 @@ async function fetchGarlandItemAcquisition(itemId: number): Promise<GarlandItemA
   }
 
   try {
-    const controller = new AbortController();
-    const timeout = window.setTimeout(() => controller.abort(), 2600);
-    const res = await fetch(`https://www.garlandtools.org/db/doc/item/en/3/${itemId}.json`, {
-      signal: controller.signal,
-    });
-    window.clearTimeout(timeout);
+    const res = await fetchWithTimeout(
+      `https://www.garlandtools.org/db/doc/item/en/3/${itemId}.json`,
+      {},
+      METADATA_FETCH_TIMEOUT_MS
+    );
     if (!res.ok) {
       garlandAcquisitionCache.set(itemId, null);
       return null;
@@ -2119,6 +2148,8 @@ async function fetchGarlandItemAcquisition(itemId: number): Promise<GarlandItemA
         const firstListing = Array.isArray(tc?.listings) ? tc.listings[0] : null;
         const rewardId = firstListing?.item?.[0]?.id ? String(firstListing.item[0].id) : '';
         const rewardName = itemById.get(rewardId) || shopName;
+        const currencyId = firstListing?.currency?.[0]?.id ? String(firstListing.currency[0].id) : '';
+        const currencyName = itemById.get(currencyId) || it.name;
         const costAmt = Number(firstListing?.currency?.[0]?.amount || 1);
         tradeCurrencyShops.push(npcName ? `${shopName} (${npcName})` : shopName);
         tradeIns.push({
@@ -2126,6 +2157,7 @@ async function fetchGarlandItemAcquisition(itemId: number): Promise<GarlandItemA
           npc: npcName || 'Exchange Vendor',
           location: instanceNames[0] ? `From ${instanceNames[0]}` : 'Regional Token Vendor',
           costsCount: costAmt,
+          costCurrency: currencyName || undefined,
           rewardItem: rewardName,
           category: 'Gear',
         });
@@ -2147,8 +2179,13 @@ async function fetchGarlandItemAcquisition(itemId: number): Promise<GarlandItemA
         tradeIns.push({
           shopName,
           npc: npcName || 'Exchange Vendor',
-          location: currencyName ? `Costs ${costAmt}x ${currencyName}` : shopName,
+          location:
+            instanceNames[0] ||
+            (shopName && !currencyName?.toLowerCase().includes(shopName.toLowerCase())
+              ? shopName
+              : 'Regional Exchange Vendor'),
           costsCount: costAmt,
+          costCurrency: currencyName || undefined,
           rewardItem: it.name,
           category: 'Other',
         });
@@ -2311,11 +2348,8 @@ export async function searchFFXIVItemsOnline(query: string): Promise<FFXIVItem[]
 
   const xivV2Promise = (async () => {
     try {
-      const controller = new AbortController();
-      const timeout = window.setTimeout(() => controller.abort(), 4500);
       const v2Url = `https://v2.xivapi.com/api/search?sheets=Item&query=${encodeURIComponent(`Name~"${escapedQuery}"`)}&fields=Name,Icon,LevelItem.value,LevelEquip,EquipSlotCategory,Rarity,ItemUICategory.Name,Description,IsUntradable,IsUnique,PriceLow,CanBeHq,ClassJobCategory.Name&limit=15`;
-      const res = await fetch(v2Url, { signal: controller.signal });
-      window.clearTimeout(timeout);
+      const res = await fetchWithTimeout(v2Url, {}, METADATA_FETCH_TIMEOUT_MS);
       if (!res.ok) return;
       const json = await res.json();
       const rows = Array.isArray(json?.results) ? json.results : [];
@@ -2360,13 +2394,11 @@ export async function searchFFXIVItemsOnline(query: string): Promise<FFXIVItem[]
 
   const garlandSearchPromise = (async () => {
     try {
-      const controller = new AbortController();
-      const timeout = window.setTimeout(() => controller.abort(), 4000);
-      const gtRes = await fetch(
+      const gtRes = await fetchWithTimeout(
         `https://www.garlandtools.org/api/search.php?text=${encodeURIComponent(trimmed)}&lang=en&type=item`,
-        { signal: controller.signal }
+        {},
+        METADATA_FETCH_TIMEOUT_MS
       );
-      window.clearTimeout(timeout);
       if (!gtRes.ok) return;
       const gtData = await gtRes.json();
       if (!Array.isArray(gtData)) return;
@@ -2709,7 +2741,11 @@ export async function batchResolveItemsFromServer(itemIds: number[]): Promise<Re
     await Promise.all(
       missingIds.slice(0, 30).map(async (id) => {
         try {
-          const gRes = await fetch(`https://www.garlandtools.org/db/doc/item/en/3/${id}.json`);
+          const gRes = await fetchWithTimeout(
+            `https://www.garlandtools.org/db/doc/item/en/3/${id}.json`,
+            {},
+            METADATA_FETCH_TIMEOUT_MS
+          );
           if (gRes.ok) {
             const gData = await gRes.json();
             if (gData && gData.item && gData.item.name) {
@@ -3585,7 +3621,11 @@ export async function resolveItemIconAndIdByName(
     try {
       // 1. Server-side /api/item-search proxy (checks server cache, XIVAPI v2, GarlandTools)
       try {
-        const searchRes = await apiFetch(`/api/item-search?name=${encodeURIComponent(cleanName)}`);
+        const searchRes = await apiFetchWithTimeout(
+          `/api/item-search?name=${encodeURIComponent(cleanName)}`,
+          {},
+          METADATA_FETCH_TIMEOUT_MS
+        );
         if (searchRes.ok) {
           const ct = searchRes.headers.get('content-type') || '';
           if (ct.includes('application/json')) {
@@ -3609,13 +3649,11 @@ export async function resolveItemIconAndIdByName(
       // 2. Direct XIVAPI v2 name search (crisp _hr1 icons, prefers equippable gear)
       try {
         const escaped = cleanName.replace(/"/g, '');
-        const controller = new AbortController();
-        const timeout = window.setTimeout(() => controller.abort(), 4500);
-        const v2Res = await fetch(
+        const v2Res = await fetchWithTimeout(
           `https://v2.xivapi.com/api/search?sheets=Item&query=${encodeURIComponent(`Name~"${escaped}"`)}&fields=Name,Icon,EquipSlotCategory.row_id,LevelItem.value,ItemUICategory.Name&limit=8`,
-          { signal: controller.signal }
+          {},
+          METADATA_FETCH_TIMEOUT_MS
         );
-        window.clearTimeout(timeout);
         if (v2Res.ok) {
           const v2Json = await v2Res.json();
           const list = Array.isArray(v2Json?.results) ? v2Json.results : [];
@@ -3668,13 +3706,11 @@ export async function resolveItemIconAndIdByName(
           if (slotCat && candidatePrefix.length >= 3) {
             const wantsAugmented = /^augmented\b/i.test(cleanName);
             const fallbackQuery = `Name~"${candidatePrefix}" +Name~"of ${roleToken}" +EquipSlotCategory=${slotCat}`;
-            const controller = new AbortController();
-            const timeout = window.setTimeout(() => controller.abort(), 4500);
-            const slotRes = await fetch(
+            const slotRes = await fetchWithTimeout(
               `https://v2.xivapi.com/api/search?sheets=Item&query=${encodeURIComponent(fallbackQuery)}&fields=Name,Icon,EquipSlotCategory.row_id,LevelItem.value,ItemUICategory.Name&limit=8`,
-              { signal: controller.signal }
+              {},
+              METADATA_FETCH_TIMEOUT_MS
             );
-            window.clearTimeout(timeout);
             if (slotRes.ok) {
               const slotJson = await slotRes.json();
               const list = Array.isArray(slotJson?.results) ? slotJson.results : [];
@@ -3714,13 +3750,11 @@ export async function resolveItemIconAndIdByName(
 
       // 3. GarlandTools text search fallback (rendered via XIVAPI v2 _hr1 asset URL)
       try {
-        const controller = new AbortController();
-        const timeout = window.setTimeout(() => controller.abort(), 4500);
-        const gtRes = await fetch(
+        const gtRes = await fetchWithTimeout(
           `https://www.garlandtools.org/api/search.php?text=${encodeURIComponent(cleanName)}&lang=en&type=item`,
-          { signal: controller.signal }
+          {},
+          METADATA_FETCH_TIMEOUT_MS
         );
-        window.clearTimeout(timeout);
         if (gtRes.ok) {
           const list = await gtRes.json();
           if (Array.isArray(list) && list.length > 0) {
@@ -3910,7 +3944,7 @@ export async function fetchItemTradabilityAndMetadata(
   const task = (async (): Promise<ResolvedItemTradabilityMeta | null> => {
     // 1. Backend /api/item/:id proxy (XIVAPI v2 + GarlandTools + server cache)
     try {
-      const res = await apiFetch(`/api/item/${itemId}`);
+      const res = await apiFetchWithTimeout(`/api/item/${itemId}`, {}, METADATA_FETCH_TIMEOUT_MS);
       if (res.ok) {
         const data = await res.json();
         if (data && typeof data.isUntradable === 'boolean') {
@@ -3954,13 +3988,11 @@ export async function fetchItemTradabilityAndMetadata(
 
     // 2. Direct XIVAPI v2 lookup
     try {
-      const controller = new AbortController();
-      const timer = window.setTimeout(() => controller.abort(), 4500);
-      const res = await fetch(
+      const res = await fetchWithTimeout(
         `https://v2.xivapi.com/api/sheet/Item/${itemId}?fields=Name,Icon,LevelItem.value,LevelEquip,EquipSlotCategory.row_id,Rarity,ItemUICategory.Name,PriceLow,CanBeHq,Description,IsUntradable,IsUnique,ClassJobCategory.Name,DefensePhys,DefenseMag,DamagePhys,DamageMag,Delayms,Block,BlockRate,MateriaSlotCount,IsAdvancedMeldingPermitted,Desynth,BaseParam[].Name,BaseParamValue`,
-        { headers: { Accept: 'application/json' }, signal: controller.signal }
+        { headers: { Accept: 'application/json' } },
+        METADATA_FETCH_TIMEOUT_MS
       );
-      window.clearTimeout(timer);
       if (res.ok) {
         const data = await res.json();
         const f = data?.fields;
@@ -4056,12 +4088,11 @@ export async function fetchItemTradabilityAndMetadata(
 
     // 3. Direct GarlandTools fallback
     try {
-      const controller = new AbortController();
-      const timer = window.setTimeout(() => controller.abort(), 4500);
-      const res = await fetch(`https://www.garlandtools.org/db/doc/item/en/3/${itemId}.json`, {
-        signal: controller.signal,
-      });
-      window.clearTimeout(timer);
+      const res = await fetchWithTimeout(
+        `https://www.garlandtools.org/db/doc/item/en/3/${itemId}.json`,
+        {},
+        METADATA_FETCH_TIMEOUT_MS
+      );
       if (res.ok) {
         const data = await res.json();
         const it = data?.item;
@@ -4249,13 +4280,11 @@ export async function prefetchItemMetadataBatch(
     const remaining = Array.from(unresolvedIds);
     if (remaining.length > 0) {
       try {
-        const controller = new AbortController();
-        const timer = window.setTimeout(() => controller.abort(), 6500);
-        const res = await fetch(
+        const res = await fetchWithTimeout(
           `https://v2.xivapi.com/api/sheet/Item?rows=${remaining.join(',')}&fields=Name,Icon,LevelItem.value,LevelEquip,EquipSlotCategory.row_id,Rarity,ItemUICategory.Name,PriceLow,CanBeHq,Description,IsUntradable,IsUnique,ClassJobCategory.Name,DefensePhys,DefenseMag,DamagePhys,DamageMag,Delayms,Block,BlockRate,MateriaSlotCount,IsAdvancedMeldingPermitted,Desynth,BaseParam[].Name,BaseParamValue`,
-          { headers: { Accept: 'application/json' }, signal: controller.signal }
+          { headers: { Accept: 'application/json' } },
+          METADATA_FETCH_TIMEOUT_MS
         );
-        window.clearTimeout(timer);
         if (res.ok) {
           const data = await res.json();
           const rows = Array.isArray(data?.rows) ? data.rows : [];
@@ -4355,7 +4384,7 @@ export async function fetchItemRecipesCached(itemId: number): Promise<CraftingUt
 
   const task = (async (): Promise<CraftingUtility[]> => {
     try {
-      const res = await apiFetch(`/api/item/${itemId}/recipes`);
+      const res = await apiFetchWithTimeout(`/api/item/${itemId}/recipes`, {}, METADATA_FETCH_TIMEOUT_MS);
       if (!res.ok) throw new Error(`Recipe lookup failed: ${res.status}`);
       const data = await res.json();
       const recipes: CraftingUtility[] = Array.isArray(data?.recipes) ? data.recipes : [];
@@ -4374,6 +4403,317 @@ export async function fetchItemRecipesCached(itemId: number): Promise<CraftingUt
 
   inflightRecipeRequests.set(itemId, task);
   return task;
+}
+
+const memoryCofferContentsCache = new Map<number, CofferContentsResult>();
+const inflightCofferContentsRequests = new Map<number, Promise<CofferContentsResult>>();
+
+export function cofferRewardToFFXIVItem(reward: CofferRewardItem): FFXIVItem {
+  const isGear = isActualEquippableGear(
+    reward.name,
+    reward.uiCategory || reward.category,
+    reward.equipLevel,
+    reward.description
+  );
+  const cls = classifyFFXIVItem(
+    reward.name,
+    reward.uiCategory || reward.category,
+    reward.itemLevel,
+    reward.equipLevel,
+    !reward.isUntradable,
+    false,
+    true,
+    undefined,
+    reward.description,
+    reward.equipSlotCategory
+  );
+  const isNonUnique = isExplicitlyNonUniqueItem(reward.name, reward.id);
+  const isUnsellable = isVendorUnsellableItem(
+    reward.name,
+    cls.authenticCategory,
+    cls.sourceCategory,
+    cls.sourceBadge,
+    reward.isUntradable,
+    reward.description
+  );
+  const effectiveVendor = isUnsellable ? 0 : (reward.vendorSellPrice || 0);
+  const derivedVerdict: VerdictType =
+    cls.sourceCategory === 'raid' || cls.sourceCategory === 'tomestone'
+      ? 'raid_exchange'
+      : cls.isGlamourEligible && reward.itemLevel <= 1
+      ? 'glamour_priority'
+      : cls.authenticCategory === 'Gear & Glamour' && reward.itemLevel >= 50
+      ? 'gc_turnin'
+      : reward.isUntradable
+      ? 'collectible'
+      : 'sell_market';
+  const derivedVerdictLabel =
+    cls.actionLabel ||
+    (cls.isArmoireEligible
+      ? 'Armoire & Glamour Eligible'
+      : cls.isGlamourEligible
+      ? 'Equip / Glamour Dresser'
+      : 'Equip / Utility');
+  return {
+    id: reward.id,
+    name: reward.name,
+    icon: reward.icon,
+    itemLevel: isGear || reward.equipSlotCategory > 0 ? reward.itemLevel : 0,
+    equipLevel: reward.equipLevel || 0,
+    equipSlotCategory: reward.equipSlotCategory || 0,
+    uiCategory: reward.uiCategory,
+    classJobCategory: reward.classJobCategory,
+    dyeCount: reward.dyeCount,
+    rarity: reward.rarity || 'common',
+    category: cls.authenticCategory || reward.category || 'Gear & Glamour',
+    description: reward.description || '',
+    stackSize: !isNonUnique && (reward.isUnique || cls.isUnique) ? 1 : 999,
+    canBeHQ: Boolean(reward.canBeHQ),
+    actualStats: reward.actualStats,
+    utility: {
+      verdict: derivedVerdict,
+      verdictLabel: derivedVerdictLabel,
+      verdictReason: cls.actionDetail || cls.actionLabel,
+      sourceOrigin: cls.sourceOrigin,
+      sourceBadge: cls.sourceBadge,
+      actionLabel: cls.actionLabel,
+      actionDetail: cls.actionDetail,
+      isUnique: isNonUnique ? false : Boolean(reward.isUnique || cls.isUnique),
+      isUntradable: Boolean(reward.isUntradable || cls.isUntradable),
+      isGlamourEligible: cls.isGlamourEligible,
+      isArmoireEligible: cls.isArmoireEligible,
+      expansion: cls.expansion || 'A Realm Reborn',
+      patchVersion: cls.patchVersion,
+      marketBoard: {
+        isTradable: !(reward.isUntradable || cls.isUntradable),
+        vendorSellPrice: effectiveVendor,
+        marketEstimateGil: 0,
+      },
+    },
+  };
+}
+
+export function getCachedCofferContents(itemId?: number | null): CofferContentsResult | null {
+  if (!itemId || itemId <= 0) return null;
+  const baseId = itemId > 1000000 ? itemId % 1000000 : itemId;
+  return memoryCofferContentsCache.get(baseId) ?? null;
+}
+
+export async function fetchCofferContentsCached(
+  itemId: number,
+  name?: string,
+  description?: string
+): Promise<CofferContentsResult> {
+  const baseId = itemId > 1000000 ? itemId % 1000000 : itemId;
+  if (!Number.isInteger(baseId) || baseId <= 0) {
+    return { cofferItemId: 0, isSelectOne: true, items: [] };
+  }
+
+  const cached = memoryCofferContentsCache.get(baseId);
+  if (cached !== undefined) return cached;
+
+  const existing = inflightCofferContentsRequests.get(baseId);
+  if (existing) return existing;
+
+  const task = (async (): Promise<CofferContentsResult> => {
+    try {
+      const params = new URLSearchParams();
+      if (name) params.set('name', name);
+      if (description) params.set('description', description);
+      const qs = params.toString();
+      const res = await apiFetchWithTimeout(
+        `/api/item/${baseId}/coffer-contents${qs ? `?${qs}` : ''}`,
+        {},
+        5000
+      );
+      if (!res.ok) throw new Error(`Coffer lookup failed: ${res.status}`);
+      const data = await res.json();
+      const items: CofferRewardItem[] = Array.isArray(data?.items) ? data.items : [];
+      const result: CofferContentsResult = {
+        cofferItemId: baseId,
+        isSelectOne: data?.isSelectOne !== false,
+        items,
+      };
+
+      for (const reward of items) {
+        if (reward.id > 0 && reward.name) {
+          const fullItem = cofferRewardToFFXIVItem(reward);
+          saveToLocalCache(fullItem);
+          cacheItemTradability(reward.id, !reward.isUntradable);
+          if (reward.vendorSellPrice > 0) {
+            cacheNpcSellPrice(reward.id, reward.name, reward.vendorSellPrice);
+          }
+        }
+      }
+
+      if (memoryCofferContentsCache.size > 500) {
+        const firstKey = memoryCofferContentsCache.keys().next().value;
+        if (firstKey !== undefined) memoryCofferContentsCache.delete(firstKey);
+      }
+      memoryCofferContentsCache.set(baseId, result);
+      return result;
+    } catch {
+      return { cofferItemId: baseId, isSelectOne: true, items: [] };
+    } finally {
+      inflightCofferContentsRequests.delete(baseId);
+    }
+  })();
+
+  inflightCofferContentsRequests.set(baseId, task);
+  return task;
+}
+
+const memoryGearUpgradePathCache = new Map<number, GearUpgradePathResult>();
+const inflightGearUpgradePathRequests = new Map<number, Promise<GearUpgradePathResult>>();
+
+export function getCachedGearUpgradePath(itemId?: number | null): GearUpgradePathResult | null {
+  if (!itemId || itemId <= 0) return null;
+  const baseId = itemId > 1000000 ? itemId % 1000000 : itemId;
+  return memoryGearUpgradePathCache.get(baseId) ?? null;
+}
+
+function cacheLinkedRewardItem(reward?: CofferRewardItem | null) {
+  if (!reward || reward.id <= 0 || !reward.name) return;
+  const fullItem = cofferRewardToFFXIVItem(reward);
+  saveToLocalCache(fullItem);
+  cacheItemTradability(reward.id, !reward.isUntradable);
+  if (reward.vendorSellPrice > 0) {
+    cacheNpcSellPrice(reward.id, reward.name, reward.vendorSellPrice);
+  }
+}
+
+export async function fetchGearUpgradePathCached(itemId: number): Promise<GearUpgradePathResult> {
+  const baseId = itemId > 1000000 ? itemId % 1000000 : itemId;
+  if (!Number.isInteger(baseId) || baseId <= 0) {
+    return { itemId: 0, upgradeTarget: null, upgradedFrom: null };
+  }
+
+  const cached = memoryGearUpgradePathCache.get(baseId);
+  if (cached !== undefined) return cached;
+
+  const existing = inflightGearUpgradePathRequests.get(baseId);
+  if (existing) return existing;
+
+  const task = (async (): Promise<GearUpgradePathResult> => {
+    try {
+      const res = await apiFetchWithTimeout(`/api/item/${baseId}/upgrade-path`, {}, 5000);
+      if (!res.ok) throw new Error(`Upgrade path lookup failed: ${res.status}`);
+      const data = await res.json();
+      const result: GearUpgradePathResult = {
+        itemId: baseId,
+        upgradeTarget: data?.upgradeTarget || null,
+        upgradedFrom: data?.upgradedFrom || null,
+      };
+
+      cacheLinkedRewardItem(result.upgradeTarget?.item);
+      cacheLinkedRewardItem(result.upgradedFrom?.item);
+
+      if (memoryGearUpgradePathCache.size > 500) {
+        const firstKey = memoryGearUpgradePathCache.keys().next().value;
+        if (firstKey !== undefined) memoryGearUpgradePathCache.delete(firstKey);
+      }
+      memoryGearUpgradePathCache.set(baseId, result);
+      return result;
+    } catch {
+      return { itemId: baseId, upgradeTarget: null, upgradedFrom: null };
+    } finally {
+      inflightGearUpgradePathRequests.delete(baseId);
+    }
+  })();
+
+  inflightGearUpgradePathRequests.set(baseId, task);
+  return task;
+}
+
+const memoryLinkedItemsByNameCache = new Map<string, CofferRewardItem>();
+const inflightLinkedItemsByNameRequests = new Map<string, Promise<Record<string, CofferRewardItem>>>();
+
+export function getCachedRelicLinkedItems(names: string[]): Record<string, CofferRewardItem> {
+  const result: Record<string, CofferRewardItem> = {};
+  for (const rawName of names) {
+    const key = (rawName || '').trim().toLowerCase();
+    if (!key) continue;
+    const hit = memoryLinkedItemsByNameCache.get(key);
+    if (hit) {
+      result[key] = hit;
+    }
+  }
+  return result;
+}
+
+export async function fetchRelicLinkedItemsCached(
+  names: string[]
+): Promise<Record<string, CofferRewardItem>> {
+  const cleanNames = Array.from(
+    new Set(
+      names
+        .map((n) => (n || '').trim())
+        .filter((n) => n.length >= 2)
+    )
+  );
+  if (cleanNames.length === 0) return {};
+
+  const result: Record<string, CofferRewardItem> = {};
+  const missingNames: string[] = [];
+
+  for (const name of cleanNames) {
+    const key = name.toLowerCase();
+    const cached = memoryLinkedItemsByNameCache.get(key);
+    if (cached) {
+      result[key] = cached;
+    } else {
+      missingNames.push(name);
+    }
+  }
+
+  if (missingNames.length === 0) return result;
+
+  const batchKey = missingNames
+    .map((n) => n.toLowerCase())
+    .sort()
+    .join('|');
+  let task = inflightLinkedItemsByNameRequests.get(batchKey);
+  if (!task) {
+    task = (async (): Promise<Record<string, CofferRewardItem>> => {
+      try {
+        const res = await apiFetchWithTimeout(
+          '/api/items/resolve-names',
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ names: missingNames, includeFull: true }),
+          },
+          5000
+        );
+        if (!res.ok) throw new Error(`Linked item name lookup failed: ${res.status}`);
+        const data = await res.json();
+        const fullItems: Record<string, CofferRewardItem> =
+          data?.fullItems && typeof data.fullItems === 'object' ? data.fullItems : {};
+        const fetchedMap: Record<string, CofferRewardItem> = {};
+        for (const [k, reward] of Object.entries(fullItems)) {
+          if (reward && reward.id > 0 && reward.name) {
+            const normKey = k.toLowerCase().trim();
+            fetchedMap[normKey] = reward;
+            if (memoryLinkedItemsByNameCache.size > 1000) {
+              const firstKey = memoryLinkedItemsByNameCache.keys().next().value;
+              if (firstKey !== undefined) memoryLinkedItemsByNameCache.delete(firstKey);
+            }
+            memoryLinkedItemsByNameCache.set(normKey, reward);
+            cacheLinkedRewardItem(reward);
+          }
+        }
+        return fetchedMap;
+      } catch {
+        return {};
+      } finally {
+        inflightLinkedItemsByNameRequests.delete(batchKey);
+      }
+    })();
+    inflightLinkedItemsByNameRequests.set(batchKey, task);
+  }
+
+  const fetched = await task;
+  return { ...result, ...fetched };
 }
 
 /**
@@ -4431,12 +4771,34 @@ export function enrichItemSynchronously(item: FFXIVItem, isHQ: boolean = false):
       ? localDbItem.utility.quests
       : crossRef?.quests;
 
-  const mergedTradeIns =
+  const rawMergedTradeIns =
     item.utility?.tradeIns && item.utility.tradeIns.length > 0
       ? item.utility.tradeIns
       : localDbItem?.utility?.tradeIns && localDbItem.utility.tradeIns.length > 0
       ? localDbItem.utility.tradeIns
+      : cachedApiMeta?.utility?.tradeIns && cachedApiMeta.utility.tradeIns.length > 0
+      ? cachedApiMeta.utility.tradeIns
       : crossRef?.tradeIns;
+
+  const fallbackCurrencySource =
+    crossRef?.tradeIns?.[0]?.costCurrency ||
+    localDbItem?.utility?.tradeIns?.[0]?.costCurrency ||
+    cachedApiMeta?.utility?.tradeIns?.[0]?.costCurrency;
+
+  const mergedTradeIns = rawMergedTradeIns
+    ? rawMergedTradeIns.map((t, idx) =>
+        t.costCurrency
+          ? t
+          : {
+              ...t,
+              costCurrency:
+                crossRef?.tradeIns?.[idx]?.costCurrency ||
+                localDbItem?.utility?.tradeIns?.[idx]?.costCurrency ||
+                cachedApiMeta?.utility?.tradeIns?.[idx]?.costCurrency ||
+                fallbackCurrencySource,
+            }
+      )
+    : undefined;
 
   const mergedCrafting =
     item.utility?.crafting && item.utility.crafting.length > 0

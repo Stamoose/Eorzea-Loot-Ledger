@@ -473,43 +473,37 @@ export const QuestTrackerView: React.FC<QuestTrackerViewProps> = ({
     if (!targetOpen) setExpandedZones(nextZones);
   };
 
-  const lastSyncedLabel = syncedQuestState.updatedAt
-    ? new Date(syncedQuestState.updatedAt).toLocaleString(undefined, {
-        month: 'short',
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-      })
-    : '';
+  const msqPct =
+    summaryStats.msqTotal > 0
+      ? Math.round((summaryStats.msqCompleted / summaryStats.msqTotal) * 100)
+      : 0;
+  const bluePct =
+    summaryStats.blueTotal > 0
+      ? Math.round((summaryStats.blueCompleted / summaryStats.blueTotal) * 100)
+      : 0;
+  const sidePct =
+    summaryStats.sideTotal > 0
+      ? Math.round((summaryStats.sideCompleted / summaryStats.sideTotal) * 100)
+      : 0;
 
   return (
     <div className="space-y-5 animate-fade-in">
-      {/* Header Control Bar */}
-      <div
-        className={`p-6 rounded-2xl border shadow-sm transition-colors ${
+      {/* Unified Header & Control Container */}
+      <section
+        className={`p-5 sm:px-6 sm:py-5 rounded-2xl border shadow-[0_4px_24px_rgba(0,0,0,0.5)] transition-colors ${
           isDarkMode
-            ? 'bg-gradient-to-r from-[#0B111E] via-[#0E1729] to-[#11192D] border-sky-900/50'
+            ? 'bg-[#0d1018] bg-gradient-to-r from-sky-950/45 via-[#111520] to-[#0d1018] border-sky-500/35'
             : 'bg-gradient-to-r from-slate-50 via-sky-50/40 to-white border-slate-200'
         }`}
       >
-        <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
+        <div className="flex flex-col xl:flex-row items-start xl:items-center justify-between gap-4">
           <div className="space-y-1 min-w-0 flex-1">
             <div
-              className={`text-xs font-medium flex flex-wrap items-center gap-x-2 gap-y-0.5 ${
-                isDarkMode ? 'text-sky-300' : 'text-sky-700'
+              className={`text-xs font-semibold tracking-wide ${
+                isDarkMode ? 'text-sky-400' : 'text-sky-700'
               }`}
             >
-              <span>Expansion Quest Chronicle</span>
-              <span aria-hidden="true">·</span>
-              <span>Story &amp; Unlock Progression</span>
-              {lastSyncedLabel && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span className={isDarkMode ? 'text-slate-400' : 'text-slate-600'}>
-                    Last Synced {lastSyncedLabel}
-                  </span>
-                </>
-              )}
+              Expansion Quest Chronicle · Story &amp; Unlock Progression
             </div>
             <h1
               className={`font-display text-xl font-bold tracking-[0.02em] ${
@@ -518,55 +512,71 @@ export const QuestTrackerView: React.FC<QuestTrackerViewProps> = ({
             >
               Quest Progression
             </h1>
-            <p className={`text-xs max-w-2xl ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
-              Tracks Main Scenario, Chronicles of a New Era, Blue Quests, Job &amp; Role Quests, Allied Societies, and Side Quests across every expansion, with automatic detection for turn-in items stored in your bags or retainers.
+            <p className={`text-xs max-w-2xl mt-0.5 ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
+              Main Scenario, Chronicles of a New Era, Blue Quests, Job &amp; Role Quests, Allied Societies, and Side Quests across every expansion.
             </p>
           </div>
 
-          {/* Unboxed Tabular KPI Summary */}
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 min-w-0 font-mono tabular-nums">
-            <div>
-              <div className={`text-[11px] font-sans ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
-                Total Quests
+          {/* Unboxed Columnar KPI Stat Strip aligned vertically with the Expansion Progress Columns below */}
+          <div className="flex items-center justify-between xl:justify-end gap-4 w-full xl:w-auto shrink-0">
+            <div
+              className={`grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-0 sm:divide-x w-full xl:w-[620px] 2xl:w-[680px] shrink-0 font-mono tabular-nums ${
+                isDarkMode ? 'sm:divide-white/10' : 'sm:divide-slate-200'
+              }`}
+            >
+              <div className="sm:pr-3.5 xl:px-3.5 first:pl-0">
+                <div className={`text-[11px] font-sans font-semibold ${isDarkMode ? 'text-slate-200' : 'text-slate-700'}`}>
+                  Total Quests
+                </div>
+                <div className={`text-sm font-bold mt-0.5 whitespace-nowrap ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
+                  {summaryStats.completed.toLocaleString()} / {summaryStats.total.toLocaleString()}{' '}
+                  <span className={`text-xs font-semibold ${isDarkMode ? 'text-slate-200' : 'text-slate-700'}`}>
+                    ({summaryStats.pct}%)
+                  </span>
+                </div>
               </div>
-              <div className={`text-base font-bold ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
-                {summaryStats.completed.toLocaleString()} / {summaryStats.total.toLocaleString()}{' '}
-                <span className="text-xs font-normal text-sky-400">({summaryStats.pct}%)</span>
+              <div className="sm:px-3.5">
+                <div className={`text-[11px] font-sans font-semibold ${isDarkMode ? 'text-rose-400' : 'text-rose-600'}`}>
+                  MSQ Progress
+                </div>
+                <div className={`text-sm font-bold mt-0.5 whitespace-nowrap ${isDarkMode ? 'text-rose-300' : 'text-rose-700'}`}>
+                  {summaryStats.msqCompleted.toLocaleString()} / {summaryStats.msqTotal.toLocaleString()}{' '}
+                  <span className={`text-xs font-semibold ${isDarkMode ? 'text-rose-400' : 'text-rose-600'}`}>
+                    ({msqPct}%)
+                  </span>
+                </div>
+              </div>
+              <div className="sm:px-3.5">
+                <div className={`text-[11px] font-sans font-semibold ${isDarkMode ? 'text-cyan-400' : 'text-cyan-600'}`}>
+                  Blue Quests
+                </div>
+                <div className={`text-sm font-bold mt-0.5 whitespace-nowrap ${isDarkMode ? 'text-cyan-300' : 'text-cyan-700'}`}>
+                  {summaryStats.blueCompleted.toLocaleString()} / {summaryStats.blueTotal.toLocaleString()}{' '}
+                  <span className={`text-xs font-semibold ${isDarkMode ? 'text-cyan-400' : 'text-cyan-600'}`}>
+                    ({bluePct}%)
+                  </span>
+                </div>
+              </div>
+              <div className="sm:px-3.5">
+                <div className={`text-[11px] font-sans font-semibold ${isDarkMode ? 'text-amber-400' : 'text-amber-600'}`}>
+                  Side Quests
+                </div>
+                <div className={`text-sm font-bold mt-0.5 whitespace-nowrap ${isDarkMode ? 'text-amber-300' : 'text-amber-700'}`}>
+                  {summaryStats.sideCompleted.toLocaleString()} / {summaryStats.sideTotal.toLocaleString()}{' '}
+                  <span className={`text-xs font-semibold ${isDarkMode ? 'text-amber-400' : 'text-amber-600'}`}>
+                    ({sidePct}%)
+                  </span>
+                </div>
               </div>
             </div>
-            <div className={`h-8 w-px ${isDarkMode ? 'bg-slate-800' : 'bg-slate-200'}`} />
-            <div>
-              <div className={`text-[11px] font-sans ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
-                MSQ Progress
-              </div>
-              <div className={`text-base font-bold ${isDarkMode ? 'text-rose-400' : 'text-rose-700'}`}>
-                {summaryStats.msqCompleted.toLocaleString()} / {summaryStats.msqTotal.toLocaleString()}
-              </div>
-            </div>
-            <div className={`h-8 w-px ${isDarkMode ? 'bg-slate-800' : 'bg-slate-200'}`} />
-            <div>
-              <div className={`text-[11px] font-sans ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
-                Blue Quests
-              </div>
-              <div className={`text-base font-bold ${isDarkMode ? 'text-sky-400' : 'text-sky-700'}`}>
-                {summaryStats.blueCompleted.toLocaleString()} / {summaryStats.blueTotal.toLocaleString()}
-              </div>
-            </div>
-            <div className={`h-8 w-px ${isDarkMode ? 'bg-slate-800' : 'bg-slate-200'}`} />
-            <div>
-              <div className={`text-[11px] font-sans ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
-                Side Quests
-              </div>
-              <div className={`text-base font-bold ${isDarkMode ? 'text-amber-400' : 'text-amber-700'}`}>
-                {summaryStats.sideCompleted.toLocaleString()} / {summaryStats.sideTotal.toLocaleString()}
-              </div>
-            </div>
+            {/* Matches ChevronDown w-4 on expansion rows so MSQ / Blue / Side columns align vertically */}
+            <span className="hidden xl:inline-block w-4 shrink-0" aria-hidden="true" />
           </div>
         </div>
 
         {/* Main Filter Toolbar: Expansion, Quest Type, Zone, Search & Action Toggles */}
         <div
-          className={`flex flex-wrap items-center justify-between gap-2.5 mt-5 pt-4 border-t ${
+          className={`flex flex-wrap items-center justify-between gap-2.5 mt-4 pt-4 border-t ${
             isDarkMode ? 'border-slate-800/80' : 'border-slate-200'
           }`}
         >
@@ -706,7 +716,7 @@ export const QuestTrackerView: React.FC<QuestTrackerViewProps> = ({
             )}
           </div>
         </div>
-      </div>
+      </section>
 
       {/* Results Count */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs">
@@ -750,25 +760,25 @@ export const QuestTrackerView: React.FC<QuestTrackerViewProps> = ({
                   type="button"
                   onClick={() => toggleExpansionOpen(group.expansion)}
                   aria-expanded={expanded}
-                  className={`w-full px-5 py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5 text-left transition-colors cursor-pointer ${
+                  className={`w-full px-5 sm:px-6 py-4 flex flex-col xl:flex-row xl:items-center justify-between gap-3.5 text-left transition-colors cursor-pointer ${
                     isDarkMode
                       ? 'hover:bg-slate-900/60'
                       : 'hover:bg-slate-50'
                   }`}
                 >
-                  <div className="flex items-center gap-3 min-w-0">
+                  <div className="flex items-center gap-3.5 min-w-0">
                     <span
-                      className={`w-2 h-2 rounded-full shrink-0 ${EXPANSION_ACCENT_BAR[group.expansion]}`}
+                      className={`w-2.5 h-2.5 rounded-full shrink-0 ${EXPANSION_ACCENT_BAR[group.expansion]}`}
                     />
-                    <div className="min-w-0">
+                    <div className="min-w-0 space-y-0.5">
+                      <h2
+                        className={`font-display text-lg font-bold tracking-wider uppercase leading-tight ${
+                          isDarkMode ? 'text-white' : 'text-slate-900'
+                        }`}
+                      >
+                        {group.expansion}
+                      </h2>
                       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
-                        <h2
-                          className={`text-sm font-bold tracking-wide ${
-                            isDarkMode ? 'text-white' : 'text-slate-900'
-                          }`}
-                        >
-                          {group.expansion}
-                        </h2>
                         <span className={`text-xs ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
                           {group.zones.length} {group.zones.length === 1 ? 'zone' : 'zones'} ·{' '}
                           <span className="font-mono tabular-nums">
@@ -786,11 +796,11 @@ export const QuestTrackerView: React.FC<QuestTrackerViewProps> = ({
                     </div>
                   </div>
 
-                  {/* Three Color-Coordinated Progress Bars (MSQ, Blue Quests, Side Quests) */}
-                  <div className="flex items-center justify-between lg:justify-end gap-4 w-full lg:w-auto shrink-0">
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-4 w-full sm:w-[490px] lg:w-[520px] shrink-0 font-mono tabular-nums">
+                  {/* Three Color-Coordinated Progress Bars (MSQ, Blue Quests, Side Quests) aligned under header columns */}
+                  <div className="flex items-center justify-between xl:justify-end gap-4 w-full xl:w-auto shrink-0">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-0 w-full sm:w-[480px] xl:w-[465px] 2xl:w-[510px] shrink-0 font-mono tabular-nums">
                       {/* MSQ Progress Bar */}
-                      <div className="space-y-1 min-w-0">
+                      <div className="space-y-1 min-w-0 sm:px-3.5">
                         <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
                           <span className={isDarkMode ? 'text-rose-400' : 'text-rose-600'}>
                             MSQ
@@ -812,12 +822,12 @@ export const QuestTrackerView: React.FC<QuestTrackerViewProps> = ({
                       </div>
 
                       {/* Blue Quests Progress Bar */}
-                      <div className="space-y-1 min-w-0">
+                      <div className="space-y-1 min-w-0 sm:px-3.5">
                         <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
-                          <span className={isDarkMode ? 'text-sky-400' : 'text-sky-600'}>
+                          <span className={isDarkMode ? 'text-cyan-400' : 'text-cyan-600'}>
                             Blue Quests
                           </span>
-                          <span className={isDarkMode ? 'text-sky-400' : 'text-sky-600'}>
+                          <span className={isDarkMode ? 'text-cyan-400' : 'text-cyan-600'}>
                             {group.blueCompleted} / {group.blueTotal}
                           </span>
                         </div>
@@ -827,14 +837,14 @@ export const QuestTrackerView: React.FC<QuestTrackerViewProps> = ({
                           }`}
                         >
                           <div
-                            className="h-full bg-sky-400 transition-all duration-200"
+                            className="h-full bg-cyan-400 transition-all duration-200"
                             style={{ width: `${bluePct}%` }}
                           />
                         </div>
                       </div>
 
                       {/* Side Quests Progress Bar */}
-                      <div className="space-y-1 min-w-0">
+                      <div className="space-y-1 min-w-0 sm:px-3.5">
                         <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
                           <span className={isDarkMode ? 'text-amber-400' : 'text-amber-600'}>
                             Side Quests

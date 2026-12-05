@@ -1,9 +1,11 @@
 import { FFXIVItem } from '../types/ffxiv';
 import {
   enrichItemSynchronously,
+  fetchCofferContentsCached,
   fetchItemNpcSellPrice,
   fetchItemRecipesCached,
   fetchItemTradabilityAndMetadata,
+  getCachedCofferContents,
   getCachedItemMetadata,
   getCachedItemRecipes,
   getCachedItemTradability,
@@ -13,6 +15,7 @@ import {
   UNIVERSALIS_NA_REGION,
   fetchUniversalisMarketDetail,
   getCachedUniversalisMarketDetail,
+  normalizeUniversalisItemId,
 } from '../services/universalisService';
 import {
   classifyFFXIVItem,
@@ -84,6 +87,13 @@ export async function prewarmItemInspector(
     tasks.push(fetchItemRecipesCached(resolvedId).catch(() => []));
   }
 
+  // 1b. Pre-warm Coffer reward contents when hovering a Coffer item
+  if (/\bcoffer\b/i.test(enriched.name || '') && getCachedCofferContents(resolvedId) === null) {
+    tasks.push(
+      fetchCofferContentsCached(resolvedId, enriched.name, enriched.description).catch(() => null)
+    );
+  }
+
   // 2. Pre-warm tradability / stats / NPC sell price metadata
   const cachedTradable = getCachedItemTradability(resolvedId, enriched.name);
   const cls = classifyFFXIVItem(
@@ -116,9 +126,10 @@ export async function prewarmItemInspector(
     cachedTradable === false;
 
   if (!explicitlyUntradable) {
+    const baseMarketId = normalizeUniversalisItemId(resolvedId);
     const scopeTarget = (options?.scopeTarget || '').trim() || getActiveMarketPrewarmTarget();
-    if (!getCachedUniversalisMarketDetail(resolvedId, scopeTarget)) {
-      tasks.push(fetchUniversalisMarketDetail(resolvedId, scopeTarget).catch(() => null));
+    if (baseMarketId > 0 && !getCachedUniversalisMarketDetail(baseMarketId, scopeTarget)) {
+      tasks.push(fetchUniversalisMarketDetail(baseMarketId, scopeTarget).catch(() => null));
     }
   }
 

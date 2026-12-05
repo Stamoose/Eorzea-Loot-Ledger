@@ -50,6 +50,8 @@ export interface RelayRetainerSummary {
 
 export interface SyncedLostFindsAction {
   itemId: number;
+  actionId?: number;
+  mycItemId?: number;
   name: string;
   quantity: number;
   slot?: number;

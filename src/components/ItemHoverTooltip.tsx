@@ -66,12 +66,17 @@ export function deriveAuthenticRarity(
   if (
     rawRarity === 'relic' ||
     classification.relicInfo ||
+    classification.relicToolInfo ||
     classification.sourceCategory === 'relic'
   ) {
     return {
       tier: 'relic',
       label: 'Relic Rarity',
-      subLabel: classification.relicInfo ? 'Relic Weapon' : 'Relic Catalyst',
+      subLabel: classification.relicInfo
+        ? 'Relic Weapon'
+        : classification.relicToolInfo
+        ? 'Relic Tool'
+        : 'Relic Catalyst',
       textClass: isDarkMode ? 'text-purple-300' : 'text-purple-800',
       iconBorderClass: isDarkMode ? 'border-purple-400/85' : 'border-purple-500/85',
       titleTintClass: isDarkMode ? 'text-purple-200 group-hover:text-purple-100' : 'text-purple-800 group-hover:text-purple-950',
@@ -240,7 +245,28 @@ export function getSynthesizedCraftingSources(
   } else if (nameLower.includes('cloth') || nameLower.includes('silk') || nameLower.includes('thread') || nameLower.includes('yarn') || nameLower.includes('velvet')) {
     craftingDiscipline = 'Weaver (WVR)';
     acquisitionMethod = 'Weaver Loom • Botanist Harvesting / Treasure Maps';
-  } else if (nameLower.includes('gemdraught') || nameLower.includes('tincture') || nameLower.includes('potion') || nameLower.includes('water') || nameLower.includes('reagent') || nameLower.includes('alumen') || nameLower.includes('oil')) {
+  } else if (nameLower.includes('phoenix down')) {
+    craftingDiscipline = 'Non-Craftable Item';
+    acquisitionMethod = 'Palace of the Dead / Heaven-on-High / Deep Dungeon Sacks • Treasure Chests & Ventures';
+    desynthInfo = null;
+  } else if (nameLower.includes('durability draught') || nameLower.includes('company-issue tonic')) {
+    craftingDiscipline = 'Non-Craftable Utility';
+    acquisitionMethod = nameLower.includes('company-issue')
+      ? 'Grand Company Quartermaster • Squadron Chemistry'
+      : 'Merchant / Junkmonger Vendor • Field Drops';
+    desynthInfo = null;
+  } else if (
+    nameLower.includes('gemdraught') ||
+    nameLower.includes('tincture') ||
+    nameLower.includes('potion') ||
+    nameLower.includes('cordial') ||
+    nameLower.includes('ether') ||
+    nameLower.includes('elixir') ||
+    nameLower.includes('water') ||
+    nameLower.includes('reagent') ||
+    nameLower.includes('alumen') ||
+    nameLower.includes('oil')
+  ) {
     craftingDiscipline = 'Alchemist (ALC)';
     acquisitionMethod = 'Alchemical Alembic • Timed Gathering & Aethersand Reduction';
   } else if (
@@ -288,7 +314,11 @@ export function getSynthesizedCraftingSources(
 
       if (item.actualStats?.isDesynthable === false || isCoffer) {
         desynthInfo = null;
-      } else if (!classification.relicInfo && ((item.itemLevel || 0) > 1 || item.actualStats?.isDesynthable === true)) {
+      } else if (
+        !classification.relicInfo &&
+        !classification.relicToolInfo &&
+        ((item.itemLevel || 0) > 1 || item.actualStats?.isDesynthable === true)
+      ) {
         desynthInfo = desynthInfo || `${gearCraftJob} Desynthesis (Skill ~${ilvl})`;
       }
 
@@ -298,6 +328,8 @@ export function getSynthesizedCraftingSources(
       } else {
         craftingDiscipline = classification.relicInfo
           ? `${classification.relicInfo.series} Forging`
+          : classification.relicToolInfo
+          ? `${classification.relicToolInfo.seriesTitle} Forging`
           : classification.sourceBadge;
         acquisitionMethod = classification.sourceOrigin;
       }
@@ -424,7 +456,11 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
   const consumableProfile =
     !materiaProfile && !gearProfile ? getConsumableBuffProfile(classifiedItem, slot.isHQ) : null;
 
-  const isPreviewSlot = slot.id.startsWith('quest-reward-preview-');
+  const isPreviewSlot = Boolean(
+    slot?.id?.startsWith('quest-reward-preview-') ||
+      slot?.id?.startsWith('coffer-reward-preview-') ||
+      slot?.id?.startsWith('linked-item-preview-')
+  );
   const questUnlockInfo = isPreviewSlot
     ? getQuestUnlockInfo(item.name, {
         uiCategory: item.uiCategory,
@@ -492,9 +528,9 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
     }
 
     setCoords({ top, left, ready: true });
-  }, [anchorRect, slot.id, slot.itemId]);
+  }, [anchorRect, slot?.id, slot?.itemId]);
 
-  if (!anchorRect || typeof document === 'undefined') return null;
+  if (!anchorRect || !item || typeof document === 'undefined') return null;
 
   const isEquippableGear = isActualEquippableGear(
     item.name,
@@ -522,7 +558,8 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
       actionLower.includes('desynth') ||
       (classification.authenticCategory === 'Gear & Glamour' &&
         (enrichedItemForProfile.itemLevel || 0) > 1 &&
-        !classification.relicInfo));
+        !classification.relicInfo &&
+        !classification.relicToolInfo));
   const effectiveStackSize = isUniqueItem
     ? 1
     : isNonUniqueOverride
@@ -539,7 +576,7 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
     !isItemTradable,
     item.description
   );
-  const rawVendorSellPrice = isNpcUnsellable ? 0 : getNpcSellPrice(item);
+  const rawVendorSellPrice = isNpcUnsellable ? 0 : getNpcSellPrice(enrichedItemForProfile);
   const totalNpcGil = rawVendorSellPrice * effectiveQuantity;
 
   const rawRetainerName = slot.retainerName?.trim();
@@ -557,6 +594,8 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
         : STORAGE_LOCATION_NAMES[slot.location] || ''
       : '';
 
+  const dividerClass = isDarkMode ? 'border-white/10' : 'border-slate-200';
+
   if (questUnlockInfo) {
     const unlockTooltip = (
       <div
@@ -567,7 +606,7 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
           left: `${coords.left}px`,
           opacity: coords.ready ? 1 : 0,
         }}
-        className={`fixed z-[120] w-[340px] max-w-[calc(100vw-24px)] pointer-events-none rounded-2xl border transition-opacity duration-150 overflow-hidden ${
+        className={`fixed z-[120] w-[340px] max-w-[calc(100vw-24px)] pointer-events-none rounded-xl border transition-opacity duration-150 overflow-hidden ${
           isDarkMode
             ? 'bg-[#080C15]/98 text-slate-100 border-sky-500/45 shadow-[0_16px_48px_rgba(0,0,0,0.85)] backdrop-blur-2xl'
             : 'bg-white/98 text-slate-900 border-sky-300 shadow-2xl backdrop-blur-xl'
@@ -592,7 +631,7 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
           </span>
         </div>
 
-        <div className="p-3.5 space-y-2.5">
+        <div className="p-3.5 space-y-3">
           <div className="flex items-start gap-3">
             <FFXIVItemIcon
               icon={effectiveIcon}
@@ -612,10 +651,8 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
 
           {questUnlockInfo.details.length > 0 && (
             <div
-              className={`p-2.5 rounded-xl border text-[11px] leading-relaxed ${
-                isDarkMode
-                  ? 'bg-[#0C1322]/90 border-cyan-950/80 text-slate-300'
-                  : 'bg-slate-50 border-slate-200 text-slate-700'
+              className={`pt-2.5 border-t text-[11px] leading-relaxed ${dividerClass} ${
+                isDarkMode ? 'text-slate-300' : 'text-slate-700'
               }`}
             >
               {questUnlockInfo.details[0]}
@@ -624,8 +661,8 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
         </div>
 
         <div
-          className={`px-3.5 py-2 border-t flex items-center justify-between gap-2 text-[11px] ${
-            isDarkMode ? 'bg-[#05080F] border-cyan-950/80' : 'bg-slate-50 border-slate-200'
+          className={`px-3.5 py-2 border-t flex items-center justify-between gap-2 text-[11px] ${dividerClass} ${
+            isDarkMode ? 'bg-transparent' : 'bg-slate-50/70'
           }`}
         >
           <span className={isDarkMode ? 'text-slate-400' : 'text-slate-600'}>
@@ -650,7 +687,7 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
         left: `${coords.left}px`,
         opacity: coords.ready ? 1 : 0,
       }}
-      className={`fixed z-[120] w-[360px] max-w-[calc(100vw-24px)] pointer-events-none rounded-2xl border transition-opacity duration-150 overflow-hidden ${
+      className={`fixed z-[120] w-[360px] max-w-[calc(100vw-24px)] pointer-events-none rounded-xl border transition-opacity duration-150 overflow-hidden ${
         isDarkMode
           ? 'bg-[#080C15]/98 text-slate-100 backdrop-blur-2xl'
           : 'bg-white/98 text-slate-900 backdrop-blur-xl'
@@ -730,7 +767,7 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
               Boolean(item.utility?.expansion && item.utility.expansion !== 'A Realm Reborn') &&
               classification.expansion === 'A Realm Reborn';
             const displayExpansion = isArrFallbackWithoutPatch
-              ? item.utility!.expansion!
+              ? item.utility?.expansion || 'FFXIV'
               : classification.expansion || item.utility?.expansion || 'FFXIV';
             const displayPatch = isArrFallbackWithoutPatch
               ? undefined
@@ -745,7 +782,7 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
         </span>
       </div>
 
-      {/* Item Identity Header */}
+      {/* Item Identity Header & Flattened Hairline Sections */}
       <div className="p-3.5 space-y-3">
         <div className="flex items-start gap-3">
           <div className="flex flex-col items-center gap-1 flex-shrink-0">
@@ -781,48 +818,43 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
                 </span>
               )}
             </div>
-            <div className="flex items-center gap-1.5 mt-1 flex-wrap">
-              <span
-                className={`text-[10px] font-semibold px-1.5 py-0.2 rounded border ${
-                  isDarkMode
-                    ? 'bg-[#0E1524] text-cyan-300 border-cyan-900/70'
-                    : 'bg-slate-100 text-slate-700 border-slate-300'
-                }`}
-              >
+            <div className="flex items-center gap-1.5 mt-1 flex-wrap text-[11px]">
+              <span className={`font-semibold ${isDarkMode ? 'text-cyan-300' : 'text-sky-700'}`}>
                 {classification.authenticCategory}
               </span>
-              <span className={`text-[10px] font-medium ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                • {classification.sourceBadge}
+              <span className={isDarkMode ? 'text-slate-500' : 'text-slate-400'}>•</span>
+              <span className={`font-medium ${isDarkMode ? 'text-slate-300' : 'text-slate-600'}`}>
+                {classification.sourceBadge}
               </span>
-              {storageLocationLabel && (
-                <span
-                  className={`inline-flex items-center gap-1 text-[10px] font-mono font-semibold px-1.5 py-0.2 rounded border ${
-                    isDarkMode
-                      ? 'bg-emerald-950/70 text-emerald-300 border-emerald-500/40'
-                      : 'bg-emerald-50 text-emerald-800 border-emerald-300'
-                  }`}
-                >
-                  <MapPin className="w-2.5 h-2.5 shrink-0" />
-                  <span>
-                    {storageLocationLabel}
-                    {slot.location !== 'retainer_equipped' && typeof slot.slotIndex === 'number'
-                      ? ` · #${String(slot.slotIndex + 1).padStart(3, '0')}`
-                      : ''}
-                    {slot.location === 'retainer_equipped' && slot.armorySlot
-                      ? ` · ${slot.armorySlot}`
-                      : ''}
-                  </span>
-                </span>
-              )}
             </div>
+            {storageLocationLabel && (
+              <div
+                className={`flex items-center gap-1.5 mt-1 text-[11px] font-medium ${
+                  isDarkMode ? 'text-emerald-400' : 'text-emerald-700'
+                }`}
+              >
+                {slot.location === 'equipped' ? (
+                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                ) : (
+                  <MapPin className="w-3.5 h-3.5 shrink-0" />
+                )}
+                <span className="truncate">
+                  {storageLocationLabel}
+                  {slot.location !== 'retainer_equipped' && typeof slot.slotIndex === 'number'
+                    ? ` · #${String(slot.slotIndex + 1).padStart(3, '0')}`
+                    : ''}
+                  {slot.location === 'retainer_equipped' && slot.armorySlot
+                    ? ` · ${slot.armorySlot}`
+                    : ''}
+                </span>
+              </div>
+            )}
           </div>
         </div>
 
         {/* Core Item Statistics Matrix (Tabular Numerals) */}
         <div
-          className={`grid grid-cols-3 gap-2 p-2.5 rounded-xl border font-mono ${
-            isDarkMode ? 'bg-[#05080F]/90 border-cyan-950/80' : 'bg-slate-50 border-slate-200'
-          }`}
+          className={`grid grid-cols-3 gap-2 pt-3 border-t font-mono ${dividerClass}`}
           style={{ fontVariantNumeric: 'tabular-nums' }}
         >
           {/* Stat 1: Equip Level / Category Scope */}
@@ -907,45 +939,53 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
           if (!cleanNote) return null;
           return (
             <div
-              className={`px-2.5 py-1.5 rounded-lg border text-[11px] flex items-start gap-1.5 ${
-                isDarkMode
-                  ? 'bg-cyan-950/40 border-cyan-500/35 text-cyan-200'
-                  : 'bg-sky-50 border-sky-200 text-sky-900'
+              className={`pt-2.5 border-t text-[11px] flex items-start gap-1.5 ${dividerClass} ${
+                isDarkMode ? 'text-cyan-200' : 'text-sky-900'
               }`}
             >
-              <Tag className="w-3.5 h-3.5 text-cyan-400 shrink-0 mt-0.5" />
+              <Tag className={`w-3.5 h-3.5 shrink-0 mt-0.5 ${isDarkMode ? 'text-cyan-400' : 'text-sky-600'}`} />
               <span className="break-words leading-snug">{cleanNote}</span>
             </div>
           );
         })()}
 
-        {/* Visual Usage & Materia vs Item Distinction Pill */}
-        <ItemUsageIndicator
-          itemName={item.name}
-          classification={classification}
-          isDarkMode={isDarkMode}
-          variant="tooltip"
-        />
+        {/* Visual Usage & Materia vs Item Distinction (suppressed when Field Recovery already displays the identical action) */}
+        {!(
+          consumableProfile?.buffType === 'Field Recovery' &&
+          consumableProfile.effects.some((eff) => {
+            const normAction = (classification.actionLabel || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+            const normEffect = (eff.value || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+            if (!normAction || !normEffect) return false;
+            const actionWords = normAction.split(' ').filter((w) => w.length > 2);
+            const matchedWords = actionWords.filter((w) => normEffect.includes(w.replace(/s$/, '')));
+            return actionWords.length > 0 && matchedWords.length >= Math.min(3, actionWords.length);
+          })
+        ) && (
+          <div className={`pt-2.5 border-t ${dividerClass}`}>
+            <ItemUsageIndicator
+              itemName={item.name}
+              classification={classification}
+              isDarkMode={isDarkMode}
+              variant="tooltip"
+            />
+          </div>
+        )}
 
         {/* 1. MATERIA STAT ENHANCEMENT & MELDING MATRIX */}
         {materiaProfile && (
           <div
-            className={`p-2.5 rounded-xl border space-y-2 ${
-              isDarkMode ? 'bg-cyan-950/25 border-cyan-500/40' : 'bg-cyan-50/70 border-cyan-200'
-            }`}
+            className={`pt-3 border-t space-y-2.5 ${dividerClass}`}
             style={{ fontVariantNumeric: 'tabular-nums' }}
           >
             <div className="flex items-center justify-between">
               <span className={`text-[10px] font-bold uppercase tracking-wider ${isDarkMode ? 'text-cyan-300' : 'text-cyan-800'}`}>
                 Materia Attribute Bonus
               </span>
-              <span className={`font-mono text-xs font-bold px-2 py-0.5 rounded border ${
-                isDarkMode ? 'bg-emerald-950/90 text-emerald-300 border-emerald-500/50' : 'bg-emerald-100 text-emerald-900 border-emerald-300'
-              }`}>
+              <span className={`font-mono text-xs font-bold ${isDarkMode ? 'text-emerald-300' : 'text-emerald-700'}`}>
                 {materiaProfile.formattedBonus}
               </span>
             </div>
-            <div className="grid grid-cols-2 gap-2 text-[11px] pt-1 border-t border-cyan-500/20 font-mono">
+            <div className={`grid grid-cols-2 gap-2 text-[11px] pt-2.5 border-t font-mono ${dividerClass}`}>
               <div>
                 <span className={`text-[9px] font-sans uppercase block ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
                   Req. Gear Level
@@ -963,7 +1003,7 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
                 </span>
               </div>
             </div>
-            <div className={`text-[10px] pt-1 border-t border-cyan-500/20 ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>
+            <div className={`text-[10px] pt-2.5 border-t ${dividerClass} ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>
               <strong className={isDarkMode ? 'text-cyan-300' : 'text-cyan-800'}>Overmelding: </strong>
               {materiaProfile.overmeldRuleText}
             </div>
@@ -973,13 +1013,11 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
         {/* 2. EQUIPMENT COMBAT / CRAFTING ATTRIBUTES & DEFENSE MATRIX */}
         {gearProfile && (
           <div
-            className={`p-2.5 rounded-xl border space-y-2 ${
-              isDarkMode ? 'bg-[#08101E] border-indigo-500/35' : 'bg-indigo-50/50 border-indigo-200'
-            }`}
+            className={`pt-3 border-t space-y-2.5 ${dividerClass}`}
             style={{ fontVariantNumeric: 'tabular-nums' }}
           >
             {/* Slot, Role & Equippable Classes */}
-            <div className="flex items-center justify-between gap-2 border-b pb-1.5 border-slate-200/60 dark:border-cyan-950/80">
+            <div className="flex items-center justify-between gap-2">
               <span className={`text-[10px] font-bold uppercase tracking-wider ${isDarkMode ? 'text-indigo-300' : 'text-indigo-900'}`}>
                 {gearProfile.isSoulCrystal
                   ? `${gearProfile.slotLabel} · ${gearProfile.roleLabel}`
@@ -997,42 +1035,42 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
                 (!gearProfile.isWeapon &&
                   !gearProfile.isShield &&
                   ((gearProfile.defense ?? 0) > 0 || (gearProfile.magicDefense ?? 0) > 0))) && (
-                <div className="grid grid-cols-2 gap-2 font-mono text-xs">
+                <div className={`pt-2.5 border-t grid grid-cols-2 gap-2 font-mono text-xs ${dividerClass}`}>
                   {gearProfile.isWeapon ? (
                     <>
-                      <div className={`px-2 py-1 rounded border ${isDarkMode ? 'bg-[#05080F] border-cyan-950/80' : 'bg-white border-slate-200'}`}>
+                      <div>
                         <span className={`text-[9px] font-sans uppercase block ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
                           Physical / Magic Dmg
                         </span>
-                        <span className={`font-bold ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
+                        <span className={`text-sm font-bold ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
                           {gearProfile.physicalDamage ?? gearProfile.magicDamage}
                         </span>
                       </div>
-                      <div className={`px-2 py-1 rounded border text-right ${isDarkMode ? 'bg-[#05080F] border-cyan-950/80' : 'bg-white border-slate-200'}`}>
+                      <div className="text-right">
                         <span className={`text-[9px] font-sans uppercase block ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
                           Auto-Attack · Delay
                         </span>
-                        <span className={`font-bold ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
+                        <span className={`text-sm font-bold ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
                           {gearProfile.autoAttack ?? '—'} · {gearProfile.delaySeconds ?? '—'}s
                         </span>
                       </div>
                     </>
                   ) : gearProfile.isShield ? (
                     <>
-                      <div className={`px-2 py-1 rounded border ${isDarkMode ? 'bg-[#05080F] border-cyan-950/80' : 'bg-white border-slate-200'}`}>
+                      <div>
                         <span className={`text-[9px] font-sans uppercase block ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
                           Block Strength / Rate
                         </span>
-                        <span className={`font-bold ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
+                        <span className={`text-sm font-bold ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
                           {gearProfile.blockStrength} / {gearProfile.blockRate}
                         </span>
                       </div>
                       {(gearProfile.defense ?? 0) > 0 || (gearProfile.magicDefense ?? 0) > 0 ? (
-                        <div className={`px-2 py-1 rounded border text-right ${isDarkMode ? 'bg-[#05080F] border-cyan-950/80' : 'bg-white border-slate-200'}`}>
+                        <div className="text-right">
                           <span className={`text-[9px] font-sans uppercase block ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
                             Def / Magic Def
                           </span>
-                          <span className={`font-bold ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
+                          <span className={`text-sm font-bold ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
                             {gearProfile.defense ?? 0} / {gearProfile.magicDefense ?? 0}
                           </span>
                         </div>
@@ -1040,19 +1078,19 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
                     </>
                   ) : (
                     <>
-                      <div className={`px-2 py-1 rounded border ${isDarkMode ? 'bg-[#05080F] border-cyan-950/80' : 'bg-white border-slate-200'}`}>
+                      <div>
                         <span className={`text-[9px] font-sans uppercase block ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
                           Defense
                         </span>
-                        <span className={`font-bold ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
+                        <span className={`text-sm font-bold ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
                           {gearProfile.defense ?? 0}
                         </span>
                       </div>
-                      <div className={`px-2 py-1 rounded border text-right ${isDarkMode ? 'bg-[#05080F] border-cyan-950/80' : 'bg-white border-slate-200'}`}>
+                      <div className="text-right">
                         <span className={`text-[9px] font-sans uppercase block ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
                           Magic Defense
                         </span>
-                        <span className={`font-bold ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
+                        <span className={`text-sm font-bold ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
                           {gearProfile.magicDefense ?? 0}
                         </span>
                       </div>
@@ -1062,29 +1100,51 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
               )}
 
             {/* Primary & Secondary Attribute Bonuses */}
-            {(gearProfile.primaryStats.length > 0 || gearProfile.secondaryStats.length > 0) && (
-              <div className="pt-1 space-y-1">
-                <span className={`text-[9px] font-bold uppercase tracking-wider block ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                  Bonuses
-                </span>
-                <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-[11px] font-mono">
-                  {[...gearProfile.primaryStats, ...gearProfile.secondaryStats].map((st) => (
-                    <div key={st.name} className="flex items-center justify-between">
-                      <span className={`font-sans truncate ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>
-                        {st.name}
-                      </span>
-                      <span className={`font-bold ${st.isPrimary ? (isDarkMode ? 'text-cyan-300' : 'text-indigo-700') : (isDarkMode ? 'text-emerald-300' : 'text-emerald-700')}`}>
-                        +{st.value}
-                      </span>
-                    </div>
-                  ))}
+            {(gearProfile.primaryStats.length > 0 || gearProfile.secondaryStats.length > 0) && (() => {
+              const allBonusStats = [...(gearProfile.primaryStats || []), ...(gearProfile.secondaryStats || [])];
+              const leftColStats = allBonusStats.filter((_, idx) => idx % 2 === 0);
+              const rightColStats = allBonusStats.filter((_, idx) => idx % 2 === 1);
+              const renderStatRow = (st: (typeof allBonusStats)[number]) => (
+                <div key={st.name} className="flex items-center justify-between gap-2 min-w-0">
+                  <span className={`font-sans truncate ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>
+                    {st.name}
+                  </span>
+                  <span
+                    className={`font-bold shrink-0 ${
+                      st.isPrimary
+                        ? isDarkMode ? 'text-cyan-300' : 'text-indigo-700'
+                        : isDarkMode ? 'text-emerald-300' : 'text-emerald-700'
+                    }`}
+                  >
+                    +{st.value}
+                  </span>
                 </div>
-              </div>
-            )}
+              );
+
+              return (
+                <div className={`pt-2.5 border-t space-y-1.5 ${dividerClass}`}>
+                  <span className={`text-[9px] font-bold uppercase tracking-wider block ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                    Bonuses
+                  </span>
+                  <div
+                    className={`grid grid-cols-2 divide-x text-[11px] font-mono ${
+                      isDarkMode ? 'divide-white/10' : 'divide-slate-200'
+                    }`}
+                  >
+                    <div className="pr-3 space-y-1 min-w-0">
+                      {leftColStats.map(renderStatRow)}
+                    </div>
+                    <div className="pl-3 space-y-1 min-w-0">
+                      {rightColStats.map(renderStatRow)}
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
 
             {/* Materia Sockets Row */}
             {gearProfile.materiaSlots > 0 && (
-              <div className="pt-1.5 border-t border-slate-200/60 dark:border-cyan-950/80 flex items-center justify-between text-[10px]">
+              <div className={`pt-2.5 border-t flex items-center justify-between text-[10px] ${dividerClass}`}>
                 <div className="flex items-center gap-1.5">
                   <div className="flex items-center gap-1">
                     {Array.from({ length: gearProfile.materiaSlots }).map((_, i) => (
@@ -1109,9 +1169,7 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
         {/* 3. CONSUMABLE MEAL / POTION / MANUAL STAT BONUSES */}
         {consumableProfile && (
           <div
-            className={`p-2.5 rounded-xl border space-y-1.5 ${
-              isDarkMode ? 'bg-emerald-950/20 border-emerald-500/35' : 'bg-emerald-50/60 border-emerald-200'
-            }`}
+            className={`pt-3 border-t space-y-2 ${dividerClass}`}
             style={{ fontVariantNumeric: 'tabular-nums' }}
           >
             <div className="flex items-center justify-between text-[10px]">
@@ -1122,10 +1180,10 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
                 {consumableProfile.duration}
               </span>
             </div>
-            <div className="space-y-1 pt-1 border-t border-emerald-500/20 text-[11px] font-mono">
+            <div className={`space-y-1 pt-2 border-t text-[11px] font-mono ${dividerClass}`}>
               {consumableProfile.effects.map((eff, idx) => (
-                <div key={idx} className="flex items-center justify-between gap-2">
-                  <span className={`font-sans ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>{eff.label}</span>
+                <div key={idx} className="flex items-center justify-between gap-3">
+                  <span className={`font-sans shrink-0 ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>{eff.label}</span>
                   <span className={`font-bold text-right ${isDarkMode ? 'text-emerald-300' : 'text-emerald-700'}`}>{eff.value}</span>
                 </div>
               ))}
@@ -1134,11 +1192,7 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
         )}
 
         {/* Crafting Sources, Recipes & Acquisition Section */}
-        <div
-          className={`p-2.5 rounded-xl border space-y-2 ${
-            isDarkMode ? 'bg-[#0C1322]/90 border-cyan-950/90' : 'bg-slate-50/80 border-slate-200'
-          }`}
-        >
+        <div className={`pt-3 border-t space-y-2 ${dividerClass}`}>
           <div className="flex flex-wrap items-center justify-between gap-1.5">
             <div className="flex items-center gap-1.5">
               <Hammer className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
@@ -1147,10 +1201,8 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
               </span>
             </div>
             <span
-              className={`text-[9px] font-mono px-1.5 py-0.2 rounded border whitespace-nowrap flex-shrink-0 ${
-                isDarkMode
-                  ? 'bg-amber-950/60 text-amber-200 border-amber-500/30'
-                  : 'bg-amber-100 text-amber-900 border-amber-300'
+              className={`text-[9px] font-mono font-semibold whitespace-nowrap flex-shrink-0 ${
+                isDarkMode ? 'text-amber-200/90' : 'text-amber-800'
               }`}
             >
               {craftingSources.craftingDiscipline}
@@ -1170,47 +1222,47 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
 
           {/* Crafting Recipes List (Explicit or Synthesized) */}
           {craftingSources.recipes.length > 0 && (
-            <div className="space-y-1.5 pt-1 border-t border-slate-200/60 dark:border-cyan-950/70">
+            <div className={`space-y-1.5 pt-2 border-t ${dividerClass}`}>
               <span className={`text-[9px] font-bold uppercase tracking-wider block ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
                 Crafting Recipes ({craftingSources.recipes.length})
               </span>
-              {craftingSources.recipes.slice(0, 3).map((recipe, idx) => (
-                <div
-                  key={idx}
-                  className={`px-2 py-1.5 rounded-lg border text-[11px] flex items-center justify-between gap-2 ${
-                    isDarkMode ? 'bg-[#070B14] border-cyan-950/80' : 'bg-white border-slate-200'
-                  }`}
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5">
-                      <span
-                        className={`text-[10px] font-mono font-bold px-1.5 py-0.2 rounded ${
-                          isDarkMode ? 'bg-amber-500/20 text-amber-300' : 'bg-amber-100 text-amber-800'
-                        }`}
-                      >
-                        {recipe.job} Lv{recipe.level}
-                        {recipe.stars ? ` ${'★'.repeat(recipe.stars)}` : ''}
-                      </span>
-                      {recipe.isMasterRecipe && (
-                        <span className="text-[9px] px-1 py-0.2 rounded bg-purple-500/20 text-purple-300 font-semibold">
-                          Master Tome
-                        </span>
-                      )}
-                    </div>
-                    <p className={`font-semibold truncate mt-0.5 ${isDarkMode ? 'text-slate-200' : 'text-slate-800'}`}>
-                      {recipe.recipeName}
-                    </p>
-                  </div>
-                  <span
-                    className={`font-mono font-bold text-xs flex-shrink-0 ${
-                      isDarkMode ? 'text-amber-300' : 'text-amber-700'
-                    }`}
-                    style={{ fontVariantNumeric: 'tabular-nums' }}
+              <div className={`divide-y ${isDarkMode ? 'divide-white/10' : 'divide-slate-200'}`}>
+                {craftingSources.recipes.slice(0, 3).map((recipe, idx) => (
+                  <div
+                    key={idx}
+                    className="py-1.5 first:pt-0 last:pb-0 text-[11px] flex items-center justify-between gap-2"
                   >
-                    {recipe.countNeeded}x
-                  </span>
-                </div>
-              ))}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          className={`text-[10px] font-mono font-bold px-1.5 py-0.2 rounded ${
+                            isDarkMode ? 'bg-amber-500/20 text-amber-300' : 'bg-amber-100 text-amber-800'
+                          }`}
+                        >
+                          {recipe.job} Lv{recipe.level}
+                          {recipe.stars ? ` ${'★'.repeat(recipe.stars)}` : ''}
+                        </span>
+                        {recipe.isMasterRecipe && (
+                          <span className="text-[9px] px-1 py-0.2 rounded bg-purple-500/20 text-purple-300 font-semibold">
+                            Master Tome
+                          </span>
+                        )}
+                      </div>
+                      <p className={`font-semibold truncate mt-0.5 ${isDarkMode ? 'text-slate-200' : 'text-slate-800'}`}>
+                        {recipe.recipeName}
+                      </p>
+                    </div>
+                    <span
+                      className={`font-mono font-bold text-xs flex-shrink-0 ${
+                        isDarkMode ? 'text-amber-300' : 'text-amber-700'
+                      }`}
+                      style={{ fontVariantNumeric: 'tabular-nums' }}
+                    >
+                      {recipe.countNeeded}x
+                    </span>
+                  </div>
+                ))}
+              </div>
             </div>
           )}
 
@@ -1226,19 +1278,21 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
 
           {/* Vendor Trade-Ins or Relic Quest Usage if present */}
           {item.utility?.tradeIns && item.utility.tradeIns.length > 0 && (
-            <div className="text-[11px] flex items-start gap-1.5 pt-1 border-t border-slate-200/60 dark:border-cyan-950/70">
+            <div className={`text-[11px] flex items-start gap-1.5 pt-2 border-t ${dividerClass}`}>
               <Store className="w-3.5 h-3.5 text-sky-400 flex-shrink-0 mt-0.5" />
               <div className="min-w-0 flex-1">
                 <span className="font-semibold text-sky-400">Barter Exchange: </span>
                 <span className={isDarkMode ? 'text-slate-200' : 'text-slate-700'}>
-                  {item.utility.tradeIns[0].costsCount}x → {item.utility.tradeIns[0].rewardItem} ({item.utility.tradeIns[0].npc}, {item.utility.tradeIns[0].location})
+                  {item.utility.tradeIns[0].costsCount.toLocaleString()}
+                  {item.utility.tradeIns[0].costCurrency ? ` ${item.utility.tradeIns[0].costCurrency}` : 'x'} →{' '}
+                  {item.utility.tradeIns[0].rewardItem} ({item.utility.tradeIns[0].npc}, {item.utility.tradeIns[0].location})
                 </span>
               </div>
             </div>
           )}
 
           {item.utility?.quests && item.utility.quests.length > 0 && (
-            <div className="text-[11px] flex items-start gap-1.5 pt-1 border-t border-slate-200/60 dark:border-cyan-950/70">
+            <div className={`text-[11px] flex items-start gap-1.5 pt-2 border-t ${dividerClass}`}>
               <BookOpen className="w-3.5 h-3.5 text-purple-400 flex-shrink-0 mt-0.5" />
               <div className="min-w-0 flex-1">
                 <span className="font-semibold text-purple-400">Quest / Relic: </span>
@@ -1254,10 +1308,8 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
         {/* Safe to Discard Milestone Callout */}
         {safeDiscard.isSafe && (
           <div
-            className={`px-2.5 py-1.5 rounded-lg border text-[11px] flex items-center gap-1.5 ${
-              isDarkMode
-                ? 'bg-emerald-950/50 border-emerald-500/40 text-emerald-200'
-                : 'bg-emerald-50 border-emerald-200 text-emerald-900'
+            className={`pt-2.5 border-t text-[11px] flex items-center gap-1.5 ${dividerClass} ${
+              isDarkMode ? 'text-emerald-300' : 'text-emerald-800'
             }`}
           >
             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 flex-shrink-0" />
@@ -1268,8 +1320,8 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
 
       {/* Footer Valuation & Inspector Hint */}
       <div
-        className={`px-3.5 py-2 border-t flex items-center justify-between gap-2 text-[11px] ${
-          isDarkMode ? 'bg-[#05080F] border-cyan-950/80' : 'bg-slate-50 border-slate-200'
+        className={`px-3.5 py-2.5 border-t flex items-center justify-between gap-2 text-[11px] ${dividerClass} ${
+          isDarkMode ? 'bg-transparent' : 'bg-slate-50/70'
         }`}
         style={{ fontVariantNumeric: 'tabular-nums' }}
       >
@@ -1280,18 +1332,32 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
               <span className={isDarkMode ? 'text-emerald-300 font-semibold' : 'text-emerald-700 font-bold'}>
                 Market Tradable
               </span>
-              {totalNpcGil > 0 && (
-                <span className={`text-[10px] ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                  • NPC: {totalNpcGil.toLocaleString()}g
+              {rawVendorSellPrice > 0 && (
+                <span
+                  className={`text-[10px] ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}
+                  title={
+                    effectiveQuantity > 1
+                      ? `NPC Vendor: ${rawVendorSellPrice.toLocaleString()} Gil each (${totalNpcGil.toLocaleString()} Gil for stack of ${effectiveQuantity})`
+                      : `NPC Vendor: ${rawVendorSellPrice.toLocaleString()} Gil`
+                  }
+                >
+                  • NPC: {rawVendorSellPrice.toLocaleString()}g{effectiveQuantity > 1 ? ' ea' : ''}
                 </span>
               )}
             </>
           ) : (
             <>
               <Coins className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
-              <span className={isDarkMode ? 'text-slate-300' : 'text-slate-600'}>
-                {totalNpcGil > 0
-                  ? `Vendor: ${totalNpcGil.toLocaleString()} Gil`
+              <span
+                className={isDarkMode ? 'text-slate-300' : 'text-slate-600'}
+                title={
+                  rawVendorSellPrice > 0 && effectiveQuantity > 1
+                    ? `NPC Vendor: ${rawVendorSellPrice.toLocaleString()} Gil each (${totalNpcGil.toLocaleString()} Gil for stack of ${effectiveQuantity})`
+                    : undefined
+                }
+              >
+                {rawVendorSellPrice > 0
+                  ? `Vendor: ${rawVendorSellPrice.toLocaleString()} Gil${effectiveQuantity > 1 ? ' ea' : ''}`
                   : isEquippableGear
                   ? 'Soulbound / Non-Market'
                   : 'Market Prohibited'}

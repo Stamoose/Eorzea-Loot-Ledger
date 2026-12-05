@@ -101,6 +101,10 @@ namespace EorzeaLootLedger
         private uint cachedBozjaSuccor = 0;
         private int cachedBozjaHolsterCount = 0;
         private List<object> cachedBozjaHolsterItems = new();
+        private bool cachedBozjaStateObserved = false;
+        private bool cachedBozjaRaysObserved = false;
+        private bool cachedBozjaHolsterObserved = false;
+        private ulong cachedBozjaHolsterChecksum = 0;
         private uint cachedEurekaLevel = 0;
         private uint cachedEurekaEffectiveLevel = 0;
         private uint cachedEurekaElementalExp = 0;
@@ -151,6 +155,9 @@ namespace EorzeaLootLedger
             AddonLifecycle.RegisterListener(AddonEvent.PostSetup, "Cabinet", OnGlamourAddonOpened);
             AddonLifecycle.RegisterListener(AddonEvent.PostSetup, "Character", OnCharacterAddonOpened);
             AddonLifecycle.RegisterListener(AddonEvent.PostSetup, "CharacterTitle", OnCharacterAddonOpened);
+            AddonLifecycle.RegisterListener(AddonEvent.PostSetup, "MYCItemBox", OnBozjaAddonOpened);
+            AddonLifecycle.RegisterListener(AddonEvent.PostSetup, "MYCItemBagTrade", OnBozjaAddonOpened);
+            AddonLifecycle.RegisterListener(AddonEvent.PostSetup, "MYCInfo", OnBozjaAddonOpened);
 
             // 4. Fast Low-Overhead Memory Hash Tick (Auto-detects any bag, gear, glamour dresser, or armoire change)
             Framework.Update += OnFrameworkUpdate;
@@ -190,6 +197,7 @@ namespace EorzeaLootLedger
             AddonLifecycle.UnregisterListener(OnInventoryAddonOpened);
             AddonLifecycle.UnregisterListener(OnGlamourAddonOpened);
             AddonLifecycle.UnregisterListener(OnCharacterAddonOpened);
+            AddonLifecycle.UnregisterListener(OnBozjaAddonOpened);
 
             Framework.Update -= OnFrameworkUpdate;
 
@@ -429,6 +437,10 @@ namespace EorzeaLootLedger
             cachedBozjaSuccor = 0;
             cachedBozjaHolsterCount = 0;
             cachedBozjaHolsterItems = new();
+            cachedBozjaStateObserved = false;
+            cachedBozjaRaysObserved = false;
+            cachedBozjaHolsterObserved = false;
+            cachedBozjaHolsterChecksum = 0;
             cachedEurekaLevel = 0;
             cachedEurekaEffectiveLevel = 0;
             cachedEurekaElementalExp = 0;
@@ -557,6 +569,24 @@ namespace EorzeaLootLedger
                 foreach (int d in delays)
                 {
                     await Task.Delay(d);
+                    lastInventoryChecksum = 0;
+                    await PushInventorySnapshotAsync(true);
+                }
+            });
+        }
+
+        // Native Hook: Bozja Lost Finds Holster / Cache / MYCInfo Opened
+        private void OnBozjaAddonOpened(AddonEvent type, AddonArgs args)
+        {
+            if (!ClientState.IsLoggedIn) return;
+
+            Task.Run(async () =>
+            {
+                int[] delays = new[] { 350, 1000 };
+                foreach (int d in delays)
+                {
+                    await Task.Delay(d);
+                    lastDeepProgressScanUtc = DateTime.MinValue;
                     lastInventoryChecksum = 0;
                     await PushInventorySnapshotAsync(true);
                 }
@@ -917,7 +947,17 @@ namespace EorzeaLootLedger
                         currentChecksum *= 1099511628211UL;
                     }
 
-                    currentChecksum ^= (160000UL ^ ((ulong)cachedBozjaRank << 16) ^ ((ulong)cachedBozjaHolsterCount << 8) ^ cachedEurekaLevel);
+                    currentChecksum ^= (160000UL
+                        ^ ((ulong)cachedBozjaRank << 16)
+                        ^ ((ulong)cachedBozjaHolsterCount << 8)
+                        ^ ((ulong)cachedBozjaValor << 24)
+                        ^ ((ulong)cachedBozjaFortitude << 28)
+                        ^ ((ulong)cachedBozjaSuccor << 32)
+                        ^ ((ulong)cachedBozjaMettle << 36)
+                        ^ (cachedBozjaStateObserved ? 0x1UL : 0UL)
+                        ^ (cachedBozjaRaysObserved ? 0x2UL : 0UL)
+                        ^ cachedBozjaHolsterChecksum
+                        ^ cachedEurekaLevel);
                     currentChecksum *= 1099511628211UL;
                 }
                 catch { }
@@ -1347,6 +1387,7 @@ namespace EorzeaLootLedger
 
         private unsafe object CollectFieldOperationsProgress(InventoryManager* invManager)
         {
+            uint bzRankNow = 0;
             try
             {
                 var playerState = FFXIVClientStructs.FFXIV.Client.Game.UI.PlayerState.Instance();
@@ -1354,131 +1395,224 @@ namespace EorzeaLootLedger
                 {
                     uint euEff = playerState->GetContentValue(2);
                     uint euCur = playerState->GetContentValue(4);
-                    uint bzRank = playerState->GetContentValue(5);
+                    bzRankNow = playerState->GetContentValue(5);
                     uint ocCur = playerState->GetContentValue(7);
                     if (euCur > 0) cachedEurekaLevel = euCur;
                     if (euEff > 0) cachedEurekaEffectiveLevel = euEff;
-                    if (bzRank > 0) cachedBozjaRank = bzRank;
+                    if (bzRankNow > 0) cachedBozjaRank = bzRankNow;
                     if (ocCur > 0) cachedOccultKnowledgeLevel = ocCur;
                 }
             }
             catch { }
 
-            // Inspect any PublicContentBozja / PublicContentEureka director state via reflection when inside field zones
+            // Direct FFXIVClientStructs Bozja & Eureka state + Lost Finds Holster reader
+            FFXIVClientStructs.FFXIV.Client.Game.InstanceContent.BozjaState* bozjaState = null;
             try
             {
-                var csAsm = typeof(FFXIVClientStructs.FFXIV.Client.Game.UI.PlayerState).Assembly;
-                var bozjaType = csAsm.GetType("FFXIVClientStructs.FFXIV.Client.Game.InstanceContent.PublicContentBozja");
-                if (bozjaType != null)
+                bozjaState = FFXIVClientStructs.FFXIV.Client.Game.InstanceContent.PublicContentBozja.GetState();
+                if (bozjaState != null)
                 {
-                    var stateNestedType = bozjaType.GetNestedType("State", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
-                    var getState = bozjaType.GetMethod("GetState", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
-                    var stateObj = UnboxReflectivePointer(getState?.Invoke(null, null), stateNestedType);
-                    if (stateObj == null)
-                    {
-                        var getInst = bozjaType.GetMethod("GetInstance", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)
-                            ?? bozjaType.GetMethod("Instance", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
-                        var instObj = UnboxReflectivePointer(getInst?.Invoke(null, null), bozjaType);
-                        if (instObj != null)
-                        {
-                            var stateField = bozjaType.GetField("State", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-                            var stateProp = bozjaType.GetProperty("State", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-                            stateObj = stateProp?.GetValue(instObj) ?? stateField?.GetValue(instObj) ?? instObj;
-                        }
-                    }
-
-                    if (stateObj != null)
-                    {
-                        uint rank = TryReadReflectiveUInt(stateObj, "CurrentRank", "ResistanceRank", "Rank");
-                        uint mettle = TryReadReflectiveUInt(stateObj, "Mettle", "CurrentMettle");
-                        uint nextMettle = TryReadReflectiveUInt(stateObj, "NextRankMettle", "MettleToNextRank", "RequiredMettle", "NextMettle");
-                        uint valor = TryReadReflectiveUInt(stateObj, "Valor", "ValorStacks", "ValorRank", "HonorsValor");
-                        uint fortitude = TryReadReflectiveUInt(stateObj, "Fortitude", "FortitudeStacks", "FortitudeRank", "HonorsFortitude");
-                        uint succor = TryReadReflectiveUInt(stateObj, "Succor", "SuccorStacks", "SuccorRank", "HonorsSuccor");
-                        if (rank > 0 && rank <= 25) cachedBozjaRank = rank;
-                        if (mettle > 0) cachedBozjaMettle = mettle;
-                        if (nextMettle > 0) cachedBozjaNextRankMettle = nextMettle;
-                        if (valor > 0 && valor <= 10) cachedBozjaValor = valor;
-                        if (fortitude > 0 && fortitude <= 10) cachedBozjaFortitude = fortitude;
-                        if (succor > 0 && succor <= 10) cachedBozjaSuccor = succor;
-                    }
-                }
-
-                var eurekaType = csAsm.GetType("FFXIVClientStructs.FFXIV.Client.Game.InstanceContent.PublicContentEureka");
-                if (eurekaType != null)
-                {
-                    var getInst = eurekaType.GetMethod("GetInstance", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)
-                        ?? eurekaType.GetMethod("Instance", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
-                    var instObj = UnboxReflectivePointer(getInst?.Invoke(null, null), eurekaType);
-                    if (instObj != null)
-                    {
-                        uint lvl = TryReadReflectiveUInt(instObj, "MaxElementalLevel", "ElementalLevel");
-                        uint exp = TryReadReflectiveUInt(instObj, "CurrentExp", "ElementalExp");
-                        if (lvl > 0) cachedEurekaLevel = Math.Max(cachedEurekaLevel, lvl);
-                        if (exp > 0) cachedEurekaElementalExp = exp;
-                    }
+                    cachedBozjaStateObserved = true;
+                    cachedBozjaMettle = bozjaState->CurrentExperience;
+                    cachedBozjaNextRankMettle = bozjaState->NeededExperience;
                 }
             }
             catch { }
 
-            // Read Bozja Lost Finds Holster / Cache container dynamically via InventoryType enum scan
             try
             {
-                if (invManager != null)
+                var eurekaState = FFXIVClientStructs.FFXIV.Client.Game.InstanceContent.PublicContentEureka.GetState();
+                if (eurekaState != null)
                 {
-                    var itemSheet = DataManager.GetExcelSheet<Lumina.Excel.Sheets.Item>();
-                    var aggregatedEntries = new List<object>();
-                    int aggregatedUses = 0;
-                    bool scannedLoadedHolsterContainer = false;
+                    if (eurekaState->CurrentExperience > 0)
+                        cachedEurekaElementalExp = eurekaState->CurrentExperience;
+                }
+            }
+            catch { }
 
-                    foreach (InventoryType invType in Enum.GetValues(typeof(InventoryType)))
+            // Resistance Honors / Rays (2625 = Ray of Fortitude, 2626 = Ray of Valor, 2627 = Ray of Succor)
+            uint territoryId = ClientState.TerritoryType;
+            bool isInBozjaInstance =
+                bozjaState != null ||
+                bzRankNow > 0 ||
+                territoryId == 920 || // Bozjan Southern Front / CLL
+                territoryId == 936 || // Delubrum Reginae (Normal)
+                territoryId == 937 || // Delubrum Reginae (Savage)
+                territoryId == 975;   // Zadnor / Dalriada
+
+            if (isInBozjaInstance)
+            {
+                try
+                {
+                    var localPlayer = ObjectTable.LocalPlayer;
+                    if (localPlayer != null)
                     {
-                        string enumName = invType.ToString();
-                        bool isBozjaCacheName =
-                            enumName.Contains("Bozja", StringComparison.OrdinalIgnoreCase) ||
-                            enumName.Contains("Holster", StringComparison.OrdinalIgnoreCase) ||
-                            enumName.Contains("LostFinds", StringComparison.OrdinalIgnoreCase) ||
-                            enumName.Contains("Cache", StringComparison.OrdinalIgnoreCase) ||
-                            enumName.Contains("Myc", StringComparison.OrdinalIgnoreCase);
-
-                        if (!isBozjaCacheName ||
-                            enumName.Contains("Armory", StringComparison.OrdinalIgnoreCase) ||
-                            enumName.Contains("Retainer", StringComparison.OrdinalIgnoreCase))
+                        uint fort = 0;
+                        uint val = 0;
+                        uint suc = 0;
+                        foreach (var status in localPlayer.StatusList)
                         {
-                            continue;
-                        }
-
-                        var container = invManager->GetInventoryContainer(invType);
-                        if (container == null || !container->IsLoaded) continue;
-                        scannedLoadedHolsterContainer = true;
-
-                        int maxSlot = Math.Min((int)container->Size, 120);
-                        for (int s = 0; s < maxSlot; s++)
-                        {
-                            var item = container->GetInventorySlot(s);
-                            if (item == null || item->ItemId == 0 || item->ItemId >= 2000000) continue;
-                            int qty = Math.Max(1, (int)item->Quantity);
-                            aggregatedUses += qty;
-                            string itemName = string.Empty;
-                            if (itemSheet != null)
+                            if (status == null) continue;
+                            if (status.StatusId == 2625)
                             {
-                                try { itemName = itemSheet.GetRow(item->ItemId).Name.ExtractText(); } catch { }
+                                fort = Math.Min(10u, Math.Max(1u, (uint)status.Param));
                             }
-                            aggregatedEntries.Add(new
+                            else if (status.StatusId == 2626)
                             {
-                                itemId = (int)item->ItemId,
-                                name = string.IsNullOrWhiteSpace(itemName) ? $"Lost Action #{item->ItemId}" : itemName,
-                                quantity = qty,
-                                slot = s
-                            });
+                                val = Math.Min(10u, Math.Max(1u, (uint)status.Param));
+                            }
+                            else if (status.StatusId == 2627)
+                            {
+                                suc = Math.Min(10u, Math.Max(1u, (uint)status.Param));
+                            }
+                        }
+                        cachedBozjaRaysObserved = true;
+                        cachedBozjaFortitude = fort;
+                        cachedBozjaValor = val;
+                        cachedBozjaSuccor = suc;
+                    }
+                }
+                catch { }
+            }
+
+            // Read Bozja Lost Finds Holster & Cache via AgentMycItemBox + BozjaState.HolsterActions
+            try
+            {
+                var mycSheet = DataManager.GetExcelSheet<Lumina.Excel.Sheets.MYCTemporaryItem>();
+                var agentHolsterCounts = new Dictionary<int, int>();
+                var agentCacheCounts = new Dictionary<int, int>();
+                var stateHolsterCounts = new Dictionary<int, int>();
+                bool readAgentItemBox = false;
+                bool readStateHolster = false;
+
+                try
+                {
+                    var framework = FFXIVClientStructs.FFXIV.Client.System.Framework.Framework.Instance();
+                    var uiModule = framework != null ? framework->GetUIModule() : null;
+                    var agentModule = uiModule != null ? uiModule->GetAgentModule() : null;
+                    var agentMyc = agentModule != null
+                        ? (FFXIVClientStructs.FFXIV.Client.UI.Agent.AgentMycItemBox*)agentModule->GetAgentByInternalId(FFXIVClientStructs.FFXIV.Client.UI.Agent.AgentId.MycItemBox)
+                        : null;
+
+                    if (agentMyc != null && agentMyc->ItemBoxData != null)
+                    {
+                        readAgentItemBox = true;
+                        var boxData = agentMyc->ItemBoxData;
+                        foreach (var cat in boxData->ItemHolsters)
+                        {
+                            int limit = cat.ItemCount > 0 && cat.ItemCount <= cat.Items.Length
+                                ? cat.ItemCount
+                                : cat.Items.Length;
+                            for (int i = 0; i < limit; i++)
+                            {
+                                var entry = cat.Items[i];
+                                if (entry.ActionId <= 0 || entry.Count <= 0) continue;
+                                agentHolsterCounts[entry.ActionId] = agentHolsterCounts.TryGetValue(entry.ActionId, out int existing)
+                                    ? existing + entry.Count
+                                    : entry.Count;
+                            }
+                        }
+
+                        foreach (var cat in boxData->ItemCaches)
+                        {
+                            int limit = cat.ItemCount > 0 && cat.ItemCount <= cat.Items.Length
+                                ? cat.ItemCount
+                                : cat.Items.Length;
+                            for (int i = 0; i < limit; i++)
+                            {
+                                var entry = cat.Items[i];
+                                if (entry.ActionId <= 0 || entry.Count <= 0) continue;
+                                agentCacheCounts[entry.ActionId] = agentCacheCounts.TryGetValue(entry.ActionId, out int existing)
+                                    ? existing + entry.Count
+                                    : entry.Count;
+                            }
                         }
                     }
+                }
+                catch { }
 
-                    if (aggregatedEntries.Count > 0 || (scannedLoadedHolsterContainer && cachedBozjaHolsterItems.Count == 0))
+                if (bozjaState != null)
+                {
+                    readStateHolster = true;
+                    var holsterSpan = bozjaState->HolsterActions;
+                    for (int i = 0; i < holsterSpan.Length; i++)
                     {
-                        cachedBozjaHolsterItems = aggregatedEntries;
-                        cachedBozjaHolsterCount = aggregatedUses > 0 ? aggregatedUses : aggregatedEntries.Count;
+                        int mycId = holsterSpan[i];
+                        if (mycId <= 0) continue;
+                        stateHolsterCounts[mycId] = stateHolsterCounts.TryGetValue(mycId, out int existing)
+                            ? existing + 1
+                            : 1;
                     }
+                }
+
+                Dictionary<int, int>? activeCounts = null;
+                if (agentHolsterCounts.Count > 0)
+                {
+                    activeCounts = agentHolsterCounts;
+                }
+                else if (stateHolsterCounts.Count > 0)
+                {
+                    activeCounts = stateHolsterCounts;
+                }
+                else if (agentCacheCounts.Count > 0)
+                {
+                    activeCounts = agentCacheCounts;
+                }
+
+                if (activeCounts != null)
+                {
+                    var entries = new List<object>();
+                    int totalUses = 0;
+                    ulong holsterHash = 14695981039346656037UL;
+                    int slotIdx = 0;
+
+                    foreach (var kvp in activeCounts)
+                    {
+                        int mycId = kvp.Key;
+                        int qty = kvp.Value;
+                        if (mycId <= 0 || qty <= 0) continue;
+
+                        uint actionRowId = (uint)mycId;
+                        string actionName = string.Empty;
+                        if (mycSheet != null)
+                        {
+                            try
+                            {
+                                if (mycSheet.TryGetRow((uint)mycId, out var mycRow) && mycRow.Action.IsValid)
+                                {
+                                    actionRowId = mycRow.Action.RowId;
+                                    actionName = mycRow.Action.Value.Name.ExtractText();
+                                }
+                            }
+                            catch { }
+                        }
+
+                        totalUses += qty;
+                        holsterHash ^= ((ulong)(uint)mycId << 16) ^ (ulong)(uint)qty;
+                        holsterHash *= 1099511628211UL;
+
+                        entries.Add(new
+                        {
+                            itemId = (int)actionRowId,
+                            mycItemId = mycId,
+                            actionId = (int)actionRowId,
+                            name = string.IsNullOrWhiteSpace(actionName) ? $"Lost Action #{mycId}" : actionName,
+                            quantity = qty,
+                            slot = slotIdx++
+                        });
+                    }
+
+                    cachedBozjaHolsterObserved = true;
+                    cachedBozjaHolsterItems = entries;
+                    cachedBozjaHolsterCount = totalUses;
+                    cachedBozjaHolsterChecksum = holsterHash;
+                }
+                else if (readAgentItemBox || readStateHolster)
+                {
+                    cachedBozjaHolsterObserved = true;
+                    cachedBozjaHolsterItems = new List<object>();
+                    cachedBozjaHolsterCount = 0;
+                    cachedBozjaHolsterChecksum = 0;
                 }
             }
             catch { }
@@ -1488,12 +1622,12 @@ namespace EorzeaLootLedger
                 bozja = new
                 {
                     resistanceRank = cachedBozjaRank > 0 ? (int?)cachedBozjaRank : null,
-                    mettle = cachedBozjaMettle > 0 ? (int?)cachedBozjaMettle : null,
-                    nextRankMettle = cachedBozjaNextRankMettle > 0 ? (int?)cachedBozjaNextRankMettle : null,
-                    valor = cachedBozjaValor > 0 ? (int?)cachedBozjaValor : null,
-                    fortitude = cachedBozjaFortitude > 0 ? (int?)cachedBozjaFortitude : null,
-                    succor = cachedBozjaSuccor > 0 ? (int?)cachedBozjaSuccor : null,
-                    lostFindsCacheCount = cachedBozjaHolsterCount > 0 ? (int?)cachedBozjaHolsterCount : null,
+                    mettle = cachedBozjaStateObserved || cachedBozjaMettle > 0 ? (int?)cachedBozjaMettle : null,
+                    nextRankMettle = cachedBozjaStateObserved || cachedBozjaNextRankMettle > 0 ? (int?)cachedBozjaNextRankMettle : null,
+                    valor = cachedBozjaRaysObserved ? (int?)cachedBozjaValor : null,
+                    fortitude = cachedBozjaRaysObserved ? (int?)cachedBozjaFortitude : null,
+                    succor = cachedBozjaRaysObserved ? (int?)cachedBozjaSuccor : null,
+                    lostFindsCacheCount = cachedBozjaHolsterObserved || cachedBozjaHolsterCount > 0 ? (int?)cachedBozjaHolsterCount : null,
                     lostFindsHolster = cachedBozjaHolsterItems
                 },
                 eureka = new

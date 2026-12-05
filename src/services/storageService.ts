@@ -1348,5 +1348,174 @@ export function getStorageContainersMeta(inventory: InventorySlot[]): {
   };
 }
 
+const STORAGE_INVENTORY_BASELINES_KEY = 'ffxiv_inventory_baselines_v1';
+const STORAGE_INVENTORY_OWNER_KEY = 'ffxiv_inventory_owner_v1';
+
+export interface CharacterInventoryBaselineSnapshot {
+  characterKey: string;
+  baselinedContainers: string[];
+  globalTotals: Record<string, number>;
+  containerTotals: Record<string, number>;
+  establishedAt: number;
+  updatedAt: number;
+}
+
+export function buildInventoryBaselineCharacterKey(input: {
+  characterId?: string | number | null;
+  name?: string | null;
+  world?: string | null;
+}): string {
+  const rawId =
+    input.characterId !== undefined && input.characterId !== null
+      ? String(input.characterId).trim()
+      : '';
+  const validId =
+    rawId &&
+    rawId !== '0' &&
+    rawId !== 'char-default' &&
+    rawId.toLowerCase() !== 'unknown'
+      ? rawId.toLowerCase()
+      : '';
+
+  const rawName = typeof input.name === 'string' ? input.name.trim() : '';
+  const validName =
+    rawName && rawName !== 'Warrior of Light' ? rawName.toLowerCase() : '';
+
+  const rawWorld = typeof input.world === 'string' ? input.world.trim() : '';
+  const validWorld =
+    rawWorld && rawWorld !== 'Eorzea' ? rawWorld.toLowerCase() : '';
+
+  if (validId && validName && validWorld) {
+    return `id:${validId}|${validName}@${validWorld}`;
+  }
+  if (validName && validWorld) {
+    return `${validName}@${validWorld}`;
+  }
+  if (validId) {
+    return `id:${validId}`;
+  }
+  if (validName) {
+    return `${validName}@`;
+  }
+  return '';
+}
+
+function splitBaselineKey(key: string): { idPart: string; namePart: string; worldPart: string } {
+  const trimmed = (key || '').trim().toLowerCase();
+  if (!trimmed) return { idPart: '', namePart: '', worldPart: '' };
+  let idPart = '';
+  let nameWorld = trimmed;
+  if (trimmed.startsWith('id:')) {
+    const pipeIdx = trimmed.indexOf('|');
+    if (pipeIdx >= 0) {
+      idPart = trimmed.slice(3, pipeIdx);
+      nameWorld = trimmed.slice(pipeIdx + 1);
+    } else {
+      return { idPart: trimmed.slice(3), namePart: '', worldPart: '' };
+    }
+  }
+  const atIdx = nameWorld.indexOf('@');
+  if (atIdx >= 0) {
+    return {
+      idPart,
+      namePart: nameWorld.slice(0, atIdx),
+      worldPart: nameWorld.slice(atIdx + 1),
+    };
+  }
+  return { idPart, namePart: nameWorld, worldPart: '' };
+}
+
+export function areInventoryBaselineKeysCompatible(keyA: string, keyB: string): boolean {
+  if (!keyA || !keyB) return false;
+  if (keyA === keyB) return true;
+  const a = splitBaselineKey(keyA);
+  const b = splitBaselineKey(keyB);
+  if (a.idPart && b.idPart) {
+    return a.idPart === b.idPart;
+  }
+  if (a.namePart && b.namePart) {
+    if (a.namePart !== b.namePart) return false;
+    if (a.worldPart && b.worldPart && a.worldPart !== b.worldPart) return false;
+    return true;
+  }
+  return false;
+}
+
+export function getInventorySlotBaselineContainerKey(slot: Pick<InventorySlot, 'location' | 'retainerId' | 'retainerName'>): string {
+  return slot.location === 'retainer_equipped'
+    ? `retainer_equipped:${(slot.retainerId || slot.retainerName || 'default').trim().toLowerCase()}`
+    : slot.location;
+}
+
+export function computeInventoryBaselineTotals(
+  slots: InventorySlot[],
+  baselinedContainers: Set<string>
+): { globalTotals: Record<string, number>; containerTotals: Record<string, number> } {
+  const globalTotals: Record<string, number> = {};
+  const containerTotals: Record<string, number> = {};
+  for (const s of slots) {
+    const qty = Math.max(1, s.quantity || 1);
+    const locItemKey = `${s.location}:${s.itemId}:${s.isHQ ? '1' : '0'}`;
+    containerTotals[locItemKey] = (containerTotals[locItemKey] || 0) + qty;
+    if (baselinedContainers.has(getInventorySlotBaselineContainerKey(s))) {
+      const globalKey = `${s.itemId}:${s.isHQ ? '1' : '0'}`;
+      globalTotals[globalKey] = (globalTotals[globalKey] || 0) + qty;
+    }
+  }
+  return { globalTotals, containerTotals };
+}
+
+function readAllCharacterInventoryBaselines(): Record<string, CharacterInventoryBaselineSnapshot> {
+  try {
+    const raw = safeGetItem(STORAGE_INVENTORY_BASELINES_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+export function loadCharacterInventoryBaseline(
+  characterKey: string
+): CharacterInventoryBaselineSnapshot | null {
+  if (!characterKey) return null;
+  const all = readAllCharacterInventoryBaselines();
+  if (all[characterKey]) {
+    return all[characterKey];
+  }
+  for (const [k, snap] of Object.entries(all)) {
+    if (areInventoryBaselineKeysCompatible(characterKey, k) && snap) {
+      return snap;
+    }
+  }
+  return null;
+}
+
+export function saveCharacterInventoryBaseline(
+  baseline: CharacterInventoryBaselineSnapshot
+): boolean {
+  if (!baseline.characterKey) return false;
+  const all = readAllCharacterInventoryBaselines();
+  // Remove any legacy/less-specific compatible alias key so a single canonical entry stays fresh
+  for (const existingKey of Object.keys(all)) {
+    if (existingKey !== baseline.characterKey && areInventoryBaselineKeysCompatible(existingKey, baseline.characterKey)) {
+      delete all[existingKey];
+    }
+  }
+  all[baseline.characterKey] = baseline;
+  return safeSetItem(STORAGE_INVENTORY_BASELINES_KEY, JSON.stringify(all));
+}
+
+export function loadInventoryOwnerKey(): string {
+  return safeGetItem(STORAGE_INVENTORY_OWNER_KEY) || '';
+}
+
+export function saveInventoryOwnerKey(characterKey: string): boolean {
+  if (!characterKey) return false;
+  return safeSetItem(STORAGE_INVENTORY_OWNER_KEY, characterKey);
+}
+
+
 
 

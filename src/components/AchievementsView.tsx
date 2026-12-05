@@ -43,6 +43,7 @@ import { ItemHoverTooltip } from './ItemHoverTooltip';
 import { ThemedSelect, ThemedSelectGroupHeaderTone } from './ThemedSelect';
 
 interface AchievementsViewProps {
+  headerBanner?: React.ReactNode;
   inventory: InventorySlot[];
   character?: LodestoneCharacter;
   syncedUnlocks?: SyncedCharacterUnlocks;
@@ -147,6 +148,7 @@ const BROAD_CATEGORY_SHORT_BADGE: Record<BroadCategoryPillar, string> = {
 const PAGE_BATCH_SIZE = 60;
 
 export const AchievementsView: React.FC<AchievementsViewProps> = ({
+  headerBanner,
   inventory,
   character,
   syncedUnlocks,
@@ -720,64 +722,48 @@ export const AchievementsView: React.FC<AchievementsViewProps> = ({
 
   return (
     <div id="achievements-view" className="space-y-5">
-      {/* Summary & Filter Panel */}
-      <section className="rounded-2xl border border-orange-500/30 bg-[#0d1018] bg-gradient-to-r from-orange-950/50 via-[#111520] to-[#0d1018] p-5 space-y-4">
-        {/* Top Summary Strip */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div className="rounded-xl border border-orange-500/25 bg-[#070A12] px-4 py-3 flex items-center justify-between gap-3">
-            <div className="space-y-0.5">
-              <div className="text-[11px] font-medium text-slate-400">
-                Achievements Unlocked
-              </div>
-              <div className="text-base font-mono tabular-nums font-bold text-orange-400">
-                {stats.unlockedCount.toLocaleString()}{' '}
-                <span className="text-xs font-normal text-slate-500">
-                  / {stats.totalCount.toLocaleString()}
-                </span>
+      {/* Unified Header, Summary & Filter Panel */}
+      <section className="rounded-2xl border border-orange-500/35 bg-[#0d1018] bg-gradient-to-r from-orange-950/45 via-[#111520] to-[#0d1018] p-5 sm:px-6 sm:py-5 space-y-4 shadow-[0_4px_24px_rgba(0,0,0,0.5)]">
+        {headerBanner}
+
+        {/* Top Summary Strip + Completion Progress Bar */}
+        <div className={headerBanner ? 'pt-4 border-t border-slate-800/80 space-y-3' : 'space-y-3'}>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 font-mono tabular-nums">
+            <div className="rounded-xl border border-slate-800/90 bg-[#070A12] px-3 py-2">
+              <div className="text-[11px] font-sans text-slate-400">Achievements Unlocked</div>
+              <div className="text-sm font-bold text-orange-300 mt-0.5">
+                {stats.unlockedCount.toLocaleString()} / {stats.totalCount.toLocaleString()}{' '}
+                <span className="text-xs font-normal text-orange-400/90">({stats.completionPct}%)</span>
               </div>
             </div>
-            <span className="px-2 py-0.5 rounded-md bg-orange-500/20 border border-orange-500/50 font-mono tabular-nums text-[11px] font-bold text-orange-300 shrink-0">
-              {stats.completionPct}%
-            </span>
-          </div>
 
-          <div className="rounded-xl border border-orange-500/25 bg-[#070A12] px-4 py-3 flex items-center justify-between gap-3">
-            <div className="space-y-0.5">
-              <div className="text-[11px] font-medium text-slate-400">
-                Achievement Points Earned
-              </div>
-              <div className="text-base font-mono tabular-nums font-bold text-orange-300">
-                {stats.earnedPoints.toLocaleString()}{' '}
-                <span className="text-xs font-normal text-slate-500">
-                  / {stats.totalPoints.toLocaleString()} pts
-                </span>
+            <div className="rounded-xl border border-slate-800/90 bg-[#070A12] px-3 py-2">
+              <div className="text-[11px] font-sans text-slate-400">Achievement Points Earned</div>
+              <div className="text-sm font-bold text-orange-300 mt-0.5">
+                {stats.earnedPoints.toLocaleString()} / {stats.totalPoints.toLocaleString()}{' '}
+                <span className="text-xs font-normal text-slate-400 font-sans">pts</span>
               </div>
             </div>
-            <Trophy className="w-4 h-4 text-orange-400 shrink-0" />
-          </div>
 
-          <div className="rounded-xl border border-orange-500/25 bg-[#070A12] px-4 py-3 flex items-center justify-between gap-3">
-            <div className="space-y-0.5">
-              <div className="text-[11px] font-medium text-slate-400">
-                Starred Chase
-              </div>
-              <div className="text-base font-mono tabular-nums font-bold text-orange-300">
+            <div className="rounded-xl border border-slate-800/90 bg-[#070A12] px-3 py-2">
+              <div className="text-[11px] font-sans text-slate-400">Starred Chase</div>
+              <div className="text-sm font-bold text-orange-300 mt-0.5">
                 {stats.starredCount.toLocaleString()}{' '}
-                <span className="text-xs font-normal text-slate-500">
-                  · {stats.lockedCount.toLocaleString()} remaining
+                <span className="text-xs font-normal text-slate-400 font-sans">Chase</span>
+                <span className="text-slate-600 mx-1.5">·</span>
+                <span className="text-xs font-normal text-slate-400">
+                  {stats.lockedCount.toLocaleString()} left
                 </span>
               </div>
             </div>
-            <Star className="w-4 h-4 text-orange-400 fill-orange-400/50 shrink-0" />
           </div>
-        </div>
 
-        {/* Completion Progress Bar */}
-        <div className="h-2 w-full rounded-full bg-slate-900 border border-slate-800 overflow-hidden">
-          <div
-            className="h-full rounded-full bg-gradient-to-r from-orange-600 via-orange-400 to-amber-300 transition-all duration-500"
-            style={{ width: `${Math.min(100, Math.max(0, stats.completionPct))}%` }}
-          />
+          <div className="h-2 w-full rounded-full bg-slate-900 border border-slate-800 overflow-hidden">
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-orange-600 via-orange-400 to-amber-300 transition-all duration-500"
+              style={{ width: `${Math.min(100, Math.max(0, stats.completionPct))}%` }}
+            />
+          </div>
         </div>
 
         {catalogError && achievements.length === 0 && (

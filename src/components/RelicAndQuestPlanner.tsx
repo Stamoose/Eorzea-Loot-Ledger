@@ -381,6 +381,7 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                 location: project.location,
                 rewardItem: project.rewardName,
                 costsCount: req.needed,
+                costCurrency: req.name,
                 category:
                   project.rewardType === 'Mount'
                     ? 'Mount'
@@ -1050,22 +1051,29 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
     );
   };
 
+  const combatRelicPct =
+    totalRelicJobsSummary.total > 0
+      ? Math.round((totalRelicJobsSummary.done / totalRelicJobsSummary.total) * 100)
+      : 0;
+  const relicToolsPct =
+    dohDolSummary.max > 0
+      ? Math.round((dohDolSummary.done / dohDolSummary.max) * 100)
+      : 0;
+
   return (
     <div className="space-y-6 animate-fade-in">
-      {/* Header Control Bar */}
-      <div
-        className={`p-6 rounded-2xl border shadow-sm transition-colors ${
+      {/* Unified Header & Filter Container */}
+      <section
+        className={`p-5 sm:px-6 sm:py-5 rounded-2xl border shadow-[0_4px_24px_rgba(0,0,0,0.5)] transition-colors ${
           isDarkMode
-            ? 'bg-gradient-to-r from-[#0C111F] via-[#151228] to-[#1A1230] border-purple-900/50'
+            ? 'bg-[#0d1018] bg-gradient-to-r from-purple-950/45 via-[#111520] to-[#0d1018] border-purple-500/35'
             : 'bg-gradient-to-r from-slate-50 via-purple-50/40 to-white border-slate-200'
         }`}
       >
         <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
           <div className="space-y-1 min-w-0 flex-1">
-            <div className={`text-xs font-medium flex flex-wrap items-center gap-x-2 gap-y-0.5 ${isDarkMode ? 'text-purple-300' : 'text-purple-700'}`}>
-              <span>Expansion Relic Matrix</span>
-              <span aria-hidden="true">·</span>
-              <span>Combat Weapons &amp; DoH/DoL Tools</span>
+            <div className={`text-xs font-semibold tracking-wide ${isDarkMode ? 'text-purple-400' : 'text-purple-700'}`}>
+              Expansion Relic Matrix · Combat Weapons &amp; DoH/DoL Tools
             </div>
             <h1
               className={`font-display text-xl font-bold tracking-[0.02em] ${
@@ -1074,36 +1082,36 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
             >
               Relic Weapon &amp; Tool Planner
             </h1>
-            <p className={`text-xs max-w-2xl ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
-              Tracks every job&apos;s combat relic weapon and crafter/gatherer relic tool progression sorted by expansion. Repeatable materials remain protected as valuable until every job in that series completes the step.
+            <p className={`text-xs max-w-2xl mt-0.5 ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
+              Combat relic weapon and crafter/gatherer relic tool progression sorted by expansion. Repeatable materials stay protected until every job finishes the step.
             </p>
           </div>
 
-          {/* Unboxed Tabular KPI Summary */}
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 min-w-0 font-mono tabular-nums">
-            <div>
+          {/* Compact Dark Inset KPI Stat Tiles */}
+          <div className="grid grid-cols-3 gap-2.5 shrink-0 font-mono tabular-nums">
+            <div className={`rounded-xl border px-3 py-2 ${isDarkMode ? 'border-slate-800/90 bg-[#070A12]' : 'border-slate-200 bg-white'}`}>
               <div className={`text-[11px] font-sans ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
                 Combat Relics
               </div>
-              <div className={`text-base font-bold ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
-                {totalRelicJobsSummary.done} / {totalRelicJobsSummary.total} Jobs
+              <div className={`text-sm font-bold mt-0.5 ${isDarkMode ? 'text-purple-300' : 'text-purple-700'}`}>
+                {totalRelicJobsSummary.done} / {totalRelicJobsSummary.total}{' '}
+                <span className="text-xs font-normal text-purple-400/90">({combatRelicPct}%)</span>
               </div>
             </div>
-            <div className={`h-8 w-px ${isDarkMode ? 'bg-slate-800' : 'bg-slate-200'}`} />
-            <div>
+            <div className={`rounded-xl border px-3 py-2 ${isDarkMode ? 'border-slate-800/90 bg-[#070A12]' : 'border-slate-200 bg-white'}`}>
               <div className={`text-[11px] font-sans ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
                 Relic Tools
               </div>
-              <div className={`text-base font-bold ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
-                {dohDolSummary.done} / {dohDolSummary.max} Tools
+              <div className={`text-sm font-bold mt-0.5 ${isDarkMode ? 'text-purple-300' : 'text-purple-700'}`}>
+                {dohDolSummary.done} / {dohDolSummary.max}{' '}
+                <span className="text-xs font-normal text-purple-400/90">({relicToolsPct}%)</span>
               </div>
             </div>
-            <div className={`h-8 w-px ${isDarkMode ? 'bg-slate-800' : 'bg-slate-200'}`} />
-            <div>
+            <div className={`rounded-xl border px-3 py-2 ${isDarkMode ? 'border-slate-800/90 bg-[#070A12]' : 'border-slate-200 bg-white'}`}>
               <div className={`text-[11px] font-sans ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
                 In Progress
               </div>
-              <div className={`text-base font-bold ${isDarkMode ? 'text-purple-300' : 'text-purple-700'}`}>
+              <div className={`text-sm font-bold mt-0.5 ${isDarkMode ? 'text-purple-300' : 'text-purple-700'}`}>
                 {inProgressRelicsCount} {inProgressRelicsCount === 1 ? 'Relic' : 'Relics'}
               </div>
             </div>
@@ -1112,7 +1120,7 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
 
         {/* Expansion Filter, Relic Type & Search */}
         <div
-          className={`flex flex-wrap items-center justify-between gap-2.5 mt-5 pt-4 border-t ${
+          className={`flex flex-wrap items-center justify-between gap-2.5 mt-4 pt-4 border-t ${
             isDarkMode ? 'border-slate-800/80' : 'border-slate-200'
           }`}
         >
@@ -1174,7 +1182,7 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
             />
           </div>
         </div>
-      </div>
+      </section>
 
       {/* Truly Safe-to-Discard Leftover Inventory Cleanup Banner */}
       {filteredLeftoverItems.length > 0 && (

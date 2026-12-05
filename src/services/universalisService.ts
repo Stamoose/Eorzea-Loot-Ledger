@@ -258,8 +258,15 @@ export function subscribeUniversalisRefreshAt(
   };
 }
 
+export function normalizeUniversalisItemId(itemId: number): number {
+  const num = Math.round(Number(itemId) || 0);
+  if (num <= 0) return 0;
+  return num > 1000000 ? num % 1000000 : num;
+}
+
 function buildCacheKey(itemId: number, scopeTarget: string): string {
-  return `${(scopeTarget || UNIVERSALIS_NA_REGION).trim().toLowerCase()}:${itemId}`;
+  const baseId = normalizeUniversalisItemId(itemId);
+  return `${(scopeTarget || UNIVERSALIS_NA_REGION).trim().toLowerCase()}:${baseId}`;
 }
 
 function hydrateCacheFromStorage(): void {
@@ -318,10 +325,11 @@ export function getCachedUniversalisPrice(
   itemId: number,
   scopeTarget: string = UNIVERSALIS_NA_REGION
 ): UniversalisPriceEntry | null {
-  if (!itemId || itemId <= 0 || itemId >= 500000) return null;
+  const baseId = normalizeUniversalisItemId(itemId);
+  if (!baseId || baseId <= 0 || baseId >= 500000) return null;
   hydrateCacheFromStorage();
 
-  const key = buildCacheKey(itemId, scopeTarget);
+  const key = buildCacheKey(baseId, scopeTarget);
   const entry = memoryPriceCache.get(key);
   if (!entry) return null;
 
@@ -504,17 +512,19 @@ function parseRawUniversalisItem(
   );
 
   const minPrice = rawMinPrice > 0 ? rawMinPrice : firstListingPrice;
+  const firstNqListing = rawListings.find((l: any) => !l?.hq && Number(l?.pricePerUnit) > 0);
+  const firstHqListing = rawListings.find((l: any) => Boolean(l?.hq) && Number(l?.pricePerUnit) > 0);
   const minPriceNQ =
     rawMinPriceNQ > 0
       ? rawMinPriceNQ
-      : !firstListing?.hq && firstListingPrice > 0
-      ? firstListingPrice
+      : firstNqListing
+      ? Math.round(Number(firstNqListing.pricePerUnit))
       : minPrice;
   const minPriceHQ =
     rawMinPriceHQ > 0
       ? rawMinPriceHQ
-      : firstListing?.hq && firstListingPrice > 0
-      ? firstListingPrice
+      : firstHqListing
+      ? Math.round(Number(firstHqListing.pricePerUnit))
       : minPrice;
 
   const histogramEntries =
@@ -575,14 +585,15 @@ export function upsertUniversalisPriceEntry(
   rawPayload: any,
   scopeTarget: string = UNIVERSALIS_NA_REGION
 ): UniversalisPriceEntry | null {
-  if (!itemId || itemId <= 0 || !rawPayload || rawPayload.error) return null;
+  const baseId = normalizeUniversalisItemId(itemId);
+  if (!baseId || baseId <= 0 || baseId >= 500000 || !rawPayload || rawPayload.error) return null;
   hydrateCacheFromStorage();
   const fetchedAt = Date.now();
   const isUntradable =
     rawPayload.unavailableReason === 'not_on_market' || rawPayload.isTradable === false;
   const entry: UniversalisPriceEntry = isUntradable
     ? {
-        itemId,
+        itemId: baseId,
         world: scopeTarget,
         minPrice: 0,
         minPriceNQ: 0,
@@ -593,7 +604,7 @@ export function upsertUniversalisPriceEntry(
         listings: [],
         fetchedAt,
       }
-    : parseRawUniversalisItem(itemId, rawPayload, scopeTarget, fetchedAt);
+    : parseRawUniversalisItem(baseId, rawPayload, scopeTarget, fetchedAt);
 
   storeEntry(entry);
   persistCacheToStorage();
@@ -628,7 +639,7 @@ export async function fetchUniversalisBatchPrices(
   const uniqueIds = Array.from(
     new Set(
       itemIds
-        .map((id) => Number(id))
+        .map((id) => normalizeUniversalisItemId(id))
         .filter((id) => Number.isInteger(id) && id > 0 && id < 500000)
     )
   );
@@ -774,6 +785,13 @@ export async function fetchUniversalisBatchPrices(
     await Promise.all(pendingPromisesToAwait);
   }
 
+  for (const rawId of itemIds) {
+    const baseId = normalizeUniversalisItemId(rawId);
+    if (rawId !== baseId && results[baseId] && !results[rawId]) {
+      results[rawId] = results[baseId];
+    }
+  }
+
   return results;
 }
 
@@ -798,8 +816,9 @@ export function getCachedUniversalisMarketDetail(
   itemId: number,
   scopeTarget: string = UNIVERSALIS_NA_REGION
 ): any | null {
-  if (!itemId || itemId <= 0 || itemId >= 500000) return null;
-  const key = buildCacheKey(itemId, scopeTarget);
+  const baseId = normalizeUniversalisItemId(itemId);
+  if (!baseId || baseId <= 0 || baseId >= 500000) return null;
+  const key = buildCacheKey(baseId, scopeTarget);
   const entry = memoryMarketDetailCache.get(key);
   if (!entry) return null;
   if (Date.now() - entry.fetchedAt >= UNIVERSALIS_CACHE_TTL_MS) {
@@ -810,25 +829,26 @@ export function getCachedUniversalisMarketDetail(
 }
 
 /**
- * Fetches full Universalis market board listings & 15-day sale history for a single item
- * with in-memory caching and in-flight deduplication so hover pre-warming and modal opening
- * share the exact same promise.
+ * Fetches full Universalis market board listings & 15-day combined (HQ + NQ) sale history
+ * for a single base item ID (`itemId % 1000000`) with in-memory caching and in-flight
+ * deduplication so hover pre-warming and modal opening share the exact same promise.
  */
 export async function fetchUniversalisMarketDetail(
   itemId: number,
   scopeTarget: string = UNIVERSALIS_NA_REGION,
   options?: { forceRefresh?: boolean }
 ): Promise<any> {
-  if (!itemId || itemId <= 0 || itemId >= 500000) return null;
+  const baseId = normalizeUniversalisItemId(itemId);
+  if (!baseId || baseId <= 0 || baseId >= 500000) return null;
   const target = (scopeTarget || UNIVERSALIS_NA_REGION).trim() || UNIVERSALIS_NA_REGION;
   const forceRefresh = Boolean(options?.forceRefresh);
 
   if (!forceRefresh) {
-    const cached = getCachedUniversalisMarketDetail(itemId, target);
+    const cached = getCachedUniversalisMarketDetail(baseId, target);
     if (cached) return cached;
   }
 
-  const key = buildCacheKey(itemId, target);
+  const key = buildCacheKey(baseId, target);
   if (!forceRefresh) {
     const existing = inflightMarketDetailRequests.get(key);
     if (existing) return existing;
@@ -836,14 +856,14 @@ export async function fetchUniversalisMarketDetail(
 
   const task = (async () => {
     let data: any = null;
-    const directUrl = `https://universalis.app/api/v2/${encodeURIComponent(target)}/${itemId}?listings=8&entries=200&entriesWithin=1296000`;
+    const directUrl = `https://universalis.app/api/v2/${encodeURIComponent(target)}/${baseId}?listings=8&entries=200&entriesWithin=1296000`;
     try {
       const directRes = await fetch(directUrl);
       if (directRes.ok) {
         data = await directRes.json();
       } else if (directRes.status === 404) {
         data = {
-          itemId,
+          itemId: baseId,
           worldName: target,
           isTradable: false,
           unavailableReason: 'not_on_market',
@@ -860,7 +880,7 @@ export async function fetchUniversalisMarketDetail(
 
     if (!data) {
       const proxyRes = await apiFetch(
-        `/api/market/price?itemId=${itemId}&world=${encodeURIComponent(target)}`
+        `/api/market/price?itemId=${baseId}&world=${encodeURIComponent(target)}`
       );
       const proxyData = await proxyRes.json().catch(() => null);
       if (!proxyRes.ok) {
@@ -877,7 +897,7 @@ export async function fetchUniversalisMarketDetail(
         }
       }
       memoryMarketDetailCache.set(key, { data, fetchedAt: Date.now() });
-      upsertUniversalisPriceEntry(itemId, data, target);
+      upsertUniversalisPriceEntry(baseId, data, target);
     }
 
     return data;

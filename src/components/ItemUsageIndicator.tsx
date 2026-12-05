@@ -187,12 +187,13 @@ export const ItemUsageIndicator: React.FC<ItemUsageIndicatorProps> = React.memo(
   variant = 'card',
   className = '',
 }) => {
-  const validMateria = isValidMeldableMateria(itemName);
-  const materiaDetails = validMateria ? parseMateriaDetails(itemName) : null;
-  const nameLower = (itemName || '').toLowerCase();
+  const safeName = itemName || '';
+  const validMateria = isValidMeldableMateria(safeName);
+  const materiaDetails = validMateria ? parseMateriaDetails(safeName) : null;
+  const nameLower = safeName.toLowerCase();
 
   // Safety Guard: Ensure "Meld to Gear" NEVER appears for non-materia items even if a stale label was passed
-  let safeActionLabel = classification.actionLabel || 'Inspect Item Utility';
+  let safeActionLabel = classification?.actionLabel || 'Inspect Item Utility';
 
   if (!validMateria && /meld/i.test(safeActionLabel)) {
     if (nameLower.includes('bomb ash')) {
@@ -225,23 +226,17 @@ export const ItemUsageIndicator: React.FC<ItemUsageIndicatorProps> = React.memo(
   if (validMateria && materiaDetails) {
     if (variant === 'modal') {
       return (
-        <div
-          className={`p-4 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
-            isDarkMode
-              ? 'bg-gradient-to-r from-cyan-950/60 via-[#0C1829] to-emerald-950/40 border-cyan-500/50 shadow-[0_0_18px_rgba(6,182,212,0.16)]'
-              : 'bg-gradient-to-r from-cyan-50 to-emerald-50 border-cyan-300'
-          }`}
-        >
-          <div className="flex items-start gap-3.5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
+          <div className="flex items-start gap-3">
             <div
-              className={`w-10 h-10 rounded-xl border flex items-center justify-center flex-shrink-0 ${
+              className={`w-9 h-9 rounded-lg border flex items-center justify-center flex-shrink-0 ${
                 isDarkMode
-                  ? 'bg-cyan-500/20 border-cyan-400/60 text-cyan-300 shadow-[0_0_12px_rgba(34,211,238,0.35)]'
+                  ? 'bg-cyan-500/15 border-cyan-400/50 text-cyan-300'
                   : 'bg-cyan-100 border-cyan-400 text-cyan-800'
               }`}
               title="Meldable Materia Socket"
             >
-              <Gem className="w-5 h-5" />
+              <Gem className="w-4 h-4" />
             </div>
             <div>
               <div className="flex items-center gap-2 flex-wrap">
@@ -277,7 +272,30 @@ export const ItemUsageIndicator: React.FC<ItemUsageIndicatorProps> = React.memo(
       );
     }
 
-    // Card & Tooltip variant for Valid Meldable Materia (shows exact "+18", "+54" value!)
+    if (variant === 'tooltip') {
+      return (
+        <div
+          className={`text-xs flex flex-wrap items-center justify-between gap-x-2.5 gap-y-1 max-w-full ${className}`}
+        >
+          <div className="flex items-center gap-1.5 min-w-0 flex-1">
+            <Gem className={`w-3.5 h-3.5 flex-shrink-0 ${isDarkMode ? 'text-cyan-400' : 'text-cyan-700'}`} />
+            <span className={`font-semibold break-words leading-snug ${isDarkMode ? 'text-cyan-200' : 'text-cyan-900'}`}>
+              Meld to Gear
+            </span>
+          </div>
+          <span
+            className={`text-[11px] font-mono font-bold flex-shrink-0 ${
+              isDarkMode ? 'text-emerald-300' : 'text-emerald-700'
+            }`}
+            style={{ fontVariantNumeric: 'tabular-nums' }}
+          >
+            {materiaDetails.formattedBonus}
+          </span>
+        </div>
+      );
+    }
+
+    // Card variant for Valid Meldable Materia (shows exact "+18", "+54" value!)
     return (
       <div
         className={`px-2.5 py-1.5 rounded-xl border text-xs flex flex-wrap items-center justify-between gap-x-2.5 gap-y-1 max-w-full transition-colors ${
@@ -332,6 +350,27 @@ export const ItemUsageIndicator: React.FC<ItemUsageIndicatorProps> = React.memo(
     nameLower.includes('carbonized matter');
 
   if (isCatalystOrDemimateria) {
+    if (variant === 'tooltip') {
+      return (
+        <div className={`text-[11px] flex flex-wrap items-center justify-between gap-x-2.5 gap-y-1 max-w-full ${className}`}>
+          <div className="flex items-center gap-1.5 min-w-0 flex-1">
+            <Layers className="w-3.5 h-3.5 flex-shrink-0 text-indigo-400" />
+            <span className={`font-semibold break-words leading-snug ${isDarkMode ? 'text-indigo-200' : 'text-indigo-900'}`}>
+              {safeActionLabel}
+            </span>
+          </div>
+          <span
+            className={`text-[10px] font-mono font-semibold flex-shrink-0 ${
+              isDarkMode ? 'text-slate-400' : 'text-slate-500'
+            }`}
+            title="Catalysts and Demimateria cannot be melded into equipment sockets"
+          >
+            Catalyst
+          </span>
+        </div>
+      );
+    }
+
     return (
       <div
         className={`px-2.5 py-1.5 rounded-xl border text-xs flex flex-wrap items-center justify-between gap-x-2.5 gap-y-1 max-w-full transition-colors ${
@@ -379,6 +418,32 @@ export const ItemUsageIndicator: React.FC<ItemUsageIndicatorProps> = React.memo(
     else if (nameLower.includes('lumber') || nameLower.includes('log')) tagLabel = 'CRP Mat';
     else if (nameLower.includes('ingot') || nameLower.includes('ore') || nameLower.includes('nugget')) tagLabel = 'BSM / ARM';
     else if (nameLower.includes('cloth') || nameLower.includes('thread') || nameLower.includes('silk')) tagLabel = 'WVR Mat';
+
+    if (variant === 'tooltip') {
+      return (
+        <div className={`text-[11px] flex flex-wrap items-center justify-between gap-x-2.5 gap-y-1 max-w-full ${className}`}>
+          <div className="flex items-center gap-1.5 min-w-0 flex-1">
+            {isOrchestrionCopy ? (
+              <Music className="w-3.5 h-3.5 flex-shrink-0 text-amber-400" />
+            ) : isReagentOrAsh ? (
+              <Flame className="w-3.5 h-3.5 flex-shrink-0 text-orange-400" />
+            ) : (
+              <Hammer className="w-3.5 h-3.5 flex-shrink-0 text-amber-400" />
+            )}
+            <span className={`font-semibold break-words leading-snug ${isDarkMode ? 'text-amber-200' : 'text-amber-900'}`}>
+              {safeActionLabel}
+            </span>
+          </div>
+          <span
+            className={`text-[10px] font-mono font-bold flex-shrink-0 ${
+              isDarkMode ? 'text-amber-300/90' : 'text-amber-800'
+            }`}
+          >
+            {tagLabel}
+          </span>
+        </div>
+      );
+    }
 
     return (
       <div
@@ -428,6 +493,32 @@ export const ItemUsageIndicator: React.FC<ItemUsageIndicatorProps> = React.memo(
       nameLower.includes('cordial');
 
     const tagLabel = isMedicineOrPotion ? null : '30m +3% EXP';
+
+    if (variant === 'tooltip') {
+      return (
+        <div className={`text-[11px] flex flex-wrap items-center justify-between gap-x-2.5 gap-y-1 max-w-full ${className}`}>
+          <div className="flex items-center gap-1.5 min-w-0 flex-1">
+            {isMedicineOrPotion ? (
+              <FlaskConical className="w-3.5 h-3.5 flex-shrink-0 text-emerald-400" />
+            ) : (
+              <Utensils className="w-3.5 h-3.5 flex-shrink-0 text-emerald-400" />
+            )}
+            <span className={`font-semibold break-words leading-snug ${isDarkMode ? 'text-emerald-200' : 'text-emerald-900'}`}>
+              {safeActionLabel}
+            </span>
+          </div>
+          {tagLabel && (
+            <span
+              className={`text-[10px] font-mono font-bold flex-shrink-0 ${
+                isDarkMode ? 'text-emerald-300/90' : 'text-emerald-800'
+              }`}
+            >
+              {tagLabel}
+            </span>
+          )}
+        </div>
+      );
+    }
 
     return (
       <div
@@ -530,6 +621,27 @@ export const ItemUsageIndicator: React.FC<ItemUsageIndicatorProps> = React.memo(
     }
     return <Package className="w-3.5 h-3.5 flex-shrink-0 text-slate-400" />;
   };
+
+  if (variant === 'tooltip') {
+    return (
+      <div className={`text-[11px] flex flex-wrap items-center justify-between gap-x-2.5 gap-y-1 max-w-full ${className}`}>
+        <div className="flex items-center gap-1.5 min-w-0 flex-1">
+          {renderDispositionIcon()}
+          <span
+            className={`font-semibold break-words leading-snug ${
+              classification.sourceCategory === 'music'
+                ? (isDarkMode ? 'text-violet-200' : 'text-violet-800')
+                : classification.sourceCategory === 'housing'
+                ? (isDarkMode ? 'text-rose-200' : 'text-rose-800')
+                : (isDarkMode ? 'text-amber-200' : 'text-amber-800')
+            }`}
+          >
+            {safeActionLabel}
+          </span>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div

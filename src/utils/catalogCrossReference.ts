@@ -87,6 +87,7 @@ function ensureCrossRefIndexes(): {
         npc: tier.vendorNpc,
         location: tier.vendorLocation,
         costsCount: t.costPerTurnIn,
+        costCurrency: currency.name,
         rewardItem: t.gearName,
         category: t.slotType === 'Mount / Misc' ? 'Mount' : 'Gear',
       }));
@@ -110,6 +111,7 @@ function ensureCrossRefIndexes(): {
               npc: tier.vendorNpc,
               location: tier.vendorLocation,
               costsCount: t.costPerTurnIn,
+              costCurrency: currency.name,
               rewardItem: t.gearName,
               category: t.slotType === 'Mount / Misc' ? 'Mount' : 'Gear',
             },
@@ -157,6 +159,7 @@ function ensureCrossRefIndexes(): {
             npc: ex.vendorName,
             location: `${ex.zone} (${ex.coordinates})`,
             costsCount: ex.costQuantity,
+            costCurrency: ex.currencyName || cat.name,
             rewardItem: ex.name,
             category: tradeCategory,
           },

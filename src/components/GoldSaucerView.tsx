@@ -962,100 +962,96 @@ export const GoldSaucerView: React.FC<GoldSaucerViewProps> = ({
 
   return (
     <div id="gold-saucer-view" className="space-y-5">
-      {/* Top Hero Header */}
-      <section className="rounded-2xl border border-fuchsia-500/40 bg-[#0d1018] bg-gradient-to-r from-fuchsia-950/35 via-[#13101d] to-[#0d1018] px-5 py-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 shadow-[0_4px_24px_rgba(0,0,0,0.5)] shadow-fuchsia-500/10">
-        <div className="flex items-center gap-3.5 min-w-0">
-          <div className="p-2.5 rounded-xl bg-fuchsia-950/55 border border-fuchsia-500/40 text-fuchsia-400 shrink-0 shadow-[0_0_12px_rgba(217,70,239,0.18)]">
-            <Dices className="w-5 h-5" />
-          </div>
-          <div className="min-w-0">
-            <div className="text-xs font-medium text-fuchsia-400 flex flex-wrap items-center gap-x-2 gap-y-0.5">
-              <span>Manderville Gold Saucer</span>
-              <span aria-hidden="true">·</span>
-              <span>Triple Triad · MGP Prizes · Chocobo Racing</span>
+      {/* Unified Header & Control Container */}
+      <section className="rounded-2xl border border-fuchsia-500/35 bg-[#0d1018] bg-gradient-to-r from-fuchsia-950/45 via-[#111520] to-[#0d1018] p-5 sm:px-6 sm:py-5 shadow-[0_4px_24px_rgba(0,0,0,0.5)]">
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+          <div className="space-y-1 min-w-0">
+            <div className="text-xs font-semibold tracking-wide text-fuchsia-400">
+              Manderville Gold Saucer · Triple Triad · MGP Prizes · Chocobo Racing
             </div>
             <h1 className="font-display text-xl font-bold tracking-[0.02em] text-white truncate">
               Triple Triad &amp; Gold Saucer
             </h1>
-            <p className="text-xs text-slate-400 truncate mt-0.5">
-              Synced Triple Triad codex, live bag card detection, MGP prize affordability, and Chocobo Racing progression
+            <p className="text-xs text-slate-400 mt-0.5 max-w-2xl">
+              Triple Triad codex, live bag card detection, MGP prize affordability, and Chocobo Racing progression
             </p>
           </div>
+
+          {/* Summary KPIs */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 shrink-0 font-mono tabular-nums">
+            <div className="rounded-xl border border-slate-800/90 bg-[#070A12] px-3 py-2">
+              <div className="text-[11px] font-sans text-slate-400">Cards Collected</div>
+              <div className="text-sm font-bold text-fuchsia-300 mt-0.5">
+                {cardTotals.ownedCount} / {cardTotals.denominator}{' '}
+                <span className="text-xs font-normal text-fuchsia-400/90">({cardTotals.percent}%)</span>
+              </div>
+            </div>
+            <div className="rounded-xl border border-slate-800/90 bg-[#070A12] px-3 py-2">
+              <div className="text-[11px] font-sans text-slate-400">Mount: Cardian (312)</div>
+              <div
+                className={`text-sm font-bold mt-0.5 ${
+                  cardTotals.cardianMountUnlocked ? 'text-emerald-300' : 'text-fuchsia-300'
+                }`}
+              >
+                {cardTotals.cardianMountUnlocked
+                  ? 'Unlocked'
+                  : `${Math.min(cardTotals.ownedCount, CARDIAN_MOUNT_THRESHOLD)} / ${CARDIAN_MOUNT_THRESHOLD}`}
+              </div>
+            </div>
+            <div className="rounded-xl border border-slate-800/90 bg-[#070A12] px-3 py-2">
+              <div className="text-[11px] font-sans text-slate-400">MGP Balance</div>
+              <div className="text-sm font-bold text-fuchsia-300 mt-0.5">
+                {syncData.mgpBalance !== null
+                  ? `${syncData.mgpBalance.toLocaleString()} MGP`
+                  : '—'}
+              </div>
+            </div>
+            <div className="rounded-xl border border-slate-800/90 bg-[#070A12] px-3 py-2">
+              <div className="text-[11px] font-sans text-slate-400">Unregistered in Bags</div>
+              <div
+                className={`text-sm font-bold mt-0.5 ${
+                  cardTotals.unregisteredBagCount > 0 ? 'text-fuchsia-300' : 'text-slate-400'
+                }`}
+              >
+                {cardTotals.unregisteredBagCount}
+              </div>
+            </div>
+          </div>
         </div>
 
-        {/* Summary KPIs (Strictly Synced & Inventory Driven) */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 shrink-0">
-          <div className="rounded-xl border border-slate-800/90 bg-[#070A12] px-3 py-2">
-            <div className="text-[10.5px] text-slate-400">Cards Collected</div>
-            <div className="text-sm font-bold font-mono tabular-nums text-fuchsia-400 mt-0.5">
-              {cardTotals.ownedCount} / {cardTotals.denominator}
-            </div>
+        {/* Search & Expand/Collapse Bar */}
+        <div className="mt-4 pt-4 border-t border-slate-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="relative flex-1 min-w-0">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search cards, NPC opponents, rulesets, MGP prizes, or Chocobo Racing..."
+              aria-label="Search Triple Triad and Gold Saucer catalog"
+              className="w-full pl-9 pr-8 py-2 rounded-xl text-xs bg-[#070A12] border border-slate-800 text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-fuchsia-400/70 focus:ring-1 focus:ring-fuchsia-400/25"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label="Clear search"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded text-slate-400 hover:text-white cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
-          <div className="rounded-xl border border-slate-800/90 bg-[#070A12] px-3 py-2">
-            <div className="text-[10.5px] text-slate-400">Mount: Cardian (312)</div>
-            <div
-              className={`text-sm font-bold font-mono tabular-nums mt-0.5 ${
-                cardTotals.cardianMountUnlocked ? 'text-emerald-400' : 'text-fuchsia-300'
-              }`}
-            >
-              {cardTotals.cardianMountUnlocked
-                ? 'Unlocked'
-                : `${Math.min(cardTotals.ownedCount, CARDIAN_MOUNT_THRESHOLD)} / ${CARDIAN_MOUNT_THRESHOLD}`}
-            </div>
-          </div>
-          <div className="rounded-xl border border-slate-800/90 bg-[#070A12] px-3 py-2">
-            <div className="text-[10.5px] text-slate-400">Synced MGP Balance</div>
-            <div className="text-sm font-bold font-mono tabular-nums text-amber-300 mt-0.5">
-              {syncData.mgpBalance !== null
-                ? `${syncData.mgpBalance.toLocaleString()} MGP`
-                : 'Not Synced'}
-            </div>
-          </div>
-          <div className="rounded-xl border border-slate-800/90 bg-[#070A12] px-3 py-2">
-            <div className="text-[10.5px] text-slate-400">Unregistered in Bags</div>
-            <div
-              className={`text-sm font-bold font-mono tabular-nums mt-0.5 ${
-                cardTotals.unregisteredBagCount > 0 ? 'text-fuchsia-300' : 'text-slate-400'
-              }`}
-            >
-              {cardTotals.unregisteredBagCount}
-            </div>
-          </div>
+
+          <button
+            type="button"
+            onClick={toggleAllSections}
+            className="px-3.5 py-2 rounded-xl border border-fuchsia-500/40 bg-fuchsia-950/35 hover:bg-fuchsia-950/55 text-fuchsia-300 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            {anyExpanded ? 'Collapse All Sections' : 'Expand All Sections'}
+          </button>
         </div>
       </section>
-
-      {/* Search & Expand/Collapse Bar */}
-      <div className="rounded-xl border border-slate-800/90 bg-[#0B101B] px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="relative flex-1 min-w-0">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search cards, NPC opponents, rulesets, MGP prizes, or Chocobo Racing..."
-            aria-label="Search Triple Triad and Gold Saucer catalog"
-            className="w-full pl-9 pr-8 py-2 rounded-xl text-xs bg-[#070A12] border border-slate-800 text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-fuchsia-400/70 focus:ring-1 focus:ring-fuchsia-400/25"
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              onClick={() => setSearchQuery('')}
-              aria-label="Clear search"
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded text-slate-400 hover:text-white cursor-pointer"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          )}
-        </div>
-
-        <button
-          type="button"
-          onClick={toggleAllSections}
-          className="px-3.5 py-2 rounded-xl border border-fuchsia-500/40 bg-fuchsia-950/35 hover:bg-fuchsia-950/55 text-fuchsia-300 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-        >
-          {anyExpanded ? 'Collapse All Sections' : 'Expand All Sections'}
-        </button>
-      </div>
 
       {/* =================================================================== */}
       {/* ACCORDION 1: TRIPLE TRIAD CARD CODEX                                */}
@@ -1473,7 +1469,7 @@ export const GoldSaucerView: React.FC<GoldSaucerViewProps> = ({
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-sm font-bold text-white flex items-center gap-2">
                   <Trophy className="w-4 h-4 text-fuchsia-400" />
-                  <span>Synced Gold Saucer Achievements</span>
+                  <span>Gold Saucer Achievements</span>
                 </h3>
                 <span className="text-xs font-mono tabular-nums text-slate-400">
                   {syncedSaucerAchCount} / {resolvedAchievements.length} Unlocked
@@ -1486,7 +1482,7 @@ export const GoldSaucerView: React.FC<GoldSaucerViewProps> = ({
                     className={`rounded-xl border p-3.5 flex items-start gap-3 ${
                       ach.synced
                         ? 'bg-[#0B1117] border-emerald-500/40'
-                        : 'bg-[#070A12] border-slate-800/90'
+                        : 'bg-[#070A12] border-slate-800/90 opacity-75'
                     }`}
                   >
                     {ach.synced ? (
@@ -1497,10 +1493,6 @@ export const GoldSaucerView: React.FC<GoldSaucerViewProps> = ({
                     <div className="min-w-0 flex-1">
                       <div className="text-[11px] font-medium text-fuchsia-400 flex items-center gap-1.5">
                         <span>{ach.category}</span>
-                        <span aria-hidden="true">·</span>
-                        <span className={ach.synced ? 'text-emerald-400' : 'text-slate-500'}>
-                          {ach.synced ? 'Synced' : 'Not Synced'}
-                        </span>
                       </div>
                       <div className="text-sm font-bold text-white mt-0.5">{ach.name}</div>
                       <p className="text-xs text-slate-400 mt-1 leading-relaxed">
@@ -1773,7 +1765,7 @@ export const GoldSaucerView: React.FC<GoldSaucerViewProps> = ({
             <div className="space-y-2.5">
               <h3 className="text-sm font-bold text-white flex items-center gap-2">
                 <Award className="w-4 h-4 text-fuchsia-400" />
-                <span>Synced Chocobo Racing Achievements, Titles &amp; Barding</span>
+                <span>Chocobo Racing Achievements, Titles &amp; Barding</span>
               </h3>
               <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
                 {resolvedChocoboMilestones.map((ms) => (
@@ -1782,7 +1774,7 @@ export const GoldSaucerView: React.FC<GoldSaucerViewProps> = ({
                     className={`rounded-xl border p-3.5 flex items-start gap-3 ${
                       ms.synced
                         ? 'bg-[#0B1117] border-emerald-500/40'
-                        : 'bg-[#070A12] border-slate-800/90'
+                        : 'bg-[#070A12] border-slate-800/90 opacity-75'
                     }`}
                   >
                     {ms.synced ? (
@@ -1793,10 +1785,6 @@ export const GoldSaucerView: React.FC<GoldSaucerViewProps> = ({
                     <div className="min-w-0 flex-1">
                       <div className="text-[11px] font-medium text-fuchsia-400 flex items-center gap-1.5">
                         <span>{ms.category}</span>
-                        <span aria-hidden="true">·</span>
-                        <span className={ms.synced ? 'text-emerald-400' : 'text-slate-500'}>
-                          {ms.synced ? 'Synced' : 'Not Synced'}
-                        </span>
                       </div>
                       <div className="text-sm font-bold text-white mt-0.5">{ms.name}</div>
                       <p className="text-xs text-slate-400 mt-1 leading-relaxed">

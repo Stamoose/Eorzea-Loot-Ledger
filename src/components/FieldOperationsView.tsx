@@ -5,7 +5,6 @@ import {
   CheckCircle2,
   ChevronDown,
   Circle,
-  Compass,
   Cpu,
   ExternalLink,
   FlaskConical,
@@ -201,7 +200,7 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
   const holsterCountByName = useMemo(() => {
     const map = new Map<string, number>();
     for (const entry of syncSummary.bozjaLostFindsHolster || []) {
-      const nameLower = entry?.name?.trim().toLowerCase();
+      const nameLower = entry?.name?.trim().toLowerCase().replace(/\s+/g, ' ');
       const qty = Math.floor(Number(entry?.quantity) || 0);
       if (!nameLower || qty <= 0) continue;
       map.set(nameLower, (map.get(nameLower) || 0) + qty);
@@ -210,7 +209,7 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
   }, [syncSummary.bozjaLostFindsHolster]);
 
   const getLostActionHolsterCount = (actionName: string): number => {
-    const lower = actionName.trim().toLowerCase();
+    const lower = actionName.trim().toLowerCase().replace(/\s+/g, ' ');
     return holsterCountByName.get(lower) || 0;
   };
 
@@ -490,96 +489,101 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
     );
   };
 
+  const milestonesPct =
+    syncSummary.totalMilestones > 0
+      ? Math.round((syncSummary.totalClearedMilestones / syncSummary.totalMilestones) * 100)
+      : 0;
+  const demiatmaPct = Math.round((syncSummary.demiatmaOwnedTotal / 18) * 100);
+  const logosReadyPct = Math.round((logosReadyCount / 56) * 100);
+
   return (
     <div id="field-operations-view" className="space-y-5">
-      {/* Top Hero Header */}
-      <section className="rounded-2xl border border-lime-500/35 bg-[#0d1018] bg-gradient-to-r from-lime-950/45 via-[#111520] to-[#0d1018] px-5 py-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 shadow-[0_4px_24px_rgba(0,0,0,0.5)]">
-        <div className="flex items-center gap-3.5 min-w-0">
-          <div className="p-2.5 rounded-xl bg-lime-950/60 border border-lime-500/45 text-lime-400 shrink-0 shadow-[0_0_12px_rgba(132,204,22,0.16)]">
-            <Compass className="w-5 h-5" />
-          </div>
-          <div className="min-w-0">
-            <div className="text-xs font-medium text-lime-400 flex flex-wrap items-center gap-x-2 gap-y-0.5">
-              <span>Exploratory Forays</span>
-              <span aria-hidden="true">·</span>
-              <span>Occult Crescent · Bozja &amp; Zadnor · Eureka</span>
+      {/* Unified Header & Control Container */}
+      <section className="rounded-2xl border border-lime-500/35 bg-[#0d1018] bg-gradient-to-r from-lime-950/45 via-[#111520] to-[#0d1018] p-5 sm:px-6 sm:py-5 shadow-[0_4px_24px_rgba(0,0,0,0.5)]">
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+          <div className="space-y-1 min-w-0">
+            <div className="text-xs font-semibold tracking-wide text-lime-400">
+              Exploratory Forays · Occult Crescent · Bozja &amp; Zadnor · Eureka
             </div>
             <h1 className="font-display text-xl font-bold tracking-[0.02em] text-white truncate">
               Field Operations
             </h1>
-            <p className="text-xs text-slate-400 truncate mt-0.5">
-              Synced progression, Phantom Jobs, Lost Actions, all 56 Logos recipes, and live bag/retainer currencies &amp; fragments
+            <p className="text-xs text-slate-400 mt-0.5 max-w-2xl">
+              Progression, Phantom Jobs, Lost Actions, all 56 Logos recipes, and bag/retainer currencies &amp; fragments
             </p>
           </div>
+
+          {/* Summary KPIs */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 shrink-0 font-mono tabular-nums">
+            <div className="rounded-xl border border-slate-800/90 bg-[#070A12] px-3 py-2">
+              <div className="text-[11px] font-sans text-slate-400">Milestones</div>
+              <div className="text-sm font-bold text-lime-300 mt-0.5">
+                {syncSummary.totalClearedMilestones} / {syncSummary.totalMilestones}{' '}
+                <span className="text-xs font-normal text-lime-400/90">({milestonesPct}%)</span>
+              </div>
+            </div>
+            <div className="rounded-xl border border-slate-800/90 bg-[#070A12] px-3 py-2">
+              <div className="text-[11px] font-sans text-slate-400">Demiatmas (7.25)</div>
+              <div className="text-sm font-bold text-lime-300 mt-0.5">
+                {syncSummary.demiatmaOwnedTotal} / 18{' '}
+                <span className="text-xs font-normal text-lime-400/90">({demiatmaPct}%)</span>
+              </div>
+            </div>
+            <div className="rounded-xl border border-slate-800/90 bg-[#070A12] px-3 py-2">
+              <div className="text-[11px] font-sans text-slate-400">Logos w/ Mats</div>
+              <div className="text-sm font-bold text-lime-300 mt-0.5">
+                {logosReadyCount} / 56{' '}
+                <span className="text-xs font-normal text-lime-400/90">({logosReadyPct}%)</span>
+              </div>
+            </div>
+            <div className="rounded-xl border border-slate-800/90 bg-[#070A12] px-3 py-2">
+              <div className="text-[11px] font-sans text-slate-400">Field Mats Owned</div>
+              <div className="text-sm font-bold text-lime-300 mt-0.5">
+                {totalFieldMaterialsOwned.toLocaleString()}
+              </div>
+            </div>
+          </div>
         </div>
 
-        {/* Summary KPIs (100% Synced & Live Inventory Driven) */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 shrink-0">
-          <div className="rounded-xl border border-slate-800/90 bg-[#070A12] px-3 py-2">
-            <div className="text-[10.5px] text-slate-400">Synced Milestones</div>
-            <div className="text-sm font-bold font-mono tabular-nums text-lime-400 mt-0.5">
-              {syncSummary.totalClearedMilestones} / {syncSummary.totalMilestones}
-            </div>
+        {/* Search & Expand/Collapse Control Bar */}
+        <div className="mt-4 pt-4 border-t border-slate-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="relative flex-1 min-w-0">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              id="field-ops-search"
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search Phantom Jobs, Lost Actions, Logos recipes, Logograms, Fragments, Crystals..."
+              className="w-full pl-9 pr-8 py-2 rounded-xl text-xs bg-[#070A12] border border-slate-800 text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-lime-400/70 focus:ring-1 focus:ring-lime-400/30 transition-colors"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                aria-label="Clear Field Operations search"
+                onClick={() => setSearchQuery('')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-md text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
-          <div className="rounded-xl border border-slate-800/90 bg-[#070A12] px-3 py-2">
-            <div className="text-[10.5px] text-slate-400">Demiatmas (7.25)</div>
-            <div className="text-sm font-bold font-mono tabular-nums text-lime-300 mt-0.5">
-              {syncSummary.demiatmaOwnedTotal} / 18
-            </div>
-          </div>
-          <div className="rounded-xl border border-slate-800/90 bg-[#070A12] px-3 py-2">
-            <div className="text-[10.5px] text-slate-400">Logos w/ Mats</div>
-            <div className="text-sm font-bold font-mono tabular-nums text-white mt-0.5">
-              {logosReadyCount} / 56
-            </div>
-          </div>
-          <div className="rounded-xl border border-slate-800/90 bg-[#070A12] px-3 py-2">
-            <div className="text-[10.5px] text-slate-400">Field Mats Owned</div>
-            <div className="text-sm font-bold font-mono tabular-nums text-emerald-300 mt-0.5">
-              {totalFieldMaterialsOwned.toLocaleString()}
-            </div>
-          </div>
+
+          <button
+            id="field-ops-expand-toggle"
+            type="button"
+            onClick={toggleAllZones}
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border border-lime-500/35 bg-lime-950/30 hover:bg-lime-950/55 text-lime-300 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+          >
+            <span>{anyExpanded ? 'Collapse All Zones' : 'Expand All Zones'}</span>
+            <ChevronDown
+              className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                anyExpanded ? 'rotate-180' : ''
+              }`}
+            />
+          </button>
         </div>
       </section>
-
-      {/* Search & Expand/Collapse Control Bar */}
-      <div className="rounded-2xl border border-slate-800/90 bg-[#0d1018] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="relative flex-1 min-w-0">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            id="field-ops-search"
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search Phantom Jobs, Lost Actions, Logos recipes, Logograms, Fragments, Crystals..."
-            className="w-full pl-9 pr-8 py-2 rounded-xl text-xs bg-[#070A12] border border-slate-800 text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-lime-400/70 focus:ring-1 focus:ring-lime-400/30 transition-colors"
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              aria-label="Clear Field Operations search"
-              onClick={() => setSearchQuery('')}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-md text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          )}
-        </div>
-
-        <button
-          id="field-ops-expand-toggle"
-          type="button"
-          onClick={toggleAllZones}
-          className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border border-lime-500/35 bg-lime-950/30 hover:bg-lime-950/55 text-lime-300 transition-colors cursor-pointer shrink-0"
-        >
-          <span>{anyExpanded ? 'Collapse All Zones' : 'Expand All Zones'}</span>
-          <ChevronDown
-            className={`w-3.5 h-3.5 transition-transform duration-200 ${
-              anyExpanded ? 'rotate-180' : ''
-            }`}
-          />
-        </button>
-      </div>
 
       {/* Three Collapsible Zone Accordion Bars (Newest-to-Oldest, Closed by Default) */}
       <div className="space-y-4">
@@ -594,10 +598,10 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
 
           const headerMetricText =
             zone.id === 'occult_crescent'
-              ? `${syncSummary.occultClearedCount}/${OCCULT_MILESTONES.length} Synced Milestones · ${syncSummary.demiatmaOwnedTotal}/18 Demiatmas`
+              ? `${syncSummary.occultClearedCount}/${OCCULT_MILESTONES.length} Milestones · ${syncSummary.demiatmaOwnedTotal}/18 Demiatmas`
               : zone.id === 'bozja_zadnor'
-              ? `${syncSummary.bozjaClearedCount}/${BOZJA_MILESTONES.length} Synced Raids · ${lostReadyCount}/${BOZJA_LOST_ACTIONS.length} Actions w/ Fragments`
-              : `${syncSummary.eurekaClearedCount}/${EUREKA_MILESTONES.length} Synced Milestones · ${logosReadyCount}/56 Actions w/ Logograms`;
+              ? `${syncSummary.bozjaClearedCount}/${BOZJA_MILESTONES.length} Raids Cleared · ${lostReadyCount}/${BOZJA_LOST_ACTIONS.length} Actions w/ Fragments`
+              : `${syncSummary.eurekaClearedCount}/${EUREKA_MILESTONES.length} Milestones · ${logosReadyCount}/56 Actions w/ Logograms`;
 
           return (
             <section
@@ -721,7 +725,7 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
                               }`}
                             >
                               {syncSummary.occultKnowledgeLevel !== null
-                                ? `Lv. ${syncSummary.occultKnowledgeLevel} / ${OCCULT_MAX_KNOWLEDGE_LEVEL}${syncSummary.occultKnowledgeCapVerified ? ' Verified' : ''}`
+                                ? `Lv. ${syncSummary.occultKnowledgeLevel} / ${OCCULT_MAX_KNOWLEDGE_LEVEL}${syncSummary.occultKnowledgeCapVerified ? ' · Max' : ''}`
                                 : `Cap Lv. ${OCCULT_MAX_KNOWLEDGE_LEVEL}`}
                             </span>
                           </div>
@@ -751,20 +755,20 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
                             <div className="flex items-center justify-between">
                               <span className="text-slate-400">Arcanaut&apos;s +2 Pieces</span>
                               <span className="font-mono tabular-nums font-semibold text-slate-200">
-                                {syncSummary.arcanautPlus2PiecesCount} Detected
+                                {syncSummary.arcanautPlus2PiecesCount} Owned
                               </span>
                             </div>
                           </div>
                         </div>
 
-                        {/* Read-Only South Horn & Forked Tower Milestones */}
+                        {/* South Horn & Forked Tower Milestones */}
                         <div className="lg:col-span-7 rounded-xl border border-slate-800/90 bg-[#0B101B] p-4 space-y-2.5">
                           <div className="flex items-center justify-between gap-2">
                             <h3 className="text-sm font-bold text-white">
                               South Horn &amp; Forked Tower: Blood Milestones
                             </h3>
                             <span className="text-[11px] font-mono tabular-nums text-slate-400">
-                              {syncSummary.occultClearedCount} / {OCCULT_MILESTONES.length} Synced
+                              {syncSummary.occultClearedCount} / {OCCULT_MILESTONES.length} Cleared
                             </span>
                           </div>
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -777,7 +781,7 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
                                   className={`rounded-xl border p-2.5 text-left flex items-start gap-2.5 ${
                                     done
                                       ? 'bg-lime-950/30 border-lime-500/45 text-lime-100'
-                                      : 'bg-[#070A12] border-slate-800 text-slate-300'
+                                      : 'bg-[#070A12] border-slate-800 text-slate-400 opacity-75'
                                   }`}
                                 >
                                   {done ? (
@@ -787,8 +791,8 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
                                   )}
                                   <div className="min-w-0 flex-1">
                                     <div className="text-xs font-semibold truncate">{ms.title}</div>
-                                    <div className="text-[11px] text-slate-400 truncate">
-                                      {ms.subtitle} · {status?.sourceLabel || 'Not Detected'}
+                                    <div className={`text-[11px] truncate ${done ? 'text-slate-300' : 'text-slate-500'}`}>
+                                      {ms.subtitle}
                                     </div>
                                   </div>
                                 </div>
@@ -895,7 +899,7 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
                               <div>
                                 <h3 className="text-sm font-bold text-white">Resistance Rank</h3>
                                 <p className="text-xs text-slate-400">
-                                  Rank 10 unlocks Castrum · Rank {BOZJA_MAX_RESISTANCE_RANK} unlocks Zadnor Honors
+                                  Rank 10 unlocks Castrum · Rank {BOZJA_MAX_RESISTANCE_RANK} unlocks Resistance Honors
                                 </p>
                               </div>
                               <span
@@ -909,7 +913,7 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
                               >
                                 {syncSummary.bozjaResistanceRank !== null
                                   ? `Rank ${syncSummary.bozjaResistanceRank} / ${BOZJA_MAX_RESISTANCE_RANK}${syncSummary.bozjaRank25Verified ? ' · Max Rank' : ''}`
-                                  : 'Not Synced'}
+                                  : `Rank — / ${BOZJA_MAX_RESISTANCE_RANK}`}
                               </span>
                             </div>
 
@@ -969,14 +973,14 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
                           <div className="pt-3 border-t border-slate-800/80 space-y-2.5">
                             <div className="flex items-center justify-between text-xs">
                               <span className="font-semibold text-slate-200">
-                                Resistance Honors / Rays (Zadnor)
+                                Resistance Honors / Rays
                               </span>
                               <span className="font-mono tabular-nums text-slate-400">
                                 {syncSummary.bozjaValorRank !== null &&
                                 syncSummary.bozjaFortitudeRank !== null &&
                                 syncSummary.bozjaSuccorRank !== null
                                   ? `${syncSummary.bozjaValorRank + syncSummary.bozjaFortitudeRank + syncSummary.bozjaSuccorRank} / ${BOZJA_MAX_HONOR_RANK * 3} Stacks`
-                                  : 'Not Synced'}
+                                  : `— / ${BOZJA_MAX_HONOR_RANK * 3} Stacks`}
                               </span>
                             </div>
 
@@ -1011,14 +1015,14 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
                           </div>
                         </div>
 
-                        {/* Read-Only Bozja & Zadnor Raid Milestones */}
+                        {/* Bozja & Zadnor Raid Milestones */}
                         <div className="lg:col-span-6 rounded-xl border border-slate-800/90 bg-[#0B101B] p-4 space-y-2.5">
                           <div className="flex items-center justify-between gap-2">
                             <h3 className="text-sm font-bold text-white">
                               Bozja &amp; Zadnor Raid Clears
                             </h3>
                             <span className="text-[11px] font-mono tabular-nums text-slate-400">
-                              {syncSummary.bozjaClearedCount} / {BOZJA_MILESTONES.length} Synced
+                              {syncSummary.bozjaClearedCount} / {BOZJA_MILESTONES.length} Cleared
                             </span>
                           </div>
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -1031,7 +1035,7 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
                                   className={`rounded-xl border p-3 text-left flex items-start gap-2.5 ${
                                     done
                                       ? 'bg-lime-950/30 border-lime-500/45 text-lime-100'
-                                      : 'bg-[#070A12] border-slate-800 text-slate-300'
+                                      : 'bg-[#070A12] border-slate-800 text-slate-400 opacity-75'
                                   }`}
                                 >
                                   {done ? (
@@ -1041,8 +1045,8 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
                                   )}
                                   <div className="min-w-0">
                                     <div className="text-xs font-semibold">{ms.title}</div>
-                                    <div className="text-[11px] text-slate-400 mt-0.5">
-                                      {ms.subtitle} · {status?.sourceLabel || 'Not Detected'}
+                                    <div className={`text-[11px] mt-0.5 ${done ? 'text-slate-300' : 'text-slate-500'}`}>
+                                      {ms.subtitle}
                                     </div>
                                   </div>
                                 </div>
@@ -1379,7 +1383,7 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
                                 }`}
                               >
                                 {syncSummary.eurekaElementalLevel !== null
-                                  ? `Lv. ${syncSummary.eurekaElementalLevel} / ${EUREKA_MAX_ELEMENTAL_LEVEL}${syncSummary.eurekaLevel60Verified ? ' Verified' : ''}`
+                                  ? `Lv. ${syncSummary.eurekaElementalLevel} / ${EUREKA_MAX_ELEMENTAL_LEVEL}${syncSummary.eurekaLevel60Verified ? ' · Max' : ''}`
                                   : `Cap Lv. ${EUREKA_MAX_ELEMENTAL_LEVEL}`}
                               </span>
                             </div>
@@ -1464,8 +1468,8 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
                                     <CheckCircle2 className="w-3.5 h-3.5 text-lime-400" />
                                     <span>
                                       {syncSummary.eurekaLogosUnlockedCount !== null
-                                        ? `${syncSummary.eurekaLogosUnlockedCount} / 56 Logos Synced`
-                                        : 'Hydatos / Gear Synced'}
+                                        ? `${syncSummary.eurekaLogosUnlockedCount} / 56 Logos Unlocked`
+                                        : 'Logos Manipulator Unlocked'}
                                     </span>
                                   </>
                                 ) : (
@@ -1479,14 +1483,14 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
                           </div>
                         </div>
 
-                        {/* Read-Only Eureka Milestones */}
+                        {/* Eureka Milestones */}
                         <div className="lg:col-span-6 rounded-xl border border-slate-800/90 bg-[#0B101B] p-4 space-y-2.5">
                           <div className="flex items-center justify-between gap-2">
                             <h3 className="text-sm font-bold text-white">
                               Eureka &amp; Baldesion Arsenal Progression
                             </h3>
                             <span className="text-[11px] font-mono tabular-nums text-slate-400">
-                              {syncSummary.eurekaClearedCount} / {EUREKA_MILESTONES.length} Synced
+                              {syncSummary.eurekaClearedCount} / {EUREKA_MILESTONES.length} Cleared
                             </span>
                           </div>
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -1499,7 +1503,7 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
                                   className={`rounded-xl border p-3 text-left flex items-start gap-2.5 ${
                                     done
                                       ? 'bg-lime-950/30 border-lime-500/45 text-lime-100'
-                                      : 'bg-[#070A12] border-slate-800 text-slate-300'
+                                      : 'bg-[#070A12] border-slate-800 text-slate-400 opacity-75'
                                   }`}
                                 >
                                   {done ? (
@@ -1509,8 +1513,8 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
                                   )}
                                   <div className="min-w-0">
                                     <div className="text-xs font-semibold">{ms.title}</div>
-                                    <div className="text-[11px] text-slate-400 mt-0.5">
-                                      {ms.subtitle} · {status?.sourceLabel || 'Not Detected'}
+                                    <div className={`text-[11px] mt-0.5 ${done ? 'text-slate-300' : 'text-slate-500'}`}>
+                                      {ms.subtitle}
                                     </div>
                                   </div>
                                 </div>

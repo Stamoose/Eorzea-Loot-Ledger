@@ -128,6 +128,9 @@ try {
       if (entry && entry.id && Array.isArray(entry.sortTuple)) {
         registerFfxivSortMeta(Number(entry.id), entry.sortTuple);
       }
+      if (entry && entry.name && typeof entry.itemLevel === 'number' && entry.itemLevel > 1) {
+        entry.itemLevel = inferServerGearItemLevel(entry.name, entry.itemLevel);
+      }
     });
     console.log(`[Item Resolver] Loaded ${Object.keys(itemMetadataCache).length} cached items from disk.`);
   } else if (fs.existsSync(legacyItemCache)) {
@@ -251,7 +254,7 @@ async function fetchRecipesForItemFromXivapi(itemId: number): Promise<{ recipes:
 
   const querySheet = async (queryExpr: string, limit: number) => {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 6000);
+    const timeout = setTimeout(() => controller.abort(), 4000);
     try {
       const url = `https://v2.xivapi.com/api/search?sheets=Recipe&query=${encodeURIComponent(queryExpr)}&fields=${encodeURIComponent(fieldsParam)}&limit=${limit}`;
       const r = await fetch(url, { headers: browserHeaders, signal: controller.signal });
@@ -419,14 +422,17 @@ function inferServerGearItemLevel(itemName: string, rawIlvl?: number): number {
   }
   if (nameLower.includes('augmented bygone brass')) return 790;
   if (nameLower.includes('bygone brass')) return 780;
+  if (nameLower.includes("augmented courtly lover's") || nameLower.includes('augmented courtly lover')) return 780;
   if (nameLower.includes("courtly lover's") || nameLower.includes('courtly lover')) return 770;
   if (nameLower.includes('augmented historia')) return 760;
   if (nameLower.includes('aac cruiserweight') || nameLower.includes('cruiserweight')) return 760;
   if (nameLower.includes('historia')) return 750;
+  if (nameLower.includes('augmented ceremonial')) return 750;
   if (nameLower.includes('ceremonial')) return 740;
   if (nameLower.includes('aac light-heavyweight') || nameLower.includes('light-heavyweight')) return 730;
   if (nameLower.includes('augmented quetzalli')) return 730;
   if (nameLower.includes('quetzalli')) return 720;
+  if (nameLower.includes('augmented archeo kingdom')) return 720;
   if (nameLower.includes('archeo kingdom')) return 710;
   return rawIlvl && rawIlvl > 0 ? rawIlvl : 1;
 }
@@ -498,14 +504,18 @@ async function resolveItemDataFromRemote(itemId: number): Promise<any | null> {
   try {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 4000);
-    const res = await fetch(
-      `https://v2.xivapi.com/api/sheet/Item/${itemId}?fields=Name,Icon,LevelItem.value,LevelEquip,EquipSlotCategory,Rarity,ItemUICategory.Name,ItemUICategory.OrderMajor,ItemUICategory.OrderMinor,ItemSortCategory.Param,PriceLow,CanBeHq,Description,IsUntradable,IsUnique,DyeCount,ClassJobCategory.Name,DefensePhys,DefenseMag,DamagePhys,DamageMag,Delayms,Block,BlockRate,MateriaSlotCount,IsAdvancedMeldingPermitted,Desynth,BaseParam[].Name,BaseParamValue`,
-      {
-        headers: browserHeaders,
-        signal: controller.signal,
-      }
-    );
-    clearTimeout(timeout);
+    let res: Response;
+    try {
+      res = await fetch(
+        `https://v2.xivapi.com/api/sheet/Item/${itemId}?fields=Name,Icon,LevelItem.value,LevelEquip,EquipSlotCategory,Rarity,ItemUICategory.Name,ItemUICategory.OrderMajor,ItemUICategory.OrderMinor,ItemSortCategory.Param,PriceLow,CanBeHq,Description,IsUntradable,IsUnique,DyeCount,ClassJobCategory.Name,DefensePhys,DefenseMag,DamagePhys,DamageMag,Delayms,Block,BlockRate,MateriaSlotCount,IsAdvancedMeldingPermitted,Desynth,BaseParam[].Name,BaseParamValue`,
+        {
+          headers: browserHeaders,
+          signal: controller.signal,
+        }
+      );
+    } finally {
+      clearTimeout(timeout);
+    }
 
     if (res.ok) {
       const data = await res.json();
@@ -582,11 +592,15 @@ async function resolveItemDataFromRemote(itemId: number): Promise<any | null> {
   try {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 4000);
-    const res = await fetch(`https://www.garlandtools.org/db/doc/item/en/3/${itemId}.json`, {
-      headers: browserHeaders,
-      signal: controller.signal,
-    });
-    clearTimeout(timeout);
+    let res: Response;
+    try {
+      res = await fetch(`https://www.garlandtools.org/db/doc/item/en/3/${itemId}.json`, {
+        headers: browserHeaders,
+        signal: controller.signal,
+      });
+    } finally {
+      clearTimeout(timeout);
+    }
 
     if (res.ok) {
       const data = await res.json();
@@ -647,11 +661,15 @@ async function resolveItemDataFromRemote(itemId: number): Promise<any | null> {
   try {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 4000);
-    const res = await fetch(`https://xivapi.com/Item/${itemId}?columns=ID,Name,Icon,IconHD,LevelItem,LevelEquip,EquipSlotCategoryTargetID,Rarity,ItemUICategory,PriceLow,PriceMid,CanBeHq,Description`, {
-      headers: browserHeaders,
-      signal: controller.signal,
-    });
-    clearTimeout(timeout);
+    let res: Response;
+    try {
+      res = await fetch(`https://xivapi.com/Item/${itemId}?columns=ID,Name,Icon,IconHD,LevelItem,LevelEquip,EquipSlotCategoryTargetID,Rarity,ItemUICategory,PriceLow,PriceMid,CanBeHq,Description`, {
+        headers: browserHeaders,
+        signal: controller.signal,
+      });
+    } finally {
+      clearTimeout(timeout);
+    }
 
     if (res.ok) {
       const data = await res.json();
@@ -3018,6 +3036,857 @@ function extractAllInventoryItems(payload: any): any[] {
     res.json({ success: true, itemId: id, verified, recipes });
   });
 
+  // Coffer Contents Lookup (GarlandTools loot relation + XIVAPI v2 Raid/Quest Coffer search fallback)
+  const cofferContentsCache: Record<number, { isSelectOne: boolean; items: any[] }> = {};
+  const JOB_SORT_ORDER = [
+    'PLD', 'WAR', 'DRK', 'GNB',
+    'WHM', 'SCH', 'AST', 'SGE',
+    'MNK', 'DRG', 'NIN', 'SAM', 'RPR', 'VPR',
+    'BRD', 'MCH', 'DNC',
+    'BLM', 'SMN', 'RDM', 'PCT', 'BLU',
+    'CRP', 'BSM', 'ARM', 'GSM', 'LTW', 'WVR', 'ALC', 'CUL',
+    'MIN', 'BTN', 'FSH',
+  ];
+  const BASE_CLASS_TO_JOB: Array<[string, string]> = [
+    ['GLA', 'PLD'],
+    ['MRD', 'WAR'],
+    ['PGL', 'MNK'],
+    ['LNC', 'DRG'],
+    ['ROG', 'NIN'],
+    ['ARC', 'BRD'],
+    ['CNJ', 'WHM'],
+    ['THM', 'BLM'],
+  ];
+
+  const formatCofferJobAbbr = (classJobCategory?: string, itemName?: string): string => {
+    const raw = (classJobCategory || '').trim();
+    if (!raw || /^all classes$/i.test(raw)) {
+      const lower = (itemName || '').toLowerCase();
+      if (lower.includes('fending')) return 'PLD · WAR · DRK · GNB';
+      if (lower.includes('healing')) return 'WHM · SCH · AST · SGE';
+      if (lower.includes('maiming')) return 'DRG · RPR';
+      if (lower.includes('striking')) return 'MNK · SAM';
+      if (lower.includes('scouting')) return 'NIN · VPR';
+      if (lower.includes('aiming')) return 'BRD · MCH · DNC';
+      if (lower.includes('casting')) return 'BLM · SMN · RDM · PCT';
+      return raw ? 'All Classes' : 'Any Job';
+    }
+    if (/^disciple of/i.test(raw)) return raw;
+    const tokens = raw.split(/\s+/).filter(Boolean);
+    const tokenSet = new Set(tokens.map((t) => t.toUpperCase()));
+    const filtered = tokens.filter((t) => {
+      const up = t.toUpperCase();
+      if (up === 'ACN' && (tokenSet.has('SMN') || tokenSet.has('SCH'))) return false;
+      for (const [baseCls, advJob] of BASE_CLASS_TO_JOB) {
+        if (up === baseCls && tokenSet.has(advJob)) return false;
+      }
+      return true;
+    });
+    const finalTokens = filtered.length > 0 ? filtered : tokens;
+    if (finalTokens.length <= 4) return finalTokens.join(' · ');
+    return finalTokens.join(' · ');
+  };
+
+  const getCofferItemSortRank = (jobAbbr: string, equipSlotCategory: number): number => {
+    const firstTok = (jobAbbr || '').split(/[\s·/]+/)[0]?.toUpperCase() || '';
+    const jobIdx = JOB_SORT_ORDER.indexOf(firstTok);
+    const baseRank = jobIdx >= 0 ? jobIdx * 10 : 9000;
+    const slotTie = equipSlotCategory === 2 ? 1 : 0; // Keep PLD shield right next to PLD sword
+    return baseRank + slotTie;
+  };
+
+  const toCofferLikeRewardItem = (resolved: any, fallbackId = 0) => {
+    const equipSlotCategory = Number(resolved.equipSlotCategory || 0);
+    const classJobCategory = resolved.classJobCategory || resolved.actualStats?.classJobAbbrs || '';
+    const jobAbbr = formatCofferJobAbbr(classJobCategory, resolved.name);
+    return {
+      id: resolved.id || fallbackId,
+      name: resolved.name,
+      icon: resolved.icon || '',
+      itemLevel: Number(resolved.itemLevel || 0),
+      equipLevel: Number(resolved.equipLevel || 0),
+      equipSlotCategory,
+      uiCategory: resolved.uiCategory,
+      classJobCategory: resolved.classJobCategory,
+      jobAbbr,
+      dyeCount: resolved.dyeCount,
+      rarity: resolved.rarity || 'common',
+      category: resolved.category || 'Gear & Glamour',
+      description: resolved.description || '',
+      canBeHQ: Boolean(resolved.canBeHQ),
+      vendorSellPrice: Number(resolved.vendorSellPrice || 0),
+      isUntradable: Boolean(resolved.isUntradable),
+      isUnique: Boolean(resolved.isUnique),
+      actualStats: resolved.actualStats,
+    };
+  };
+
+  async function resolveCofferContentsFromRemote(
+    itemId: number,
+    hintName?: string,
+    hintDesc?: string
+  ): Promise<{ isSelectOne: boolean; items: any[] }> {
+    const cached = cofferContentsCache[itemId];
+    if (cached && cached.items.length > 0) {
+      return cached;
+    }
+
+    const browserHeaders = {
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+      Accept: 'application/json, text/plain, */*',
+    };
+
+    let gtDoc: any = null;
+    try {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 5000);
+      const res = await fetch(`https://www.garlandtools.org/db/doc/item/en/3/${itemId}.json`, {
+        headers: browserHeaders,
+        signal: controller.signal,
+      });
+      clearTimeout(timeout);
+      if (res.ok) {
+        gtDoc = await res.json();
+      }
+    } catch {
+      // GarlandTools unavailable; continue to XIVAPI fallback
+    }
+
+    let cofferName = String(gtDoc?.item?.name || hintName || '').trim();
+    let cofferDesc = stripFFXIVDescriptionMarkup(gtDoc?.item?.description) || String(hintDesc || '').trim();
+
+    if (!cofferName || cofferName.startsWith('Item #') || !cofferDesc) {
+      const meta = await resolveItemDataFromRemote(itemId).catch(() => null);
+      if (meta) {
+        if (!cofferName || cofferName.startsWith('Item #')) cofferName = meta.name || cofferName;
+        if (!cofferDesc) cofferDesc = meta.description || cofferDesc;
+      }
+    }
+
+    const isFullSet = /\b(complete|full)\s+set\s+of\b/i.test(cofferDesc);
+    const isSelectOne = !isFullSet;
+
+    const lootIdsSet = new Set<number>();
+    const rawLoot = Array.isArray(gtDoc?.item?.loot)
+      ? gtDoc.item.loot
+      : Array.isArray(gtDoc?.item?.unpack)
+      ? gtDoc.item.unpack
+      : [];
+    for (const rawLootId of rawLoot) {
+      const lid = Number(rawLootId);
+      if (Number.isInteger(lid) && lid > 0 && lid !== itemId) {
+        lootIdsSet.add(lid);
+      }
+    }
+
+    // Fallback: XIVAPI v2 Search when GarlandTools lacks loot relations (e.g., Savage Raid / Trial / MSQ Coffers)
+    if (lootIdsSet.size === 0 && cofferName) {
+      const ilMatch =
+        cofferName.match(/\(IL\s*(\d+)\)/i) ||
+        cofferDesc.match(/\bIL:\s*(\d+)\b/i) ||
+        cofferDesc.match(/item level\s+(\d+)/i);
+      const cofferIlvl = ilMatch ? Number(ilMatch[1]) : 0;
+      const eqLvMatch = cofferDesc.match(/Required level:\s*(\d+)/i);
+      const cofferEquipLv = eqLvMatch ? Number(eqLvMatch[1]) : 0;
+
+      const cleanBase = cofferName
+        .replace(/\s*\(IL\s*\d+\)\s*$/i, '')
+        .replace(/\s*coffer$/i, '')
+        .trim();
+
+      const slotSuffixPattern =
+        /\s+(?:weapon|shield|head\s*gear|body\s*gear|chest|hand\s*gear|hands|leg\s*gear|legs|foot\s*gear|feet|earring|necklace|bracelet|ring|accessory|armor|gear|attire|garb|helm|hat|kabuto|kote|gauntlets|gloves|domaru|cuirass|coat|hakama|brais|trousers|sune-ate|greaves|boots|shoes|choker|bangle|band)$/i;
+      const setPrefixRaw = cleanBase.replace(slotSuffixPattern, '').trim();
+      const setPrefix = setPrefixRaw.replace(/'s$/i, '').trim();
+
+      let targetSlots: number[] = [];
+      if (/\bweapon\b/i.test(cleanBase) || /\bWeapon type determined/i.test(cofferDesc)) {
+        targetSlots = [1, 2, 13];
+      } else if (/\bshield\b/i.test(cleanBase)) {
+        targetSlots = [2];
+      } else if (/\b(head\s*gear|helm|hat|cap|hood|mask|circlet|crown|kabuto)\b/i.test(cleanBase) || /\bHead gear type/i.test(cofferDesc)) {
+        targetSlots = [3];
+      } else if (/\b(body\s*gear|chest|coat|mail|robe|doublet|jacket|tunic|cuirass|domaru|breastplate)\b/i.test(cleanBase) || /\bBody gear type/i.test(cofferDesc)) {
+        targetSlots = [4];
+      } else if (/\b(hand\s*gear|hands|gloves|gauntlets|kote|mitts|vambraces|armguards|tekko)\b/i.test(cleanBase) || /\bHand gear type/i.test(cofferDesc)) {
+        targetSlots = [5];
+      } else if (/\b(leg\s*gear|legs|hose|trousers|chausses|slops|tights|cuisses|brais|hakama)\b/i.test(cleanBase) || /\bLeg gear type/i.test(cofferDesc)) {
+        targetSlots = [7];
+      } else if (/\b(foot\s*gear|feet|boots|shoes|greaves|sabatons|sollerets|sune-ate|kyahan)\b/i.test(cleanBase) || /\bFoot gear type/i.test(cofferDesc)) {
+        targetSlots = [8];
+      } else if (/\bearrings?\b/i.test(cleanBase) || /\bEarring type/i.test(cofferDesc)) {
+        targetSlots = [9];
+      } else if (/\bnecklace\b/i.test(cleanBase) || /\bNecklace type/i.test(cofferDesc)) {
+        targetSlots = [10];
+      } else if (/\bbracelets?\b/i.test(cleanBase) || /\bBracelet type/i.test(cofferDesc)) {
+        targetSlots = [11];
+      } else if (/\brings?\b/i.test(cleanBase) || /\bRing type/i.test(cofferDesc)) {
+        targetSlots = [12];
+      } else if (/\baccessory\b/i.test(cleanBase) || /\bAccessory type/i.test(cofferDesc)) {
+        targetSlots = [9, 10, 11, 12];
+      } else if (/\b(armor|gear|attire|garb)\b/i.test(cleanBase)) {
+        targetSlots = [3, 4, 5, 7, 8];
+      }
+
+      const runXivSearch = async (query: string, limit = 50): Promise<any[]> => {
+        try {
+          const controller = new AbortController();
+          const timeout = setTimeout(() => controller.abort(), 5000);
+          const url = `https://v2.xivapi.com/api/search?sheets=Item&query=${encodeURIComponent(query)}&fields=Name,LevelItem.value,LevelEquip,EquipSlotCategory.row_id,CanBeHq,IsUntradable&limit=${limit}`;
+          const r = await fetch(url, { headers: browserHeaders, signal: controller.signal });
+          clearTimeout(timeout);
+          if (!r.ok) return [];
+          const json = await r.json();
+          return Array.isArray(json?.results) ? json.results : [];
+        } catch {
+          return [];
+        }
+      };
+
+      const filterCandidateRow = (row: any, requirePrefixMatch: boolean): boolean => {
+        const rid = Number(row?.row_id);
+        const f = row?.fields;
+        if (!rid || rid === itemId || !f?.Name) return false;
+        const rName = String(f.Name).trim();
+        const rLower = rName.toLowerCase();
+        if (rLower.includes('coffer')) return false;
+        const rSlot = Number(f.EquipSlotCategory?.row_id || 0);
+        if (rSlot <= 0) return false;
+        if (targetSlots.length > 0 && !targetSlots.includes(rSlot)) return false;
+        const rIlvl = Number(f.LevelItem?.value ?? f.LevelItem ?? 0);
+        if (cofferIlvl > 1 && rIlvl > 0 && rIlvl !== cofferIlvl) return false;
+        if (requirePrefixMatch && setPrefix.length >= 3) {
+          const prefixLower = setPrefix.toLowerCase();
+          if (!rLower.includes(prefixLower)) return false;
+        }
+        return true;
+      };
+
+      // Query 1: Exact set prefix + iLvl (+ single slot if applicable)
+      if (setPrefix.length >= 3 && !/^level\s+\d+$/i.test(setPrefix)) {
+        const terms: string[] = [`+Name~"${setPrefix.replace(/"/g, '')}"`];
+        if (cofferIlvl > 1) terms.push(`+LevelItem=${cofferIlvl}`);
+        if (targetSlots.length === 1) terms.push(`+EquipSlotCategory=${targetSlots[0]}`);
+        else terms.push('+EquipSlotCategory>0');
+
+        const rows = await runXivSearch(terms.join(' '), 60);
+        for (const row of rows) {
+          if (filterCandidateRow(row, true)) {
+            lootIdsSet.add(Number(row.row_id));
+          }
+        }
+      }
+
+      // Query 2: MSQ HQ craftable coffers (e.g. Pewter Leg Gear Coffer -> HQ gear at exact iLvl + EquipLv + Slot)
+      if (lootIdsSet.size === 0 && cofferIlvl > 1 && cofferEquipLv > 1 && targetSlots.length === 1) {
+        const hqQuery = `+LevelItem=${cofferIlvl} +LevelEquip=${cofferEquipLv} +EquipSlotCategory=${targetSlots[0]} +CanBeHq=true`;
+        const rows = await runXivSearch(hqQuery, 30);
+        for (const row of rows) {
+          if (filterCandidateRow(row, false) && !row?.fields?.IsUntradable) {
+            lootIdsSet.add(Number(row.row_id));
+          }
+        }
+      }
+    }
+
+    const lootIds = Array.from(lootIdsSet).slice(0, 40);
+    if (lootIds.length === 0) {
+      return { isSelectOne, items: [] };
+    }
+
+    const resolvedMap = await resolveItemBatchFromRemote(lootIds);
+    const items: any[] = [];
+    for (const lid of lootIds) {
+      const resolved = resolvedMap[lid];
+      if (!resolved || !resolved.name) continue;
+      items.push(toCofferLikeRewardItem(resolved, lid));
+    }
+
+    items.sort((a, b) => {
+      const rankDiff = getCofferItemSortRank(a.jobAbbr, a.equipSlotCategory) - getCofferItemSortRank(b.jobAbbr, b.equipSlotCategory);
+      if (rankDiff !== 0) return rankDiff;
+      return a.name.localeCompare(b.name);
+    });
+
+    const result = { isSelectOne, items };
+    if (items.length > 0) {
+      cofferContentsCache[itemId] = result;
+    }
+    return result;
+  }
+
+  app.get('/api/item/:id/coffer-contents', async (req, res) => {
+    const rawId = parseInt(req.params.id, 10);
+    const id = rawId > 1000000 ? rawId % 1000000 : rawId;
+    if (!id || isNaN(id) || id <= 0) {
+      res.status(400).json({ error: 'Valid positive item ID required' });
+      return;
+    }
+    const hintName = typeof req.query.name === 'string' ? req.query.name : undefined;
+    const hintDesc = typeof req.query.description === 'string' ? req.query.description : undefined;
+    const result = await resolveCofferContentsFromRemote(id, hintName, hintDesc);
+    res.json({
+      success: true,
+      cofferItemId: id,
+      isSelectOne: result.isSelectOne,
+      items: result.items,
+    });
+  });
+
+  // Non-Relic Gear Upgrade / Augmentation Path Resolver (GarlandTools tradeCurrency/tradeShops + XIVAPI v2 PlaceName & Augmented lookup)
+  const gearUpgradePathCache: Record<number, { upgradeTarget: any | null; upgradedFrom: any | null }> = {};
+  const placeNameCache: Record<number, string> = {
+    67: 'Mor Dhona',
+    478: 'Idyllshire',
+    1677: "Rhalgr's Reach",
+    2405: 'Eulmore',
+    3145: 'The Crystarium',
+    3562: 'Old Sharlayan',
+    3707: 'Radz-at-Han',
+    4503: 'Solution Nine',
+    28: 'Limsa Lominsa Upper Decks',
+    52: 'New Gridania',
+    53: 'Old Gridania',
+    40: "Ul'dah - Steps of Nald",
+    41: 'Steps of Thal',
+    2107: 'Foundation',
+    2404: 'Kugane',
+    4158: 'Tuliyollal',
+  };
+
+  async function resolvePlaceNamesBatch(placeIds: number[]): Promise<void> {
+    const missing = Array.from(new Set(placeIds.filter((p) => Number.isInteger(p) && p > 0 && !placeNameCache[p])));
+    if (missing.length === 0) return;
+    try {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 4000);
+      const r = await fetch(
+        `https://v2.xivapi.com/api/sheet/PlaceName?rows=${missing.slice(0, 30).join(',')}&fields=Name`,
+        { signal: controller.signal }
+      );
+      clearTimeout(timeout);
+      if (r.ok) {
+        const j = await r.json();
+        for (const row of (Array.isArray(j?.rows) ? j.rows : [])) {
+          const rid = Number(row?.row_id);
+          const pname = String(row?.fields?.Name || '').trim();
+          if (rid > 0 && pname) placeNameCache[rid] = pname;
+        }
+      }
+    } catch {}
+  }
+
+  function isIgnoredUpgradeShop(shopName: string): boolean {
+    const lower = (shopName || '').toLowerCase();
+    return (
+      lower.includes('silver chocobo') ||
+      lower.includes('calamity salvager') ||
+      lower.includes('salvager') ||
+      lower.includes('replica') ||
+      lower.includes('desynth')
+    );
+  }
+
+  async function fetchGarlandDoc(itemId: number): Promise<any | null> {
+    try {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 5000);
+      const res = await fetch(`https://www.garlandtools.org/db/doc/item/en/3/${itemId}.json`, {
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+          Accept: 'application/json, text/plain, */*',
+        },
+        signal: controller.signal,
+      });
+      clearTimeout(timeout);
+      if (res.ok) return await res.json();
+    } catch {}
+    return null;
+  }
+
+  async function searchExactEquipItemByName(name: string): Promise<{ id: number; name: string; ilvl: number; slot: number } | null> {
+    try {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 4500);
+      const clean = name.replace(/"/g, '').trim();
+      const url = `https://v2.xivapi.com/api/search?sheets=Item&query=${encodeURIComponent(`Name="${clean}"`)}&fields=Name,LevelItem.value,EquipSlotCategory.row_id&limit=8`;
+      const res = await fetch(url, { signal: controller.signal });
+      clearTimeout(timeout);
+      if (!res.ok) return null;
+      const json = await res.json();
+      const rows = Array.isArray(json?.results) ? json.results : [];
+      const exactLower = clean.toLowerCase();
+      const hit = rows.find((r: any) => {
+        const rName = String(r?.fields?.Name || '').trim().toLowerCase();
+        const rSlot = Number(r?.fields?.EquipSlotCategory?.row_id || 0);
+        return rName === exactLower && rSlot > 0;
+      });
+      if (!hit) return null;
+      return {
+        id: Number(hit.row_id),
+        name: String(hit.fields.Name).trim(),
+        ilvl: Number(hit.fields?.LevelItem?.value ?? hit.fields?.LevelItem ?? 0),
+        slot: Number(hit.fields?.EquipSlotCategory?.row_id || 0),
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  function extractNpcAndPlaceIds(shop: any, partials: any[]): { npcObj: any | null; placeId: number } {
+    const npcsArr = Array.isArray(shop?.npcs) ? shop.npcs : [];
+    const npcPartials = partials.filter((p: any) => p?.type === 'npc' && p?.obj);
+    for (const nid of npcsArr) {
+      const hit = npcPartials.find((p: any) => String(p.id) === String(nid) || Number(p.obj?.i) === Number(nid));
+      if (hit?.obj) {
+        return { npcObj: hit.obj, placeId: Number(hit.obj.l || 0) };
+      }
+    }
+    return { npcObj: null, placeId: 0 };
+  }
+
+  function formatNpcLocationLabel(npcObj: any | null): { npcName?: string; location?: string } {
+    if (!npcObj) return {};
+    const npcName = npcObj.n ? String(npcObj.n).trim() : undefined;
+    const placeId = Number(npcObj.l || 0);
+    const zoneName = placeId > 0 ? placeNameCache[placeId] : undefined;
+    const coords = Array.isArray(npcObj.c) && npcObj.c.length >= 2
+      ? `(X: ${Number(npcObj.c[0]).toFixed(1)}, Y: ${Number(npcObj.c[1]).toFixed(1)})`
+      : '';
+    const locParts = [zoneName, coords].filter(Boolean);
+    return {
+      npcName,
+      location: locParts.length > 0 ? locParts.join(' ') : undefined,
+    };
+  }
+
+  function getPartialItemMeta(partials: any[], targetId: number): { id: number; name?: string; ilvl?: number; slot?: number; iconNum?: number } | null {
+    const hit = partials.find(
+      (p: any) => p?.type === 'item' && (String(p.id) === String(targetId) || Number(p.obj?.i) === targetId)
+    );
+    if (!hit?.obj) return null;
+    const rawSl = typeof hit.obj.sl === 'number' ? hit.obj.sl : undefined;
+    const inferredSlot = rawSl ?? (Number(hit.obj.t) === 11 ? 2 : undefined);
+    return {
+      id: targetId,
+      name: hit.obj.n ? String(hit.obj.n) : undefined,
+      ilvl: typeof hit.obj.l === 'number' ? hit.obj.l : undefined,
+      slot: inferredSlot,
+      iconNum: typeof hit.obj.c === 'number' ? hit.obj.c : undefined,
+    };
+  }
+
+  function pickSlotMatchingCandidate(
+    candidates: { id: number; ilvl: number; slot?: number; name?: string }[],
+    currentSlot: number,
+    currentName: string
+  ) {
+    if (candidates.length === 0) return null;
+    if (candidates.length === 1) return candidates[0];
+    const slotMatch = currentSlot > 0 ? candidates.find((c) => c.slot === currentSlot) : null;
+    if (slotMatch) return slotMatch;
+    const cleanLower = currentName.toLowerCase().trim();
+    const words = cleanLower.split(/\s+/).filter((w) => w.length >= 3);
+    const tailWord = words.length > 0 ? words[words.length - 1] : '';
+    const tailMatch = tailWord
+      ? candidates.find((c) => (c.name || '').toLowerCase().includes(tailWord))
+      : null;
+    if (tailMatch) return tailMatch;
+    const stemMatch = candidates.find((c) => {
+      const cn = (c.name || '').toLowerCase();
+      return words.some((w) => cn.includes(w));
+    });
+    return stemMatch || candidates[0];
+  }
+
+  async function resolveGearUpgradePathFromRemote(
+    itemId: number
+  ): Promise<{ upgradeTarget: any | null; upgradedFrom: any | null }> {
+    if (gearUpgradePathCache[itemId]) {
+      return gearUpgradePathCache[itemId];
+    }
+
+    const baseMeta = await resolveItemDataFromRemote(itemId).catch(() => null);
+    if (!baseMeta || !baseMeta.name) {
+      return { upgradeTarget: null, upgradedFrom: null };
+    }
+    const baseSlot = Number(baseMeta.equipSlotCategory || 0);
+    const baseIlvl = Number(baseMeta.itemLevel || 0);
+    if (baseSlot <= 0 || baseIlvl <= 1 || baseMeta.rarity === 'relic' || /\bcoffer\b/i.test(baseMeta.name)) {
+      const empty = { upgradeTarget: null, upgradedFrom: null };
+      gearUpgradePathCache[itemId] = empty;
+      return empty;
+    }
+
+    const gtDoc = await fetchGarlandDoc(itemId);
+    const gtItem = gtDoc?.item || {};
+    const partials: any[] = Array.isArray(gtDoc?.partials) ? gtDoc.partials : [];
+
+    // 1. Resolve Forward Upgrade (`upgradeTarget`)
+    let forwardCandidate: {
+      targetId: number;
+      shopName: string;
+      npcObj: any | null;
+      placeId: number;
+      currencyEntries: { id: number; amount: number }[];
+      notes?: string;
+    } | null = null;
+
+    const tradeCurrencyShops: any[] = Array.isArray(gtItem?.tradeCurrency) ? gtItem.tradeCurrency : [];
+    const scoredDirectForward: {
+      targetId: number;
+      targetIlvl: number;
+      targetSlot: number;
+      hasNpc: boolean;
+      shopName: string;
+      npcObj: any | null;
+      placeId: number;
+      currencyEntries: { id: number; amount: number }[];
+    }[] = [];
+
+    // Collect any candidate output IDs lacking partial ilvl/slot info so we can batch-resolve them if needed
+    const missingOutputMetaIds = new Set<number>();
+    for (const shop of tradeCurrencyShops) {
+      const shopName = String(shop?.shop || '');
+      if (isIgnoredUpgradeShop(shopName)) continue;
+      for (const listing of (Array.isArray(shop?.listings) ? shop.listings : [])) {
+        const outList: any[] = Array.isArray(listing?.item) ? listing.item : [];
+        for (const outEntry of outList) {
+          const oid = Number(outEntry?.id);
+          if (oid <= 0 || oid === itemId) continue;
+          const pMeta = getPartialItemMeta(partials, oid);
+          if (!pMeta || (outList.length > 1 && !pMeta.slot)) {
+            missingOutputMetaIds.add(oid);
+          }
+        }
+      }
+    }
+    const extraOutputMetaMap = missingOutputMetaIds.size > 0
+      ? await resolveItemBatchFromRemote(Array.from(missingOutputMetaIds).slice(0, 20))
+      : {};
+
+    for (const shop of tradeCurrencyShops) {
+      const shopName = String(shop?.shop || '');
+      if (isIgnoredUpgradeShop(shopName)) continue;
+      const { npcObj, placeId } = extractNpcAndPlaceIds(shop, partials);
+      const listings: any[] = Array.isArray(shop?.listings) ? shop.listings : [];
+      for (const listing of listings) {
+        const currencies: any[] = Array.isArray(listing?.currency) ? listing.currency : [];
+        const usesSelf = currencies.some((c) => Number(c?.id) === itemId);
+        if (!usesSelf) continue;
+
+        const outCandidates: { id: number; ilvl: number; slot?: number; name?: string }[] = [];
+        for (const outEntry of (Array.isArray(listing?.item) ? listing.item : [])) {
+          const oid = Number(outEntry?.id);
+          if (!oid || oid === itemId) continue;
+          const pMeta = getPartialItemMeta(partials, oid);
+          const xMeta = extraOutputMetaMap[oid];
+          const oIlvl = Number(xMeta?.itemLevel ?? pMeta?.ilvl ?? 0);
+          const oSlot = Number(xMeta?.equipSlotCategory ?? pMeta?.slot ?? 0);
+          const oName = String(xMeta?.name ?? pMeta?.name ?? '');
+          // Strictly require an equippable upgrade item with higher ilvl (never certificates/tokens)
+          if (oIlvl > baseIlvl && (oSlot > 0 || !/\bcertificate\b/i.test(oName))) {
+            outCandidates.push({ id: oid, ilvl: oIlvl, slot: oSlot, name: oName });
+          }
+        }
+        const picked = pickSlotMatchingCandidate(outCandidates, baseSlot, baseMeta.name);
+        if (picked) {
+          scoredDirectForward.push({
+            targetId: picked.id,
+            targetIlvl: picked.ilvl,
+            targetSlot: picked.slot || 0,
+            hasNpc: Boolean(npcObj),
+            shopName,
+            npcObj,
+            placeId,
+            currencyEntries: currencies
+              .map((c) => ({ id: Number(c?.id), amount: Number(c?.amount) || 1 }))
+              .filter((c) => c.id > 0 && c.id !== itemId),
+          });
+        }
+      }
+    }
+
+    if (scoredDirectForward.length > 0) {
+      scoredDirectForward.sort((a, b) => {
+        if (a.hasNpc !== b.hasNpc) return a.hasNpc ? -1 : 1;
+        return b.targetIlvl - a.targetIlvl;
+      });
+      const best = scoredDirectForward[0];
+      forwardCandidate = {
+        targetId: best.targetId,
+        shopName: best.shopName,
+        npcObj: best.npcObj,
+        placeId: best.placeId,
+        currencyEntries: best.currencyEntries,
+      };
+    }
+
+    // Fallback for 2-step Crafted -> Certificate -> Augmented Crafted (e.g., Courtly Lover's, Archeo Kingdom)
+    if (!forwardCandidate && !/^augmented\s+/i.test(baseMeta.name)) {
+      const augCandidate = await searchExactEquipItemByName(`Augmented ${baseMeta.name}`);
+      if (augCandidate && augCandidate.id !== itemId && augCandidate.ilvl > baseIlvl) {
+        const augGtDoc = await fetchGarlandDoc(augCandidate.id);
+        const augPartials: any[] = Array.isArray(augGtDoc?.partials) ? augGtDoc.partials : [];
+        const augShops: any[] = Array.isArray(augGtDoc?.item?.tradeShops) ? augGtDoc.item.tradeShops : [];
+        let pickedAugShop: any = null;
+        let pickedAugListing: any = null;
+        for (const s of augShops) {
+          if (isIgnoredUpgradeShop(String(s?.shop || ''))) continue;
+          const listings: any[] = Array.isArray(s?.listings) ? s.listings : [];
+          const hitListing = listings.find((l) =>
+            (Array.isArray(l?.item) ? l.item : []).some((x: any) => Number(x?.id) === augCandidate.id)
+          );
+          if (hitListing) {
+            if (!pickedAugShop || (Array.isArray(s?.npcs) && s.npcs.length > 0)) {
+              pickedAugShop = s;
+              pickedAugListing = hitListing;
+              if (Array.isArray(s?.npcs) && s.npcs.length > 0) break;
+            }
+          }
+        }
+        const { npcObj, placeId } = pickedAugShop ? extractNpcAndPlaceIds(pickedAugShop, augPartials) : { npcObj: null, placeId: 0 };
+        const certNotes: string[] = [];
+        // Check if current item trades into the required certificate
+        for (const s of tradeCurrencyShops) {
+          for (const l of (Array.isArray(s?.listings) ? s.listings : [])) {
+            const outCert = (Array.isArray(l?.item) ? l.item : [])[0];
+            const curSelf = (Array.isArray(l?.currency) ? l.currency : []).find((c: any) => Number(c?.id) === itemId);
+            if (outCert && curSelf) {
+              if (curSelf.hq) certNotes.push(`HQ turn-in = ${outCert.amount}x Certs`);
+              else certNotes.push(`NQ turn-in = ${outCert.amount}x Certs`);
+            }
+          }
+        }
+        forwardCandidate = {
+          targetId: augCandidate.id,
+          shopName: String(pickedAugShop?.shop || 'Equipment Augmentation'),
+          npcObj,
+          placeId,
+          currencyEntries: Array.isArray(pickedAugListing?.currency)
+            ? pickedAugListing.currency
+                .map((c: any) => ({ id: Number(c?.id), amount: Number(c?.amount) || 1 }))
+                .filter((c: any) => c.id > 0 && c.id !== itemId)
+            : [],
+          notes: certNotes.length > 0 ? certNotes.join(' · ') : undefined,
+        };
+      }
+    }
+
+    // 2. Resolve Backward Reference (`upgradedFrom`) if this item is an upgraded/augmented piece
+    let backwardCandidate: {
+      baseId: number;
+      shopName: string;
+      npcObj: any | null;
+      placeId: number;
+      currencyEntries: { id: number; amount: number }[];
+    } | null = null;
+
+    const tradeShops: any[] = Array.isArray(gtItem?.tradeShops) ? gtItem.tradeShops : [];
+    const backMissingIds = new Set<number>();
+    for (const shop of tradeShops) {
+      if (isIgnoredUpgradeShop(String(shop?.shop || ''))) continue;
+      for (const l of (Array.isArray(shop?.listings) ? shop.listings : [])) {
+        const curList: any[] = Array.isArray(l?.currency) ? l.currency : [];
+        for (const c of curList) {
+          const cid = Number(c?.id);
+          if (cid <= 0 || cid === itemId) continue;
+          const pMeta = getPartialItemMeta(partials, cid);
+          if (!pMeta || (curList.length > 1 && !pMeta.slot)) {
+            backMissingIds.add(cid);
+          }
+        }
+      }
+    }
+    const extraBackMetaMap = backMissingIds.size > 0
+      ? await resolveItemBatchFromRemote(Array.from(backMissingIds).slice(0, 20))
+      : {};
+
+    const scoredBackward: {
+      baseId: number;
+      lowerIlvl: number;
+      hasNpc: boolean;
+      shopName: string;
+      npcObj: any | null;
+      placeId: number;
+      currencyEntries: { id: number; amount: number }[];
+    }[] = [];
+
+    for (const shop of tradeShops) {
+      const shopName = String(shop?.shop || '');
+      if (isIgnoredUpgradeShop(shopName)) continue;
+      const { npcObj, placeId } = extractNpcAndPlaceIds(shop, partials);
+      const listings: any[] = Array.isArray(shop?.listings) ? shop.listings : [];
+      for (const listing of listings) {
+        const producesSelf = (Array.isArray(listing?.item) ? listing.item : []).some((x: any) => Number(x?.id) === itemId);
+        if (!producesSelf) continue;
+
+        const currencies: any[] = Array.isArray(listing?.currency) ? listing.currency : [];
+        const baseGearCandidates: { id: number; ilvl: number; slot?: number; name?: string }[] = [];
+        for (const c of currencies) {
+          const cid = Number(c?.id);
+          if (!cid || cid === itemId) continue;
+          const pMeta = getPartialItemMeta(partials, cid);
+          const xMeta = extraBackMetaMap[cid];
+          const cIlvl = Number(xMeta?.itemLevel ?? pMeta?.ilvl ?? 0);
+          const cSlot = Number(xMeta?.equipSlotCategory ?? pMeta?.slot ?? 0);
+          const cName = String(xMeta?.name ?? pMeta?.name ?? '');
+          if (cIlvl > 1 && cIlvl < baseIlvl && (cSlot > 0 || !/\bcertificate\b/i.test(cName))) {
+            baseGearCandidates.push({ id: cid, ilvl: cIlvl, slot: cSlot, name: cName });
+          }
+        }
+        const pickedBase = pickSlotMatchingCandidate(baseGearCandidates, baseSlot, baseMeta.name);
+        if (pickedBase) {
+          scoredBackward.push({
+            baseId: pickedBase.id,
+            lowerIlvl: pickedBase.ilvl,
+            hasNpc: Boolean(npcObj),
+            shopName,
+            npcObj,
+            placeId,
+            currencyEntries: currencies
+              .map((c) => ({ id: Number(c?.id), amount: Number(c?.amount) || 1 }))
+              .filter((c) => c.id > 0 && c.id !== itemId && c.id !== pickedBase.id),
+          });
+        }
+      }
+    }
+
+    if (scoredBackward.length > 0) {
+      scoredBackward.sort((a, b) => {
+        if (a.hasNpc !== b.hasNpc) return a.hasNpc ? -1 : 1;
+        return b.lowerIlvl - a.lowerIlvl;
+      });
+      const best = scoredBackward[0];
+      backwardCandidate = {
+        baseId: best.baseId,
+        shopName: best.shopName,
+        npcObj: best.npcObj,
+        placeId: best.placeId,
+        currencyEntries: best.currencyEntries,
+      };
+    }
+
+    // Fallback for "Augmented <Base Name>" via Certificate shop
+    if (!backwardCandidate && /^augmented\s+/i.test(baseMeta.name)) {
+      const strippedName = baseMeta.name.replace(/^augmented\s+/i, '').trim();
+      const baseFound = await searchExactEquipItemByName(strippedName);
+      if (baseFound && baseFound.id !== itemId && baseFound.ilvl > 1 && baseFound.ilvl < baseIlvl) {
+        const certShop = tradeShops.find((s) => !isIgnoredUpgradeShop(String(s?.shop || '')));
+        const { npcObj, placeId } = certShop ? extractNpcAndPlaceIds(certShop, partials) : { npcObj: null, placeId: 0 };
+        const firstListing = Array.isArray(certShop?.listings) ? certShop.listings[0] : null;
+        backwardCandidate = {
+          baseId: baseFound.id,
+          shopName: String(certShop?.shop || 'Equipment Augmentation'),
+          npcObj,
+          placeId,
+          currencyEntries: Array.isArray(firstListing?.currency)
+            ? firstListing.currency
+                .map((c: any) => ({ id: Number(c?.id), amount: Number(c?.amount) || 1 }))
+                .filter((c: any) => c.id > 0 && c.id !== itemId && c.id !== baseFound.id)
+            : [],
+        };
+      }
+    }
+
+    if (!forwardCandidate && !backwardCandidate) {
+      const none = { upgradeTarget: null, upgradedFrom: null };
+      gearUpgradePathCache[itemId] = none;
+      return none;
+    }
+
+    // Batch resolve all item IDs & place names cleanly
+    const idsToResolve = new Set<number>();
+    const placeIdsToResolve: number[] = [];
+    if (forwardCandidate) {
+      idsToResolve.add(forwardCandidate.targetId);
+      forwardCandidate.currencyEntries.forEach((c) => idsToResolve.add(c.id));
+      if (forwardCandidate.placeId > 0) placeIdsToResolve.push(forwardCandidate.placeId);
+    }
+    if (backwardCandidate) {
+      idsToResolve.add(backwardCandidate.baseId);
+      backwardCandidate.currencyEntries.forEach((c) => idsToResolve.add(c.id));
+      if (backwardCandidate.placeId > 0) placeIdsToResolve.push(backwardCandidate.placeId);
+    }
+
+    const [resolvedItemsMap] = await Promise.all([
+      resolveItemBatchFromRemote(Array.from(idsToResolve)),
+      resolvePlaceNamesBatch(placeIdsToResolve),
+    ]);
+
+    const buildMaterialList = (entries: { id: number; amount: number }[]) => {
+      const mats = entries
+        .map((c) => {
+          const r = resolvedItemsMap[c.id];
+          const pMeta = getPartialItemMeta(partials, c.id);
+          const name = r?.name || pMeta?.name || `Item #${c.id}`;
+          const slot = Number(r?.equipSlotCategory ?? pMeta?.slot ?? 0);
+          return {
+            itemId: c.id,
+            name,
+            icon: r?.icon || '',
+            amount: c.amount,
+            isCompanionGear: slot > 0 && slot !== baseSlot,
+          };
+        })
+        .filter((m) => m.name);
+      // Put actual upgrade materials before companion gear
+      mats.sort((a, b) => Number(Boolean(a.isCompanionGear)) - Number(Boolean(b.isCompanionGear)));
+      return mats;
+    };
+
+    let upgradeTarget: any = null;
+    if (forwardCandidate && resolvedItemsMap[forwardCandidate.targetId]?.name) {
+      const targetMeta = resolvedItemsMap[forwardCandidate.targetId];
+      const npcLoc = formatNpcLocationLabel(forwardCandidate.npcObj);
+      upgradeTarget = {
+        item: toCofferLikeRewardItem(targetMeta, forwardCandidate.targetId),
+        exchange: {
+          shopName: forwardCandidate.shopName,
+          npcName: npcLoc.npcName,
+          location: npcLoc.location,
+          materials: buildMaterialList(forwardCandidate.currencyEntries),
+          notes: forwardCandidate.notes,
+        },
+      };
+    }
+
+    let upgradedFrom: any = null;
+    if (backwardCandidate && resolvedItemsMap[backwardCandidate.baseId]?.name) {
+      const prevMeta = resolvedItemsMap[backwardCandidate.baseId];
+      const npcLoc = formatNpcLocationLabel(backwardCandidate.npcObj);
+      upgradedFrom = {
+        item: toCofferLikeRewardItem(prevMeta, backwardCandidate.baseId),
+        exchange: {
+          shopName: backwardCandidate.shopName,
+          npcName: npcLoc.npcName,
+          location: npcLoc.location,
+          materials: buildMaterialList(backwardCandidate.currencyEntries),
+        },
+      };
+    }
+
+    const finalResult = { upgradeTarget, upgradedFrom };
+    gearUpgradePathCache[itemId] = finalResult;
+    return finalResult;
+  }
+
+  app.get('/api/item/:id/upgrade-path', async (req, res) => {
+    const rawId = parseInt(req.params.id, 10);
+    const id = rawId > 1000000 ? rawId % 1000000 : rawId;
+    if (!id || isNaN(id) || id <= 0) {
+      res.status(400).json({ error: 'Valid positive item ID required' });
+      return;
+    }
+    const result = await resolveGearUpgradePathFromRemote(id);
+    res.json({
+      success: true,
+      itemId: id,
+      upgradeTarget: result.upgradeTarget,
+      upgradedFrom: result.upgradedFrom,
+    });
+  });
+
   // Item Search by Name Proxy & Cache (XIVAPI v2 + GarlandTools)
   app.get('/api/item-search', async (req, res) => {
     const rawQuery = (req.query.q || req.query.query || req.query.name || '') as string;
@@ -3417,6 +4286,27 @@ function extractAllInventoryItems(payload: any): any[] {
       );
     }
 
+    let fullItems: Record<string, any> | undefined;
+    if (req.body?.includeFull === true) {
+      const resolvedIds = Array.from(
+        new Set(
+          Object.values(resolvedByLowerName)
+            .map((x) => Number(x.id))
+            .filter((x) => Number.isInteger(x) && x > 0)
+        )
+      );
+      if (resolvedIds.length > 0) {
+        const batchFull = await resolveItemBatchFromRemote(resolvedIds);
+        fullItems = {};
+        for (const [lowerKey, entry] of Object.entries(resolvedByLowerName)) {
+          const full = batchFull[entry.id];
+          if (full && full.name) {
+            fullItems[lowerKey] = toCofferLikeRewardItem(full, entry.id);
+          }
+        }
+      }
+    }
+
     if (updatedCache) {
       saveItemMetadataCache();
     }
@@ -3425,6 +4315,7 @@ function extractAllInventoryItems(payload: any): any[] {
       success: true,
       count: Object.keys(resolvedByLowerName).length,
       items: resolvedByLowerName,
+      ...(fullItems ? { fullItems } : {}),
     });
   });
 
@@ -3783,7 +4674,8 @@ function extractAllInventoryItems(payload: any): any[] {
     res.status(404).json({ error: 'Character profile could not be loaded from Lodestone.' });
   });
 
-  async function fetchUniversalisMarketData(itemId: number, worldName: string) {
+  async function fetchUniversalisMarketData(rawItemId: number, worldName: string) {
+    const itemId = rawItemId > 1000000 ? rawItemId % 1000000 : rawItemId;
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 5000);
     const url = `https://universalis.app/api/v2/${encodeURIComponent(worldName)}/${itemId}?listings=8&entries=200&entriesWithin=1296000`;

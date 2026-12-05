@@ -55,7 +55,7 @@ export interface FieldOperationsSyncSummary {
   bozjaFortitudeRank: number | null;
   bozjaSuccorRank: number | null;
   bozjaLostFindsCacheCount: number | null;
-  bozjaLostFindsHolster: { name: string; quantity: number; itemId?: number }[];
+  bozjaLostFindsHolster: { name: string; quantity: number; itemId?: number; actionId?: number; mycItemId?: number }[];
   bozjaMilestones: Record<string, SyncedMilestoneResult>;
   bozjaClearedCount: number;
 
@@ -235,7 +235,16 @@ export function deriveFieldOperationsSyncSummary(params: {
       ? Math.floor(fo.bozja.succor)
       : null;
   const liveBozjaHolster = Array.isArray(fo?.bozja?.lostFindsHolster)
-    ? fo.bozja.lostFindsHolster.filter((h) => h && h.name && h.quantity > 0)
+    ? fo.bozja.lostFindsHolster
+        .filter((h) => h && (h.name || h.actionId || h.itemId || h.mycItemId) && Number(h.quantity ?? (h as any).count) > 0)
+        .map((h) => ({
+          ...h,
+          name:
+            typeof h.name === 'string' && h.name.trim()
+              ? h.name.trim()
+              : `Lost Action #${h.actionId || h.itemId || h.mycItemId}`,
+          quantity: Math.floor(Number(h.quantity ?? (h as any).count) || 0),
+        }))
     : [];
   const liveBozjaCacheCount =
     typeof fo?.bozja?.lostFindsCacheCount === 'number' &&
@@ -301,19 +310,15 @@ export function deriveFieldOperationsSyncSummary(params: {
   const occultMilestones: Record<string, SyncedMilestoneResult> = {
     oc_south_horn_unlock: {
       cleared: ocSouthHornQuest || ocForkedTowerCleared || demiatmaOwnedTotal > 0,
-      sourceLabel: ocSouthHornQuest
-        ? 'Quest Synced'
-        : ocForkedTowerCleared || demiatmaOwnedTotal > 0
-        ? 'Inventory / Sync'
-        : 'Not Detected',
+      sourceLabel: ocSouthHornQuest || ocForkedTowerCleared || demiatmaOwnedTotal > 0 ? 'Cleared' : '',
     },
     oc_knowledge_20: {
       cleared: ocKnowledgeCap,
-      sourceLabel: ocKnowledgeCap ? 'Synced' : 'Not Synced',
+      sourceLabel: ocKnowledgeCap ? 'Cleared' : '',
     },
     oc_forked_tower_blood: {
       cleared: ocForkedTowerCleared,
-      sourceLabel: ocForkedTowerCleared ? 'Achievement / Quest Synced' : 'Not Detected',
+      sourceLabel: ocForkedTowerCleared ? 'Cleared' : '',
     },
     oc_arcanaut_plus2: {
       cleared: ocArcanautPlus2Cleared,
@@ -324,7 +329,7 @@ export function deriveFieldOperationsSyncSummary(params: {
     oc_arcane_artistry: {
       cleared: ocArcaneArtistryCleared,
       sourceLabel: completedQuests.has(70855)
-        ? 'Quest Synced'
+        ? 'Cleared'
         : `${demiatmaOwnedTotal} / 18 in Bags`,
     },
   };
@@ -361,19 +366,19 @@ export function deriveFieldOperationsSyncSummary(params: {
   const bozjaMilestones: Record<string, SyncedMilestoneResult> = {
     bz_cll: {
       cleared: bzCllCleared,
-      sourceLabel: bzCllCleared ? 'Quest / Achievement Synced' : 'Not Detected',
+      sourceLabel: bzCllCleared ? 'Cleared' : '',
     },
     bz_dr_normal: {
       cleared: bzDrNormalCleared,
-      sourceLabel: bzDrNormalCleared ? 'Quest / Achievement Synced' : 'Not Detected',
+      sourceLabel: bzDrNormalCleared ? 'Cleared' : '',
     },
     bz_dr_savage: {
       cleared: bzDrSavageCleared,
-      sourceLabel: bzDrSavageCleared ? 'Achievement / Title Synced' : 'Not Detected',
+      sourceLabel: bzDrSavageCleared ? 'Cleared' : '',
     },
     bz_dalriada: {
       cleared: bzDalriadaCleared,
-      sourceLabel: bzDalriadaCleared ? 'Quest / Achievement Synced' : 'Not Detected',
+      sourceLabel: bzDalriadaCleared ? 'Cleared' : '',
     },
   };
 
@@ -409,15 +414,15 @@ export function deriveFieldOperationsSyncSummary(params: {
   const eurekaMilestones: Record<string, SyncedMilestoneResult> = {
     eu_anemos_pagos: {
       cleared: euAnemosPagosCleared,
-      sourceLabel: euAnemosPagosCleared ? 'Quest / Achievement Synced' : 'Not Detected',
+      sourceLabel: euAnemosPagosCleared ? 'Cleared' : '',
     },
     eu_logos_manipulator: {
       cleared: euLogosVerified,
-      sourceLabel: euLogosVerified ? 'Hydatos / Gear Synced' : 'Not Detected',
+      sourceLabel: euLogosVerified ? 'Cleared' : '',
     },
     eu_baldesion_arsenal: {
       cleared: euBaCleared,
-      sourceLabel: euBaCleared ? 'Achievement / Mount Synced' : 'Not Detected',
+      sourceLabel: euBaCleared ? 'Cleared' : '',
     },
     eu_elemental_plus2: {
       cleared: euElementalPlus2Cleared,

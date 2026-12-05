@@ -998,150 +998,162 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
     liveBalanceMap,
   ]);
 
+  const ownedGlobalPct =
+    globalCatalogStats.totalFinite > 0
+      ? Math.round((globalCatalogStats.ownedFinite / globalCatalogStats.totalFinite) * 100)
+      : 0;
+
   return (
     <div className="space-y-5 animate-fade-in">
-      {/* Top Banner */}
-      <div
-        className={`p-5 sm:p-6 rounded-2xl border relative overflow-hidden shadow-md transition-all ${
+      {/* Unified Header & Filter Container */}
+      <section
+        className={`p-5 sm:px-6 sm:py-5 rounded-2xl border shadow-[0_4px_24px_rgba(0,0,0,0.5)] transition-all ${
           isDarkMode
-            ? 'bg-gradient-to-r from-[#0C111F] via-[#1E150A] to-[#2B1D0A] border-amber-900/50 backdrop-blur-xl shadow-[0_4px_30px_rgba(245,158,11,0.18)]'
+            ? 'bg-[#0d1018] bg-gradient-to-r from-amber-950/45 via-[#111520] to-[#0d1018] border-amber-500/35'
             : 'bg-gradient-to-r from-amber-50 via-yellow-50 to-white border-amber-200'
         }`}
       >
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="space-y-1 min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <span
-                className={`text-xs px-2.5 py-0.5 rounded-full font-bold border tracking-wide ${
-                  isDarkMode
-                    ? 'bg-amber-950/80 text-amber-300 border-amber-500/40 shadow-[0_0_10px_rgba(245,158,11,0.2)]'
-                    : 'bg-amber-500/20 text-amber-700 border-amber-500/30'
-                }`}
-              >
-                Currency Exchange
-              </span>
-              <span className={`text-xs font-mono tabular-nums ${isDarkMode ? 'text-amber-300/85' : 'text-slate-600'}`}>
-                {globalCatalogStats.ownedFinite} / {globalCatalogStats.totalFinite} Owned · {globalCatalogStats.affordableFinite} Can Afford
-              </span>
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="space-y-1 min-w-0 flex-1">
+            <div className={`text-xs font-semibold tracking-wide ${isDarkMode ? 'text-amber-400' : 'text-amber-700'}`}>
+              Deterministic Vendor Exchanges · Tomestones, Scrips, Hunt &amp; Society
             </div>
-            <div>
-              <h1 className={`font-display text-xl font-bold tracking-[0.02em] ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
-                Currency Exchange
-              </h1>
-              <p className={`text-xs ${isDarkMode ? 'text-slate-400' : 'text-slate-600'} mt-0.5 max-w-2xl`}>
-                Deterministic vendor purchases for Tomestones, MGP, Wolf Marks, Trophy Crystals, Hunt Nuts, Scrips, and Allied Society currencies (excluding Gil).
-              </p>
+            <h1 className={`font-display text-xl font-bold tracking-[0.02em] ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
+              Currency Exchange
+            </h1>
+            <p className={`text-xs ${isDarkMode ? 'text-slate-400' : 'text-slate-600'} mt-0.5 max-w-2xl`}>
+              Vendor purchases for Tomestones, MGP, Wolf Marks, Trophy Crystals, Hunt Nuts, Scrips, and Allied Society currencies.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5 shrink-0 font-mono tabular-nums">
+            <div className={`rounded-xl border px-3 py-2 ${isDarkMode ? 'border-slate-800/90 bg-[#070A12]' : 'border-amber-200 bg-white'}`}>
+              <div className="text-[11px] font-sans text-slate-400">Collectibles Owned</div>
+              <div className={`text-sm font-bold mt-0.5 ${isDarkMode ? 'text-amber-300' : 'text-amber-700'}`}>
+                {globalCatalogStats.ownedFinite} / {globalCatalogStats.totalFinite}{' '}
+                <span className="text-xs font-normal text-amber-400/90">({ownedGlobalPct}%)</span>
+              </div>
+            </div>
+            <div className={`rounded-xl border px-3 py-2 ${isDarkMode ? 'border-slate-800/90 bg-[#070A12]' : 'border-amber-200 bg-white'}`}>
+              <div className="text-[11px] font-sans text-slate-400">Can Afford Now</div>
+              <div className={`text-sm font-bold mt-0.5 ${isDarkMode ? 'text-emerald-300' : 'text-emerald-700'}`}>
+                {globalCatalogStats.affordableFinite}
+              </div>
             </div>
           </div>
         </div>
-      </div>
 
-      {/* Filter Toolbar */}
-      <div className="p-3 rounded-2xl bg-[#0B101B]/85 border border-cyan-950/80 shadow-md flex flex-wrap items-center gap-x-2 gap-y-2">
-        <div className="relative flex-1 min-w-[200px] max-w-full">
-          <Search className="w-3.5 h-3.5 text-cyan-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={vendorSearchQuery}
-            onChange={(e) => setVendorSearchQuery(e.target.value)}
-            placeholder="Search items, vendors, zones..."
-            className="w-full pl-8 pr-3 py-1.5 rounded-xl text-xs bg-[#07090E] border border-cyan-950/80 focus:border-cyan-400/70 text-slate-200 placeholder-slate-500 outline-none"
-          />
-        </div>
-
-        <ThemedSelect
-          ariaLabel="Filter by Expansion"
-          accentColor="amber"
-          value={selectedVendorExpansion}
-          onChange={(val) => handleSelectExpansionFilter(val as 'All' | CollectibleExpansion)}
-          triggerClassName="px-2.5 font-semibold"
-          options={[
-            { value: 'All', label: 'All Expansions' },
-            ...EXPANSION_FILTER_OPTIONS.map((exp) => ({ value: exp, label: exp })),
-          ]}
-        />
-
-        <ThemedSelect
-          ariaLabel="Filter by Currency"
-          accentColor="amber"
-          value={selectedCurrencyCat}
-          onChange={setSelectedCurrencyCat}
-          className="sm:max-w-[200px]"
-          triggerClassName="px-2.5 font-semibold"
-          options={[
-            { value: 'all', label: 'All Currencies' },
-            ...availableCurrencyCategories.map((cat) => ({
-              value: cat.id,
-              label: cat.shortName,
-            })),
-          ]}
-        />
-
-        <ThemedSelect
-          ariaLabel="Filter by Role"
-          accentColor="amber"
-          value={selectedVendorRole}
-          onChange={(val) => setSelectedVendorRole(val as CollectibleRoleFilter)}
-          triggerClassName="px-2.5 font-semibold"
-          options={ROLE_FILTER_OPTIONS.map((roleOpt) => ({
-            value: roleOpt,
-            label: roleOpt,
-          }))}
-        />
-
-        <ThemedSelect
-          ariaLabel="Filter by Type"
-          accentColor="amber"
-          value={selectedVendorCategory}
-          onChange={(val) => setSelectedVendorCategory(val as 'All' | CollectibleCategory)}
-          triggerClassName="px-2.5 font-semibold"
-          options={COLLECTIBLE_CATEGORY_FILTERS.map((catFilter) => ({
-            value: catFilter,
-            label: catFilter === 'All' ? 'All Types' : catFilter,
-          }))}
-        />
-
-        <button
-          type="button"
-          onClick={() => setMissingOnly((prev) => !prev)}
-          className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition-all whitespace-nowrap shrink-0 cursor-pointer ${
-            missingOnly
-              ? 'bg-amber-500/20 text-amber-300 border-amber-500/50'
-              : 'bg-[#07090E] text-slate-400 hover:text-slate-200 border-cyan-950/70'
+        {/* Filter Toolbar */}
+        <div
+          className={`mt-4 pt-4 border-t flex flex-wrap items-center gap-x-2 gap-y-2 ${
+            isDarkMode ? 'border-slate-800/80' : 'border-amber-200/70'
           }`}
         >
-          <Filter className="w-3 h-3" />
-          <span>Missing Only</span>
-        </button>
+          <div className="relative flex-1 min-w-[200px] max-w-full">
+            <Search className="w-3.5 h-3.5 text-amber-400/80 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={vendorSearchQuery}
+              onChange={(e) => setVendorSearchQuery(e.target.value)}
+              placeholder="Search items, vendors, zones..."
+              className="w-full pl-8 pr-3 py-1.5 rounded-xl text-xs bg-[#070A12] border border-slate-800 focus:border-amber-400/70 text-slate-200 placeholder-slate-500 outline-none"
+            />
+          </div>
 
-        {vendorCatalogSections.length > 0 && (() => {
-          const areAllExpanded = vendorCatalogSections.every((s) =>
-            Boolean(expandedCurrencyIds[s.category.id])
-          );
-          return (
-            <button
-              type="button"
-              onClick={() => {
-                if (areAllExpanded) {
-                  setExpandedCurrencyIds({});
-                } else {
-                  const next: Record<string, boolean> = {};
-                  vendorCatalogSections.forEach((s) => {
-                    next[s.category.id] = true;
-                  });
-                  setExpandedCurrencyIds(next);
-                }
-              }}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition-all whitespace-nowrap shrink-0 bg-[#07090E] text-slate-300 hover:text-cyan-200 border-cyan-950/80 hover:border-cyan-500/50 cursor-pointer"
-            >
-              <ChevronsUpDown className="w-3.5 h-3.5 text-cyan-400" />
-              <span>{areAllExpanded ? 'Collapse All' : 'Expand All'}</span>
-            </button>
-          );
-        })()}
+          <ThemedSelect
+            ariaLabel="Filter by Expansion"
+            accentColor="amber"
+            value={selectedVendorExpansion}
+            onChange={(val) => handleSelectExpansionFilter(val as 'All' | CollectibleExpansion)}
+            triggerClassName="px-2.5 font-semibold"
+            options={[
+              { value: 'All', label: 'All Expansions' },
+              ...EXPANSION_FILTER_OPTIONS.map((exp) => ({ value: exp, label: exp })),
+            ]}
+          />
 
-        <ViewDensitySwitcher isDarkMode={isDarkMode} accent="cyan" />
-      </div>
+          <ThemedSelect
+            ariaLabel="Filter by Currency"
+            accentColor="amber"
+            value={selectedCurrencyCat}
+            onChange={setSelectedCurrencyCat}
+            className="sm:max-w-[200px]"
+            triggerClassName="px-2.5 font-semibold"
+            options={[
+              { value: 'all', label: 'All Currencies' },
+              ...availableCurrencyCategories.map((cat) => ({
+                value: cat.id,
+                label: cat.shortName,
+              })),
+            ]}
+          />
+
+          <ThemedSelect
+            ariaLabel="Filter by Role"
+            accentColor="amber"
+            value={selectedVendorRole}
+            onChange={(val) => setSelectedVendorRole(val as CollectibleRoleFilter)}
+            triggerClassName="px-2.5 font-semibold"
+            options={ROLE_FILTER_OPTIONS.map((roleOpt) => ({
+              value: roleOpt,
+              label: roleOpt,
+            }))}
+          />
+
+          <ThemedSelect
+            ariaLabel="Filter by Type"
+            accentColor="amber"
+            value={selectedVendorCategory}
+            onChange={(val) => setSelectedVendorCategory(val as 'All' | CollectibleCategory)}
+            triggerClassName="px-2.5 font-semibold"
+            options={COLLECTIBLE_CATEGORY_FILTERS.map((catFilter) => ({
+              value: catFilter,
+              label: catFilter === 'All' ? 'All Types' : catFilter,
+            }))}
+          />
+
+          <button
+            type="button"
+            onClick={() => setMissingOnly((prev) => !prev)}
+            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+              missingOnly
+                ? 'bg-amber-500/20 text-amber-300 border-amber-500/50'
+                : 'bg-[#070A12] text-slate-400 hover:text-slate-200 border-slate-800'
+            }`}
+          >
+            <Filter className="w-3 h-3" />
+            <span>Missing Only</span>
+          </button>
+
+          {vendorCatalogSections.length > 0 && (() => {
+            const areAllExpanded = vendorCatalogSections.every((s) =>
+              Boolean(expandedCurrencyIds[s.category.id])
+            );
+            return (
+              <button
+                type="button"
+                onClick={() => {
+                  if (areAllExpanded) {
+                    setExpandedCurrencyIds({});
+                  } else {
+                    const next: Record<string, boolean> = {};
+                    vendorCatalogSections.forEach((s) => {
+                      next[s.category.id] = true;
+                    });
+                    setExpandedCurrencyIds(next);
+                  }
+                }}
+                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition-all whitespace-nowrap shrink-0 bg-[#070A12] text-slate-300 hover:text-amber-200 border-slate-800 hover:border-amber-500/50 cursor-pointer"
+              >
+                <ChevronsUpDown className="w-3.5 h-3.5 text-amber-400" />
+                <span>{areAllExpanded ? 'Collapse All' : 'Expand All'}</span>
+              </button>
+            );
+          })()}
+
+          <ViewDensitySwitcher isDarkMode={isDarkMode} accent="orange" />
+        </div>
+      </section>
 
       {/* Vendor Currency Sections (Collapsed by Default) */}
       {vendorCatalogSections.length > 0 ? (
@@ -1240,8 +1252,8 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
                 key={cat.id}
                 className={`rounded-2xl border shadow-md overflow-hidden transition-colors ${
                   isVendorComplete
-                    ? 'bg-[#0A1112]/90 border-emerald-500/40 hover:border-emerald-400/60'
-                    : 'bg-[#0B101B]/85 border-cyan-950/80 hover:border-cyan-500/40'
+                    ? 'bg-[#0A1112] border-emerald-500/40 hover:border-emerald-400/60'
+                    : 'bg-[#0A0E1A] border-slate-800 hover:border-amber-500/40'
                 }`}
               >
                 {/* Full-Row Clickable Vendor Header & Buyout Progress */}
@@ -1254,8 +1266,8 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
                       [cat.id]: !prev[cat.id],
                     }))
                   }
-                  className={`w-full text-left p-4 sm:p-5 space-y-3 bg-[#090D16]/70 hover:bg-[#0D1320]/80 cursor-pointer transition-colors ${
-                    isExpanded ? 'border-b border-cyan-950/70' : ''
+                  className={`w-full text-left p-5 space-y-3 hover:bg-slate-900/45 cursor-pointer transition-colors ${
+                    isExpanded ? 'border-b border-slate-800/90' : ''
                   }`}
                 >
                   <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
@@ -1264,21 +1276,20 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
                         src={categoryIconMeta.iconUrl}
                         alt={cat.shortName}
                         title={cat.name}
-                        sizeClassName="w-7 h-7 mt-0.5 shrink-0"
+                        sizeClassName="w-7 h-7 mt-1 shrink-0"
                       />
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="font-display text-base sm:text-lg font-bold uppercase tracking-wide text-white">{cat.name}</h3>
-                          <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-cyan-950/80 text-cyan-300 border border-cyan-500/40 break-words">
-                            {cat.badge}
-                          </span>
-                          {cat.capInfo && (
-                            <span className="text-[11px] font-mono text-amber-300/90 break-words">
-                              {cat.capInfo}
-                            </span>
-                          )}
-                        </div>
-                        <p className="font-readable text-[13px] tracking-[0.01em] text-slate-300 mt-1 break-words">{cat.shortDesc}</p>
+                      <div className="space-y-0.5 min-w-0 flex-1">
+                        {cat.capInfo && (
+                          <div className="text-xs font-medium text-amber-400/90 truncate">
+                            {cat.capInfo}
+                          </div>
+                        )}
+                        <h3 className="font-display text-base sm:text-lg font-bold tracking-[0.02em] text-white">
+                          {cat.name}
+                        </h3>
+                        <p className="text-xs text-slate-400 break-words">
+                          {cat.shortDesc}
+                        </p>
                       </div>
                     </div>
 

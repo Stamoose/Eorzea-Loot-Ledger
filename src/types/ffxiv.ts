@@ -66,6 +66,7 @@ export interface TradeInUtility {
   npc: string;
   location: string;
   costsCount: number;
+  costCurrency?: string;
   rewardItem: string;
   category: 'Mount' | 'Minion' | 'Gear' | 'Materia' | 'Glamour' | 'Relic' | 'Orchestrion' | 'Other';
 }
@@ -151,6 +152,61 @@ export interface FFXIVItem {
   canBeHQ: boolean;
   actualStats?: FFXIVActualGearStats;
   utility: LootUtility;
+}
+
+export interface CofferRewardItem {
+  id: number;
+  name: string;
+  icon: string;
+  itemLevel: number;
+  equipLevel: number;
+  equipSlotCategory: number;
+  uiCategory?: string;
+  classJobCategory?: string;
+  jobAbbr: string;
+  dyeCount?: number;
+  rarity: ItemRarity;
+  category: ItemCategory;
+  description: string;
+  canBeHQ: boolean;
+  vendorSellPrice: number;
+  isUntradable: boolean;
+  isUnique: boolean;
+  actualStats?: FFXIVActualGearStats;
+}
+
+export interface CofferContentsResult {
+  cofferItemId: number;
+  isSelectOne: boolean;
+  items: CofferRewardItem[];
+}
+
+export interface GearUpgradeMaterial {
+  itemId: number;
+  name: string;
+  icon: string;
+  amount: number;
+  isCompanionGear?: boolean;
+}
+
+export interface GearUpgradeExchangeInfo {
+  shopName?: string;
+  npcName?: string;
+  location?: string;
+  materials: GearUpgradeMaterial[];
+  notes?: string;
+}
+
+export interface GearUpgradePathResult {
+  itemId: number;
+  upgradeTarget?: {
+    item: CofferRewardItem;
+    exchange: GearUpgradeExchangeInfo;
+  } | null;
+  upgradedFrom?: {
+    item: CofferRewardItem;
+    exchange?: GearUpgradeExchangeInfo;
+  } | null;
 }
 
 export type StorageLocation =

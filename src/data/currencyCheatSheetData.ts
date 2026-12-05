@@ -2002,13 +2002,13 @@ const IRONWORKS_ACCESSORY_SETS = buildRoleAccessoryPieces(
 export const CURRENCY_CHEAT_SHEET_DATA: CurrencyCategory[] = [
   {
     id: 'tomestones_mnemonics',
-    name: 'Allagan Tomestones of Mnemonics (Patch 7.4)',
+    name: 'Allagan Tomestones of Mnemonics',
     shortName: 'Mnemonics',
     currencyUnit: 'Mnemonics',
     shortDesc:
-      'Weekly capped (450/wk, 2,000 max). Individual Patch 7.4 ilvl 780 Bygone Brass armor pieces, accessories, and job weapons.',
+      'Patch 7.4 ilvl 780 Bygone Brass armor pieces, accessories, and job weapons.',
     badge: 'Weekly Capped (450/wk)',
-    capInfo: 'Max 2,000 · 450 per Tuesday reset',
+    capInfo: 'Patch 7.4 · 2,000 Cap · 450/wk',
     iconType: 'tomestone',
     exchanges: [
       ...BYGONE_BRASS_ARMOR_SETS,
@@ -2018,13 +2018,13 @@ export const CURRENCY_CHEAT_SHEET_DATA: CurrencyCategory[] = [
   },
   {
     id: 'tomestones_mathematics',
-    name: 'Allagan Tomestones of Mathematics (Uncapped)',
+    name: 'Allagan Tomestones of Mathematics',
     shortName: 'Mathematics',
     currencyUnit: 'Mathematics',
     shortDesc:
-      'Uncapped Level 100 endgame currency (2,000 max). Individual ilvl 750 Historia armor pieces, accessories, job weapons, and optional mastercraft reagents.',
+      'Level 100 ilvl 750 Historia armor pieces, accessories, job weapons, and mastercraft reagents.',
     badge: 'Uncapped (2,000 Max)',
-    capInfo: 'Max 2,000 · Roulettes & Hunt Trains',
+    capInfo: 'Dawntrail · 2,000 Cap · Uncapped Weekly',
     iconType: 'tomestone',
     exchanges: [
       ...HISTORIA_ARMOR_SETS,
@@ -2095,9 +2095,9 @@ export const CURRENCY_CHEAT_SHEET_DATA: CurrencyCategory[] = [
     shortName: 'Poetics',
     currencyUnit: 'Poetics',
     shortDesc:
-      'Universal legacy tomestone (2,000 max) spanning ARR through Endwalker for Augmented Role Sets, Job Weapons, Minions, and Orchestrion Rolls.',
+      'Legacy augmented role sets, job weapons, minions, and orchestrion rolls across ARR through Endwalker.',
     badge: '2,000 Cap · Legacy Sets & Collectibles',
-    capInfo: 'Max 2,000 · MSQ, Alliance & Leveling Roulettes',
+    capInfo: 'ARR – Endwalker · 2,000 Cap · MSQ, Alliance & Leveling Roulettes',
     iconType: 'poetics',
     exchanges: [
       ...CREDENDUM_ARMOR_SETS,
@@ -2343,13 +2343,13 @@ export const CURRENCY_CHEAT_SHEET_DATA: CurrencyCategory[] = [
   },
   {
     id: 'bicolor_gemstones',
-    name: 'Bicolor Gemstones (Shared FATE Vendors)',
+    name: 'Bicolor Gemstones',
     shortName: 'Bicolor Gemstones',
     currencyUnit: 'Gemstones',
     shortDesc:
-      'Earned from Gold FATE completions (16/FATE) in Shadowbringers, Endwalker, and Dawntrail zones. Individual mounts, wings, minions, barding, orchestrion rolls, and framing kits.',
+      'Shared FATE mounts, wings, minions, barding, orchestrion rolls, and framing kits.',
     badge: '1,500 Cap · Shared FATE Rank 3–4',
-    capInfo: 'Max 1,500 · 66 FATEs per zone for Rank 4',
+    capInfo: 'ShB – Dawntrail · 1,500 Cap · 16 per Gold FATE',
     iconType: 'gemstone',
     exchanges: [
       // Dawntrail
@@ -3142,13 +3142,13 @@ export const CURRENCY_CHEAT_SHEET_DATA: CurrencyCategory[] = [
   },
   {
     id: 'hunt_seals',
-    name: 'The Hunt: Sacks of Nuts / Centurio & Allied Seals',
+    name: 'Sacks of Nuts, Centurio & Allied Seals',
     shortName: 'Sacks of Nuts / Seals',
     currencyUnit: 'Nuts / Seals',
     shortDesc:
-      'Hunt currencies from Mark Bills, A-Rank Hunt Trains, and S-Rank world bosses across all expansions.',
+      'Hunt mounts, minions, riding maps, and materia from Mark Bills and world bosses.',
     badge: '4,000 Max · Hunt Trains & Marks',
-    capInfo: 'Nuts 4,000 Cap · Centurio/Allied 4,000 Cap',
+    capInfo: 'ARR – Dawntrail · 4,000 Cap · Hunt Trains & Mark Bills',
     iconType: 'hunt',
     exchanges: [
       {
@@ -3488,13 +3488,13 @@ export const CURRENCY_CHEAT_SHEET_DATA: CurrencyCategory[] = [
   },
   {
     id: 'crafter_gatherer_scrips',
-    name: 'Crafter & Gatherer Scrips (Orange & Purple)',
+    name: 'Crafter & Gatherer Scrips',
     shortName: 'Crafter & Gatherer Scrips',
     currencyUnit: 'Scrips',
     shortDesc:
-      'Earned from Collectable turn-ins and Custom Deliveries. Individual Master Recipe Books, Regional Folklore Tomes, Artisan armor pieces, and Mounts.',
+      'Master Recipe Books, Regional Folklore Tomes, artisan attire, and scrip mounts.',
     badge: '4,000 Max · Collectables & Custom Deliveries',
-    capInfo: 'Max 4,000 per scrip type',
+    capInfo: 'Orange & Purple · 4,000 Cap · Collectables & Custom Deliveries',
     iconType: 'scrip',
     exchanges: [
       // Mounts
@@ -3737,13 +3737,13 @@ export const CURRENCY_CHEAT_SHEET_DATA: CurrencyCategory[] = [
   },
   {
     id: 'pvp_marks',
-    name: 'Wolf Marks & Trophy Crystals (PvP)',
+    name: 'Wolf Marks & Trophy Crystals',
     shortName: 'Wolf Marks / Crystals',
     currencyUnit: 'Marks / Crystals',
     shortDesc:
-      'Earned from Crystalline Conflict, Frontline Daily Roulette, and Rival Wings. Individual Series coffers, Tropaios weapons, minions, hairstyles, barding, and framing kits.',
+      'Series attire coffers, Tropaios weapons, minions, hairstyles, barding, and framing kits.',
     badge: '20,000 Cap · Series & Crystal Exchange',
-    capInfo: 'Wolf Marks 20,000 Cap · Trophy Crystals 20,000 Cap',
+    capInfo: 'PvP Exchange · 20,000 Cap · Crystalline Conflict & Frontline',
     iconType: 'pvp',
     exchanges: [
       {
@@ -4172,13 +4172,13 @@ export const CURRENCY_CHEAT_SHEET_DATA: CurrencyCategory[] = [
   },
   {
     id: 'mgp',
-    name: 'MGP — Manderville Gold Saucer',
+    name: 'Manderville Gold Saucer Points (MGP)',
     shortName: 'MGP',
     currencyUnit: 'MGP',
     shortDesc:
-      'Earned from Fashion Report (60k/wk), Challenge Log, GATEs, and Cactpot. Complete list of luxury mounts, minions, hairstyles, dances, barding, orchestrion rolls, and glamour sets.',
+      'Luxury mounts, minions, hairstyles, dances, barding, orchestrions, and glamour sets.',
     badge: '9,999,999 Cap · Gold Saucer Prizes',
-    capInfo: 'Fashion Report + Challenge Log = 100k+ MGP/wk',
+    capInfo: 'Gold Saucer · 9,999,999 Cap · 100k+ MGP/wk',
     iconType: 'mgp',
     exchanges: [
       // Mounts
@@ -4897,13 +4897,13 @@ export const CURRENCY_CHEAT_SHEET_DATA: CurrencyCategory[] = [
   },
   {
     id: 'allied_societies',
-    name: 'Allied Society Currencies (Daily Tribal Quests)',
+    name: 'Allied Society Currencies',
     shortName: 'Allied Societies',
     currencyUnit: 'Society Tokens',
     shortDesc:
-      'Earned from daily Allied Society quests across all expansions (999 cap). Mounts, minions, orchestrion rolls, framing kits, and barding.',
+      'Mounts, minions, orchestrion rolls, framing kits, and barding from tribal reputation vendors.',
     badge: '999 Cap · Daily Allied Society Quests',
-    capInfo: '3–6 Tokens/day · Bloodsworn / Allied rank rewards',
+    capInfo: 'ARR – Dawntrail · 999 Cap · 3–6 Tokens/day',
     iconType: 'allied_society',
     exchanges: [
       // Dawntrail Allied Societies
