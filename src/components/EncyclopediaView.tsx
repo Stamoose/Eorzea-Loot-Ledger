@@ -11,6 +11,8 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronsUpDown,
+  TrendingUp,
+  RefreshCw,
 } from 'lucide-react';
 import { FFXIVItem, GearItem, InventorySlot, ItemCategory } from '../types/ffxiv';
 import { SyncedCharacterUnlocks } from '../types/relay';
@@ -20,6 +22,7 @@ import { ItemHoverTooltip } from './ItemHoverTooltip';
 import { useViewDensity, ViewDensityMode } from '../contexts/ViewDensityContext';
 import { ViewDensitySwitcher } from './ViewDensitySwitcher';
 import { ThemedSelect } from './ThemedSelect';
+import { PageHeader } from './PageHeader';
 import {
   CURRENCY_CHEAT_SHEET_DATA,
   CurrencyExchangeItem,
@@ -30,6 +33,7 @@ import {
   COLLECTIBLE_CATEGORY_FILTERS,
   ROLE_FILTER_OPTIONS,
   getCollectibleRoleFilters,
+  getExchangeItemNature,
 } from '../data/currencyCheatSheetData';
 import {
   buildPhysicalInventoryOwnershipIndex,
@@ -50,12 +54,23 @@ import {
   resolveCategoryCurrencyIcon,
   CurrencyAffordabilityResult,
 } from '../utils/currencyTracker';
+import {
+  MarketPriceScope,
+  UNIVERSALIS_NA_REGION,
+  UniversalisPriceEntry,
+  fetchUniversalisBatchPrices,
+  getEffectiveMarketPriceInfo,
+  resolveValidWorldName,
+} from '../services/universalisService';
 
 interface EncyclopediaViewProps {
   inventory?: InventorySlot[];
   equippedItems?: GearItem[];
   syncedCurrencies?: SyncedCurrencyBalances;
   syncedUnlocks?: SyncedCharacterUnlocks;
+  worldName?: string;
+  datacenter?: string;
+  marketScope?: MarketPriceScope;
   onSelectItem: (item: FFXIVItem, slot?: InventorySlot | null) => void;
   isDarkMode: boolean;
 }
@@ -397,6 +412,8 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
   equippedItems = [],
   syncedCurrencies = {},
   syncedUnlocks,
+  worldName = '',
+  marketScope = 'home',
   onSelectItem,
   isDarkMode,
 }) => {
@@ -415,6 +432,9 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
     Record<string, { id?: number; icon: string }>
   >({});
   const [resolvedTokenIcons, setResolvedTokenIcons] = useState<Record<number, string>>({});
+  const [marketBoardPrices, setMarketBoardPrices] = useState<Record<number, UniversalisPriceEntry>>({});
+  const [loadingMbCategories, setLoadingMbCategories] = useState<Record<string, boolean>>({});
+  const mbFetchedCategoriesRef = useRef<Map<string, string>>(new Map());
   const resolvedCatalogIconsRef = useRef(resolvedCatalogIcons);
   resolvedCatalogIconsRef.current = resolvedCatalogIcons;
   const catalogLookupAttemptedRef = useRef<Set<string>>(new Set());
@@ -424,6 +444,25 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
     slot: InventorySlot;
     rect: DOMRect;
   } | null>(null);
+
+  const resolvedHomeWorld = useMemo(
+    () => resolveValidWorldName(worldName) || '',
+    [worldName]
+  );
+  const universalisTargetScope = useMemo(
+    () =>
+      marketScope === 'home' && resolvedHomeWorld
+        ? resolvedHomeWorld
+        : UNIVERSALIS_NA_REGION,
+    [marketScope, resolvedHomeWorld]
+  );
+  const marketScopeDisplayLabel = useMemo(
+    () =>
+      marketScope === 'home' && resolvedHomeWorld
+        ? `${resolvedHomeWorld} / North America`
+        : 'North America Region',
+    [marketScope, resolvedHomeWorld]
+  );
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -692,6 +731,7 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
     return currencyOnlyCatalog.filter((cat) =>
       cat.exchanges.some(
         (ex) =>
+          getExchangeItemNature(ex) === 'collectible' &&
           !ex.isRepeatable &&
           (selectedVendorExpansion === 'All' || ex.expansion === selectedVendorExpansion)
       )
@@ -705,7 +745,10 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
         (cat) =>
           cat.id === selectedCurrencyCat &&
           cat.exchanges.some(
-            (ex) => !ex.isRepeatable && (exp === 'All' || ex.expansion === exp)
+            (ex) =>
+              getExchangeItemNature(ex) === 'collectible' &&
+              !ex.isRepeatable &&
+              (exp === 'All' || ex.expansion === exp)
           )
       );
       if (!stillHasItems) {
@@ -714,7 +757,7 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
     }
   };
 
-  // Vendor Catalog Sections with Buyout Progress & Checklist Filtering
+  // Vendor Catalog Sections with Two-Section Separation (Collectibles + Eligible Market Board Sales)
   const vendorCatalogSections = useMemo(() => {
     const normalizedSearch = debouncedSearchQuery.trim().toLowerCase();
 
@@ -726,6 +769,7 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
 
         const finiteScope = cat.exchanges.filter(
           (ex) =>
+            getExchangeItemNature(ex) === 'collectible' &&
             !ex.isRepeatable &&
             (selectedVendorExpansion === 'All' || ex.expansion === selectedVendorExpansion) &&
             (selectedVendorRole === 'All Roles' ||
@@ -745,8 +789,27 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
           }
         });
 
-        const visibleRows = cat.exchanges.filter((ex) => {
-          if (ex.isRepeatable) return false;
+        const matchesSearch = (ex: CurrencyExchangeItem): boolean => {
+          if (!normalizedSearch) return true;
+          const haystack = [
+            ex.name,
+            ex.category,
+            ex.slotLabel || '',
+            ex.roleOrTag || '',
+            ex.vendorName,
+            ex.zone,
+            ex.expansion,
+            ex.description,
+            ex.notes || '',
+          ]
+            .join(' ')
+            .toLowerCase();
+          return haystack.includes(normalizedSearch);
+        };
+
+        // Section 1: Collectibles (missing items prioritized first)
+        const visibleCollectiblesRaw = cat.exchanges.filter((ex) => {
+          if (getExchangeItemNature(ex) !== 'collectible' || ex.isRepeatable) return false;
           if (selectedVendorExpansion !== 'All' && ex.expansion !== selectedVendorExpansion) return false;
           if (
             selectedVendorRole !== 'All Roles' &&
@@ -759,25 +822,39 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
           const own = ownershipByItemId.get(ex.id);
           if (missingOnly && own?.isOwned) return false;
 
-          if (normalizedSearch) {
-            const haystack = [
-              ex.name,
-              ex.category,
-              ex.slotLabel || '',
-              ex.roleOrTag || '',
-              ex.vendorName,
-              ex.zone,
-              ex.expansion,
-              ex.description,
-              ex.notes || '',
-            ]
-              .join(' ')
-              .toLowerCase();
-            if (!haystack.includes(normalizedSearch)) return false;
-          }
-
-          return true;
+          return matchesSearch(ex);
         });
+
+        const visibleRows = [...visibleCollectiblesRaw].sort((a, b) => {
+          const aOwned = Boolean(ownershipByItemId.get(a.id)?.isOwned);
+          const bOwned = Boolean(ownershipByItemId.get(b.id)?.isOwned);
+          if (aOwned !== bOwned) return aOwned ? 1 : -1;
+          return 0;
+        });
+
+        // Section 2: Eligible for Market Board Sale (shown whenever Role is All Roles / Misc and Category allows Crafting/Materia or All)
+        const roleAllowsMarketItems =
+          selectedVendorRole === 'All Roles' ||
+          selectedVendorRole === 'DoH / DoL' ||
+          selectedVendorRole === 'Mounts / Minions / Misc';
+        const catAllowsMarketItems =
+          selectedVendorCategory === 'All' ||
+          selectedVendorCategory === 'Crafting' ||
+          selectedVendorCategory === 'Materia';
+
+        const marketBoardRows =
+          roleAllowsMarketItems && catAllowsMarketItems
+            ? cat.exchanges.filter((ex) => {
+                if (getExchangeItemNature(ex) !== 'marketboard') return false;
+                if (selectedVendorExpansion !== 'All' && ex.expansion !== selectedVendorExpansion) {
+                  return false;
+                }
+                if (selectedVendorCategory !== 'All' && ex.category !== selectedVendorCategory) {
+                  return false;
+                }
+                return matchesSearch(ex);
+              })
+            : [];
 
         const totalFiniteCount = finiteScope.length;
         const buyoutPct =
@@ -790,10 +867,11 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
           remainingBuyoutCost,
           buyoutPct,
           visibleRows,
+          marketBoardRows,
           ownershipByItemId,
         };
       })
-      .filter((section) => section.visibleRows.length > 0);
+      .filter((section) => section.visibleRows.length > 0 || section.marketBoardRows.length > 0);
   }, [
     currencyOnlyCatalog,
     ownershipByCategory,
@@ -805,7 +883,50 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
     debouncedSearchQuery,
   ]);
 
-  // Batch-resolve collectible & physical token icons only for the currently visible 25-row page in expanded sections
+  const refreshMarketBoardCategory = useCallback(
+    async (catId: string, mbRows: CurrencyExchangeItem[], forceRefresh: boolean = false) => {
+      const mbIds = Array.from(
+        new Set(
+          mbRows
+            .map((r) => r.representativeItemId || r.id)
+            .filter((id) => Number.isInteger(id) && id > 0 && id < 500000)
+        )
+      );
+      if (mbIds.length === 0) return;
+      if (!forceRefresh && mbFetchedCategoriesRef.current.get(catId) === universalisTargetScope) {
+        return;
+      }
+      mbFetchedCategoriesRef.current.set(catId, universalisTargetScope);
+      setLoadingMbCategories((prev) => ({ ...prev, [catId]: true }));
+      try {
+        const fetched = await fetchUniversalisBatchPrices(mbIds, universalisTargetScope, {
+          forceRefresh,
+          entriesCount: 40,
+          requireSalesHistory: true,
+        });
+        if (!isMountedRef.current) return;
+        setMarketBoardPrices((prev) => ({ ...prev, ...fetched }));
+      } catch {
+        // Silent failure: table displays dash placeholders cleanly
+      } finally {
+        if (isMountedRef.current) {
+          setLoadingMbCategories((prev) => ({ ...prev, [catId]: false }));
+        }
+      }
+    },
+    [universalisTargetScope]
+  );
+
+  // Auto-fetch Universalis live prices + recent sales count for expanded currency sections with MB items
+  useEffect(() => {
+    vendorCatalogSections.forEach((section) => {
+      if (!expandedCurrencyIds[section.category.id]) return;
+      if (section.marketBoardRows.length === 0) return;
+      void refreshMarketBoardCategory(section.category.id, section.marketBoardRows, false);
+    });
+  }, [vendorCatalogSections, expandedCurrencyIds, refreshMarketBoardCategory]);
+
+  // Batch-resolve collectible & Market Board icons for visible rows in expanded sections
   useEffect(() => {
     const namesToResolve: string[] = [];
     const knownIds: Record<string, number> = {};
@@ -841,7 +962,7 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
       const startIndex = (currentPage - 1) * rowsPerPage;
       const pageRows = section.visibleRows.slice(startIndex, startIndex + rowsPerPage);
 
-      pageRows.forEach((item) => {
+      [...pageRows, ...section.marketBoardRows].forEach((item) => {
         const ownership = section.ownershipByItemId.get(item.id);
         if (!ownership?.matchedIconUrl) {
           const targetName = ownership?.matchedItemName || item.representativeItemName || item.name;
@@ -951,7 +1072,7 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
     }
   }, [vendorCatalogSections, expandedCurrencyIds, sectionPages, rowsPerPage, resolvedCatalogIcons, mergedTokenIcons]);
 
-  // Global finite collectible stats for the active filter scope
+  // Global finite collectible stats for the active filter scope (strictly scoped to collectibles)
   const globalCatalogStats = useMemo(() => {
     let totalFinite = 0;
     let ownedFinite = 0;
@@ -961,7 +1082,7 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
       .forEach((cat) => {
         const ownershipMap = ownershipByCategory.get(cat.id);
         cat.exchanges.forEach((ex) => {
-          if (ex.isRepeatable) return;
+          if (getExchangeItemNature(ex) !== 'collectible' || ex.isRepeatable) return;
           if (selectedVendorExpansion !== 'All' && ex.expansion !== selectedVendorExpansion) return;
           if (
             selectedVendorRole !== 'All Roles' &&
@@ -1006,49 +1127,34 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
   return (
     <div className="space-y-5 animate-fade-in">
       {/* Unified Header & Filter Container */}
-      <section
-        className={`p-5 sm:px-6 sm:py-5 rounded-2xl border shadow-[0_4px_24px_rgba(0,0,0,0.5)] transition-all ${
-          isDarkMode
-            ? 'bg-[#0d1018] bg-gradient-to-r from-amber-950/45 via-[#111520] to-[#0d1018] border-amber-500/35'
-            : 'bg-gradient-to-r from-amber-50 via-yellow-50 to-white border-amber-200'
-        }`}
+      <PageHeader
+        eyebrow="Deterministic Vendor Exchanges"
+        title="Currency Exchange"
+        accent="amber"
+        isDarkMode={isDarkMode}
+        stats={[
+          {
+            label: 'Collectibles Owned',
+            value: `${globalCatalogStats.ownedFinite} / ${globalCatalogStats.totalFinite}`,
+            subValue: `(${ownedGlobalPct}%)`,
+          },
+          {
+            label: 'Can Afford Now',
+            value: globalCatalogStats.affordableFinite,
+            valueClassName: `text-sm font-bold mt-0.5 whitespace-nowrap ${
+              globalCatalogStats.affordableFinite > 0
+                ? isDarkMode
+                  ? 'text-amber-300'
+                  : 'text-amber-700'
+                : isDarkMode
+                ? 'text-slate-100'
+                : 'text-slate-900'
+            }`,
+          },
+        ]}
       >
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="space-y-1 min-w-0 flex-1">
-            <div className={`text-xs font-semibold tracking-wide ${isDarkMode ? 'text-amber-400' : 'text-amber-700'}`}>
-              Deterministic Vendor Exchanges · Tomestones, Scrips, Hunt &amp; Society
-            </div>
-            <h1 className={`font-display text-xl font-bold tracking-[0.02em] ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
-              Currency Exchange
-            </h1>
-            <p className={`text-xs ${isDarkMode ? 'text-slate-400' : 'text-slate-600'} mt-0.5 max-w-2xl`}>
-              Vendor purchases for Tomestones, MGP, Wolf Marks, Trophy Crystals, Hunt Nuts, Scrips, and Allied Society currencies.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2.5 shrink-0 font-mono tabular-nums">
-            <div className={`rounded-xl border px-3 py-2 ${isDarkMode ? 'border-slate-800/90 bg-[#070A12]' : 'border-amber-200 bg-white'}`}>
-              <div className="text-[11px] font-sans text-slate-400">Collectibles Owned</div>
-              <div className={`text-sm font-bold mt-0.5 ${isDarkMode ? 'text-amber-300' : 'text-amber-700'}`}>
-                {globalCatalogStats.ownedFinite} / {globalCatalogStats.totalFinite}{' '}
-                <span className="text-xs font-normal text-amber-400/90">({ownedGlobalPct}%)</span>
-              </div>
-            </div>
-            <div className={`rounded-xl border px-3 py-2 ${isDarkMode ? 'border-slate-800/90 bg-[#070A12]' : 'border-amber-200 bg-white'}`}>
-              <div className="text-[11px] font-sans text-slate-400">Can Afford Now</div>
-              <div className={`text-sm font-bold mt-0.5 ${isDarkMode ? 'text-emerald-300' : 'text-emerald-700'}`}>
-                {globalCatalogStats.affordableFinite}
-              </div>
-            </div>
-          </div>
-        </div>
-
         {/* Filter Toolbar */}
-        <div
-          className={`mt-4 pt-4 border-t flex flex-wrap items-center gap-x-2 gap-y-2 ${
-            isDarkMode ? 'border-slate-800/80' : 'border-amber-200/70'
-          }`}
-        >
+        <div className="flex flex-wrap items-center gap-2.5">
           <div className="relative flex-1 min-w-[200px] max-w-full">
             <Search className="w-3.5 h-3.5 text-amber-400/80 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
@@ -1153,7 +1259,7 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
 
           <ViewDensitySwitcher isDarkMode={isDarkMode} accent="orange" />
         </div>
-      </section>
+      </PageHeader>
 
       {/* Vendor Currency Sections (Collapsed by Default) */}
       {vendorCatalogSections.length > 0 ? (
@@ -1166,6 +1272,7 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
               remainingBuyoutCost,
               buyoutPct,
               visibleRows,
+              marketBoardRows,
               ownershipByItemId,
             } = section;
             const isVendorComplete = totalFiniteCount > 0 && ownedFiniteCount === totalFiniteCount;
@@ -1361,29 +1468,47 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
                       />
                     )}
 
-                    {/* Desktop Table Header (Detailed mode only) */}
-                    {viewDensity === 'detailed' && (
-                      <div className="hidden xl:grid xl:grid-cols-[152px_minmax(0,1.5fr)_minmax(100px,auto)_minmax(150px,1fr)_96px_76px] gap-3 px-4 py-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400 bg-[#07090E]/80 border-b border-cyan-950/60">
-                        <span>Status / Balance</span>
-                        <span>Item</span>
-                        <span>Slot / Type</span>
-                        <span>Vendor &amp; Location</span>
-                        <span className="text-right">Cost</span>
-                        <span className="text-right">Details</span>
-                      </div>
-                    )}
-
-                    {/* Memoized Deterministic Checklist Rows / Grid */}
-                    {(() => {
+                    {/* Section 1: Missing Collectibles (Completionist Priority) */}
+                    {visibleRows.length > 0 && (() => {
                       const totalRows = visibleRows.length;
                       const totalPages = Math.max(1, Math.ceil(totalRows / rowsPerPage));
                       const currentPage = Math.min(sectionPages[cat.id] || 1, totalPages);
                       const pageStart = (currentPage - 1) * rowsPerPage;
                       const pageEnd = Math.min(pageStart + rowsPerPage, totalRows);
                       const paginatedRows = visibleRows.slice(pageStart, pageEnd);
+                      const missingVisibleCount = visibleRows.filter(
+                        (r) => !ownershipByItemId.get(r.id)?.isOwned
+                      ).length;
 
                       return (
-                        <>
+                        <div>
+                          <div className="px-4 py-2.5 bg-[#080C16] border-b border-cyan-950/60 flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              <CheckCircle2 className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                              <span className="text-[11px] font-bold uppercase tracking-[0.1em] text-cyan-300">
+                                Section 1 · Missing Collectibles (Completionist Priority)
+                              </span>
+                            </div>
+                            <span className="text-[11px] font-mono text-slate-400">
+                              <strong className={missingVisibleCount > 0 ? 'text-amber-300' : 'text-emerald-400'}>
+                                {missingVisibleCount}
+                              </strong>{' '}
+                              Missing · {totalRows} In Filter
+                            </span>
+                          </div>
+
+                          {/* Desktop Table Header (Detailed mode only) */}
+                          {viewDensity === 'detailed' && (
+                            <div className="hidden xl:grid xl:grid-cols-[152px_minmax(0,1.5fr)_minmax(100px,auto)_minmax(150px,1fr)_96px_76px] gap-3 px-4 py-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400 bg-[#07090E]/80 border-b border-cyan-950/60">
+                              <span>Status / Balance</span>
+                              <span>Item</span>
+                              <span>Slot / Type</span>
+                              <span>Vendor &amp; Location</span>
+                              <span className="text-right">Cost</span>
+                              <span className="text-right">Details</span>
+                            </div>
+                          )}
+
                           {viewDensity === 'grid' ? (
                             <div className="p-3 grid grid-cols-5 sm:grid-cols-7 md:grid-cols-9 lg:grid-cols-[repeat(auto-fill,minmax(58px,1fr))] gap-1.5">
                               {paginatedRows.map((item) => {
@@ -1556,7 +1681,247 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
                               </div>
                             </div>
                           )}
-                        </>
+                        </div>
+                      );
+                    })()}
+
+                    {/* Section 2: Eligible for Market Board Sale (Live Universalis Profit Ranking) */}
+                    {marketBoardRows.length > 0 && (() => {
+                      const isMbLoading = Boolean(loadingMbCategories[cat.id]);
+
+                      const rankedMbRows = marketBoardRows
+                        .map((mbItem) => {
+                          const targetId = mbItem.representativeItemId || mbItem.id;
+                          const priceEntry = marketBoardPrices[targetId];
+                          const marketInfo = getEffectiveMarketPriceInfo(
+                            priceEntry,
+                            false,
+                            resolvedHomeWorld
+                          );
+                          const sellsFor = marketInfo.price || 0;
+                          const salesCount = priceEntry?.recentSalesCount;
+                          const affordability = evaluateCurrencyAffordability(
+                            mbItem,
+                            syncedCurrencies,
+                            inventoryTokenLookup,
+                            liveBalanceMap
+                          );
+                          const heldBalance = affordability.balance ?? 0;
+                          const affordableQty =
+                            mbItem.costQuantity > 0 && heldBalance > 0
+                              ? Math.floor(heldBalance / mbItem.costQuantity)
+                              : 0;
+                          const effectiveQty = affordableQty > 0 ? affordableQty : 1;
+                          const totalGil = sellsFor * effectiveQty;
+                          const gilPerCurrency =
+                            mbItem.costQuantity > 0 && sellsFor > 0
+                              ? Math.round((sellsFor / mbItem.costQuantity) * 10) / 10
+                              : 0;
+
+                          return {
+                            item: mbItem,
+                            targetId,
+                            sellsFor,
+                            sellWorld: marketInfo.worldName,
+                            salesCount,
+                            heldBalance,
+                            affordableQty,
+                            effectiveQty,
+                            totalGil,
+                            gilPerCurrency,
+                            ownership: ownershipByItemId.get(mbItem.id) || {
+                              isOwned: false,
+                              source: 'none' as const,
+                              ownedCount: 0,
+                            },
+                          };
+                        })
+                        .sort((a, b) => {
+                          if (b.totalGil !== a.totalGil) return b.totalGil - a.totalGil;
+                          if (b.gilPerCurrency !== a.gilPerCurrency) {
+                            return b.gilPerCurrency - a.gilPerCurrency;
+                          }
+                          return (b.salesCount || 0) - (a.salesCount || 0);
+                        });
+
+                      return (
+                        <div className={visibleRows.length > 0 ? 'border-t border-slate-800/90' : ''}>
+                          <div className="px-4 py-2.5 bg-[#071110] border-b border-emerald-500/25 flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <TrendingUp className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                              <span className="text-[11px] font-bold uppercase tracking-[0.1em] text-emerald-300">
+                                Section 2 · Eligible for Market Board Sale — Live Universalis Profit Ranking
+                              </span>
+                            </div>
+
+                            <div className="flex items-center gap-2.5">
+                              <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-950/60 text-emerald-300 border border-emerald-500/30 whitespace-nowrap">
+                                {marketScopeDisplayLabel}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void refreshMarketBoardCategory(cat.id, marketBoardRows, true)
+                                }
+                                disabled={isMbLoading}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-[#0B1218] hover:bg-emerald-950/50 text-slate-300 hover:text-emerald-200 border border-slate-700 hover:border-emerald-500/40 transition-colors cursor-pointer disabled:opacity-50"
+                                title="Refresh live Universalis Market Board prices"
+                              >
+                                <RefreshCw className={`w-3 h-3 ${isMbLoading ? 'animate-spin text-emerald-400' : ''}`} />
+                                <span>{isMbLoading ? 'Updating...' : 'Refresh'}</span>
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className="overflow-x-auto">
+                            <table className="w-full text-left border-collapse">
+                              <thead>
+                                <tr className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 bg-[#07090E]/85 border-b border-slate-800/80">
+                                  <th className="py-2 px-4">Item</th>
+                                  <th className="py-2 px-3 text-right whitespace-nowrap">Sales</th>
+                                  <th className="py-2 px-3 text-right whitespace-nowrap">Price</th>
+                                  <th className="py-2 px-3 text-right whitespace-nowrap">Qty</th>
+                                  <th className="py-2 px-3 text-right whitespace-nowrap">Sells for</th>
+                                  <th className="py-2 px-4 text-right whitespace-nowrap">Total</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-slate-800/60 text-xs">
+                                {rankedMbRows.map((row) => {
+                                  const { item } = row;
+                                  const resolvedIconName =
+                                    row.ownership.matchedItemName || item.representativeItemName || item.name;
+                                  const batchIcon = resolvedCatalogIcons[resolvedIconName.toLowerCase()];
+                                  const resolvedIconUrl =
+                                    row.ownership.matchedIconUrl || batchIcon?.icon || '';
+                                  const resolvedIconItemId =
+                                    row.ownership.matchedItemId ||
+                                    batchIcon?.id ||
+                                    (item.representativeItemId && item.representativeItemId < 500000
+                                      ? item.representativeItemId
+                                      : undefined);
+                                  const currencyIconMeta = resolveCurrencyIconForItem(item, mergedTokenIcons);
+
+                                  return (
+                                    <tr
+                                      key={`${cat.id}-mb-${item.id}`}
+                                      onClick={() => handleInspectCurrencyItem(item, row.ownership)}
+                                      onMouseEnter={(e) =>
+                                        handleHoverCurrencyItem(
+                                          item,
+                                          row.ownership,
+                                          resolvedIconUrl,
+                                          resolvedIconItemId,
+                                          e.currentTarget.getBoundingClientRect()
+                                        )
+                                      }
+                                      onMouseLeave={handleLeaveCurrencyItem}
+                                      className="hover:bg-emerald-950/15 transition-colors cursor-pointer"
+                                    >
+                                      <td className="py-2.5 px-4 min-w-[220px]">
+                                        <div className="flex items-center gap-2.5">
+                                          <FFXIVItemIcon
+                                            icon={resolvedIconUrl}
+                                            name={resolvedIconName}
+                                            itemId={resolvedIconItemId}
+                                            category={mapCollectibleCategoryToItemCategory(item.category)}
+                                            collectibleCategory={item.category}
+                                            sizeClassName="w-8 h-8 shrink-0"
+                                          />
+                                          <div className="min-w-0">
+                                            <div className="font-semibold text-slate-100 hover:text-emerald-300 transition-colors truncate">
+                                              {item.name}
+                                            </div>
+                                            <div className="text-[10.5px] text-slate-400 truncate">
+                                              {item.vendorName} · {item.zone}
+                                              {row.gilPerCurrency > 0 && (
+                                                <span className="text-emerald-400/85 font-mono ml-1.5">
+                                                  ({row.gilPerCurrency.toLocaleString()} Gil/{item.currencyUnit})
+                                                </span>
+                                              )}
+                                            </div>
+                                          </div>
+                                        </div>
+                                      </td>
+
+                                      <td className="py-2.5 px-3 text-right font-mono tabular-nums whitespace-nowrap">
+                                        {typeof row.salesCount === 'number' ? (
+                                          <span className="text-slate-200 font-semibold">
+                                            {row.salesCount >= 40 ? '40+' : row.salesCount}
+                                          </span>
+                                        ) : isMbLoading ? (
+                                          <span className="text-slate-500">...</span>
+                                        ) : (
+                                          <span className="text-slate-500">—</span>
+                                        )}
+                                      </td>
+
+                                      <td className="py-2.5 px-3 text-right font-mono tabular-nums whitespace-nowrap">
+                                        <span className="inline-flex items-center justify-end gap-1 text-amber-300 font-semibold">
+                                          <CurrencyIconGlyph
+                                            src={currencyIconMeta.iconUrl}
+                                            alt={item.currencyName}
+                                            title={item.currencyName}
+                                            sizeClassName="w-3.5 h-3.5"
+                                          />
+                                          <span>{item.costQuantity.toLocaleString()}</span>
+                                        </span>
+                                      </td>
+
+                                      <td className="py-2.5 px-3 text-right font-mono tabular-nums whitespace-nowrap">
+                                        {row.affordableQty > 0 ? (
+                                          <span
+                                            className="text-cyan-300 font-bold"
+                                            title={`Can buy ${row.affordableQty} with held ${row.heldBalance.toLocaleString()} ${item.currencyUnit}`}
+                                          >
+                                            {row.affordableQty.toLocaleString()}x
+                                          </span>
+                                        ) : (
+                                          <span
+                                            className="text-slate-500"
+                                            title="Showing 1x unit profit estimate (0 held)"
+                                          >
+                                            1x
+                                          </span>
+                                        )}
+                                      </td>
+
+                                      <td className="py-2.5 px-3 text-right font-mono tabular-nums whitespace-nowrap">
+                                        {row.sellsFor > 0 ? (
+                                          <div>
+                                            <span className="text-slate-100 font-semibold">
+                                              {row.sellsFor.toLocaleString()} Gil
+                                            </span>
+                                            {row.sellWorld && (
+                                              <div className="text-[10px] text-slate-500">
+                                                {row.sellWorld}
+                                              </div>
+                                            )}
+                                          </div>
+                                        ) : isMbLoading ? (
+                                          <span className="text-slate-500">Loading...</span>
+                                        ) : (
+                                          <span className="text-slate-500">—</span>
+                                        )}
+                                      </td>
+
+                                      <td className="py-2.5 px-4 text-right font-mono tabular-nums whitespace-nowrap">
+                                        {row.totalGil > 0 ? (
+                                          <span className="text-emerald-400 font-bold text-[13px]">
+                                            {row.totalGil.toLocaleString()} Gil
+                                          </span>
+                                        ) : isMbLoading ? (
+                                          <span className="text-slate-500">...</span>
+                                        ) : (
+                                          <span className="text-slate-500">—</span>
+                                        )}
+                                      </td>
+                                    </tr>
+                                  );
+                                })}
+                              </tbody>
+                            </table>
+                          </div>
+                        </div>
                       );
                     })()}
                   </>

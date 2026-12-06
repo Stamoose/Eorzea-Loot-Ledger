@@ -57,6 +57,8 @@ import {
   getCachedRelicLinkedItems,
   isGenericPlaceholderIcon,
   resolveItemIconAndIdByName,
+  resolveItemIconByIdDirect,
+  resolveItemSynchronous,
 } from '../services/ffxivApiService';
 import {
   MarketPriceScope,
@@ -84,6 +86,76 @@ import {
   getItemAccentModalGlowPreset,
   getTabModalGlowPreset,
 } from '../utils/modalThemeGlow';
+import { CURRENCY_WALLET_DEFINITIONS } from '../utils/currencyTracker';
+
+function resolveWalletCurrencyIcon(label: string): string | null {
+  const clean = (label || '').trim().toLowerCase();
+  if (!clean) return null;
+  if (clean.includes('poetic')) return CURRENCY_WALLET_DEFINITIONS.find((d) => d.key === 'poetics')?.icon || null;
+  if (clean.includes('mnemonic')) return CURRENCY_WALLET_DEFINITIONS.find((d) => d.key === 'mnemonics')?.icon || null;
+  if (clean.includes('mathematic')) return CURRENCY_WALLET_DEFINITIONS.find((d) => d.key === 'mathematics')?.icon || null;
+  if (clean.includes('bicolor') || clean.includes('gemstone')) return CURRENCY_WALLET_DEFINITIONS.find((d) => d.key === 'bicolor_gemstones')?.icon || null;
+  if (clean.includes('sack of nuts') || clean.includes('sacks of nuts') || clean === 'nuts') return CURRENCY_WALLET_DEFINITIONS.find((d) => d.key === 'sacks_of_nuts')?.icon || null;
+  if (clean.includes('centurio')) return CURRENCY_WALLET_DEFINITIONS.find((d) => d.key === 'centurio_seals')?.icon || null;
+  if (clean.includes('allied seal')) return CURRENCY_WALLET_DEFINITIONS.find((d) => d.key === 'allied_seals')?.icon || null;
+  if (clean.includes('wolf mark')) return CURRENCY_WALLET_DEFINITIONS.find((d) => d.key === 'wolf_marks')?.icon || null;
+  if (clean.includes('trophy crystal')) return CURRENCY_WALLET_DEFINITIONS.find((d) => d.key === 'trophy_crystals')?.icon || null;
+  if (clean === 'mgp' || clean.includes('gold saucer')) return CURRENCY_WALLET_DEFINITIONS.find((d) => d.key === 'mgp')?.icon || null;
+  if (clean.includes('orange') && clean.includes('crafter')) return CURRENCY_WALLET_DEFINITIONS.find((d) => d.key === 'orange_crafter_scrips')?.icon || null;
+  if (clean.includes('purple') && clean.includes('crafter')) return CURRENCY_WALLET_DEFINITIONS.find((d) => d.key === 'purple_crafter_scrips')?.icon || null;
+  if (clean.includes('orange') && clean.includes('gatherer')) return CURRENCY_WALLET_DEFINITIONS.find((d) => d.key === 'orange_gatherer_scrips')?.icon || null;
+  if (clean.includes('purple') && clean.includes('gatherer')) return CURRENCY_WALLET_DEFINITIONS.find((d) => d.key === 'purple_gatherer_scrips')?.icon || null;
+  if (clean.includes('bozjan cluster')) return CURRENCY_WALLET_DEFINITIONS.find((d) => d.key === 'bozjan_cluster')?.icon || null;
+  const matched = CURRENCY_WALLET_DEFINITIONS.find((d) => {
+    const labelBase = d.label.replace(/\s*\([^)]*\)/g, '').toLowerCase();
+    return clean.includes(d.shortLabel.toLowerCase()) || clean.includes(labelBase);
+  });
+  return matched ? matched.icon : null;
+}
+
+const TradeInCurrencyIcon: React.FC<{ currencyName: string }> = React.memo(({ currencyName }) => {
+  const walletIcon = resolveWalletCurrencyIcon(currencyName);
+  const cachedIcon = !walletIcon ? getCachedItemIconAndIdByName(currencyName)?.iconUrl || null : null;
+  const [resolvedIcon, setResolvedIcon] = useState<string | null>(walletIcon || cachedIcon);
+  const [hasError, setHasError] = useState(false);
+
+  useEffect(() => {
+    setHasError(false);
+    const direct = resolveWalletCurrencyIcon(currencyName) || getCachedItemIconAndIdByName(currencyName)?.iconUrl || null;
+    setResolvedIcon(direct);
+    if (direct || !currencyName || /^(?:exchange tokens?|currency)$/i.test(currencyName.trim())) return;
+
+    let cancelled = false;
+    resolveItemIconAndIdByName(currencyName)
+      .then((res) => {
+        if (!cancelled && res?.iconUrl) {
+          setResolvedIcon(res.iconUrl);
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, [currencyName]);
+
+  if (!resolvedIcon || hasError) {
+    return <Coins className="w-3.5 h-3.5 text-[#E5C358] shrink-0" aria-hidden="true" />;
+  }
+
+  return (
+    <img
+      src={resolvedIcon}
+      alt={currencyName}
+      title={currencyName}
+      onError={() => setHasError(true)}
+      className="w-4 h-4 object-contain shrink-0 rounded-[2px] select-none"
+      loading="lazy"
+      decoding="async"
+    />
+  );
+});
+TradeInCurrencyIcon.displayName = 'TradeInCurrencyIcon';
 
 type InspectorMarketScope = 'home' | 'dc' | 'all_na';
 
@@ -403,8 +475,14 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
     : '';
   const [prevExternalIdentity, setPrevExternalIdentity] = useState<string>(externalIdentityKey);
   const [inspectStack, setInspectStack] = useState<
-    Array<{ item: FFXIVItem; inventorySlot?: InventorySlot | null }>
+    Array<{
+      item: FFXIVItem;
+      inventorySlot?: InventorySlot | null;
+      sourceKind?: 'coffer' | 'progression' | 'recipe';
+      returnTab?: 'utility' | 'quests' | 'crafting' | 'tradeins' | 'market';
+    }>
   >([]);
+  const pendingRestoreTabRef = useRef<'utility' | 'quests' | 'crafting' | 'tradeins' | 'market' | null>(null);
   const [hoveredLinkedItem, setHoveredLinkedItem] = useState<{
     slot: InventorySlot;
     rect: DOMRect;
@@ -412,6 +490,7 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
 
   if (externalIdentityKey !== prevExternalIdentity) {
     setPrevExternalIdentity(externalIdentityKey);
+    pendingRestoreTabRef.current = null;
     setInspectStack([]);
     setHoveredLinkedItem(null);
   }
@@ -419,7 +498,7 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
   const activeTarget =
     inspectStack.length > 0
       ? inspectStack[inspectStack.length - 1]
-      : { item: externalItem, inventorySlot: externalInventorySlot };
+      : { item: externalItem, inventorySlot: externalInventorySlot, sourceKind: undefined };
   const item = activeTarget.item;
   const inventorySlot = activeTarget.inventorySlot;
   const parentInspectItem =
@@ -459,7 +538,9 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
   const [prevItemIdentity, setPrevItemIdentity] = useState<string>(itemIdentityKey);
   if (itemIdentityKey !== prevItemIdentity) {
     setPrevItemIdentity(itemIdentityKey);
-    setActiveTab('utility');
+    const nextTab = pendingRestoreTabRef.current || 'utility';
+    pendingRestoreTabRef.current = null;
+    setActiveTab(nextTab);
     setModalMarketScope(defaultScope);
     setMarketFeedTab('listings');
     setHoveredSaleIdx(null);
@@ -543,6 +624,7 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
       if (e.key === 'Escape') {
         setHoveredLinkedItem(null);
         if (inspectStack.length > 0) {
+          pendingRestoreTabRef.current = inspectStack[inspectStack.length - 1]?.returnTab || null;
           setInspectStack((prev) => prev.slice(0, -1));
         } else {
           onClose();
@@ -840,12 +922,22 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
             workingItem.name &&
             !workingItem.name.startsWith('Item #')
           ) {
-            const resolved = await raceWithMetadataTimeout(
-              resolveItemIconAndIdByName(workingItem.name),
-              null
-            );
+            const resolved =
+              workingItem.id && workingItem.id > 0
+                ? (await raceWithMetadataTimeout(
+                    resolveItemIconByIdDirect(workingItem.id, workingItem.name),
+                    null
+                  )) ||
+                  (await raceWithMetadataTimeout(
+                    resolveItemIconAndIdByName(workingItem.name),
+                    null
+                  ))
+                : await raceWithMetadataTimeout(
+                    resolveItemIconAndIdByName(workingItem.name),
+                    null
+                  );
             if (!isMounted || signal.aborted) return;
-            if (resolved && resolved.itemId > 0) {
+            if (resolved && (resolved.itemId > 0 || resolved.iconUrl)) {
               workingItem = {
                 ...workingItem,
                 id: workingItem.id > 0 ? workingItem.id : resolved.itemId,
@@ -854,6 +946,8 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
                     ? workingItem.icon
                     : resolved.iconUrl,
               };
+            }
+            if (workingItem.id > 0) {
               const meta = await raceWithMetadataTimeout(
                 fetchItemTradabilityAndMetadata(workingItem.id, workingItem.name),
                 null
@@ -1970,6 +2064,89 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
     };
   };
 
+  const buildRecipeLinkedTarget = (target: {
+    itemId?: number;
+    name: string;
+    icon?: string;
+  }) => {
+    const baseTargetId = normalizeUniversalisItemId(target.itemId || 0);
+    const normalizedTargetName = (target.name || '').trim().toLowerCase();
+    const cachedByName = getCachedItemIconAndIdByName(target.name);
+    const effectiveId = baseTargetId > 0 ? baseTargetId : Number(cachedByName?.itemId || 0);
+    const matchingSlots = inventory.filter(
+      (s) =>
+        (effectiveId > 0 && normalizeUniversalisItemId(s.itemId) === effectiveId) ||
+        (normalizedTargetName !== '' && (s.item?.name || '').trim().toLowerCase() === normalizedTargetName)
+    );
+    const ownedPrimarySlot =
+      matchingSlots.find((s) => s.location === 'equipped') ||
+      matchingSlots.find((s) => s.location === 'armory_chest') ||
+      matchingSlots.find((s) => s.location === 'glamour_dresser') ||
+      matchingSlots[0] ||
+      null;
+    const ownedLocations =
+      matchingSlots.length > 0
+        ? getItemLocations(matchingSlots, matchingSlots[0].itemId, target.name)
+        : [];
+    const totalOwnedQty = matchingSlots.reduce((sum, s) => sum + (s.quantity || 1), 0);
+    const isOwned = ownedLocations.length > 0;
+    const ownedTitle = isOwned
+      ? `Owned in: ${ownedLocations.map((l) => `${l.label} (${l.quantity})`).join(', ')}`
+      : '';
+
+    const preferredIcon =
+      target.icon && !isGenericPlaceholderIcon(target.icon)
+        ? target.icon
+        : ownedPrimarySlot?.item?.icon && !isGenericPlaceholderIcon(ownedPrimarySlot.item.icon)
+        ? ownedPrimarySlot.item.icon
+        : cachedByName?.iconUrl && !isGenericPlaceholderIcon(cachedByName.iconUrl)
+        ? cachedByName.iconUrl
+        : '';
+
+    const syncResolved = resolveItemSynchronous(effectiveId, target.name, false, preferredIcon);
+    const resolvedItem: FFXIVItem = {
+      ...syncResolved,
+      id: effectiveId > 0 ? effectiveId : syncResolved.id,
+      name: target.name || syncResolved.name,
+      icon:
+        preferredIcon && isGenericPlaceholderIcon(syncResolved.icon)
+          ? preferredIcon
+          : syncResolved.icon || preferredIcon,
+    };
+
+    const previewSlot: InventorySlot = ownedPrimarySlot
+      ? {
+          ...ownedPrimarySlot,
+          item: {
+            ...resolvedItem,
+            ...ownedPrimarySlot.item,
+            icon:
+              ownedPrimarySlot.item?.icon && !isGenericPlaceholderIcon(ownedPrimarySlot.item.icon)
+                ? ownedPrimarySlot.item.icon
+                : resolvedItem.icon,
+          },
+        }
+      : {
+          id: `recipe-item-preview-${currentItem.id}-${resolvedItem.id || normalizedTargetName}`,
+          itemId: resolvedItem.id,
+          item: resolvedItem,
+          quantity: totalOwnedQty > 0 ? totalOwnedQty : 1,
+          isHQ: false,
+          location: 'inventory_1',
+          purposeNote: `Click to inspect ${target.name}`,
+          lastUpdated: '',
+        };
+
+    return {
+      resolvedItem,
+      ownedPrimarySlot,
+      totalOwnedQty,
+      isOwned,
+      ownedTitle,
+      previewSlot,
+    };
+  };
+
   return (
     <div
       id="item-utility-modal"
@@ -1994,7 +2171,7 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
           }`}
           style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
         >
-          {/* Back Navigation Bar when inspecting a linked item (Coffer / Upgrade / Relic Chain) */}
+          {/* Back Navigation Bar when inspecting a linked item (Coffer / Recipe / Upgrade / Relic Chain) */}
           {inspectStack.length > 0 && parentInspectItem && (
             <div
               className={`px-6 py-2 border-b flex items-center justify-between gap-2 ${
@@ -2007,6 +2184,7 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
                 type="button"
                 onClick={() => {
                   setHoveredLinkedItem(null);
+                  pendingRestoreTabRef.current = inspectStack[inspectStack.length - 1]?.returnTab || null;
                   setInspectStack((prev) => prev.slice(0, -1));
                 }}
                 className={`inline-flex items-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer ${
@@ -2017,7 +2195,9 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
                 <span>Back to {parentInspectItem.name}</span>
               </button>
               <span className={`text-[10px] font-mono ${isDarkMode ? 'text-slate-500' : 'text-slate-400'}`}>
-                {/\bcoffer\b/i.test(parentInspectItem.name || '')
+                {activeTarget.sourceKind === 'recipe'
+                  ? 'Recipe Preview'
+                  : /\bcoffer\b/i.test(parentInspectItem.name || '')
                   ? 'Coffer Preview'
                   : 'Progression Preview'}
               </span>
@@ -2114,57 +2294,69 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
                       classification.sourceCategory !== 'relic'));
 
                 return (
-                  <div className="flex flex-wrap items-center gap-2 mb-1.5 min-h-[20px]">
-                    <span className={`text-xs font-medium ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                  <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs leading-tight mb-1.5 min-h-[20px]">
+                    <span className={`font-medium ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
                       {headerMetaParts.join(' • ')}
                     </span>
 
                     {isUniqueItem && (
-                      <span
-                        className={`text-[10px] font-bold px-1.5 py-0.2 rounded border whitespace-nowrap ${
-                          isDarkMode
-                            ? 'bg-amber-950/80 text-amber-300 border-amber-500/40'
-                            : 'bg-amber-100 text-amber-900 border-amber-300'
-                        }`}
-                      >
-                        Unique
-                      </span>
-                    )}
-
-                    {isExplicitlyUntradable && (
-                      <span
-                        className={`text-[10px] font-bold px-1.5 py-0.2 rounded border whitespace-nowrap ${
-                          isDarkMode
-                            ? 'bg-red-950/80 text-red-300 border-red-500/40'
-                            : 'bg-red-100 text-red-900 border-red-300'
-                        }`}
-                      >
-                        Untradable
-                      </span>
+                      <>
+                        <span className={isDarkMode ? 'text-slate-600' : 'text-slate-400'} aria-hidden="true">
+                          •
+                        </span>
+                        <span
+                          className={`font-medium whitespace-nowrap ${
+                            isDarkMode ? 'text-amber-400' : 'text-amber-600'
+                          }`}
+                        >
+                          Unique
+                        </span>
+                      </>
                     )}
 
                     {isCollectable && (
-                      <span
-                        className={`text-[10px] font-bold px-1.5 py-0.2 rounded border whitespace-nowrap ${
-                          isDarkMode
-                            ? 'bg-cyan-950/80 text-cyan-300 border-cyan-500/40'
-                            : 'bg-cyan-100 text-cyan-900 border-cyan-300'
-                        }`}
-                      >
-                        Collectable
-                      </span>
+                      <>
+                        <span className={isDarkMode ? 'text-slate-600' : 'text-slate-400'} aria-hidden="true">
+                          •
+                        </span>
+                        <span
+                          className={`font-medium whitespace-nowrap ${
+                            isDarkMode ? 'text-cyan-400' : 'text-cyan-700'
+                          }`}
+                        >
+                          Collectable
+                        </span>
+                      </>
                     )}
 
                     {isDesynthable && (
-                      <span
-                        className={`text-[10px] font-bold px-1.5 py-0.2 rounded border whitespace-nowrap ${
-                          isDarkMode
-                            ? 'bg-indigo-950/80 text-indigo-300 border-indigo-500/40'
-                            : 'bg-indigo-100 text-indigo-900 border-indigo-300'
-                        }`}
-                      >
-                        Desynthable
-                      </span>
+                      <>
+                        <span className={isDarkMode ? 'text-slate-600' : 'text-slate-400'} aria-hidden="true">
+                          •
+                        </span>
+                        <span
+                          className={`font-medium whitespace-nowrap ${
+                            isDarkMode ? 'text-indigo-400' : 'text-indigo-600'
+                          }`}
+                        >
+                          Desynthable
+                        </span>
+                      </>
+                    )}
+
+                    {isExplicitlyUntradable && (
+                      <>
+                        <span className={isDarkMode ? 'text-slate-600' : 'text-slate-400'} aria-hidden="true">
+                          •
+                        </span>
+                        <span
+                          className={`font-medium whitespace-nowrap ${
+                            isDarkMode ? 'text-rose-400' : 'text-rose-600'
+                          }`}
+                        >
+                          Untradable
+                        </span>
+                      </>
                     )}
                   </div>
                 );
@@ -2711,6 +2903,8 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
                       className={`pt-3.5 border-t ${modalDividerClass} ${
                         gearProfile.isAccessory || (!gearProfile.isWeapon && !gearProfile.isShield && (gearProfile.defense ?? 0) === 0 && (gearProfile.magicDefense ?? 0) === 0)
                           ? 'font-mono'
+                          : !gearProfile.isWeapon && !gearProfile.isShield
+                          ? 'grid grid-cols-2 gap-4 font-mono'
                           : 'grid grid-cols-2 sm:grid-cols-3 gap-4 font-mono'
                       }`}
                     >
@@ -2836,30 +3030,6 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
                             </span>
                             <div className={`text-base font-bold mt-0.5 ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
                               {gearProfile.magicDefense ?? 0}
-                            </div>
-                          </div>
-                          <div className="col-span-2 sm:col-span-1">
-                            <span className={`text-[10px] font-sans uppercase block ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                              Materia Sockets
-                            </span>
-                            <div className="flex items-center gap-1.5 mt-1">
-                              {gearProfile.materiaSlots > 0 ? (
-                                <>
-                                  <div className="flex items-center gap-1">
-                                    {Array.from({ length: gearProfile.materiaSlots }).map((_, idx) => (
-                                      <span
-                                        key={idx}
-                                        className="w-3 h-3 rounded-full border border-emerald-400 bg-emerald-500/20 inline-block"
-                                      />
-                                    ))}
-                                  </div>
-                                  <span className={`text-xs font-bold ${isDarkMode ? 'text-emerald-300' : 'text-emerald-700'}`}>
-                                    {gearProfile.materiaSlots} {gearProfile.canPentameld ? '(Pentameld)' : 'Sockets'}
-                                  </span>
-                                </>
-                              ) : (
-                                <span className="text-xs text-slate-400">0 Sockets</span>
-                              )}
                             </div>
                           </div>
                         </>
@@ -3717,7 +3887,7 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
                           </span>
                         </>
                       ) : (
-                        <span className={`text-xs font-sans font-medium truncate ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>
+                        <span className={`text-xs font-sans font-medium whitespace-normal break-words leading-snug ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>
                           {synthesizedCrafting.desynthInfo ||
                             (currentItem.actualStats?.isDesynthable === false
                               ? 'Cannot Desynthesize'
@@ -3782,97 +3952,243 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
           {/* TAB 3: CRAFTING RECIPES (Strictly real XIVAPI Recipe records) */}
           {effectiveActiveTab === 'crafting' && effectiveRecipes.length > 0 && (
             <div className="space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <h4 className={`text-xs font-bold uppercase tracking-wider ${isDarkMode ? 'text-[#9494A6]' : 'text-slate-400'}`}>
-                  Crafting Recipes ({effectiveRecipes.length})
-                </h4>
-                <span className={`text-[10px] font-mono ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                  Verified XIVAPI Recipe Table
-                </span>
-              </div>
+              <h4 className={`text-xs font-bold uppercase tracking-wider ${isDarkMode ? 'text-[#9494A6]' : 'text-slate-400'}`}>
+                Crafting Recipes ({effectiveRecipes.length})
+              </h4>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4">
-                {effectiveRecipes.map((c, idx) => (
-                  <div
-                    key={c.recipeId || `${c.job}-${c.resultItemName}-${idx}`}
-                    className={`pt-3.5 border-t space-y-2 ${modalDividerClass}`}
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-1.5">
-                      <span className={`text-[11px] font-bold px-2 py-0.5 rounded font-mono ${
-                        isDarkMode ? 'bg-[#C9A227]/20 text-[#E5C358]' : 'bg-amber-500/20 text-amber-700'
-                      }`}>
-                        {c.job} Lv {c.level}{c.stars ? ` ${'★'.repeat(c.stars)}` : ''}
-                      </span>
-                      <div className="flex items-center gap-1.5">
-                        {c.role && (
-                          <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded border ${
-                            c.role === 'result'
-                              ? isDarkMode
-                                ? 'bg-cyan-950/60 text-cyan-300 border-cyan-500/35'
-                                : 'bg-cyan-50 text-cyan-700 border-cyan-200'
-                              : isDarkMode
-                              ? 'bg-emerald-950/60 text-emerald-300 border-emerald-500/35'
-                              : 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                          }`}>
-                            {c.role === 'result' ? 'Crafts Item' : 'Uses Material'}
-                          </span>
-                        )}
-                        {c.isMasterRecipe && (
-                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300 border border-purple-500/30">
-                            {c.masterRecipeBook || 'Master Recipe'}
-                          </span>
-                        )}
-                      </div>
-                    </div>
+                {effectiveRecipes.map((c, idx) => {
+                  const outputName = c.resultItemName || c.recipeName;
+                  const outputTarget = buildRecipeLinkedTarget({
+                    itemId: c.resultItemId,
+                    name: outputName,
+                    icon: c.resultItemIcon,
+                  });
+                  const selfBaseId = normalizeUniversalisItemId(currentItem.id);
+                  const isOutputSelf =
+                    (c.resultItemId && c.resultItemId === selfBaseId) ||
+                    outputName.trim().toLowerCase() === currentItem.name.trim().toLowerCase();
 
-                    <div className="flex items-baseline justify-between gap-2">
-                      <h5 className={`font-bold text-sm leading-snug ${isDarkMode ? 'text-[#E0E0E6]' : 'text-sky-700'}`}>
-                        {c.resultItemName || c.recipeName}
-                      </h5>
-                      {(c.amountResult || 1) > 1 && (
-                        <span className={`text-xs font-mono font-bold shrink-0 ${isDarkMode ? 'text-amber-300' : 'text-amber-700'}`}>
-                          ×{c.amountResult} yield
+                  return (
+                    <div
+                      key={c.recipeId || `${c.job}-${outputName}-${idx}`}
+                      className={`pt-3.5 border-t space-y-2 ${modalDividerClass}`}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-1.5">
+                        <span
+                          className={`text-[11px] font-bold px-2 py-0.5 rounded font-mono ${
+                            isDarkMode ? 'bg-[#C9A227]/20 text-[#E5C358]' : 'bg-amber-500/20 text-amber-700'
+                          }`}
+                        >
+                          {c.job} Lv {c.level}
+                          {c.stars ? ` ${'★'.repeat(c.stars)}` : ''}
                         </span>
-                      )}
-                    </div>
-
-                    {Array.isArray(c.ingredients) && c.ingredients.length > 0 ? (
-                      <div className={`pt-2 border-t space-y-1 ${modalDividerClass}`}>
-                        <span className={`text-[10px] font-semibold uppercase tracking-wider block ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                          Required Ingredients
-                        </span>
-                        <div className="space-y-1">
-                          {c.ingredients.map((ing) => {
-                            const isSelf = ing.itemId === currentItem.id;
-                            return (
-                              <div
-                                key={`${ing.itemId}-${ing.name}`}
-                                className={`flex items-center justify-between gap-2 text-xs ${
-                                  isSelf
-                                    ? isDarkMode
-                                      ? 'text-amber-300 font-semibold'
-                                      : 'text-amber-700 font-semibold'
-                                    : isDarkMode
-                                    ? 'text-slate-300'
-                                    : 'text-slate-700'
-                                }`}
-                              >
-                                <span className="truncate">{ing.name}</span>
-                                <span className="font-mono font-bold tabular-nums shrink-0">
-                                  {ing.quantity}×
-                                </span>
-                              </div>
-                            );
-                          })}
+                        <div className="flex items-center gap-1.5">
+                          {c.role && (
+                            <span
+                              className={`text-[10px] font-semibold px-1.5 py-0.5 rounded border ${
+                                c.role === 'result'
+                                  ? isDarkMode
+                                    ? 'bg-cyan-950/60 text-cyan-300 border-cyan-500/35'
+                                    : 'bg-cyan-50 text-cyan-700 border-cyan-200'
+                                  : isDarkMode
+                                  ? 'bg-emerald-950/60 text-emerald-300 border-emerald-500/35'
+                                  : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              }`}
+                            >
+                              {c.role === 'result' ? 'Crafts Item' : 'Uses Material'}
+                            </span>
+                          )}
+                          {c.isMasterRecipe && (
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300 border border-purple-500/30">
+                              {c.masterRecipeBook || 'Master Recipe'}
+                            </span>
+                          )}
                         </div>
                       </div>
-                    ) : (
-                      <div className={`text-xs flex justify-between pt-1.5 border-t ${modalDividerClass} ${isDarkMode ? 'text-[#9494A6]' : 'text-slate-500'}`}>
-                        <span>{c.role === 'result' ? 'Yield per synth:' : 'Uses per synth:'}</span>
-                        <span className={`font-bold font-mono ${isDarkMode ? 'text-[#E5C358]' : 'text-slate-700'}`}>{c.countNeeded}×</span>
-                      </div>
-                    )}
-                  </div>
-                ))}
+
+                      <button
+                        type="button"
+                        onMouseEnter={(e) =>
+                          setHoveredLinkedItem({
+                            slot: outputTarget.previewSlot,
+                            rect: e.currentTarget.getBoundingClientRect(),
+                          })
+                        }
+                        onMouseLeave={() => setHoveredLinkedItem(null)}
+                        onClick={() => {
+                          setHoveredLinkedItem(null);
+                          if (isOutputSelf) {
+                            setActiveTab('utility');
+                            return;
+                          }
+                          setInspectStack((prev) => [
+                            ...prev,
+                            {
+                              item: outputTarget.resolvedItem,
+                              inventorySlot: outputTarget.ownedPrimarySlot,
+                              sourceKind: 'recipe',
+                              returnTab: 'crafting',
+                            },
+                          ]);
+                        }}
+                        title={
+                          outputTarget.ownedTitle ||
+                          (isOutputSelf ? outputName : `Click to inspect ${outputName}`)
+                        }
+                        className={`group w-full text-left flex items-center justify-between gap-2 px-2 py-1.5 -mx-2 rounded-lg transition-colors cursor-pointer ${
+                          isDarkMode
+                            ? 'hover:bg-white/[0.06]'
+                            : 'hover:bg-sky-50/80'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <FFXIVItemIcon
+                            icon={outputTarget.resolvedItem.icon}
+                            name={outputName}
+                            itemId={outputTarget.resolvedItem.id}
+                            category={outputTarget.resolvedItem.category}
+                            sizeClassName="w-7 h-7"
+                            roundedClassName="rounded-md"
+                            showHQBadge={false}
+                          />
+                          <h5
+                            className={`font-bold text-sm leading-snug truncate transition-colors ${
+                              isDarkMode
+                                ? 'text-[#E0E0E6] group-hover:text-cyan-200'
+                                : 'text-sky-700 group-hover:text-sky-900'
+                            }`}
+                          >
+                            {outputName}
+                          </h5>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {(c.amountResult || 1) > 1 && (
+                            <span
+                              className={`text-xs font-mono font-bold ${
+                                isDarkMode ? 'text-amber-300' : 'text-amber-700'
+                              }`}
+                            >
+                              ×{c.amountResult} yield
+                            </span>
+                          )}
+                          {!isOutputSelf && (
+                            <ChevronRight
+                              className={`w-3.5 h-3.5 transition-colors ${
+                                isDarkMode
+                                  ? 'text-slate-600 group-hover:text-cyan-400'
+                                  : 'text-slate-400 group-hover:text-sky-600'
+                              }`}
+                            />
+                          )}
+                        </div>
+                      </button>
+
+                      {Array.isArray(c.ingredients) && c.ingredients.length > 0 ? (
+                        <div className={`pt-2 border-t space-y-1 ${modalDividerClass}`}>
+                          <span
+                            className={`text-[10px] font-semibold uppercase tracking-wider block ${
+                              isDarkMode ? 'text-slate-400' : 'text-slate-500'
+                            }`}
+                          >
+                            Required Ingredients
+                          </span>
+                          <div className="space-y-0.5">
+                            {c.ingredients.map((ing) => {
+                              const isSelf =
+                                (selfBaseId > 0 && ing.itemId === selfBaseId) ||
+                                ing.name.trim().toLowerCase() === currentItem.name.trim().toLowerCase();
+                              const ingTarget = buildRecipeLinkedTarget({
+                                itemId: ing.itemId,
+                                name: ing.name,
+                                icon: ing.icon,
+                              });
+                              return (
+                                <button
+                                  key={`${ing.itemId}-${ing.name}`}
+                                  type="button"
+                                  onMouseEnter={(e) =>
+                                    setHoveredLinkedItem({
+                                      slot: ingTarget.previewSlot,
+                                      rect: e.currentTarget.getBoundingClientRect(),
+                                    })
+                                  }
+                                  onMouseLeave={() => setHoveredLinkedItem(null)}
+                                  onClick={() => {
+                                    setHoveredLinkedItem(null);
+                                    if (isSelf) {
+                                      setActiveTab('utility');
+                                      return;
+                                    }
+                                    setInspectStack((prev) => [
+                                      ...prev,
+                                      {
+                                        item: ingTarget.resolvedItem,
+                                        inventorySlot: ingTarget.ownedPrimarySlot,
+                                        sourceKind: 'recipe',
+                                        returnTab: 'crafting',
+                                      },
+                                    ]);
+                                  }}
+                                  title={
+                                    ingTarget.ownedTitle ||
+                                    (isSelf ? ing.name : `Click to inspect ${ing.name}`)
+                                  }
+                                  className={`group w-full text-left flex items-center justify-between gap-2 px-1.5 py-1 -mx-1.5 rounded-md text-xs transition-colors cursor-pointer ${
+                                    isSelf
+                                      ? isDarkMode
+                                        ? 'text-amber-300 font-semibold hover:bg-amber-500/10'
+                                        : 'text-amber-700 font-semibold hover:bg-amber-50'
+                                      : isDarkMode
+                                      ? 'text-slate-300 hover:bg-white/[0.06] hover:text-cyan-200'
+                                      : 'text-slate-700 hover:bg-sky-50/80 hover:text-sky-900'
+                                  }`}
+                                >
+                                  <div className="flex items-center gap-2 min-w-0">
+                                    <FFXIVItemIcon
+                                      icon={ingTarget.resolvedItem.icon}
+                                      name={ing.name}
+                                      itemId={ingTarget.resolvedItem.id}
+                                      category={ingTarget.resolvedItem.category}
+                                      sizeClassName="w-5 h-5"
+                                      roundedClassName="rounded"
+                                      showHQBadge={false}
+                                    />
+                                    <span className="truncate">{ing.name}</span>
+                                  </div>
+                                  <div className="flex items-center gap-1 shrink-0">
+                                    <span className="font-mono font-bold tabular-nums">
+                                      {ing.quantity}×
+                                    </span>
+                                    {!isSelf && (
+                                      <ChevronRight
+                                        className={`w-3 h-3 transition-colors ${
+                                          isDarkMode
+                                            ? 'text-slate-600 group-hover:text-cyan-400'
+                                            : 'text-slate-400 group-hover:text-sky-600'
+                                        }`}
+                                      />
+                                    )}
+                                  </div>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      ) : (
+                        <div
+                          className={`text-xs flex justify-between pt-1.5 border-t ${modalDividerClass} ${
+                            isDarkMode ? 'text-[#9494A6]' : 'text-slate-500'
+                          }`}
+                        >
+                          <span>{c.role === 'result' ? 'Yield per synth:' : 'Uses per synth:'}</span>
+                          <span className={`font-bold font-mono ${isDarkMode ? 'text-[#E5C358]' : 'text-slate-700'}`}>
+                            {c.countNeeded}×
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             </div>
           )}
@@ -3952,9 +4268,12 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
 
                       <div className="text-right flex-shrink-0">
                         <span className={`text-[11px] block ${isDarkMode ? 'text-[#9494A6]' : 'text-slate-400'}`}>Cost:</span>
-                        <span className={`font-mono font-bold text-sm ${isDarkMode ? 'text-[#E5C358]' : 'text-amber-600'}`}>
-                          {t.costsCount.toLocaleString()} {currencyLabel}
-                        </span>
+                        <div className="inline-flex items-center justify-end gap-1.5 mt-0.5">
+                          <TradeInCurrencyIcon currencyName={currencyLabel} />
+                          <span className={`font-mono font-bold text-sm ${isDarkMode ? 'text-[#E5C358]' : 'text-amber-600'}`}>
+                            {t.costsCount.toLocaleString()} {currencyLabel}
+                          </span>
+                        </div>
                       </div>
                     </div>
                   );

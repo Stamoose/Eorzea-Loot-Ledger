@@ -192,17 +192,31 @@ function normalizeXivapiRecipeRow(row: any, targetItemId: number, role: 'result'
   const resultItemName = String(fields.ItemResult?.fields?.Name || '').trim();
   if (!resultItemId || !resultItemName) return null;
 
+  const resultIconPath = fields.ItemResult?.fields?.Icon?.path_hr1 || fields.ItemResult?.fields?.Icon?.path || '';
+  const resultItemIcon = resultIconPath
+    ? `https://v2.xivapi.com/api/asset?path=${encodeURIComponent(resultIconPath)}&format=png`
+    : '';
+
   const rawIngredients = Array.isArray(fields.Ingredient) ? fields.Ingredient : [];
   const rawAmounts = Array.isArray(fields.AmountIngredient) ? fields.AmountIngredient : [];
-  const ingredients: { itemId: number; name: string; quantity: number }[] = [];
+  const ingredients: { itemId: number; name: string; quantity: number; icon?: string }[] = [];
 
   for (let i = 0; i < rawIngredients.length; i++) {
     const ing = rawIngredients[i];
     const ingId = Number(ing?.row_id || ing?.value || 0);
     const ingName = String(ing?.fields?.Name || '').trim();
     const qty = Number(rawAmounts[i] || 0);
+    const ingIconPath = ing?.fields?.Icon?.path_hr1 || ing?.fields?.Icon?.path || '';
+    const ingIcon = ingIconPath
+      ? `https://v2.xivapi.com/api/asset?path=${encodeURIComponent(ingIconPath)}&format=png`
+      : '';
     if (ingId > 0 && ingName && qty > 0) {
-      ingredients.push({ itemId: ingId, name: ingName, quantity: qty });
+      ingredients.push({
+        itemId: ingId,
+        name: ingName,
+        quantity: qty,
+        ...(ingIcon ? { icon: ingIcon } : {}),
+      });
     }
   }
 
@@ -228,6 +242,7 @@ function normalizeXivapiRecipeRow(row: any, targetItemId: number, role: 'result'
     countNeeded: role === 'ingredient' ? Math.max(1, targetIngTotal) : amountResult,
     resultItemId,
     resultItemName,
+    ...(resultItemIcon ? { resultItemIcon } : {}),
     amountResult,
     isMasterRecipe,
     masterRecipeBook: isMasterRecipe ? secretBookName : undefined,
@@ -241,12 +256,25 @@ async function fetchRecipesForItemFromXivapi(itemId: number): Promise<{ recipes:
 
   const cached = itemRecipesCache[itemId];
   const RECIPE_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-  if (cached && Array.isArray(cached.recipes) && Date.now() - (cached.updatedAt || 0) < RECIPE_CACHE_TTL_MS) {
+  const hasIconsPopulated =
+    cached &&
+    Array.isArray(cached.recipes) &&
+    cached.recipes.every(
+      (r: any) =>
+        (!r.resultItemId || Boolean(r.resultItemIcon)) &&
+        (!Array.isArray(r.ingredients) || r.ingredients.every((ing: any) => !ing.itemId || Boolean(ing.icon)))
+    );
+  if (
+    cached &&
+    Array.isArray(cached.recipes) &&
+    hasIconsPopulated &&
+    Date.now() - (cached.updatedAt || 0) < RECIPE_CACHE_TTL_MS
+  ) {
     return { recipes: cached.recipes, verified: true };
   }
 
   const fieldsParam =
-    'CraftType.Name,RecipeLevelTable.ClassJobLevel,RecipeLevelTable.Stars,ItemResult.Name,AmountResult,Ingredient[].Name,AmountIngredient,SecretRecipeBook.Name';
+    'CraftType.Name,RecipeLevelTable.ClassJobLevel,RecipeLevelTable.Stars,ItemResult.Name,ItemResult.Icon,AmountResult,Ingredient[].Name,Ingredient[].Icon,AmountIngredient,SecretRecipeBook.Name';
   const browserHeaders = {
     'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
     Accept: 'application/json, text/plain, */*',

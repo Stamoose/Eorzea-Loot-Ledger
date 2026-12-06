@@ -34,9 +34,11 @@ import {
   saveTitleUserTrackingState,
 } from '../services/titleService';
 import { ThemedSelect, ThemedSelectGroupHeaderTone } from './ThemedSelect';
+import { PageHeader } from './PageHeader';
 
 interface TitleTrackerViewProps {
   headerBanner?: React.ReactNode;
+  subTabSwitcher?: React.ReactNode;
   character?: LodestoneCharacter;
   syncedUnlocks?: SyncedCharacterUnlocks;
   externalSearchRequest?: { query: string; nonce: number } | null;
@@ -151,7 +153,8 @@ const CATEGORY_BADGE_CLASS: Record<Exclude<TitleCategoryFilter, 'All'>, string> 
 const PAGE_BATCH_SIZE = 60;
 
 export const TitleTrackerView: React.FC<TitleTrackerViewProps> = ({
-  headerBanner,
+  headerBanner: _headerBanner,
+  subTabSwitcher,
   character,
   syncedUnlocks,
   externalSearchRequest,
@@ -160,6 +163,7 @@ export const TitleTrackerView: React.FC<TitleTrackerViewProps> = ({
   onInspectTitle,
   starSyncNonce = 0,
   onStarChanged,
+  isDarkMode = true,
 }) => {
   const profileKey = useMemo(() => getTitleCharacterProfileKey(character), [character]);
 
@@ -723,58 +727,62 @@ export const TitleTrackerView: React.FC<TitleTrackerViewProps> = ({
   return (
     <div id="title-tracker-view" className="space-y-5">
       {/* Unified Header, Completion Progress & Filter Panel */}
-      <section className="rounded-2xl border border-orange-500/35 bg-[#0d1018] bg-gradient-to-r from-orange-950/45 via-[#111520] to-[#0d1018] p-5 sm:px-6 sm:py-5 space-y-4 shadow-[0_4px_24px_rgba(0,0,0,0.5)]">
-        {headerBanner}
-
-        {/* Inset Summary KPI Tiles + Completion Progress Bar */}
-        <div className={headerBanner ? 'pt-4 border-t border-slate-800/80 space-y-3' : 'space-y-3'}>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 font-mono tabular-nums">
-            <div className="rounded-xl border border-slate-800/90 bg-[#070A12] px-3 py-2">
-              <div className="text-[11px] font-sans text-slate-400">Overall Title Completion</div>
-              <div className="text-sm font-bold text-orange-300 mt-0.5">
-                {stats.unlockedCount.toLocaleString()} / {stats.totalCount.toLocaleString()}{' '}
-                <span className="text-xs font-normal text-orange-400/90">({stats.completionPct}%)</span>
-              </div>
-            </div>
-
-            <div className="rounded-xl border border-slate-800/90 bg-[#070A12] px-3 py-2">
-              <div className="text-[11px] font-sans text-slate-400">Equipped Title</div>
-              <div className="text-sm font-bold text-orange-300 mt-0.5 truncate flex items-center gap-1.5 font-sans">
-                <Crown className={`w-3.5 h-3.5 shrink-0 ${activeEquippedTitleId > 0 && equippedTitleDisplay ? 'text-orange-400' : 'text-slate-500'}`} />
+      <PageHeader
+        eyebrow="Character Honors · Legacy & Mastery"
+        title="Titles & Achievements"
+        accent="orange"
+        isDarkMode={isDarkMode}
+        stats={[
+          {
+            label: 'Title Completion',
+            value: `${stats.unlockedCount.toLocaleString()} / ${stats.totalCount.toLocaleString()}`,
+            subValue: `(${stats.completionPct}%)`,
+          },
+          {
+            label: 'Equipped Title',
+            value: (
+              <span className="inline-flex items-center gap-1.5 font-sans max-w-[165px]">
+                <Crown
+                  className={`w-3.5 h-3.5 shrink-0 ${
+                    activeEquippedTitleId > 0 && equippedTitleDisplay ? 'text-orange-400' : 'text-slate-500'
+                  }`}
+                />
                 <span className="truncate">
                   {activeEquippedTitleId > 0 && equippedTitleDisplay ? equippedTitleDisplay : 'None'}
                 </span>
-              </div>
+              </span>
+            ),
+          },
+          {
+            label: 'Chase & Remaining',
+            value: stats.starredCount.toLocaleString(),
+            valueClassName: `text-sm font-bold mt-0.5 whitespace-nowrap ${
+              stats.starredCount > 0 ? 'text-orange-300' : 'text-slate-100'
+            }`,
+            subValue: `Chase · ${stats.lockedCount.toLocaleString()} left`,
+          },
+        ]}
+        rightExtra={subTabSwitcher}
+        subBar={
+          <div className="space-y-3">
+            <div className="h-2 w-full rounded-full bg-slate-900 border border-slate-800 overflow-hidden">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-orange-600 via-orange-400 to-amber-300 transition-all duration-500"
+                style={{ width: `${Math.min(100, Math.max(0, stats.completionPct))}%` }}
+              />
             </div>
 
-            <div className="rounded-xl border border-slate-800/90 bg-[#070A12] px-3 py-2">
-              <div className="text-[11px] font-sans text-slate-400">Chase &amp; Remaining</div>
-              <div className="text-sm font-bold text-orange-300 mt-0.5">
-                {stats.starredCount.toLocaleString()}{' '}
-                <span className="text-xs font-normal text-slate-400 font-sans">Chase</span>
-                <span className="text-slate-600 mx-1.5">·</span>
-                <span className="text-xs font-normal text-slate-400">{stats.lockedCount.toLocaleString()} left</span>
+            {catalogError && titles.length === 0 && (
+              <div className="px-3.5 py-2.5 rounded-xl border border-rose-500/40 bg-rose-950/30 text-xs text-rose-200 flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+                <span>{catalogError}</span>
               </div>
-            </div>
+            )}
           </div>
-
-          <div className="h-2 w-full rounded-full bg-slate-900 border border-slate-800 overflow-hidden">
-            <div
-              className="h-full rounded-full bg-gradient-to-r from-orange-600 via-orange-400 to-amber-300 transition-all duration-500"
-              style={{ width: `${Math.min(100, Math.max(0, stats.completionPct))}%` }}
-            />
-          </div>
-        </div>
-
-        {catalogError && titles.length === 0 && (
-          <div className="px-3.5 py-2.5 rounded-xl border border-rose-500/40 bg-rose-950/30 text-xs text-rose-200 flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
-            <span>{catalogError}</span>
-          </div>
-        )}
-
+        }
+      >
         {/* Search + Status + Category + Expansion + Gender + Sort Toolbar */}
-        <div className="pt-3 border-t border-slate-800/80 flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
           {/* Search Input */}
           <div className="relative flex-1 min-w-[200px] max-w-sm">
             <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -912,7 +920,7 @@ export const TitleTrackerView: React.FC<TitleTrackerViewProps> = ({
             ]}
           />
         </div>
-      </section>
+      </PageHeader>
 
       {/* Newly-Unlocked Title Banner (below filter toolbar, above title grid) */}
       {activeNewTitles.length > 0 && (() => {

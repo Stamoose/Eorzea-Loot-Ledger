@@ -112,6 +112,7 @@ import { formatJobName, resolveJobRole } from './utils/jobHelper';
 import { applyVisualBagSortToInventorySlots } from './utils/ffxivBagSorter';
 import { classifyFFXIVItem, isExplicitlyNonUniqueItem, isVendorUnsellableItem, shouldShowItemLevel } from './utils/itemClassificationHelper';
 import {
+  CURRENCY_DEF_BY_KEY,
   SyncedCurrencyBalances,
   loadSyncedCurrencies,
   saveSyncedCurrencies,
@@ -368,26 +369,43 @@ export default function App() {
 
   // Active Navigation Tab & Selected Inventory Container
   const [activeTab, setActiveTab] = useState<AppTabId>('inventory');
+  const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
   const [syncedCurrencies, setSyncedCurrencies] = useState<SyncedCurrencyBalances>(() =>
     loadSyncedCurrencies()
   );
+  const syncedCurrenciesRef = useRef<SyncedCurrencyBalances>(syncedCurrencies);
+  syncedCurrenciesRef.current = syncedCurrencies;
 
-  const applyIncomingCurrencySnapshot = useCallback((payloadData: any) => {
+  const applyIncomingCurrencySnapshot = useCallback((payloadData: any): { anySpent: boolean; spentNames: string[] } => {
     const incoming = extractCurrenciesFromRelayPayload(payloadData);
-    if (Object.keys(incoming).length === 0) return;
-    setSyncedCurrencies((prev) => {
-      let changed = false;
-      const next: SyncedCurrencyBalances = { ...prev };
-      for (const [key, val] of Object.entries(incoming)) {
-        if (next[key] !== val) {
-          next[key] = val;
-          changed = true;
+    if (Object.keys(incoming).length === 0) return { anySpent: false, spentNames: [] };
+
+    const prevSnap = syncedCurrenciesRef.current || {};
+    const spentNames: string[] = [];
+    const nextSnap: SyncedCurrencyBalances = { ...prevSnap };
+    let changed = false;
+
+    for (const [key, val] of Object.entries(incoming)) {
+      const prevVal = prevSnap[key];
+      if (typeof prevVal === 'number' && prevVal > val && val >= 0) {
+        const label = CURRENCY_DEF_BY_KEY.get(key)?.label || key.replace(/_/g, ' ');
+        if (!spentNames.includes(label)) {
+          spentNames.push(label);
         }
       }
-      if (!changed) return prev;
-      saveSyncedCurrencies(next);
-      return next;
-    });
+      if (nextSnap[key] !== val) {
+        nextSnap[key] = val;
+        changed = true;
+      }
+    }
+
+    if (changed) {
+      syncedCurrenciesRef.current = nextSnap;
+      saveSyncedCurrencies(nextSnap);
+      setSyncedCurrencies(nextSnap);
+    }
+
+    return { anySpent: spentNames.length > 0, spentNames };
   }, []);
 
   const [syncedUnlocks, setSyncedUnlocks] = useState<SyncedCharacterUnlocks>(() => {
@@ -1445,7 +1463,10 @@ export default function App() {
     seenContainerBaselinesRef.current.add(loc);
 
     // Record in the 75-item Recently Looted ledger
-    const sourceInfo = classifyLootAcquisitionSource(item, isHq, payload.source || payload.Source);
+    const singleLootContext = (payload.activeContext ?? payload.ActiveContext ?? null) as string | null;
+    const sourceInfo = classifyLootAcquisitionSource(item, isHq, payload.source || payload.Source, {
+      activeContext: singleLootContext,
+    });
     const displayIlvl = shouldShowItemLevel(item.itemLevel, item.category, item.name, item.equipLevel, item.description)
       ? (item.itemLevel || 0)
       : 0;
@@ -1514,7 +1535,12 @@ export default function App() {
             const updatedLoot = prevLoot.map((entry) => {
               if (entry.itemId === item.id) {
                 const enrichedItem = { ...item, ...liveData } as FFXIVItem;
-                const nextSrc = classifyLootAcquisitionSource(enrichedItem, entry.isHQ);
+                const keepContextExchange =
+                  entry.sourceType === 'Vendor / Token Exchange' ||
+                  Boolean(entry.sourceDetail?.startsWith('Exchanged using '));
+                const nextSrc = keepContextExchange
+                  ? { sourceType: entry.sourceType, sourceDetail: entry.sourceDetail }
+                  : classifyLootAcquisitionSource(enrichedItem, entry.isHQ);
                 const enrichedCls = classifyFFXIVItem(
                   enrichedItem.name,
                   enrichedItem.category,
@@ -1743,7 +1769,13 @@ export default function App() {
     if (rawPluginVer) {
       setConnectedPluginVersion((prev) => (prev === rawPluginVer ? prev : rawPluginVer));
     }
-    applyIncomingCurrencySnapshot(payloadData);
+    const currencySpendInfo = applyIncomingCurrencySnapshot(payloadData);
+    const incomingActiveContext = (
+      payloadData.activeContext ??
+      payloadData.ActiveContext ??
+      payloadData.data?.activeContext ??
+      null
+    ) as string | null;
     applyIncomingUnlockSnapshot(payloadData);
     const packetTime = Math.max(Number(payloadData.timestamp || 0), Number(payloadData.receivedAt || 0));
     const isLiveSource =
@@ -2386,6 +2418,37 @@ export default function App() {
       nextContainerTotals.set(locItemKey, (nextContainerTotals.get(locItemKey) || 0) + (s.quantity || 1));
     });
 
+    const spentTokenNames: string[] = [...currencySpendInfo.spentNames];
+    if (!isInitialSessionSync && prevSnapshotList.length > 0) {
+      const prevSlotItemByGlobalKey = new Map<string, FFXIVItem>();
+      for (const prevSlot of prevSnapshotList) {
+        const gKey = `${prevSlot.itemId}:${prevSlot.isHQ ? '1' : '0'}`;
+        if (!prevSlotItemByGlobalKey.has(gKey) && prevSlot.item) {
+          prevSlotItemByGlobalKey.set(gKey, prevSlot.item);
+        }
+      }
+      const TOKEN_OR_CURRENCY_REGEX =
+        /tomestone|totem|manifesto|token|scrip|seal|voucher|coin|book|certificate|gemstone|bicolor|nut|cluster|pana|omnitoken|carat|fancy|compliment|frogment|sango|koban|whitebone|oaknot|goldleaf|cobaltpiece|pelplume|nanook|ward|irregular|mogpendium/i;
+
+      prevGlobalTotals.forEach((prevQty, globalKey) => {
+        const nextQty = nextGlobalTotals.get(globalKey) || 0;
+        if (nextQty < prevQty) {
+          const prevItem = prevSlotItemByGlobalKey.get(globalKey);
+          const prevName = prevItem?.name || '';
+          const prevCat = prevItem?.category || '';
+          const isBagCurrencyOrToken =
+            prevCat === 'Currency & Scrip' ||
+            prevCat === 'Raid Totem & Token' ||
+            prevCat === 'Allied Society Token' ||
+            TOKEN_OR_CURRENCY_REGEX.test(prevName);
+          if (isBagCurrencyOrToken && prevName && !spentTokenNames.includes(prevName)) {
+            spentTokenNames.push(prevName);
+          }
+        }
+      });
+    }
+    const currencySpentInTick = currencySpendInfo.anySpent || spentTokenNames.length > 0;
+
     const newlyDetectedLootEntries: RecentLootEntry[] = [];
     const recordedGainKeys = new Set<string>();
 
@@ -2425,7 +2488,11 @@ export default function App() {
           const gainedQty = slotIsUnique ? 1 : Math.min(nextGlobal - prevGlobal, nextLoc - prevLoc);
           if (!recordedGainKeys.has(locItemKey) && gainedQty > 0) {
             recordedGainKeys.add(locItemKey);
-            const srcInfo = classifyLootAcquisitionSource(cleanSlot.item, cleanSlot.isHQ);
+            const srcInfo = classifyLootAcquisitionSource(cleanSlot.item, cleanSlot.isHQ, undefined, {
+              activeContext: incomingActiveContext,
+              currencySpentInTick,
+              spentCurrencyNames: spentTokenNames,
+            });
             const snapDisplayIlvl = shouldShowItemLevel(
               cleanSlot.item.itemLevel,
               cleanSlot.item.category,
@@ -2828,7 +2895,12 @@ export default function App() {
         const updatedLoot = prevLoot.map((entry) => {
           const resolvedItem = enrichedByItemId.get(entry.itemId);
           if (resolvedItem && resolvedItem.name && !resolvedItem.name.startsWith('Item #')) {
-            const nextSrc = classifyLootAcquisitionSource(resolvedItem, entry.isHQ);
+            const keepContextExchange =
+              entry.sourceType === 'Vendor / Token Exchange' ||
+              Boolean(entry.sourceDetail?.startsWith('Exchanged using '));
+            const nextSrc = keepContextExchange
+              ? { sourceType: entry.sourceType, sourceDetail: entry.sourceDetail }
+              : classifyLootAcquisitionSource(resolvedItem, entry.isHQ);
             const resolvedCls = classifyFFXIVItem(
               resolvedItem.name,
               resolvedItem.category,
@@ -4298,10 +4370,12 @@ export default function App() {
         character={character}
         equippedTitle={headerEquippedTitle}
         onNavigateToTitles={() => setActiveTab('titles')}
-        onOpenSyncModal={() => setIsSyncModalOpen(true)}
+        onNavigateToGear={() => setActiveTab('gear')}
         onOpenItemLookup={() => setIsItemLookupOpen(true)}
         releaseInfo={releaseInfo}
         onOpenUpdateModal={handleOpenUpdateModal}
+        isMobileNavOpen={isMobileNavOpen}
+        onToggleMobileNav={() => setIsMobileNavOpen((prev) => !prev)}
       />
 
       {/* Left Sidebar Navigation + Fluid Main Workspace */}
@@ -4319,6 +4393,8 @@ export default function App() {
           isGameRunning={isGameRunning}
           isPluginOutdated={isPluginOutdated}
           connectedPluginVersion={connectedPluginVersion}
+          isMobileOpen={isMobileNavOpen}
+          onCloseMobile={() => setIsMobileNavOpen(false)}
         />
 
         {/* Main Container Body (strictly right of SideNav; backgrounds center within this pane) */}
@@ -4485,6 +4561,9 @@ export default function App() {
                         equippedItems={Object.values(character.equippedGear || {})}
                         syncedCurrencies={syncedCurrencies}
                         syncedUnlocks={syncedUnlocks}
+                        worldName={character.server || ''}
+                        datacenter={character.datacenter || ''}
+                        marketScope={marketScope}
                         onSelectItem={(item, slot) => setSelectedInspectItem({ item, slot: slot || null })}
                         isDarkMode={isDarkMode}
                       />

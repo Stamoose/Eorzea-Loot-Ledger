@@ -3583,6 +3583,18 @@ export function getCachedItemIconAndIdByName(rawName?: string | null): ResolvedI
   return null;
 }
 
+export function evictCachedItemIconByName(rawName?: string | null): void {
+  const cleanName = normalizeLookupItemName(rawName);
+  if (!cleanName) return;
+  const key = cleanName.toLowerCase();
+  itemNameIconMemoryCache.delete(key);
+  const persisted = readPersistedNameIconCache();
+  if (persisted[key]) {
+    delete persisted[key];
+    writePersistedNameIconCache(persisted);
+  }
+}
+
 export function cacheResolvedItemIconAndId(
   rawName: string,
   resolved: ResolvedItemIconAndId
@@ -3590,8 +3602,9 @@ export function cacheResolvedItemIconAndId(
   const cleanName = normalizeLookupItemName(rawName);
   if (!cleanName || !resolved?.iconUrl || isGenericPlaceholderIcon(resolved.iconUrl)) return;
   const key = cleanName.toLowerCase();
+  const numericId = Number(resolved.itemId || 0);
   const entry: ResolvedItemIconAndId = {
-    itemId: Number(resolved.itemId || 0),
+    itemId: numericId,
     iconUrl: resolved.iconUrl,
     name: resolved.name || cleanName,
   };
@@ -3600,22 +3613,172 @@ export function cacheResolvedItemIconAndId(
   const persisted = readPersistedNameIconCache();
   persisted[key] = entry;
   writePersistedNameIconCache(persisted);
+
+  if (numericId > 0) {
+    const baseId = numericId > 1000000 ? numericId % 1000000 : numericId;
+    const memItem = itemMemoryCache.get(baseId);
+    if (memItem && (!memItem.icon || isGenericPlaceholderIcon(memItem.icon))) {
+      itemMemoryCache.set(baseId, { ...memItem, icon: resolved.iconUrl });
+    }
+  }
+}
+
+const inflightItemIdIconLookups = new Map<number, Promise<ResolvedItemIconAndId | null>>();
+
+export async function resolveItemIconByIdDirect(
+  itemId: number,
+  rawName?: string,
+  failedUrls?: Set<string>
+): Promise<ResolvedItemIconAndId | null> {
+  const baseId = itemId > 1000000 ? itemId % 1000000 : itemId;
+  if (!Number.isInteger(baseId) || baseId <= 0) return null;
+
+  const cleanHintName = normalizeLookupItemName(rawName);
+  const isUsableUrl = (url?: string | null): url is string =>
+    Boolean(url && !isGenericPlaceholderIcon(url) && !(failedUrls && failedUrls.has(url)));
+
+  const inflight = inflightItemIdIconLookups.get(baseId);
+  if (inflight) {
+    const res = await inflight;
+    if (res && isUsableUrl(res.iconUrl)) return res;
+  }
+
+  const task = (async (): Promise<ResolvedItemIconAndId | null> => {
+    // 1. Server-side /api/item/:id proxy (when backend server is active)
+    try {
+      const apiRes = await apiFetchWithTimeout(`/api/item/${baseId}`, {}, METADATA_FETCH_TIMEOUT_MS);
+      if (apiRes.ok) {
+        const ct = apiRes.headers.get('content-type') || '';
+        if (ct.includes('application/json')) {
+          const itemObj = await apiRes.json();
+          if (itemObj && isUsableUrl(itemObj.icon)) {
+            const resolvedName = String(itemObj.name || cleanHintName || `Item #${baseId}`).trim();
+            const resolved: ResolvedItemIconAndId = {
+              itemId: baseId,
+              iconUrl: itemObj.icon,
+              name: resolvedName,
+            };
+            cacheResolvedItemIconAndId(resolvedName, resolved);
+            if (cleanHintName && cleanHintName.toLowerCase() !== resolvedName.toLowerCase()) {
+              cacheResolvedItemIconAndId(cleanHintName, resolved);
+            }
+            return resolved;
+          }
+        }
+      }
+    } catch {
+      // Fall through to direct XIVAPI v2
+    }
+
+    // 2. Direct XIVAPI v2 sheet lookup (complete through Patch 7.4+ with crisp _hr1 icons)
+    try {
+      const v2Res = await fetchWithTimeout(
+        `https://v2.xivapi.com/api/sheet/Item/${baseId}?fields=Icon,Name`,
+        { headers: { Accept: 'application/json' } },
+        METADATA_FETCH_TIMEOUT_MS
+      );
+      if (v2Res.ok) {
+        const v2Json = await v2Res.json();
+        const fields = v2Json?.fields;
+        const iconPath = fields?.Icon?.path_hr1 || fields?.Icon?.path || '';
+        const iconUrl = iconPath
+          ? `https://v2.xivapi.com/api/asset?path=${encodeURIComponent(iconPath)}&format=png`
+          : '';
+        if (isUsableUrl(iconUrl)) {
+          const resolvedName =
+            typeof fields?.Name === 'string' && fields.Name.trim()
+              ? fields.Name.trim()
+              : cleanHintName || `Item #${baseId}`;
+          const resolved: ResolvedItemIconAndId = {
+            itemId: baseId,
+            iconUrl,
+            name: resolvedName,
+          };
+          cacheResolvedItemIconAndId(resolvedName, resolved);
+          if (cleanHintName && cleanHintName.toLowerCase() !== resolvedName.toLowerCase()) {
+            cacheResolvedItemIconAndId(cleanHintName, resolved);
+          }
+          return resolved;
+        }
+      }
+    } catch {
+      // Fall through to GarlandTools
+    }
+
+    // 3. Direct GarlandTools item doc fallback
+    try {
+      const gtRes = await fetchWithTimeout(
+        `https://www.garlandtools.org/db/doc/item/en/3/${baseId}.json`,
+        {},
+        METADATA_FETCH_TIMEOUT_MS
+      );
+      if (gtRes.ok) {
+        const gtJson = await gtRes.json();
+        const it = gtJson?.item;
+        const iconNum = Number(it?.icon || 0);
+        if (iconNum > 0) {
+          const folder = String(Math.floor(iconNum / 1000) * 1000).padStart(6, '0');
+          const padded = String(iconNum).padStart(6, '0');
+          const v2Asset = `https://v2.xivapi.com/api/asset?path=${encodeURIComponent(`ui/icon/${folder}/${padded}_hr1.tex`)}&format=png`;
+          const gtAsset = `https://www.garlandtools.org/files/icons/item/${iconNum}.png`;
+          const chosenUrl = isUsableUrl(v2Asset) ? v2Asset : isUsableUrl(gtAsset) ? gtAsset : '';
+          if (chosenUrl) {
+            const resolvedName =
+              typeof it?.name === 'string' && it.name.trim()
+                ? it.name.trim()
+                : cleanHintName || `Item #${baseId}`;
+            const resolved: ResolvedItemIconAndId = {
+              itemId: baseId,
+              iconUrl: chosenUrl,
+              name: resolvedName,
+            };
+            cacheResolvedItemIconAndId(resolvedName, resolved);
+            if (cleanHintName && cleanHintName.toLowerCase() !== resolvedName.toLowerCase()) {
+              cacheResolvedItemIconAndId(cleanHintName, resolved);
+            }
+            return resolved;
+          }
+        }
+      }
+    } catch {
+      // Ignore
+    }
+
+    return null;
+  })();
+
+  inflightItemIdIconLookups.set(baseId, task);
+  try {
+    return await task;
+  } finally {
+    inflightItemIdIconLookups.delete(baseId);
+  }
 }
 
 export async function resolveItemIconAndIdByName(
-  rawName: string
+  rawName: string,
+  failedUrls?: Set<string>
 ): Promise<ResolvedItemIconAndId | null> {
   const cleanName = normalizeLookupItemName(rawName);
   if (!cleanName || cleanName.length < 2 || cleanName.startsWith('Item #') || isNonItemQuestUnlock(cleanName)) {
     return null;
   }
 
+  const isUsableUrl = (url?: string | null): url is string =>
+    Boolean(url && !isGenericPlaceholderIcon(url) && !(failedUrls && failedUrls.has(url)));
+
   const cached = getCachedItemIconAndIdByName(cleanName);
-  if (cached) return cached;
+  if (cached) {
+    if (isUsableUrl(cached.iconUrl)) return cached;
+    evictCachedItemIconByName(cleanName);
+  }
 
   const key = cleanName.toLowerCase();
   const inflight = inflightItemNameIconLookups.get(key);
-  if (inflight) return inflight;
+  if (inflight) {
+    const res = await inflight;
+    if (res && isUsableUrl(res.iconUrl)) return res;
+  }
 
   const promise = (async (): Promise<ResolvedItemIconAndId | null> => {
     try {
@@ -3631,7 +3794,7 @@ export async function resolveItemIconAndIdByName(
           if (ct.includes('application/json')) {
             const payload = await searchRes.json();
             const itemObj = payload?.item;
-            if (itemObj?.icon && !isGenericPlaceholderIcon(itemObj.icon)) {
+            if (itemObj && isUsableUrl(itemObj.icon)) {
               const resolved: ResolvedItemIconAndId = {
                 itemId: Number(itemObj.id || 0),
                 iconUrl: itemObj.icon,
@@ -3677,7 +3840,7 @@ export async function resolveItemIconAndIdByName(
             const iconPath = found?.fields?.Icon?.path_hr1 || found?.fields?.Icon?.path || '';
             if (iconPath) {
               const iconUrl = `https://v2.xivapi.com/api/asset?path=${encodeURIComponent(iconPath)}&format=png`;
-              if (!isGenericPlaceholderIcon(iconUrl)) {
+              if (isUsableUrl(iconUrl)) {
                 const resolved: ResolvedItemIconAndId = {
                   itemId: Number(found?.row_id || 0),
                   iconUrl,
@@ -3730,7 +3893,7 @@ export async function resolveItemIconAndIdByName(
                 const iconPath = found?.fields?.Icon?.path_hr1 || found?.fields?.Icon?.path || '';
                 if (iconPath) {
                   const iconUrl = `https://v2.xivapi.com/api/asset?path=${encodeURIComponent(iconPath)}&format=png`;
-                  if (!isGenericPlaceholderIcon(iconUrl)) {
+                  if (isUsableUrl(iconUrl)) {
                     const resolved: ResolvedItemIconAndId = {
                       itemId: Number(found?.row_id || 0),
                       iconUrl,
@@ -3777,14 +3940,18 @@ export async function resolveItemIconAndIdByName(
             if (iconNum > 0) {
               const folder = String(Math.floor(iconNum / 1000) * 1000).padStart(6, '0');
               const padded = String(iconNum).padStart(6, '0');
-              const iconUrl = `https://v2.xivapi.com/api/asset?path=${encodeURIComponent(`ui/icon/${folder}/${padded}_hr1.tex`)}&format=png`;
-              const resolved: ResolvedItemIconAndId = {
-                itemId: Number(found?.id || found?.obj?.i || 0),
-                iconUrl,
-                name: found?.obj?.n || found?.value || cleanName,
-              };
-              cacheResolvedItemIconAndId(cleanName, resolved);
-              return resolved;
+              const v2Asset = `https://v2.xivapi.com/api/asset?path=${encodeURIComponent(`ui/icon/${folder}/${padded}_hr1.tex`)}&format=png`;
+              const gtAsset = `https://www.garlandtools.org/files/icons/item/${iconNum}.png`;
+              const chosenUrl = isUsableUrl(v2Asset) ? v2Asset : isUsableUrl(gtAsset) ? gtAsset : '';
+              if (chosenUrl) {
+                const resolved: ResolvedItemIconAndId = {
+                  itemId: Number(found?.id || found?.obj?.i || 0),
+                  iconUrl: chosenUrl,
+                  name: found?.obj?.n || found?.value || cleanName,
+                };
+                cacheResolvedItemIconAndId(cleanName, resolved);
+                return resolved;
+              }
             }
           }
         }
@@ -4374,34 +4541,209 @@ export function getCachedItemRecipes(itemId?: number | null): CraftingUtility[] 
   return memoryRecipeCache.get(itemId) ?? null;
 }
 
+function mapClientCraftTypeToJobAbbr(craftTypeName: string): string {
+  const c = (craftTypeName || '').toLowerCase().trim();
+  if (c.includes('woodworking')) return 'CRP';
+  if (c.includes('smithing')) return 'BSM';
+  if (c.includes('armorcraft')) return 'ARM';
+  if (c.includes('goldsmithing')) return 'GSM';
+  if (c.includes('leatherworking')) return 'LTW';
+  if (c.includes('clothcraft')) return 'WVR';
+  if (c.includes('alchemy')) return 'ALC';
+  if (c.includes('cooking')) return 'CUL';
+  return craftTypeName || 'DoH';
+}
+
+function normalizeClientXivapiRecipeRow(
+  row: any,
+  targetItemId: number,
+  role: 'result' | 'ingredient'
+): CraftingUtility | null {
+  const fields = row?.fields;
+  if (!fields) return null;
+  const resultItemId = Number(fields.ItemResult?.row_id || fields.ItemResult?.value || 0);
+  const resultItemName = String(fields.ItemResult?.fields?.Name || '').trim();
+  if (!resultItemId || !resultItemName) return null;
+
+  const resultIconPath =
+    fields.ItemResult?.fields?.Icon?.path_hr1 || fields.ItemResult?.fields?.Icon?.path || '';
+  const resultItemIcon = resultIconPath
+    ? `https://v2.xivapi.com/api/asset?path=${encodeURIComponent(resultIconPath)}&format=png`
+    : undefined;
+  if (resultItemIcon) {
+    cacheResolvedItemIconAndId(resultItemName, {
+      itemId: resultItemId,
+      iconUrl: resultItemIcon,
+      name: resultItemName,
+    });
+  }
+
+  const rawIngredients = Array.isArray(fields.Ingredient) ? fields.Ingredient : [];
+  const rawAmounts = Array.isArray(fields.AmountIngredient) ? fields.AmountIngredient : [];
+  const ingredients: { itemId: number; name: string; quantity: number; icon?: string }[] = [];
+
+  for (let i = 0; i < rawIngredients.length; i++) {
+    const ing = rawIngredients[i];
+    const ingId = Number(ing?.row_id || ing?.value || 0);
+    const ingName = String(ing?.fields?.Name || '').trim();
+    const qty = Number(rawAmounts[i] || 0);
+    const ingIconPath = ing?.fields?.Icon?.path_hr1 || ing?.fields?.Icon?.path || '';
+    const ingIcon = ingIconPath
+      ? `https://v2.xivapi.com/api/asset?path=${encodeURIComponent(ingIconPath)}&format=png`
+      : undefined;
+    if (ingId > 0 && ingName && qty > 0) {
+      if (ingIcon) {
+        cacheResolvedItemIconAndId(ingName, {
+          itemId: ingId,
+          iconUrl: ingIcon,
+          name: ingName,
+        });
+      }
+      ingredients.push({
+        itemId: ingId,
+        name: ingName,
+        quantity: qty,
+        ...(ingIcon ? { icon: ingIcon } : {}),
+      });
+    }
+  }
+
+  const amountResult = Math.max(1, Number(fields.AmountResult || 1));
+  const targetIngTotal = ingredients
+    .filter((ing) => ing.itemId === targetItemId)
+    .reduce((sum, ing) => sum + ing.quantity, 0);
+
+  const craftTypeName = String(fields.CraftType?.fields?.Name || '').trim();
+  const job = mapClientCraftTypeToJobAbbr(craftTypeName);
+  const level = Number(fields.RecipeLevelTable?.fields?.ClassJobLevel || 1);
+  const stars = Number(fields.RecipeLevelTable?.fields?.Stars || 0);
+  const secretBookId = Number(
+    fields.SecretRecipeBook?.row_id || fields.SecretRecipeBook?.value || 0
+  );
+  const secretBookName = String(fields.SecretRecipeBook?.fields?.Name || '').trim();
+  const isMasterRecipe = secretBookId > 0 && Boolean(secretBookName);
+
+  return {
+    recipeId: Number(row.row_id || 0),
+    recipeName: resultItemName,
+    job,
+    level,
+    stars,
+    countNeeded: role === 'ingredient' ? Math.max(1, targetIngTotal) : amountResult,
+    resultItemId,
+    resultItemName,
+    ...(resultItemIcon ? { resultItemIcon } : {}),
+    amountResult,
+    isMasterRecipe,
+    masterRecipeBook: isMasterRecipe ? secretBookName : undefined,
+    role,
+    ingredients,
+  };
+}
+
 export async function fetchItemRecipesCached(itemId: number): Promise<CraftingUtility[]> {
   if (!Number.isInteger(itemId) || itemId <= 0) return [];
-  const cached = memoryRecipeCache.get(itemId);
+  const baseId = itemId > 1000000 ? itemId % 1000000 : itemId;
+  const cached = memoryRecipeCache.get(baseId);
   if (cached !== undefined) return cached;
 
-  const existing = inflightRecipeRequests.get(itemId);
+  const existing = inflightRecipeRequests.get(baseId);
   if (existing) return existing;
 
   const task = (async (): Promise<CraftingUtility[]> => {
     try {
-      const res = await apiFetchWithTimeout(`/api/item/${itemId}/recipes`, {}, METADATA_FETCH_TIMEOUT_MS);
-      if (!res.ok) throw new Error(`Recipe lookup failed: ${res.status}`);
-      const data = await res.json();
-      const recipes: CraftingUtility[] = Array.isArray(data?.recipes) ? data.recipes : [];
+      const res = await apiFetchWithTimeout(`/api/item/${baseId}/recipes`, {}, METADATA_FETCH_TIMEOUT_MS);
+      if (res.ok) {
+        const ct = res.headers.get('content-type') || '';
+        if (ct.includes('application/json')) {
+          const data = await res.json();
+          const recipes: CraftingUtility[] = Array.isArray(data?.recipes) ? data.recipes : [];
+          for (const rec of recipes) {
+            if (rec.resultItemId && rec.resultItemIcon && rec.resultItemName) {
+              cacheResolvedItemIconAndId(rec.resultItemName, {
+                itemId: rec.resultItemId,
+                iconUrl: rec.resultItemIcon,
+                name: rec.resultItemName,
+              });
+            }
+            if (Array.isArray(rec.ingredients)) {
+              for (const ing of rec.ingredients) {
+                if (ing.itemId && ing.icon && ing.name) {
+                  cacheResolvedItemIconAndId(ing.name, {
+                    itemId: ing.itemId,
+                    iconUrl: ing.icon,
+                    name: ing.name,
+                  });
+                }
+              }
+            }
+          }
+          if (memoryRecipeCache.size > 1500) {
+            const firstKey = memoryRecipeCache.keys().next().value;
+            if (firstKey !== undefined) memoryRecipeCache.delete(firstKey);
+          }
+          memoryRecipeCache.set(baseId, recipes);
+          return recipes;
+        }
+      }
+    } catch {
+      // Fall through to direct XIVAPI v2 Recipe lookup
+    }
+
+    try {
+      const fieldsParam =
+        'CraftType.Name,RecipeLevelTable.ClassJobLevel,RecipeLevelTable.Stars,ItemResult.Name,ItemResult.Icon,AmountResult,Ingredient[].Name,Ingredient[].Icon,AmountIngredient,SecretRecipeBook.Name';
+      const querySheet = async (queryExpr: string, limit: number) => {
+        try {
+          const url = `https://v2.xivapi.com/api/search?sheets=Recipe&query=${encodeURIComponent(queryExpr)}&fields=${encodeURIComponent(fieldsParam)}&limit=${limit}`;
+          const r = await fetchWithTimeout(url, {}, METADATA_FETCH_TIMEOUT_MS);
+          if (!r.ok) return [] as any[];
+          const json = await r.json();
+          return Array.isArray(json?.results) ? json.results : [];
+        } catch {
+          return [] as any[];
+        }
+      };
+
+      const [asResultRows, asIngredientRows] = await Promise.all([
+        querySheet(`ItemResult=${baseId}`, 10),
+        querySheet(`Ingredient[]=${baseId}`, 24),
+      ]);
+
+      const byRecipeId = new Map<number, CraftingUtility>();
+      for (const row of asResultRows) {
+        const normalized = normalizeClientXivapiRecipeRow(row, baseId, 'result');
+        if (normalized && normalized.recipeId && normalized.recipeId > 0) {
+          byRecipeId.set(normalized.recipeId, normalized);
+        }
+      }
+      for (const row of asIngredientRows) {
+        const normalized = normalizeClientXivapiRecipeRow(row, baseId, 'ingredient');
+        if (normalized && normalized.recipeId && normalized.recipeId > 0 && !byRecipeId.has(normalized.recipeId)) {
+          byRecipeId.set(normalized.recipeId, normalized);
+        }
+      }
+
+      const recipes = Array.from(byRecipeId.values()).sort((a, b) => {
+        if (a.role !== b.role) return a.role === 'result' ? -1 : 1;
+        if (a.level !== b.level) return a.level - b.level;
+        return a.resultItemName.localeCompare(b.resultItemName);
+      });
+
       if (memoryRecipeCache.size > 1500) {
         const firstKey = memoryRecipeCache.keys().next().value;
         if (firstKey !== undefined) memoryRecipeCache.delete(firstKey);
       }
-      memoryRecipeCache.set(itemId, recipes);
+      memoryRecipeCache.set(baseId, recipes);
       return recipes;
     } catch {
       return [];
     } finally {
-      inflightRecipeRequests.delete(itemId);
+      inflightRecipeRequests.delete(baseId);
     }
   })();
 
-  inflightRecipeRequests.set(itemId, task);
+  inflightRecipeRequests.set(baseId, task);
   return task;
 }
 

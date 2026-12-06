@@ -94,76 +94,61 @@ export const TitlesAndAchievementsView: React.FC<TitlesAndAchievementsViewProps>
     setSubTab('titles');
   };
 
-  const headerBanner = (
-    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-      <div className="space-y-1 min-w-0">
-        <div className="text-xs font-semibold tracking-wide text-orange-400">
-          Character Honors · Legacy &amp; Mastery
-        </div>
-        <h1 className="font-display text-xl font-bold tracking-[0.02em] text-white truncate">
-          Titles &amp; Achievements
-        </h1>
-        <p className="text-xs text-slate-400 truncate mt-0.5">
-          Character titles, achievement points, and collectible rewards.
-        </p>
-      </div>
-
-      {/* Top-Right Segmented Toggle: Titles & Achievements */}
-      <div
-        role="tablist"
-        aria-label="Titles and Achievements sections"
-        className="inline-flex p-1 rounded-xl bg-[#070A12] border border-orange-500/25 shrink-0 self-start sm:self-auto"
+  const subTabSwitcher = (
+    <div
+      role="tablist"
+      aria-label="Titles and Achievements sections"
+      className="inline-flex p-1 rounded-xl bg-[#070A12] border border-orange-500/25 shrink-0 self-start sm:self-auto"
+    >
+      <button
+        id="titles-tab-btn"
+        type="button"
+        role="tab"
+        aria-selected={subTab === 'titles'}
+        onClick={() => setSubTab('titles')}
+        className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+          subTab === 'titles'
+            ? 'bg-orange-500/20 border border-orange-500/50 text-orange-300 shadow-[0_0_12px_rgba(249,115,22,0.16)]'
+            : 'text-slate-400 hover:text-orange-200 border border-transparent'
+        }`}
       >
-        <button
-          id="titles-tab-btn"
-          type="button"
-          role="tab"
-          aria-selected={subTab === 'titles'}
-          onClick={() => setSubTab('titles')}
-          className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-            subTab === 'titles'
-              ? 'bg-orange-500/20 border border-orange-500/50 text-orange-300 shadow-[0_0_12px_rgba(249,115,22,0.16)]'
-              : 'text-slate-400 hover:text-orange-200 border border-transparent'
+        <Crown
+          className={`w-3.5 h-3.5 shrink-0 ${
+            subTab === 'titles' ? 'text-orange-400' : 'text-orange-400/70'
           }`}
-        >
-          <Crown
-            className={`w-3.5 h-3.5 shrink-0 ${
-              subTab === 'titles' ? 'text-orange-400' : 'text-orange-400/70'
-            }`}
-          />
-          <span>Titles</span>
-          {titleCount > 0 && (
-            <span className="font-mono tabular-nums text-[11px] opacity-85">
-              ({titleCount.toLocaleString()})
-            </span>
-          )}
-        </button>
+        />
+        <span>Titles</span>
+        {titleCount > 0 && (
+          <span className="font-mono tabular-nums text-[11px] opacity-85">
+            ({titleCount.toLocaleString()})
+          </span>
+        )}
+      </button>
 
-        <button
-          id="achievements-tab-btn"
-          type="button"
-          role="tab"
-          aria-selected={subTab === 'achievements'}
-          onClick={() => setSubTab('achievements')}
-          className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-            subTab === 'achievements'
-              ? 'bg-orange-500/20 border border-orange-500/50 text-orange-300 shadow-[0_0_12px_rgba(249,115,22,0.16)]'
-              : 'text-slate-400 hover:text-orange-200 border border-transparent'
+      <button
+        id="achievements-tab-btn"
+        type="button"
+        role="tab"
+        aria-selected={subTab === 'achievements'}
+        onClick={() => setSubTab('achievements')}
+        className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+          subTab === 'achievements'
+            ? 'bg-orange-500/20 border border-orange-500/50 text-orange-300 shadow-[0_0_12px_rgba(249,115,22,0.16)]'
+            : 'text-slate-400 hover:text-orange-200 border border-transparent'
+        }`}
+      >
+        <Trophy
+          className={`w-3.5 h-3.5 shrink-0 ${
+            subTab === 'achievements' ? 'text-orange-400' : 'text-orange-400/70'
           }`}
-        >
-          <Trophy
-            className={`w-3.5 h-3.5 shrink-0 ${
-              subTab === 'achievements' ? 'text-orange-400' : 'text-orange-400/70'
-            }`}
-          />
-          <span>Achievements</span>
-          {achievementCount > 0 && (
-            <span className="font-mono tabular-nums text-[11px] opacity-85">
-              ({achievementCount.toLocaleString()})
-            </span>
-          )}
-        </button>
-      </div>
+        />
+        <span>Achievements</span>
+        {achievementCount > 0 && (
+          <span className="font-mono tabular-nums text-[11px] opacity-85">
+            ({achievementCount.toLocaleString()})
+          </span>
+        )}
+      </button>
     </div>
   );
 
@@ -171,7 +156,7 @@ export const TitlesAndAchievementsView: React.FC<TitlesAndAchievementsViewProps>
     <div id="titles-and-achievements-view" className="space-y-5">
       {subTab === 'titles' ? (
         <TitleTrackerView
-          headerBanner={headerBanner}
+          subTabSwitcher={subTabSwitcher}
           character={character}
           syncedUnlocks={syncedUnlocks}
           externalSearchRequest={titleSearchRequest}
@@ -184,7 +169,7 @@ export const TitlesAndAchievementsView: React.FC<TitlesAndAchievementsViewProps>
         />
       ) : (
         <AchievementsView
-          headerBanner={headerBanner}
+          subTabSwitcher={subTabSwitcher}
           inventory={inventory}
           character={character}
           syncedUnlocks={syncedUnlocks}

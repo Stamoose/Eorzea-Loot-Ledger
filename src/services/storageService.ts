@@ -1001,10 +1001,17 @@ export function formatContainerTimestamp(isoOrTimestamp?: string | number | null
 const STORAGE_RECENT_LOOT_KEY = 'ffxiv_recent_loot_v1';
 const MAX_RECENT_LOOT_ITEMS = 75;
 
+export interface LootAcquisitionContext {
+  activeContext?: string | null;
+  currencySpentInTick?: boolean;
+  spentCurrencyNames?: string[];
+}
+
 export function classifyLootAcquisitionSource(
   item: FFXIVItem,
   isHQ: boolean,
-  explicitSource?: string
+  explicitSource?: string,
+  context?: LootAcquisitionContext
 ): { sourceType: LootAcquisitionSourceType; sourceDetail: string } {
   const nameLower = (item?.name || '').toLowerCase();
   const cat = item?.category || 'Miscellany & Salvage';
@@ -1012,6 +1019,7 @@ export function classifyLootAcquisitionSource(
   const originLower = origin.toLowerCase();
   const isTradable = !item?.utility?.isUntradable && (item?.utility?.marketBoard?.isTradable ?? true);
   const srcHint = (explicitSource || '').toLowerCase();
+  const activeCtx = (context?.activeContext || '').toLowerCase();
 
   if (srcHint.includes('market') || srcHint.includes('auction') || srcHint.includes('retainer')) {
     return {
@@ -1019,10 +1027,30 @@ export function classifyLootAcquisitionSource(
       sourceDetail: 'Purchased from Market Board / Player Trade',
     };
   }
-  if (srcHint.includes('vendor') || srcHint.includes('shop') || srcHint.includes('tomestone') || srcHint.includes('scrip')) {
+  if (srcHint.includes('vendor') || srcHint.includes('shop') || srcHint.includes('tomestone') || srcHint.includes('scrip') || srcHint.includes('exchange')) {
     return {
-      sourceType: 'Vendor / Shop Purchase',
+      sourceType: 'Vendor / Token Exchange',
       sourceDetail: origin || 'Acquired via Vendor / Scrip / Tomestone Exchange',
+    };
+  }
+
+  // Context-aware Market Board purchase detection from active UI addon
+  if (activeCtx === 'market') {
+    return {
+      sourceType: 'Market Board / Trade',
+      sourceDetail: 'Purchased from Market Board',
+    };
+  }
+
+  // Same-tick currency/token spend correlation OR open vendor/exchange window overrides generic drop fallbacks
+  if (context?.currencySpentInTick || activeCtx === 'shop') {
+    const spentList = (context?.spentCurrencyNames || []).filter(Boolean);
+    return {
+      sourceType: 'Vendor / Token Exchange',
+      sourceDetail:
+        spentList.length > 0
+          ? `Exchanged using ${spentList.slice(0, 2).join(', ')}`
+          : origin || 'Vendor / Token Exchange Purchase',
     };
   }
 

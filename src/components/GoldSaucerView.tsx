@@ -73,6 +73,7 @@ import {
 } from '../data/tripleTriadData';
 import { ThemedSelect } from './ThemedSelect';
 import { FFXIVItemIcon } from './FFXIVItemIcon';
+import { PageHeader } from './PageHeader';
 
 interface GoldSaucerViewProps {
   inventory: InventorySlot[];
@@ -963,65 +964,45 @@ export const GoldSaucerView: React.FC<GoldSaucerViewProps> = ({
   return (
     <div id="gold-saucer-view" className="space-y-5">
       {/* Unified Header & Control Container */}
-      <section className="rounded-2xl border border-fuchsia-500/35 bg-[#0d1018] bg-gradient-to-r from-fuchsia-950/45 via-[#111520] to-[#0d1018] p-5 sm:px-6 sm:py-5 shadow-[0_4px_24px_rgba(0,0,0,0.5)]">
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-          <div className="space-y-1 min-w-0">
-            <div className="text-xs font-semibold tracking-wide text-fuchsia-400">
-              Manderville Gold Saucer · Triple Triad · MGP Prizes · Chocobo Racing
-            </div>
-            <h1 className="font-display text-xl font-bold tracking-[0.02em] text-white truncate">
-              Triple Triad &amp; Gold Saucer
-            </h1>
-            <p className="text-xs text-slate-400 mt-0.5 max-w-2xl">
-              Triple Triad codex, live bag card detection, MGP prize affordability, and Chocobo Racing progression
-            </p>
-          </div>
-
-          {/* Summary KPIs */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 shrink-0 font-mono tabular-nums">
-            <div className="rounded-xl border border-slate-800/90 bg-[#070A12] px-3 py-2">
-              <div className="text-[11px] font-sans text-slate-400">Cards Collected</div>
-              <div className="text-sm font-bold text-fuchsia-300 mt-0.5">
-                {cardTotals.ownedCount} / {cardTotals.denominator}{' '}
-                <span className="text-xs font-normal text-fuchsia-400/90">({cardTotals.percent}%)</span>
-              </div>
-            </div>
-            <div className="rounded-xl border border-slate-800/90 bg-[#070A12] px-3 py-2">
-              <div className="text-[11px] font-sans text-slate-400">Mount: Cardian (312)</div>
-              <div
-                className={`text-sm font-bold mt-0.5 ${
-                  cardTotals.cardianMountUnlocked ? 'text-emerald-300' : 'text-fuchsia-300'
-                }`}
-              >
-                {cardTotals.cardianMountUnlocked
-                  ? 'Unlocked'
-                  : `${Math.min(cardTotals.ownedCount, CARDIAN_MOUNT_THRESHOLD)} / ${CARDIAN_MOUNT_THRESHOLD}`}
-              </div>
-            </div>
-            <div className="rounded-xl border border-slate-800/90 bg-[#070A12] px-3 py-2">
-              <div className="text-[11px] font-sans text-slate-400">MGP Balance</div>
-              <div className="text-sm font-bold text-fuchsia-300 mt-0.5">
-                {syncData.mgpBalance !== null
-                  ? `${syncData.mgpBalance.toLocaleString()} MGP`
-                  : '—'}
-              </div>
-            </div>
-            <div className="rounded-xl border border-slate-800/90 bg-[#070A12] px-3 py-2">
-              <div className="text-[11px] font-sans text-slate-400">Unregistered in Bags</div>
-              <div
-                className={`text-sm font-bold mt-0.5 ${
-                  cardTotals.unregisteredBagCount > 0 ? 'text-fuchsia-300' : 'text-slate-400'
-                }`}
-              >
-                {cardTotals.unregisteredBagCount}
-              </div>
-            </div>
-          </div>
-        </div>
-
+      <PageHeader
+        eyebrow="Manderville Gold Saucer"
+        title="Triple Triad & Gold Saucer"
+        accent="fuchsia"
+        isDarkMode={true}
+        stats={[
+          {
+            label: 'Cards Collected',
+            value: `${cardTotals.ownedCount} / ${cardTotals.denominator}`,
+            subValue: `(${cardTotals.percent}%)`,
+          },
+          {
+            label: 'Mount: Cardian (312)',
+            value: cardTotals.cardianMountUnlocked
+              ? 'Unlocked'
+              : `${Math.min(cardTotals.ownedCount, CARDIAN_MOUNT_THRESHOLD)} / ${CARDIAN_MOUNT_THRESHOLD}`,
+            valueClassName: `text-sm font-bold mt-0.5 whitespace-nowrap ${
+              cardTotals.cardianMountUnlocked ? 'text-emerald-300' : 'text-slate-100'
+            }`,
+          },
+          {
+            label: 'MGP Balance',
+            value:
+              syncData.mgpBalance !== null
+                ? `${syncData.mgpBalance.toLocaleString()} MGP`
+                : '—',
+          },
+          {
+            label: 'Unregistered in Bags',
+            value: cardTotals.unregisteredBagCount,
+            valueClassName: `text-sm font-bold mt-0.5 whitespace-nowrap ${
+              cardTotals.unregisteredBagCount > 0 ? 'text-amber-300' : 'text-slate-400'
+            }`,
+          },
+        ]}
+      >
         {/* Search & Expand/Collapse Bar */}
-        <div className="mt-4 pt-4 border-t border-slate-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="relative flex-1 min-w-0">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="relative flex-1 min-w-[220px]">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
@@ -1051,7 +1032,7 @@ export const GoldSaucerView: React.FC<GoldSaucerViewProps> = ({
             {anyExpanded ? 'Collapse All Sections' : 'Expand All Sections'}
           </button>
         </div>
-      </section>
+      </PageHeader>
 
       {/* =================================================================== */}
       {/* ACCORDION 1: TRIPLE TRIAD CARD CODEX                                */}

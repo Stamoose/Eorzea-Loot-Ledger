@@ -115,6 +115,7 @@ export const RELIC_SERIES_CATALOG: RelicSeriesDefinition[] = [
         projectId: 'dt-phantom-step1-penumbrae',
         title: 'One-Time Unlock: Occult Crescent Demiatma Collection (6x3 Crystals)',
         unlocksStep: 1,
+        questIds: [70855],
         description:
           'Collect 3 of each of the 6 Demiatma crystals once per character to unlock repeatable Phantom Penumbrae forging with Arcanite.',
         requirements: reqFromProject('dt-phantom-step1-penumbrae', [47744, 47745, 47746, 47747, 47748, 47749]),

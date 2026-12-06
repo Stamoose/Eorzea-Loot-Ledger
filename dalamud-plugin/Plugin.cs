@@ -1,5 +1,6 @@
 using Dalamud.Game.Addon.Lifecycle;
 using Dalamud.Game.Addon.Lifecycle.AddonArgTypes;
+using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Interface.Windowing;
 using Dalamud.IoC;
 using Dalamud.Plugin;
@@ -49,6 +50,7 @@ namespace EorzeaLootLedger
         [PluginService] public static IAddonLifecycle AddonLifecycle { get; private set; } = null!;
         [PluginService] public static IDataManager DataManager { get; private set; } = null!;
         [PluginService] public static IUnlockState UnlockState { get; private set; } = null!;
+        [PluginService] public static ICondition Condition { get; private set; } = null!;
 
         public Configuration Configuration { get; init; }
 
@@ -113,6 +115,30 @@ namespace EorzeaLootLedger
         private string lastProgressionCharacterKey = string.Empty;
         private DateTime lastDeepProgressScanUtc = DateTime.MinValue;
 
+        private static readonly string[] ShopAddonNames = new[]
+        {
+            "Shop",
+            "ShopExchangeItem",
+            "ShopExchangeCurrency",
+            "GrandCompanyExchange",
+            "InclusionShop",
+            "MysteryShop",
+            "FateShop",
+            "SpecialShop",
+            "ShopExchangeItemDialog",
+        };
+        private static readonly string[] MarketAddonNames = new[]
+        {
+            "ItemSearch",
+            "RetainerSell",
+            "RetainerSellList",
+        };
+        private readonly HashSet<string> openShopAddons = new(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> openMarketAddons = new(StringComparer.OrdinalIgnoreCase);
+        private readonly object activeContextLock = new();
+        private DateTime lastShopAddonClosedUtc = DateTime.MinValue;
+        private DateTime lastMarketAddonClosedUtc = DateTime.MinValue;
+
         private volatile string latestSnapshotJson = "{\"status\":\"waiting_for_character\",\"items\":[]}";
 
         private HttpListener? localHttpListener;
@@ -158,6 +184,16 @@ namespace EorzeaLootLedger
             AddonLifecycle.RegisterListener(AddonEvent.PostSetup, "MYCItemBox", OnBozjaAddonOpened);
             AddonLifecycle.RegisterListener(AddonEvent.PostSetup, "MYCItemBagTrade", OnBozjaAddonOpened);
             AddonLifecycle.RegisterListener(AddonEvent.PostSetup, "MYCInfo", OnBozjaAddonOpened);
+            foreach (var shopAddon in ShopAddonNames)
+            {
+                AddonLifecycle.RegisterListener(AddonEvent.PostSetup, shopAddon, OnShopAddonOpened);
+                AddonLifecycle.RegisterListener(AddonEvent.PreFinalize, shopAddon, OnShopAddonClosed);
+            }
+            foreach (var marketAddon in MarketAddonNames)
+            {
+                AddonLifecycle.RegisterListener(AddonEvent.PostSetup, marketAddon, OnMarketAddonOpened);
+                AddonLifecycle.RegisterListener(AddonEvent.PreFinalize, marketAddon, OnMarketAddonClosed);
+            }
 
             // 4. Fast Low-Overhead Memory Hash Tick (Auto-detects any bag, gear, glamour dresser, or armoire change)
             Framework.Update += OnFrameworkUpdate;
@@ -198,6 +234,10 @@ namespace EorzeaLootLedger
             AddonLifecycle.UnregisterListener(OnGlamourAddonOpened);
             AddonLifecycle.UnregisterListener(OnCharacterAddonOpened);
             AddonLifecycle.UnregisterListener(OnBozjaAddonOpened);
+            AddonLifecycle.UnregisterListener(OnShopAddonOpened);
+            AddonLifecycle.UnregisterListener(OnShopAddonClosed);
+            AddonLifecycle.UnregisterListener(OnMarketAddonOpened);
+            AddonLifecycle.UnregisterListener(OnMarketAddonClosed);
 
             Framework.Update -= OnFrameworkUpdate;
 
@@ -305,7 +345,7 @@ namespace EorzeaLootLedger
                 bridge = $"127.0.0.1:{LocalBridgePort}",
                 isLoggedIn = ClientState.IsLoggedIn,
                 itemCount = lastItemCount,
-                pluginVersion = typeof(Plugin).Assembly.GetName().Version?.ToString(3) ?? "1.5.2",
+                pluginVersion = typeof(Plugin).Assembly.GetName().Version?.ToString(3) ?? "1.5.4",
                 timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
             });
         }
@@ -513,6 +553,65 @@ namespace EorzeaLootLedger
         private void OnRetainerAddonClosed(AddonEvent type, AddonArgs args)
         {
             isRetainerInventoryUiOpen = false;
+        }
+
+        private void OnShopAddonOpened(AddonEvent type, AddonArgs args)
+        {
+            lock (activeContextLock)
+            {
+                if (!string.IsNullOrWhiteSpace(args.AddonName))
+                    openShopAddons.Add(args.AddonName);
+            }
+        }
+
+        private void OnShopAddonClosed(AddonEvent type, AddonArgs args)
+        {
+            lock (activeContextLock)
+            {
+                if (!string.IsNullOrWhiteSpace(args.AddonName))
+                    openShopAddons.Remove(args.AddonName);
+                lastShopAddonClosedUtc = DateTime.UtcNow;
+            }
+        }
+
+        private void OnMarketAddonOpened(AddonEvent type, AddonArgs args)
+        {
+            lock (activeContextLock)
+            {
+                if (!string.IsNullOrWhiteSpace(args.AddonName))
+                    openMarketAddons.Add(args.AddonName);
+            }
+        }
+
+        private void OnMarketAddonClosed(AddonEvent type, AddonArgs args)
+        {
+            lock (activeContextLock)
+            {
+                if (!string.IsNullOrWhiteSpace(args.AddonName))
+                    openMarketAddons.Remove(args.AddonName);
+                lastMarketAddonClosedUtc = DateTime.UtcNow;
+            }
+        }
+
+        private string? ResolveActiveContext()
+        {
+            var nowUtc = DateTime.UtcNow;
+            lock (activeContextLock)
+            {
+                if (openMarketAddons.Count > 0 || (nowUtc - lastMarketAddonClosedUtc) <= TimeSpan.FromSeconds(3))
+                    return "market";
+                if (openShopAddons.Count > 0 || (nowUtc - lastShopAddonClosedUtc) <= TimeSpan.FromSeconds(3))
+                    return "shop";
+            }
+
+            try
+            {
+                if (Condition[ConditionFlag.BoundByDuty])
+                    return "duty";
+            }
+            catch { }
+
+            return null;
         }
 
         // Native Hook: Chocobo Saddlebag Opened
@@ -2330,6 +2429,7 @@ namespace EorzeaLootLedger
                 var completedAchievementIds = CollectCompletedAchievements();
                 var unlockedCardIds = CollectUnlockedTripleTriadCards();
                 var fieldOperations = CollectFieldOperationsProgress(invManager);
+                string? activeContext = ResolveActiveContext();
                 cachedCompletedQuestIds = completedQuestIds;
                 cachedCompletedAchievementIds = completedAchievementIds;
                 cachedUnlockedCardIds = unlockedCardIds;
@@ -2354,7 +2454,8 @@ namespace EorzeaLootLedger
                     maxMp = (int)activePlayer.MaxMp,
                     timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
                     source = "Dalamud_EorzeaLootLedger",
-                    pluginVersion = typeof(Plugin).Assembly.GetName().Version?.ToString(3) ?? "1.5.2",
+                    activeContext = activeContext,
+                    pluginVersion = typeof(Plugin).Assembly.GetName().Version?.ToString(3) ?? "1.5.4",
                     bagSortMode = usedVisualBagSort ? "visual_odr" : "physical",
                     saddleBagSortMode = "physical",
                     retainerSortMode = "physical",

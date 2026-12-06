@@ -3,7 +3,6 @@ import {
   Award,
   CheckCircle2,
   ExternalLink,
-  Check,
   Search,
   PackageCheck,
   MapPin,
@@ -22,6 +21,7 @@ import { ItemHoverTooltip } from './ItemHoverTooltip';
 import { useCardGridViewMode } from '../contexts/ViewDensityContext';
 import { ViewDensitySwitcher } from './ViewDensitySwitcher';
 import { ThemedSelect } from './ThemedSelect';
+import { PageHeader } from './PageHeader';
 import { ALL_REPLIC_PROJECTS, PlannerProject, ProjectRequirement } from '../data/relicProjectsData';
 import {
   EXPANSION_ORDER,
@@ -49,8 +49,6 @@ import {
   loadCompletedProjectIds,
   loadRelicSeriesProgress,
   RelicSeriesProgressState,
-  saveCompletedProjectIds,
-  saveRelicSeriesProgress,
 } from '../utils/relicProgressManager';
 import {
   CompletionistProgressState,
@@ -85,9 +83,9 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
   const [selectedRelicType, setSelectedRelicType] = useState<'All' | 'combat' | 'tools'>('All');
   const [searchQuery, setSearchQuery] = useState<string>('');
 
-  // Persisted tracker state
-  const [completedIds, setCompletedIds] = useState<string[]>(() => loadCompletedProjectIds());
-  const [relicProgress, setRelicProgress] = useState<RelicSeriesProgressState>(() =>
+  // Persisted tracker state (read-only; relic progress is driven automatically by synced quests & storage weapons)
+  const [completedIds] = useState<string[]>(() => loadCompletedProjectIds());
+  const [relicProgress] = useState<RelicSeriesProgressState>(() =>
     loadRelicSeriesProgress()
   );
   const [completionistProgress] = useState<CompletionistProgressState>(() =>
@@ -155,52 +153,6 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
     () => new Set<number>(syncedQuestState?.completedQuestIds || []),
     [syncedQuestState?.completedQuestIds]
   );
-
-  const handleToggleOneTimePrereq = (
-    prereqId: string,
-    legacyProjectId: string,
-    currentlyDone?: boolean
-  ) => {
-    const isCurrentlyDone =
-      typeof currentlyDone === 'boolean'
-        ? currentlyDone
-        : relicProgress.completedOneTimePrereqs.includes(prereqId);
-
-    setRelicProgress((prev) => {
-      const prevDismissed = prev.dismissedOneTimePrereqs || [];
-      const nextPrereqs = isCurrentlyDone
-        ? prev.completedOneTimePrereqs.filter((id) => id !== prereqId)
-        : prev.completedOneTimePrereqs.includes(prereqId)
-        ? prev.completedOneTimePrereqs
-        : [...prev.completedOneTimePrereqs, prereqId];
-      const nextDismissed = isCurrentlyDone
-        ? prevDismissed.includes(prereqId)
-          ? prevDismissed
-          : [...prevDismissed, prereqId]
-        : prevDismissed.filter((id) => id !== prereqId);
-
-      const next: RelicSeriesProgressState = {
-        ...prev,
-        completedOneTimePrereqs: nextPrereqs,
-        dismissedOneTimePrereqs: nextDismissed,
-      };
-      saveRelicSeriesProgress(next);
-      return next;
-    });
-
-    // Keep legacy completedIds synced for one-time prereq items
-    setCompletedIds((prev) => {
-      const hasLegacy = prev.includes(legacyProjectId);
-      let next = prev;
-      if (isCurrentlyDone && hasLegacy) {
-        next = prev.filter((id) => id !== legacyProjectId);
-      } else if (!isCurrentlyDone && !hasLegacy) {
-        next = [...prev, legacyProjectId];
-      }
-      if (next !== prev) saveCompletedProjectIds(next);
-      return next;
-    });
-  };
 
   // Detect weapons & DoH/DoL relic tools across all storage (bags, saddlebag, retainers, armoury, glamour dresser)
   const detectedBySeries = useMemo(() => detectSeriesJobWeapons(inventory), [inventory]);
@@ -1063,67 +1015,36 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
   return (
     <div className="space-y-6 animate-fade-in">
       {/* Unified Header & Filter Container */}
-      <section
-        className={`p-5 sm:px-6 sm:py-5 rounded-2xl border shadow-[0_4px_24px_rgba(0,0,0,0.5)] transition-colors ${
-          isDarkMode
-            ? 'bg-[#0d1018] bg-gradient-to-r from-purple-950/45 via-[#111520] to-[#0d1018] border-purple-500/35'
-            : 'bg-gradient-to-r from-slate-50 via-purple-50/40 to-white border-slate-200'
-        }`}
+      <PageHeader
+        eyebrow="Expansion Relic Matrix · Combat Weapons & DoH/DoL Tools"
+        title="Relic Weapon & Tool Planner"
+        accent="purple"
+        isDarkMode={isDarkMode}
+        stats={[
+          {
+            label: 'Combat Relics',
+            value: `${totalRelicJobsSummary.done} / ${totalRelicJobsSummary.total}`,
+            subValue: `(${combatRelicPct}%)`,
+          },
+          {
+            label: 'Relic Tools',
+            value: `${dohDolSummary.done} / ${dohDolSummary.max}`,
+            subValue: `(${relicToolsPct}%)`,
+          },
+          {
+            label: 'In Progress',
+            value: `${inProgressRelicsCount} ${inProgressRelicsCount === 1 ? 'Relic' : 'Relics'}`,
+            valueClassName:
+              inProgressRelicsCount > 0
+                ? `text-sm font-bold mt-0.5 whitespace-nowrap ${
+                    isDarkMode ? 'text-purple-300' : 'text-purple-700'
+                  }`
+                : undefined,
+          },
+        ]}
       >
-        <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
-          <div className="space-y-1 min-w-0 flex-1">
-            <div className={`text-xs font-semibold tracking-wide ${isDarkMode ? 'text-purple-400' : 'text-purple-700'}`}>
-              Expansion Relic Matrix · Combat Weapons &amp; DoH/DoL Tools
-            </div>
-            <h1
-              className={`font-display text-xl font-bold tracking-[0.02em] ${
-                isDarkMode ? 'text-white' : 'text-slate-900'
-              }`}
-            >
-              Relic Weapon &amp; Tool Planner
-            </h1>
-            <p className={`text-xs max-w-2xl mt-0.5 ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
-              Combat relic weapon and crafter/gatherer relic tool progression sorted by expansion. Repeatable materials stay protected until every job finishes the step.
-            </p>
-          </div>
-
-          {/* Compact Dark Inset KPI Stat Tiles */}
-          <div className="grid grid-cols-3 gap-2.5 shrink-0 font-mono tabular-nums">
-            <div className={`rounded-xl border px-3 py-2 ${isDarkMode ? 'border-slate-800/90 bg-[#070A12]' : 'border-slate-200 bg-white'}`}>
-              <div className={`text-[11px] font-sans ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
-                Combat Relics
-              </div>
-              <div className={`text-sm font-bold mt-0.5 ${isDarkMode ? 'text-purple-300' : 'text-purple-700'}`}>
-                {totalRelicJobsSummary.done} / {totalRelicJobsSummary.total}{' '}
-                <span className="text-xs font-normal text-purple-400/90">({combatRelicPct}%)</span>
-              </div>
-            </div>
-            <div className={`rounded-xl border px-3 py-2 ${isDarkMode ? 'border-slate-800/90 bg-[#070A12]' : 'border-slate-200 bg-white'}`}>
-              <div className={`text-[11px] font-sans ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
-                Relic Tools
-              </div>
-              <div className={`text-sm font-bold mt-0.5 ${isDarkMode ? 'text-purple-300' : 'text-purple-700'}`}>
-                {dohDolSummary.done} / {dohDolSummary.max}{' '}
-                <span className="text-xs font-normal text-purple-400/90">({relicToolsPct}%)</span>
-              </div>
-            </div>
-            <div className={`rounded-xl border px-3 py-2 ${isDarkMode ? 'border-slate-800/90 bg-[#070A12]' : 'border-slate-200 bg-white'}`}>
-              <div className={`text-[11px] font-sans ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
-                In Progress
-              </div>
-              <div className={`text-sm font-bold mt-0.5 ${isDarkMode ? 'text-purple-300' : 'text-purple-700'}`}>
-                {inProgressRelicsCount} {inProgressRelicsCount === 1 ? 'Relic' : 'Relics'}
-              </div>
-            </div>
-          </div>
-        </div>
-
         {/* Expansion Filter, Relic Type & Search */}
-        <div
-          className={`flex flex-wrap items-center justify-between gap-2.5 mt-4 pt-4 border-t ${
-            isDarkMode ? 'border-slate-800/80' : 'border-slate-200'
-          }`}
-        >
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex flex-wrap items-center gap-2.5 min-w-0">
             <ThemedSelect
               ariaLabel="Filter by Expansion"
@@ -1182,7 +1103,7 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
             />
           </div>
         </div>
-      </section>
+      </PageHeader>
 
       {/* Truly Safe-to-Discard Leftover Inventory Cleanup Banner */}
       {filteredLeftoverItems.length > 0 && (
@@ -1711,7 +1632,7 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                             One-Time Account/Character Unlocks
                           </strong>
                           <span className={`font-readable text-[13px] tracking-[0.01em] ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>
-                            · Only required once per character (marking done lets you safely discard leftover unlock items)
+                            · Automatically verified from synced Quests &amp; Weapons in your storage
                           </span>
                         </div>
 
@@ -1759,54 +1680,37 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                               >
                                 <div className="flex flex-wrap items-center justify-between gap-2">
                                   <div>
-                                    <div className={`text-xs font-bold flex flex-wrap items-center gap-2 ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
+                                    <div className={`text-xs font-bold ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
                                       <span>{prereq.title}</span>
-                                      {status.autoVerified && (
-                                        <span
-                                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10.5px] font-semibold ${
-                                            isDarkMode
-                                              ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-300'
-                                              : 'bg-emerald-100 border-emerald-300 text-emerald-800'
-                                          }`}
-                                        >
-                                          <CheckCircle2 className="w-3 h-3 shrink-0" />
-                                          <span>
-                                            Auto-Verified ({status.reason === 'quest' ? 'Quest Synced' : 'Weapon Synced'})
-                                          </span>
-                                        </span>
-                                      )}
                                     </div>
                                     <p className={`font-readable text-[13px] tracking-[0.01em] ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>
                                       {prereq.description}
                                     </p>
                                   </div>
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      handleToggleOneTimePrereq(prereq.id, prereq.projectId, isDone)
-                                    }
-                                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                                  <span
+                                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 select-none ${
                                       isDone
                                         ? isDarkMode
-                                          ? 'bg-emerald-600/25 border-emerald-400 text-emerald-200'
-                                          : 'bg-emerald-600 text-white border-emerald-600'
+                                          ? 'bg-emerald-500/15 border-emerald-400/45 text-emerald-300'
+                                          : 'bg-emerald-100 border-emerald-300 text-emerald-800'
                                         : isDarkMode
-                                        ? 'bg-slate-900 border-slate-700 text-slate-200 hover:border-purple-400'
-                                        : 'bg-white border-slate-300 text-slate-800 hover:border-purple-500'
+                                        ? 'bg-slate-900/90 border-slate-700/80 text-slate-400'
+                                        : 'bg-slate-100 border-slate-300 text-slate-600'
                                     }`}
                                   >
-                                    {isDone ? (
-                                      <>
-                                        <Check className="w-3.5 h-3.5" />
-                                        <span>One-Time Unlock Done</span>
-                                      </>
-                                    ) : (
-                                      <>
-                                        <CheckCircle2 className="w-3.5 h-3.5" />
-                                        <span>Mark One-Time Unlock Done</span>
-                                      </>
-                                    )}
-                                  </button>
+                                    <CheckCircle2
+                                      className={`w-3.5 h-3.5 shrink-0 ${
+                                        isDone ? 'text-emerald-400' : 'text-slate-500'
+                                      }`}
+                                    />
+                                    <span>
+                                      {isDone
+                                        ? `One-Time Unlock Done · ${
+                                            status.reason === 'quest' ? 'Quest Synced' : 'Weapon Synced'
+                                          }`
+                                        : 'Unlock Pending · Auto-Synced'}
+                                    </span>
+                                  </span>
                                 </div>
 
                                 {!isDone && (

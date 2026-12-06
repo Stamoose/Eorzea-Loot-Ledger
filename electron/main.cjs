@@ -26,19 +26,36 @@ const elevatedInstallConfigPath = getCliArgValue('--elevated-install=');
 const elevatedUninstallConfigPath = getCliArgValue('--elevated-uninstall=');
 const isElevatedWorkerMode = Boolean(elevatedInstallConfigPath || elevatedUninstallConfigPath);
 
-// Set up local cache directory for relay snapshots in desktop mode
-const userDataPath = app.getPath('userData');
+const isUtilityMode = isInstallerMode || isUninstallMode || isElevatedWorkerMode;
+const REAL_USER_DATA_DIR = app.getPath('userData');
+const UPDATER_CACHE_DIR = process.platform === 'win32' && process.env.LOCALAPPDATA
+  ? path.join(process.env.LOCALAPPDATA, 'eorzea-loot-ledger-updater')
+  : '';
+const utilityUserDataDir = isUtilityMode
+  ? path.join(os.tmpdir(), `ell-utility-${process.pid}`)
+  : '';
+
+if (isUtilityMode && utilityUserDataDir) {
+  try {
+    app.setPath('userData', utilityUserDataDir);
+  } catch {}
+}
+
+// Set up local cache directory for relay snapshots in desktop mode (never inside REAL_USER_DATA_DIR during utility modes)
+const userDataPath = isUtilityMode ? utilityUserDataDir : REAL_USER_DATA_DIR;
 const cacheDir = path.join(userDataPath, 'cache');
-try {
-  if (!fs.existsSync(cacheDir)) {
-    fs.mkdirSync(cacheDir, { recursive: true });
-  }
-} catch {}
+if (!isUtilityMode) {
+  try {
+    if (!fs.existsSync(cacheDir)) {
+      fs.mkdirSync(cacheDir, { recursive: true });
+    }
+  } catch {}
+}
 
 const SNAPSHOT_CACHE_FILE = path.join(cacheDir, 'snapshot_cache.json');
 const CURRENCY_CACHE_FILE = path.join(cacheDir, 'currency_cache.json');
 const ITEM_METADATA_CACHE_FILE = path.join(cacheDir, 'item_metadata_cache.json');
-const DESKTOP_CONFIG_FILE = path.join(userDataPath, 'desktop_config.json');
+const DESKTOP_CONFIG_FILE = path.join(REAL_USER_DATA_DIR, 'desktop_config.json');
 
 // In-memory relay state for desktop
 let latestGlobalSnapshot = null;
@@ -48,21 +65,23 @@ const sseClients = new Map();
 const globalEventLog = [];
 const channelHistory = new Map();
 
-try {
-  if (fs.existsSync(CURRENCY_CACHE_FILE)) {
-    const rawCur = fs.readFileSync(CURRENCY_CACHE_FILE, 'utf-8');
-    const parsedCur = JSON.parse(rawCur);
-    if (parsedCur && typeof parsedCur === 'object') {
-      cachedCurrencyState = {
-        currencies: parsedCur.currencies && typeof parsedCur.currencies === 'object' ? parsedCur.currencies : {},
-        currenciesById: parsedCur.currenciesById && typeof parsedCur.currenciesById === 'object' ? parsedCur.currenciesById : {},
-        character: typeof parsedCur.character === 'string' ? parsedCur.character : undefined,
-        world: typeof parsedCur.world === 'string' ? parsedCur.world : undefined,
-        updatedAt: Number(parsedCur.updatedAt) || Date.now(),
-      };
+if (!isUtilityMode) {
+  try {
+    if (fs.existsSync(CURRENCY_CACHE_FILE)) {
+      const rawCur = fs.readFileSync(CURRENCY_CACHE_FILE, 'utf-8');
+      const parsedCur = JSON.parse(rawCur);
+      if (parsedCur && typeof parsedCur === 'object') {
+        cachedCurrencyState = {
+          currencies: parsedCur.currencies && typeof parsedCur.currencies === 'object' ? parsedCur.currencies : {},
+          currenciesById: parsedCur.currenciesById && typeof parsedCur.currenciesById === 'object' ? parsedCur.currenciesById : {},
+          character: typeof parsedCur.character === 'string' ? parsedCur.character : undefined,
+          world: typeof parsedCur.world === 'string' ? parsedCur.world : undefined,
+          updatedAt: Number(parsedCur.updatedAt) || Date.now(),
+        };
+      }
     }
-  }
-} catch {}
+  } catch {}
+}
 
 function extractDesktopCurrencyMaps(payload) {
   const currencies = {};
@@ -2684,7 +2703,7 @@ function canWriteToInstallDir(targetDir) {
 
 function execFileAsync(cmd, args, opts = {}) {
   return new Promise((resolve, reject) => {
-    execFile(cmd, args, { windowsHide: true, ...opts }, (err, stdout, stderr) => {
+    execFile(cmd, args, { timeout: 15000, windowsHide: true, ...opts }, (err, stdout, stderr) => {
       if (err) {
         reject(new Error(stderr?.trim() || stdout?.trim() || err.message));
       } else {
@@ -2742,10 +2761,17 @@ function escapePsSingleQuote(val) {
 
 async function stopRunningInstanceAt(targetDir) {
   if (process.platform !== 'win32') return;
-  const exePath = path.join(targetDir, 'Eorzea Loot Ledger.exe');
-  if (!originalFs.existsSync(exePath)) return;
+  const resolvedDir = path.resolve(targetDir);
+  if (!originalFs.existsSync(resolvedDir)) return;
+  const exePath = path.join(resolvedDir, 'Eorzea Loot Ledger.exe');
+  const tempPrefix = path.resolve(os.tmpdir());
   try {
-    const psCmd = `Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq '${escapePsSingleQuote(exePath)}' -and $_.Id -ne ${process.pid} } | Stop-Process -Force -ErrorAction SilentlyContinue`;
+    const psCmd = [
+      `$dirPrefix = '${escapePsSingleQuote(resolvedDir)}';`,
+      `$exePath = '${escapePsSingleQuote(exePath)}';`,
+      `$tempPrefix = '${escapePsSingleQuote(tempPrefix)}';`,
+      `Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne ${process.pid} -and (($_.Path -and ($_.Path -ieq $exePath -or $_.Path.StartsWith($dirPrefix, [System.StringComparison]::OrdinalIgnoreCase))) -or ($_.ProcessName -eq 'Eorzea Loot Ledger' -and (-not $_.Path -or -not $_.Path.StartsWith($tempPrefix, [System.StringComparison]::OrdinalIgnoreCase)))) } | Stop-Process -Force -ErrorAction SilentlyContinue`,
+    ].join(' ');
     await execFileAsync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psCmd]);
     await new Promise((r) => setTimeout(r, 450));
   } catch {}
@@ -3019,7 +3045,7 @@ async function runInstallerWithElevationIfNeeded(options) {
       : [app.getAppPath(), `--elevated-install=${configPath}`];
     const psArgsArray = argItems.map((a) => `'${escapePsSingleQuote(a)}'`).join(', ');
     const psScript = `Start-Process -FilePath '${escapePsSingleQuote(process.execPath)}' -ArgumentList @(${psArgsArray}) -Verb RunAs -Wait`;
-    await execFileAsync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psScript]);
+    await execFileAsync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psScript], { timeout: 60000 });
 
     if (!originalFs.existsSync(statusPath)) {
       return { success: false, canceled: true, error: 'Administrator elevation was canceled.' };
@@ -3114,25 +3140,36 @@ async function getUninstallerInitInfo() {
     appVersion: getAppVersion(),
     installDir,
     scope,
-    appDataDir: app.getPath('userData'),
+    appDataDir: REAL_USER_DATA_DIR,
     isWindows: process.platform === 'win32',
   };
+}
+
+function buildCleanupTargets(installDir, extraAppDataDir = '') {
+  return Array.from(
+    new Set(
+      [installDir, extraAppDataDir, UPDATER_CACHE_DIR, utilityUserDataDir]
+        .filter((d) => typeof d === 'string' && d.trim())
+        .map((d) => path.resolve(d))
+    )
+  );
 }
 
 function scheduleDetachedFolderCleanup(installDir, extraAppDataDir = '') {
   if (process.platform !== 'win32' || uninstallCleanupDispatched) return;
   uninstallCleanupDispatched = true;
 
-  const targets = [installDir, extraAppDataDir].filter((d) => d && d.trim());
+  const targets = buildCleanupTargets(installDir, extraAppDataDir);
   if (targets.length === 0) return;
 
   const psTargets = targets
-    .map((d) => `'${escapePsSingleQuote(path.resolve(d))}'`)
+    .map((d) => `'${escapePsSingleQuote(d)}'`)
     .join(', ');
   const psScript = `
+Wait-Process -Id ${process.pid} -Timeout 8 -ErrorAction SilentlyContinue;
 $targets = @(${psTargets});
-for ($i = 0; $i -lt 15; $i++) {
-  Start-Sleep -Milliseconds 600;
+for ($i = 0; $i -lt 12; $i++) {
+  Start-Sleep -Milliseconds 450;
   $allGone = $true;
   foreach ($dir in $targets) {
     if (Test-Path -LiteralPath $dir) {
@@ -3164,16 +3201,16 @@ foreach ($dir in $targets) {
 
 function scheduleElevatedWaitCleanup(parentPid, installDir, extraAppDataDir = '') {
   if (process.platform !== 'win32' || !parentPid) return;
-  const targets = [installDir, extraAppDataDir]
-    .filter((d) => d && originalFs.existsSync(d))
-    .map((d) => `'${escapePsSingleQuote(path.resolve(d))}'`);
+  const targets = buildCleanupTargets(installDir, extraAppDataDir)
+    .filter((d) => originalFs.existsSync(d))
+    .map((d) => `'${escapePsSingleQuote(d)}'`);
   if (targets.length === 0) return;
 
   const psScript = `
-Wait-Process -Id ${Number(parentPid)} -ErrorAction SilentlyContinue;
+Wait-Process -Id ${Number(parentPid)} -Timeout 10 -ErrorAction SilentlyContinue;
 $targets = @(${targets.join(', ')});
-for ($i = 0; $i -lt 15; $i++) {
-  Start-Sleep -Milliseconds 600;
+for ($i = 0; $i -lt 12; $i++) {
+  Start-Sleep -Milliseconds 450;
   $allGone = $true;
   foreach ($dir in $targets) {
     if (Test-Path -LiteralPath $dir) {
@@ -3204,12 +3241,18 @@ foreach ($dir in $targets) {
 
 async function stopOtherInstancesAt(targetDir, excludePids = []) {
   if (process.platform !== 'win32') return;
-  const exePath = path.join(targetDir, 'Eorzea Loot Ledger.exe');
-  if (!originalFs.existsSync(exePath)) return;
+  const resolvedDir = path.resolve(targetDir);
+  const exePath = path.join(resolvedDir, 'Eorzea Loot Ledger.exe');
+  const tempPrefix = path.resolve(os.tmpdir());
   const excluded = [process.pid, ...excludePids].filter((id) => Number.isFinite(Number(id)));
   const filterExpr = excluded.map((id) => `$_.Id -ne ${Number(id)}`).join(' -and ');
   try {
-    const psCmd = `Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq '${escapePsSingleQuote(exePath)}' -and (${filterExpr}) } | Stop-Process -Force -ErrorAction SilentlyContinue`;
+    const psCmd = [
+      `$dirPrefix = '${escapePsSingleQuote(resolvedDir)}';`,
+      `$exePath = '${escapePsSingleQuote(exePath)}';`,
+      `$tempPrefix = '${escapePsSingleQuote(tempPrefix)}';`,
+      `Get-Process -ErrorAction SilentlyContinue | Where-Object { (${filterExpr}) -and (($_.Path -and ($_.Path -ieq $exePath -or $_.Path.StartsWith($dirPrefix, [System.StringComparison]::OrdinalIgnoreCase))) -or ($_.ProcessName -eq 'Eorzea Loot Ledger' -and (-not $_.Path -or -not $_.Path.StartsWith($tempPrefix, [System.StringComparison]::OrdinalIgnoreCase)))) } | Stop-Process -Force -ErrorAction SilentlyContinue`,
+    ].join(' ');
     await execFileAsync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psCmd]);
     await new Promise((r) => setTimeout(r, 350));
   } catch {}
@@ -3224,7 +3267,7 @@ async function performUninstallCore(options, reportProgress) {
   );
   const scope = (options?.scope === 'all_users' || isProtectedWindowsPath(targetDir)) ? 'all_users' : 'current_user';
   const removeAppData = Boolean(options?.removeAppData);
-  const appDataDir = options?.appDataDir || app.getPath('userData');
+  const appDataDir = options?.appDataDir || REAL_USER_DATA_DIR;
   const excludePids = options?.parentPid ? [options.parentPid] : [];
 
   reportProgress({ percent: 12, stage: 'Closing running application instances...', detail: targetDir });
@@ -3288,6 +3331,12 @@ async function performUninstallCore(options, reportProgress) {
     } catch {}
   }
 
+  if (UPDATER_CACHE_DIR && originalFs.existsSync(UPDATER_CACHE_DIR)) {
+    try {
+      await originalFs.promises.rm(UPDATER_CACHE_DIR, { recursive: true, force: true });
+    } catch {}
+  }
+
   if (removeAppData && appDataDir && originalFs.existsSync(appDataDir)) {
     reportProgress({ percent: 90, stage: 'Removing saved local profiles & cache...', detail: appDataDir });
     const unlockedSubItems = ['cache', 'desktop_config.json', 'snapshot_cache.json', 'item_metadata_cache.json'];
@@ -3340,7 +3389,7 @@ async function runUninstallerWithElevationIfNeeded(options) {
 
   if (!needsElevation) {
     return performUninstallCore(
-      { ...options, installDir: targetDir, scope, appDataDir: app.getPath('userData') },
+      { ...options, installDir: targetDir, scope, appDataDir: REAL_USER_DATA_DIR },
       sendUninstallerProgress
     );
   }
@@ -3361,7 +3410,7 @@ async function runUninstallerWithElevationIfNeeded(options) {
       ...options,
       installDir: targetDir,
       scope,
-      appDataDir: app.getPath('userData'),
+      appDataDir: REAL_USER_DATA_DIR,
       parentPid: process.pid,
       statusPath,
     }),
@@ -3385,7 +3434,7 @@ async function runUninstallerWithElevationIfNeeded(options) {
       : [app.getAppPath(), `--elevated-uninstall=${configPath}`];
     const psArgsArray = argItems.map((a) => `'${escapePsSingleQuote(a)}'`).join(', ');
     const psScript = `Start-Process -FilePath '${escapePsSingleQuote(process.execPath)}' -ArgumentList @(${psArgsArray}) -Verb RunAs -Wait`;
-    await execFileAsync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psScript]);
+    await execFileAsync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psScript], { timeout: 60000 });
 
     if (!originalFs.existsSync(statusPath)) {
       return { success: false, canceled: true, error: 'Administrator permission was canceled.' };
@@ -3448,7 +3497,7 @@ async function handleSilentUninstallStartup() {
     try {
       const forwardArgs = process.argv.slice(app.isPackaged ? 1 : 2).map((a) => `'${escapePsSingleQuote(a)}'`).join(', ');
       const psCmd = `Start-Process -FilePath '${escapePsSingleQuote(process.execPath)}' -ArgumentList @(${forwardArgs}) -Verb RunAs`;
-      await execFileAsync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psCmd]);
+      await execFileAsync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psCmd], { timeout: 60000 });
     } catch {}
     app.quit();
     return;
@@ -3923,5 +3972,15 @@ app.on('window-all-closed', () => {
   }
   if (process.platform !== 'darwin') {
     app.quit();
+  }
+});
+
+app.on('will-quit', () => {
+  if (isUtilityMode && utilityUserDataDir && !uninstallCleanupDispatched) {
+    try {
+      if (originalFs.existsSync(utilityUserDataDir)) {
+        originalFs.rmSync(utilityUserDataDir, { recursive: true, force: true });
+      }
+    } catch {}
   }
 });

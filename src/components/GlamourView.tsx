@@ -14,6 +14,7 @@ import { ItemHoverTooltip } from './ItemHoverTooltip';
 import { useCardGridViewMode } from '../contexts/ViewDensityContext';
 import { ViewDensitySwitcher } from './ViewDensitySwitcher';
 import { ThemedSelect } from './ThemedSelect';
+import { PageHeader } from './PageHeader';
 import {
   isArmoireStorable,
   isEquippableGear,
@@ -619,98 +620,44 @@ export const GlamourView: React.FC<GlamourViewProps> = ({
   return (
     <div className="space-y-6">
       {/* Unified Header Banner, KPIs & Filter Toolbar */}
-      <section
+      <PageHeader
         id="glamour-header-banner"
-        className={`rounded-2xl p-5 sm:px-6 sm:py-5 border flex flex-col gap-4 shadow-[0_4px_24px_rgba(0,0,0,0.5)] transition-all ${
-          isDarkMode
-            ? 'bg-[#0d1018] bg-gradient-to-r from-rose-950/45 via-[#111520] to-[#0d1018] border-rose-500/35'
-            : 'bg-white border-slate-200'
-        }`}
+        eyebrow="Glamour & Style Wardrobe"
+        title="Glamour Dresser & Armoire"
+        accent="rose"
+        isDarkMode={isDarkMode}
+        stats={[
+          {
+            id: 'metric-glamour-dresser',
+            label: 'Glamour Dresser',
+            value: `${dresserCount.toLocaleString()} / 800`,
+            subValue: `(${dresserPct}%)`,
+          },
+          {
+            id: 'metric-armoire',
+            label: 'Armoire Outfits',
+            value: armoireCount.toLocaleString(),
+            subValue: 'Stored',
+          },
+          {
+            id: 'metric-glamour-prisms',
+            label: 'Glamour Prisms',
+            value: glamourPrismTotal.toLocaleString(),
+            subValue: 'in Bags',
+          },
+        ]}
       >
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="space-y-1 min-w-0">
-            <div
-              className={`text-xs font-semibold tracking-wide ${
-                isDarkMode ? 'text-rose-400' : 'text-rose-700'
-              }`}
-            >
-              Glamour &amp; Style Wardrobe
-            </div>
-            <h1
-              className={`font-display text-xl font-bold tracking-[0.02em] ${
-                isDarkMode ? 'text-white' : 'text-slate-900'
-              }`}
-            >
-              Glamour Dresser &amp; Armoire
-            </h1>
-            <p
-              className={`text-xs ${
-                isDarkMode ? 'text-slate-400' : 'text-slate-600'
-              } mt-0.5 max-w-2xl`}
-            >
-              Manage your 800-slot Glamour Dresser, Armoire, dye channels, condensable Outfit sets, and storable gear waiting in Bags &amp; Retainers.
-            </p>
-          </div>
-
-          {/* Compact Dark Inset KPI Tiles */}
-          <div className="grid grid-cols-3 gap-2.5 shrink-0 font-mono tabular-nums">
-            <div
-              id="metric-glamour-dresser"
-              className={`rounded-xl border px-3 py-2 ${
-                isDarkMode ? 'bg-[#070A12] border-slate-800/90' : 'bg-slate-50 border-slate-200'
-              }`}
-            >
-              <div className="text-[11px] font-sans text-slate-400">Glamour Dresser</div>
-              <div className={`text-sm font-bold mt-0.5 ${isDarkMode ? 'text-rose-300' : 'text-rose-700'}`}>
-                {dresserCount.toLocaleString()} / 800{' '}
-                <span className="text-xs font-normal text-rose-400/90">({dresserPct}%)</span>
-              </div>
-            </div>
-
-            <div
-              id="metric-armoire"
-              className={`rounded-xl border px-3 py-2 ${
-                isDarkMode ? 'bg-[#070A12] border-slate-800/90' : 'bg-slate-50 border-slate-200'
-              }`}
-            >
-              <div className="text-[11px] font-sans text-slate-400">Armoire Outfits</div>
-              <div className={`text-sm font-bold mt-0.5 ${isDarkMode ? 'text-rose-300' : 'text-rose-700'}`}>
-                {armoireCount.toLocaleString()}{' '}
-                <span className="text-xs font-normal text-slate-400">Stored</span>
-              </div>
-            </div>
-
-            <div
-              id="metric-glamour-prisms"
-              className={`rounded-xl border px-3 py-2 ${
-                isDarkMode ? 'bg-[#070A12] border-slate-800/90' : 'bg-slate-50 border-slate-200'
-              }`}
-            >
-              <div className="text-[11px] font-sans text-slate-400">Glamour Prisms</div>
-              <div className={`text-sm font-bold mt-0.5 ${isDarkMode ? 'text-rose-300' : 'text-rose-700'}`}>
-                {glamourPrismTotal.toLocaleString()}{' '}
-                <span className="text-xs font-normal text-slate-400">in Bags</span>
-              </div>
-            </div>
-          </div>
-        </div>
-
         {/* Filter and Search Controls */}
-        <div
-          id="glamour-filter-bar"
-          className={`pt-4 border-t space-y-3 ${
-            isDarkMode ? 'border-slate-800/80' : 'border-slate-200'
-          }`}
-        >
-          {/* Top Strip: Single-Row Storage Scope Selector */}
-        <div className="flex items-center">
-          <div
-            className={`flex flex-nowrap items-center gap-1 p-1 rounded-xl border w-fit max-w-full overflow-x-auto ${
-              isDarkMode
-                ? 'bg-[#060911] border-cyan-950/60'
-                : 'bg-slate-100 border-slate-200'
-            }`}
-          >
+        <div id="glamour-filter-bar" className="space-y-3">
+          {/* Storage Scope Selector */}
+          <div className="flex flex-wrap items-center">
+            <div
+              className={`flex flex-wrap items-center gap-1 p-1 rounded-xl border w-fit max-w-full ${
+                isDarkMode
+                  ? 'bg-[#060911] border-cyan-950/60'
+                  : 'bg-slate-100 border-slate-200'
+              }`}
+            >
             <button
               type="button"
               id="filter-storage-all"
@@ -874,7 +821,7 @@ export const GlamourView: React.FC<GlamourViewProps> = ({
           </div>
         </div>
         </div>
-      </section>
+      </PageHeader>
 
       {/* Space Saver Optimization Banner when active */}
       {onlySpaceSavers && (
@@ -1130,11 +1077,11 @@ export const GlamourView: React.FC<GlamourViewProps> = ({
                       sizeClassName="w-full h-full"
                     />
                     {isOutfitBundle ? (
-                      <span className="absolute top-0.5 left-0.5 px-1 rounded text-[8px] font-bold bg-violet-950/90 text-violet-200 border border-violet-500/50 leading-tight pointer-events-none">
+                      <span className="absolute bottom-0.5 left-0.5 px-1 rounded text-[8px] font-bold bg-violet-950/90 text-violet-200 border border-violet-500/50 leading-tight pointer-events-none">
                         SET
                       </span>
                     ) : showIlvl ? (
-                      <span className="absolute top-0.5 left-0.5 px-1 rounded text-[8.5px] font-mono font-bold bg-black/80 text-indigo-200 leading-tight pointer-events-none">
+                      <span className="absolute bottom-0.5 left-0.5 px-1 rounded text-[8.5px] font-mono font-bold bg-black/80 text-indigo-200 leading-tight pointer-events-none">
                         i{effectiveItemLevel}
                       </span>
                     ) : null}

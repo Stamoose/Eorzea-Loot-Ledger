@@ -54,6 +54,8 @@ interface SideNavProps {
   isGameRunning?: boolean;
   isPluginOutdated?: boolean;
   connectedPluginVersion?: string;
+  isMobileOpen?: boolean;
+  onCloseMobile?: () => void;
 }
 
 interface NavTabItem {
@@ -111,6 +113,8 @@ const SideNavComponent: React.FC<SideNavProps> = ({
   isGameRunning = false,
   isPluginOutdated = false,
   connectedPluginVersion = '',
+  isMobileOpen = false,
+  onCloseMobile,
 }) => {
   const isRelayConnected =
     isGameRunning && (relayStatus === 'in_game_active' || relayStatus === 'simulated');
@@ -119,6 +123,16 @@ const SideNavComponent: React.FC<SideNavProps> = ({
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const searchBoxRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+
+  // Close mobile drawer on Escape
+  useEffect(() => {
+    if (!isMobileOpen || !onCloseMobile) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onCloseMobile();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isMobileOpen, onCloseMobile]);
 
   // Close quick-jump dropdown on outside click
   useEffect(() => {
@@ -407,10 +421,12 @@ const SideNavComponent: React.FC<SideNavProps> = ({
     if (activeTab !== 'inventory') {
       setActiveTab('inventory');
     }
+    onCloseMobile?.();
   };
 
   const handleQuickJump = (slot: InventorySlot) => {
     setIsSearchOpen(false);
+    onCloseMobile?.();
     if (slot.location === 'glamour_dresser' || slot.location === 'armoire') {
       setActiveTab('glamour');
       onSelectItem?.(slot.item, slot);
@@ -443,32 +459,27 @@ const SideNavComponent: React.FC<SideNavProps> = ({
     onQuickJumpSlot?.(slot);
   };
 
-  const mobileNavItems: NavTabItem[] = [
-    {
-      id: 'inventory',
-      domId: 'nav-tab-inventory-mobile',
-      label: 'Inventory & Bags',
-      icon: Layers,
-      activeClass:
-        'bg-sky-500/20 text-sky-300 border border-sky-400/60 shadow-[0_0_14px_rgba(56,189,248,0.28)]',
-      hoverClass: 'text-slate-400 hover:text-sky-300 hover:bg-slate-800/45 border border-transparent',
-      activeIconClass: 'text-sky-400',
-      idleIconClass: 'text-sky-400',
-      badgeText: String(inventory.length),
-      badgeActiveClass:
-        'bg-sky-950 text-sky-300 border border-sky-500/50 shadow-[0_0_8px_rgba(56,189,248,0.25)]',
-      badgeIdleClass: 'bg-[#0B101B] text-slate-400 border border-slate-800/80',
-    },
-    ...secondaryNavItems,
-  ];
-
   return (
     <>
-      {/* Desktop Left Sidebar Navigation */}
+      {/* Mobile / Tablet Slide-Over Backdrop (< lg) */}
+      {isMobileOpen && onCloseMobile && (
+        <div
+          id="mobile-side-nav-backdrop"
+          className="fixed inset-0 top-13 sm:top-14 z-30 bg-black/70 backdrop-blur-xs lg:hidden"
+          onClick={onCloseMobile}
+          aria-hidden="true"
+        />
+      )}
+
+      {/* Left Sidebar Navigation (fixed drawer < lg when open, sticky sidebar >= lg) */}
       <aside
         id="app-side-nav"
         aria-label="Primary Navigation"
-        className="hidden lg:flex lg:flex-col w-[268px] xl:w-[276px] shrink-0 sticky top-14 h-[calc(100vh-3.5rem)] pb-11 border-r border-cyan-950/70 bg-[#07090E] select-none z-30"
+        className={`${
+          isMobileOpen
+            ? 'flex flex-col fixed top-13 sm:top-14 left-0 bottom-0 z-40 shadow-[12px_0_40px_rgba(0,0,0,0.85)]'
+            : 'hidden lg:flex lg:flex-col sticky top-14 z-30'
+        } w-[268px] xl:w-[276px] shrink-0 lg:h-[calc(100vh-3.5rem)] pb-11 border-r border-cyan-950/70 bg-[#07090E] select-none`}
       >
         {/* Global Quick-Find Search Bar Above Navigation */}
         <div ref={searchBoxRef} className="px-2.5 pt-3 pb-1.5 relative shrink-0">
@@ -865,7 +876,10 @@ const SideNavComponent: React.FC<SideNavProps> = ({
                 key={item.id}
                 id={item.domId}
                 type="button"
-                onClick={() => setActiveTab(item.id)}
+                onClick={() => {
+                  setActiveTab(item.id);
+                  onCloseMobile?.();
+                }}
                 className={`w-full flex items-center justify-between gap-1.5 px-2.5 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
                   isActive ? item.activeClass : item.hoverClass
                 }`}
@@ -898,7 +912,10 @@ const SideNavComponent: React.FC<SideNavProps> = ({
             <button
               id="live-relay-trigger-btn"
               type="button"
-              onClick={onOpenLiveRelay}
+              onClick={() => {
+                onCloseMobile?.();
+                onOpenLiveRelay();
+              }}
               className={`w-full group relative flex flex-col gap-1.5 px-3 py-2.5 text-xs font-semibold rounded-xl border transition-all cursor-pointer shadow-sm text-left ${
                 isRelayConnected
                   ? 'bg-emerald-950/70 hover:bg-emerald-900/80 border-emerald-500/60 text-emerald-300 shadow-[0_0_15px_rgba(16,185,129,0.25)] ring-1 ring-emerald-500/35'
@@ -967,62 +984,6 @@ const SideNavComponent: React.FC<SideNavProps> = ({
           </div>
         </div>
       </aside>
-
-      {/* Tablet / Mobile Horizontal Fallback Navigation */}
-      <div className="flex lg:hidden flex-wrap items-center gap-1.5 px-3 py-2 border-b border-cyan-950/60 bg-[#07090E] sticky top-13 sm:top-14 z-30">
-        {mobileNavItems.map((item) => {
-          const Icon = item.icon;
-          const isActive = activeTab === item.id;
-          return (
-            <button
-              key={`mobile-${item.id}`}
-              type="button"
-              onClick={() => setActiveTab(item.id)}
-              className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg transition-all whitespace-nowrap shrink-0 cursor-pointer ${
-                isActive ? item.activeClass : item.hoverClass
-              }`}
-            >
-              <Icon
-                className={`w-3.5 h-3.5 shrink-0 ${
-                  isActive ? item.activeIconClass : item.idleIconClass
-                }`}
-              />
-              <span>{item.label}</span>
-              {item.badgeText && (
-                <span
-                  className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono tabular-nums ${
-                    isActive ? item.badgeActiveClass : item.badgeIdleClass
-                  }`}
-                >
-                  {item.badgeText}
-                </span>
-              )}
-            </button>
-          );
-        })}
-
-        {onOpenLiveRelay && (
-          <button
-            type="button"
-            onClick={onOpenLiveRelay}
-            className={`ml-auto flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border transition-all whitespace-nowrap shrink-0 cursor-pointer ${
-              isRelayConnected
-                ? 'bg-emerald-950/70 border-emerald-500/60 text-emerald-300'
-                : 'bg-amber-950/70 border-amber-400/70 text-amber-200'
-            }`}
-          >
-            <span
-              className={`w-2 h-2 rounded-full ${
-                isRelayConnected ? 'bg-emerald-400' : 'bg-amber-400'
-              }`}
-            />
-            <span>Dalamud Relay</span>
-            <span className="text-[10px] font-mono opacity-90">
-              {isRelayConnected ? 'Connected' : 'Offline'}
-            </span>
-          </button>
-        )}
-      </div>
     </>
   );
 };

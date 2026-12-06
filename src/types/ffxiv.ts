@@ -43,6 +43,7 @@ export interface CraftingIngredient {
   itemId: number;
   name: string;
   quantity: number;
+  icon?: string;
 }
 
 export interface CraftingUtility {
@@ -54,6 +55,7 @@ export interface CraftingUtility {
   countNeeded: number;
   resultItemId?: number;
   resultItemName: string;
+  resultItemIcon?: string;
   amountResult?: number;
   isMasterRecipe?: boolean;
   masterRecipeBook?: string;
@@ -253,6 +255,7 @@ export type LootAcquisitionSourceType =
   | 'Raid / Trial Drop'
   | 'Market Board / Trade'
   | 'Vendor / Shop Purchase'
+  | 'Vendor / Token Exchange'
   | 'Gathered / Field Drop'
   | 'Quest / Coffer Reward';
 

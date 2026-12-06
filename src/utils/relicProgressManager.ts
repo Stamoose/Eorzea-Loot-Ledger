@@ -248,21 +248,15 @@ export interface OneTimePrereqEvaluation {
 
 export function evaluateOneTimePrereqStatus(
   series: RelicSeriesDefinition,
-  prereqId: string,
-  prereqProjectId: string,
+  _prereqId: string,
+  _prereqProjectId: string,
   unlocksStep: number,
   progress: RelicSeriesProgressState,
-  completedIds: string[],
+  _completedIds: string[],
   detectedBySeries?: Record<string, Record<string, DetectedJobWeapon[]>>,
   completedQuestIds?: Set<number>,
   prereqQuestIds?: number[]
 ): OneTimePrereqEvaluation {
-  if (progress.dismissedOneTimePrereqs?.includes(prereqId)) {
-    return { completed: false, autoVerified: false };
-  }
-  if (progress.completedOneTimePrereqs.includes(prereqId) || completedIds.includes(prereqProjectId)) {
-    return { completed: true, autoVerified: false, reason: 'manual' };
-  }
   if (prereqQuestIds && prereqQuestIds.length > 0 && completedQuestIds && completedQuestIds.size > 0) {
     if (prereqQuestIds.some((qid) => completedQuestIds.has(qid))) {
       return { completed: true, autoVerified: true, reason: 'quest' };

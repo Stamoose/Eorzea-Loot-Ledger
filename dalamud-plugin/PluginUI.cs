@@ -9,7 +9,7 @@ namespace EorzeaLootLedger
         private readonly Plugin plugin;
 
         public StatusWindow(Plugin plugin)
-            : base("Eorzea Loot Ledger Sync v1.5.2###EorzeaLootLedgerStatusWindow", ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoCollapse)
+            : base("Eorzea Loot Ledger Sync v1.5.4###EorzeaLootLedgerStatusWindow", ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoCollapse)
         {
             this.plugin = plugin;
             RespectCloseHotkey = true;

@@ -15,6 +15,8 @@ export interface UniversalisPriceEntry {
   minPriceHQ: number;
   currentAveragePrice: number;
   unitsForSale: number;
+  recentSalesCount?: number;
+  saleVelocity?: number;
   isTradable: boolean;
   listings: UniversalisListingSummary[];
   fetchedAt: number;
@@ -545,6 +547,15 @@ function parseRawUniversalisItem(
       ? raw.unitsForSale
       : rawListings.reduce((sum: number, l: any) => sum + (Number(l?.quantity) || 0), 0);
 
+  const recentSalesCount =
+    rawHistory.length > 0
+      ? rawHistory.length
+      : typeof raw?.regularSaleVelocity === 'number' && raw.regularSaleVelocity > 0
+      ? Math.max(1, Math.round(raw.regularSaleVelocity * 7))
+      : undefined;
+  const saleVelocity =
+    typeof raw?.regularSaleVelocity === 'number' ? raw.regularSaleVelocity : undefined;
+
   return {
     itemId,
     world: scopeTarget,
@@ -554,6 +565,8 @@ function parseRawUniversalisItem(
     minPriceHQ,
     currentAveragePrice: avgPrice,
     unitsForSale,
+    recentSalesCount,
+    saleVelocity,
     isTradable: true,
     listings,
     fetchedAt,
@@ -627,11 +640,13 @@ export function upsertUniversalisPriceEntry(
 export async function fetchUniversalisBatchPrices(
   itemIds: number[],
   scopeTarget: string = UNIVERSALIS_NA_REGION,
-  options?: { forceRefresh?: boolean; listingsCount?: number }
+  options?: { forceRefresh?: boolean; listingsCount?: number; entriesCount?: number; requireSalesHistory?: boolean }
 ): Promise<Record<number, UniversalisPriceEntry>> {
   hydrateCacheFromStorage();
   const target = (scopeTarget || UNIVERSALIS_NA_REGION).trim() || UNIVERSALIS_NA_REGION;
   const forceRefresh = Boolean(options?.forceRefresh);
+  const requireSalesHistory = Boolean(options?.requireSalesHistory);
+  const entriesCount = Math.max(0, Math.min(100, Math.floor(options?.entriesCount ?? 0)));
   const listingsCount =
     options?.listingsCount ??
     (target.toLowerCase() === UNIVERSALIS_NA_REGION.toLowerCase() ? 3 : 1);
@@ -651,7 +666,7 @@ export async function fetchUniversalisBatchPrices(
   for (const id of uniqueIds) {
     if (!forceRefresh) {
       const cached = getCachedUniversalisPrice(id, target);
-      if (cached) {
+      if (cached && (!requireSalesHistory || !cached.isTradable || typeof cached.recentSalesCount === 'number')) {
         results[id] = cached;
         continue;
       }
@@ -659,7 +674,7 @@ export async function fetchUniversalisBatchPrices(
 
     const inflightKey = buildCacheKey(id, target);
     const existingInflight = inflightItemRequests.get(inflightKey);
-    if (existingInflight && !forceRefresh) {
+    if (existingInflight && !forceRefresh && !requireSalesHistory) {
       pendingPromisesToAwait.push(
         existingInflight.then((entry) => {
           if (entry) {
@@ -687,7 +702,7 @@ export async function fetchUniversalisBatchPrices(
       });
 
       const chunkPromise = (async () => {
-        const url = `https://universalis.app/api/v2/${encodeURIComponent(target)}/${chunk.join(',')}?listings=${listingsCount}&entries=0`;
+        const url = `https://universalis.app/api/v2/${encodeURIComponent(target)}/${chunk.join(',')}?listings=${listingsCount}&entries=${entriesCount}`;
 
         try {
           const response = await fetch(url);

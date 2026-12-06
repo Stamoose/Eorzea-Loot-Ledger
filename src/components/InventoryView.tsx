@@ -10,7 +10,6 @@ import {
   Compass,
   Loader2,
   Globe,
-  Lock,
 } from 'lucide-react';
 import { InventoryLocationFilter, InventorySlot, StorageLocation, FFXIVItem } from '../types/ffxiv';
 import { batchFetchNpcSellPrices, getSmartIconFallback } from '../services/ffxivApiService';
@@ -46,6 +45,7 @@ import { useCardGridViewMode } from '../contexts/ViewDensityContext';
 import { ViewDensitySwitcher } from './ViewDensitySwitcher';
 import { InventoryGridSection } from './InventoryGridSection';
 import { ThemedSelect } from './ThemedSelect';
+import { PageHeader } from './PageHeader';
 
 interface InventoryViewProps {
   inventory: InventorySlot[];
@@ -503,10 +503,8 @@ const InventoryRow: React.FC<InventoryRowProps> = React.memo(
               </h4>
               {showIlvl && (
                 <span
-                  className={`text-[10px] font-mono font-bold px-1.5 py-0.2 rounded border whitespace-nowrap shrink-0 ${
-                    isDarkMode
-                      ? 'bg-indigo-950/70 text-indigo-300 border-indigo-500/40'
-                      : 'bg-indigo-50 text-indigo-800 border-indigo-200'
+                  className={`font-mono text-xs font-semibold whitespace-nowrap shrink-0 ${
+                    isDarkMode ? 'text-cyan-400' : 'text-cyan-700'
                   }`}
                 >
                   ilvl {slot.item.itemLevel}
@@ -521,9 +519,9 @@ const InventoryRow: React.FC<InventoryRowProps> = React.memo(
               </div>
             )}
 
-            <div className="flex items-center flex-wrap gap-x-2 gap-y-1 min-w-0">
+            <div className="flex items-center flex-wrap gap-x-1.5 gap-y-0.5 text-[11px] leading-tight min-w-0">
               <span
-                className={`text-[11px] font-medium leading-tight ${
+                className={`font-medium ${
                   isDarkMode ? 'text-slate-400' : 'text-slate-500'
                 }`}
                 title={`${metadataParts.join(' • ')} • ${rarityTierInfo.label}`}
@@ -532,42 +530,93 @@ const InventoryRow: React.FC<InventoryRowProps> = React.memo(
               </span>
 
               {(exceptions.isUnique || isUniqueItem) && (
-                <span
-                  className={`text-[9.5px] font-bold px-1.5 py-0.2 rounded border whitespace-nowrap ${
-                    isDarkMode ? 'bg-amber-950/70 text-amber-300 border-amber-500/40' : 'bg-amber-100 text-amber-800 border-amber-300'
-                  }`}
-                >
-                  Unique
-                </span>
+                <>
+                  <span className={isDarkMode ? 'text-slate-600' : 'text-slate-400'} aria-hidden="true">
+                    •
+                  </span>
+                  <span
+                    className={`font-medium whitespace-nowrap ${
+                      isDarkMode ? 'text-amber-400' : 'text-amber-600'
+                    }`}
+                  >
+                    Unique
+                  </span>
+                </>
               )}
 
               {exceptions.isCollectable && (
-                <span
-                  className={`text-[9.5px] font-bold px-1.5 py-0.2 rounded border whitespace-nowrap ${
-                    isDarkMode ? 'bg-cyan-950/70 text-cyan-300 border-cyan-500/40' : 'bg-cyan-100 text-cyan-800 border-cyan-300'
-                  }`}
-                >
-                  Collectable
-                </span>
+                <>
+                  <span className={isDarkMode ? 'text-slate-600' : 'text-slate-400'} aria-hidden="true">
+                    •
+                  </span>
+                  <span
+                    className={`font-medium whitespace-nowrap ${
+                      isDarkMode ? 'text-cyan-400' : 'text-cyan-700'
+                    }`}
+                  >
+                    Collectable
+                  </span>
+                </>
               )}
 
               {exceptions.isDesynthable && (
-                <span
-                  className={`text-[9.5px] font-bold px-1.5 py-0.2 rounded border whitespace-nowrap ${
-                    isDarkMode ? 'bg-indigo-950/70 text-indigo-300 border-indigo-500/40' : 'bg-indigo-100 text-indigo-800 border-indigo-300'
-                  }`}
-                >
-                  Desynthable
-                </span>
+                <>
+                  <span className={isDarkMode ? 'text-slate-600' : 'text-slate-400'} aria-hidden="true">
+                    •
+                  </span>
+                  <span
+                    className={`font-medium whitespace-nowrap ${
+                      isDarkMode ? 'text-indigo-400' : 'text-indigo-600'
+                    }`}
+                  >
+                    Desynthable
+                  </span>
+                </>
+              )}
+
+              {!isItemTradable && (
+                <>
+                  <span className={isDarkMode ? 'text-slate-600' : 'text-slate-400'} aria-hidden="true">
+                    •
+                  </span>
+                  <span
+                    className={`font-medium whitespace-nowrap ${
+                      isDarkMode ? 'text-rose-400' : 'text-rose-600'
+                    }`}
+                  >
+                    Untradable
+                  </span>
+                  {isEquippableGear && vendorGil <= 0 && (
+                    <>
+                      <span className={isDarkMode ? 'text-slate-600' : 'text-slate-400'} aria-hidden="true">
+                        •
+                      </span>
+                      <span
+                        className={`font-medium whitespace-nowrap ${
+                          isDarkMode ? 'text-violet-400' : 'text-violet-600'
+                        }`}
+                      >
+                        Soulbound
+                      </span>
+                    </>
+                  )}
+                </>
               )}
 
               {safeDiscardInfo.isSafe && (
-                <span
-                  className="px-1.5 py-0.2 rounded text-[9.5px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/50 whitespace-nowrap"
-                  title={safeDiscardInfo.reason}
-                >
-                  ✓ Safe to Discard
-                </span>
+                <>
+                  <span className={isDarkMode ? 'text-slate-600' : 'text-slate-400'} aria-hidden="true">
+                    •
+                  </span>
+                  <span
+                    className={`font-medium whitespace-nowrap ${
+                      isDarkMode ? 'text-emerald-400' : 'text-emerald-600'
+                    }`}
+                    title={safeDiscardInfo.reason}
+                  >
+                    ✓ Safe to Discard
+                  </span>
+                </>
               )}
             </div>
 
@@ -581,23 +630,28 @@ const InventoryRow: React.FC<InventoryRowProps> = React.memo(
               const isComplete = rInfo ? rInfo.isComplete : rTool!.isComplete;
               return (
                 <div
-                  className={`w-fit max-w-full px-2.5 py-1 rounded-lg border text-[11px] flex flex-wrap items-center justify-between gap-x-3 gap-y-1 min-w-0 ${
+                  className={`w-fit max-w-full px-2.5 py-1 rounded-lg border text-[11px] inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0 ${
                     isDarkMode
                       ? 'bg-purple-950/55 border-purple-500/45 text-purple-200'
                       : 'bg-purple-50 border-purple-200 text-purple-900'
                   }`}
                 >
-                  <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                    <Award className="w-3.5 h-3.5 shrink-0 text-purple-400" />
-                    <span className="font-semibold break-words leading-snug">
-                      {seriesLabel}: {stepName}
-                    </span>
-                  </div>
+                  <Award className="w-3.5 h-3.5 shrink-0 text-purple-400" />
+                  <span className="font-semibold break-words leading-snug">
+                    {seriesLabel}: {stepName}
+                  </span>
+                  <span className={isDarkMode ? 'text-purple-500/70' : 'text-purple-400'} aria-hidden="true">
+                    ·
+                  </span>
                   <span
-                    className={`text-[10px] font-mono font-bold px-1.5 py-0.2 rounded border shrink-0 ${
+                    className={`text-[10.5px] font-mono font-bold shrink-0 ${
                       isComplete
-                        ? 'bg-emerald-950 text-emerald-300 border-emerald-500/50'
-                        : 'bg-purple-900/80 text-purple-200 border-purple-400/40'
+                        ? isDarkMode
+                          ? 'text-emerald-300'
+                          : 'text-emerald-700'
+                        : isDarkMode
+                        ? 'text-purple-200'
+                        : 'text-purple-800'
                     }`}
                   >
                     {step}/{totalSteps} {isComplete ? '★ Max' : 'Steps'}
@@ -618,62 +672,97 @@ const InventoryRow: React.FC<InventoryRowProps> = React.memo(
 
         {/* Right: Location/Slot, Quantity & Market Board Valuation */}
         <div className="flex flex-row flex-wrap sm:flex-col items-center sm:items-end justify-between sm:justify-center gap-1.5 min-w-0 max-w-full sm:max-w-[52%] sm:shrink-0 text-left sm:text-right pl-12 sm:pl-0">
-          <div className="flex items-center flex-wrap sm:justify-end gap-1.5 text-xs min-w-0 max-w-full">
-            {!omitContainerLabel && (
-              <span
-                className={`font-semibold truncate max-w-[140px] ${
-                  isDarkMode ? 'text-slate-200' : 'text-slate-800'
-                }`}
-                title={locationLabel}
-              >
-                {locationLabel}
-              </span>
-            )}
-            {slot.location === 'retainer_equipped' && (
-              <span
-                className={`px-1.5 py-0.2 rounded text-[10px] font-semibold whitespace-nowrap ${
-                  isDarkMode
-                    ? 'bg-violet-950/80 text-violet-300 border border-violet-500/45'
-                    : 'bg-violet-100 text-violet-800 border border-violet-200'
-                }`}
-              >
-                Equipped
-              </span>
-            )}
-            {(slot.location === 'armory_chest' || slot.location === 'retainer_equipped') && slot.armorySlot && (
-              <span
-                className={`px-1.5 py-0.2 rounded text-[10px] font-medium whitespace-nowrap ${
-                  isDarkMode ? 'bg-amber-950/70 text-amber-300 border border-amber-800/40' : 'bg-amber-100 text-amber-800'
-                }`}
-              >
-                {slot.armorySlot}
-              </span>
-            )}
-            {slot.location !== 'retainer_equipped' && typeof slot.slotIndex === 'number' && (
-              <span
-                className={`px-1.5 py-0.2 rounded text-[10px] font-mono whitespace-nowrap ${
-                  isDarkMode ? 'bg-cyan-950/70 text-cyan-300 border border-cyan-800/40' : 'bg-slate-100 text-slate-700'
-                }`}
-              >
-                Slot #{slot.slotIndex + 1}
-              </span>
-            )}
-            <div
-              className={`inline-flex items-center justify-center gap-1 px-2 py-0.5 rounded-lg border text-xs font-mono tabular-nums whitespace-nowrap shrink-0 ${
-                isDarkMode ? 'bg-[#07090E] border-cyan-950/80' : 'bg-slate-100 border-slate-200'
-              }`}
-            >
-              <span className={`font-bold whitespace-nowrap ${isDarkMode ? 'text-amber-300' : 'text-amber-700'}`}>
-                {effectiveQuantity.toLocaleString()}
-              </span>
-              {effectiveStackSize > 1 && (
-                <span className={`text-[10px] whitespace-nowrap ${isDarkMode ? 'text-slate-500' : 'text-slate-400'}`}>
-                  / {effectiveStackSize}
-                </span>
-              )}
-            </div>
-          </div>
+          {(() => {
+            const showContainer = !omitContainerLabel;
+            const showEquipped = slot.location === 'retainer_equipped';
+            const showArmorySlot =
+              (slot.location === 'armory_chest' || slot.location === 'retainer_equipped') &&
+              Boolean(slot.armorySlot);
+            const showSlotIdx =
+              !omitContainerLabel &&
+              slot.location !== 'retainer_equipped' &&
+              typeof slot.slotIndex === 'number';
+            const dotClass = isDarkMode ? 'text-slate-600' : 'text-slate-400';
 
+            return (
+              <div className="flex items-center flex-wrap sm:justify-end gap-x-1.5 gap-y-0.5 text-xs min-w-0 max-w-full">
+                {showContainer && (
+                  <span
+                    className={`font-semibold truncate max-w-[140px] ${
+                      isDarkMode ? 'text-slate-300' : 'text-slate-700'
+                    }`}
+                    title={locationLabel}
+                  >
+                    {locationLabel}
+                  </span>
+                )}
+                {showEquipped && (
+                  <>
+                    {showContainer && (
+                      <span className={dotClass} aria-hidden="true">
+                        ·
+                      </span>
+                    )}
+                    <span
+                      className={`font-medium whitespace-nowrap ${
+                        isDarkMode ? 'text-purple-400' : 'text-purple-700'
+                      }`}
+                    >
+                      Equipped
+                    </span>
+                  </>
+                )}
+                {showArmorySlot && (
+                  <>
+                    {(showContainer || showEquipped) && (
+                      <span className={dotClass} aria-hidden="true">
+                        ·
+                      </span>
+                    )}
+                    <span
+                      className={`font-medium whitespace-nowrap ${
+                        isDarkMode ? 'text-amber-400' : 'text-amber-700'
+                      }`}
+                    >
+                      {slot.armorySlot}
+                    </span>
+                  </>
+                )}
+                {showSlotIdx && (
+                  <>
+                    {(showContainer || showEquipped || showArmorySlot) && (
+                      <span className={dotClass} aria-hidden="true">
+                        ·
+                      </span>
+                    )}
+                    <span
+                      className={`font-mono text-[11px] whitespace-nowrap ${
+                        isDarkMode ? 'text-cyan-400/90' : 'text-cyan-700'
+                      }`}
+                    >
+                      Slot #{slot.slotIndex! + 1}
+                    </span>
+                  </>
+                )}
+                <div
+                  className={`inline-flex items-center justify-center gap-1 px-2 py-0.5 rounded-lg border text-xs font-mono tabular-nums whitespace-nowrap shrink-0 ml-0.5 ${
+                    isDarkMode ? 'bg-[#07090E] border-cyan-950/80' : 'bg-slate-100 border-slate-200'
+                  }`}
+                >
+                  <span className={`font-bold whitespace-nowrap ${isDarkMode ? 'text-amber-300' : 'text-amber-700'}`}>
+                    {effectiveQuantity.toLocaleString()}
+                  </span>
+                  {effectiveStackSize > 1 && (
+                    <span className={`text-[10px] whitespace-nowrap ${isDarkMode ? 'text-slate-500' : 'text-slate-400'}`}>
+                      / {effectiveStackSize}
+                    </span>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
+
+          {(isItemTradable || vendorGil > 0) && (
           <div className="flex flex-col items-end text-right font-mono tabular-nums min-w-0 max-w-full">
           {isItemTradable && liveGil > 0 ? (
             (() => {
@@ -797,23 +886,17 @@ const InventoryRow: React.FC<InventoryRowProps> = React.memo(
           ) : (
             <div className="flex flex-col items-end min-w-0 max-w-full">
               <span
-                className={`inline-flex items-center gap-1 text-[10.5px] font-sans font-medium whitespace-nowrap max-w-full ${
-                  isDarkMode ? 'text-slate-400' : 'text-slate-500'
+                className={`text-[11px] font-semibold whitespace-nowrap max-w-full truncate ${
+                  isDarkMode ? 'text-emerald-400' : 'text-emerald-600'
                 }`}
-                title={isEquippableGear ? 'Untradable / Soulbound' : 'Untradable / Market Prohibited'}
+                title={`NPC Vendor unit value: ${vendorGil.toLocaleString()} Gil`}
               >
-                <Lock className="w-3 h-3 shrink-0 opacity-75" />
-                <span className="truncate">
-                  {vendorGil > 0
-                    ? `${vendorGil.toLocaleString()} Gil · NPC`
-                    : isEquippableGear
-                    ? 'Untradable · Soulbound'
-                    : 'Untradable'}
-                </span>
+                NPC: {vendorGil.toLocaleString()} Gil
               </span>
             </div>
           )}
           </div>
+          )}
         </div>
       </div>
     );
@@ -1680,50 +1763,43 @@ const InventoryViewComponent: React.FC<InventoryViewProps> = ({
   return (
     <div className="space-y-5 animate-fade-in">
       {/* Unified Header, KPI & Filter Container */}
-      <section
-        className={`p-5 sm:px-6 sm:py-5 rounded-2xl border flex flex-col gap-4 shadow-[0_4px_24px_rgba(0,0,0,0.5)] ${
-          isDarkMode
-            ? 'bg-[#0d1018] bg-gradient-to-r from-sky-950/45 via-[#111520] to-[#0d1018] border-sky-500/35'
-            : 'bg-white border-slate-200'
-        }`}
+      <PageHeader
+        eyebrow={`Inventory & Storage · ${activeLocationLabel}`}
+        title="Inventory & Bags"
+        accent="sky"
+        isDarkMode={isDarkMode}
+        stats={[
+          {
+            id: 'inventory-stat-capacity',
+            label: activeLocationLabel,
+            value: `${activeContainerMetrics.usedSlots.toLocaleString()} / ${activeContainerMetrics.maxSlots.toLocaleString()}`,
+            subValue: `(${activeContainerMetrics.slotPct}%)`,
+            valueClassName: `text-sm font-bold mt-0.5 whitespace-nowrap ${
+              isDarkMode ? 'text-sky-300' : 'text-sky-700'
+            }`,
+            subValueClassName: `text-xs font-medium ${
+              isDarkMode ? 'text-sky-400/80' : 'text-sky-600/80'
+            }`,
+          },
+          {
+            id: 'inventory-stat-filtered',
+            label: 'Filtered Items',
+            value: filteredInventory.length.toLocaleString(),
+            valueClassName: `text-sm font-bold mt-0.5 whitespace-nowrap ${
+              isDarkMode ? 'text-sky-300' : 'text-sky-700'
+            }`,
+          },
+          {
+            id: 'inventory-stat-units',
+            label: 'Total Units',
+            value: activeContainerMetrics.totalUnits.toLocaleString(),
+            valueClassName: `text-sm font-bold mt-0.5 whitespace-nowrap ${
+              isDarkMode ? 'text-sky-300' : 'text-sky-700'
+            }`,
+          },
+        ]}
       >
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="space-y-1 min-w-0">
-            <div className={`text-xs font-semibold tracking-wide ${isDarkMode ? 'text-sky-400' : 'text-sky-700'}`}>
-              Inventory &amp; Storage · {activeLocationLabel}
-            </div>
-            <h1 className={`font-display text-xl font-bold tracking-[0.02em] ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
-              Inventory &amp; Bags
-            </h1>
-            <p className={`text-xs mt-0.5 max-w-2xl ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
-              Character bags, Chocobo Saddlebag, Armoury Chest, and retainer storage with live Market Board scope.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-3 gap-2.5 shrink-0 font-mono tabular-nums">
-            <div className={`rounded-xl border px-3 py-2 ${isDarkMode ? 'border-slate-800/90 bg-[#070A12]' : 'border-slate-200 bg-slate-50'}`}>
-              <div className="text-[11px] font-sans text-slate-400 truncate">{activeLocationLabel}</div>
-              <div className={`text-sm font-bold mt-0.5 ${isDarkMode ? 'text-sky-300' : 'text-sky-700'}`}>
-                {activeContainerMetrics.usedSlots.toLocaleString()} / {activeContainerMetrics.maxSlots.toLocaleString()}{' '}
-                <span className="text-xs font-normal text-sky-400/90">({activeContainerMetrics.slotPct}%)</span>
-              </div>
-            </div>
-            <div className={`rounded-xl border px-3 py-2 ${isDarkMode ? 'border-slate-800/90 bg-[#070A12]' : 'border-slate-200 bg-slate-50'}`}>
-              <div className="text-[11px] font-sans text-slate-400">Filtered Items</div>
-              <div className={`text-sm font-bold mt-0.5 ${isDarkMode ? 'text-sky-300' : 'text-sky-700'}`}>
-                {filteredInventory.length.toLocaleString()}
-              </div>
-            </div>
-            <div className={`rounded-xl border px-3 py-2 ${isDarkMode ? 'border-slate-800/90 bg-[#070A12]' : 'border-slate-200 bg-slate-50'}`}>
-              <div className="text-[11px] font-sans text-slate-400">Total Units</div>
-              <div className={`text-sm font-bold mt-0.5 ${isDarkMode ? 'text-sky-300' : 'text-sky-700'}`}>
-                {activeContainerMetrics.totalUnits.toLocaleString()}
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div className={`pt-4 border-t flex flex-col gap-3.5 ${isDarkMode ? 'border-slate-800/80' : 'border-slate-200'}`}>
+        <div className="flex flex-col gap-3.5">
         {/* Mobile / Tablet Container Picker (< lg where left sidebar is hidden) */}
         <div
           className={`flex items-center justify-between gap-2 pb-2.5 border-b lg:hidden ${
@@ -2017,7 +2093,7 @@ const InventoryViewComponent: React.FC<InventoryViewProps> = ({
           </div>
         </div>
         </div>
-      </section>
+      </PageHeader>
 
       {/* Cross-Bag Search Status Banner */}
       {isCrossBagSearchActive && (

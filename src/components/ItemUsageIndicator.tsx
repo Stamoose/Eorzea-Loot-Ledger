@@ -275,17 +275,18 @@ export const ItemUsageIndicator: React.FC<ItemUsageIndicatorProps> = React.memo(
     if (variant === 'tooltip') {
       return (
         <div
-          className={`text-xs flex flex-wrap items-center justify-between gap-x-2.5 gap-y-1 max-w-full ${className}`}
+          className={`text-xs inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 max-w-full ${className}`}
         >
-          <div className="flex items-center gap-1.5 min-w-0 flex-1">
-            <Gem className={`w-3.5 h-3.5 flex-shrink-0 ${isDarkMode ? 'text-cyan-400' : 'text-cyan-700'}`} />
-            <span className={`font-semibold break-words leading-snug ${isDarkMode ? 'text-cyan-200' : 'text-cyan-900'}`}>
-              Meld to Gear
-            </span>
-          </div>
+          <Gem className={`w-3.5 h-3.5 flex-shrink-0 ${isDarkMode ? 'text-cyan-400' : 'text-cyan-700'}`} />
+          <span className={`font-semibold leading-snug ${isDarkMode ? 'text-cyan-200' : 'text-cyan-900'}`}>
+            Meld to Gear
+          </span>
+          <span className={isDarkMode ? 'text-slate-600' : 'text-slate-400'} aria-hidden="true">
+            ·
+          </span>
           <span
-            className={`text-[11px] font-mono font-bold flex-shrink-0 ${
-              isDarkMode ? 'text-emerald-300' : 'text-emerald-700'
+            className={`text-xs font-mono font-bold flex-shrink-0 ${
+              isDarkMode ? 'text-emerald-400' : 'text-emerald-700'
             }`}
             style={{ fontVariantNumeric: 'tabular-nums' }}
           >
@@ -295,35 +296,29 @@ export const ItemUsageIndicator: React.FC<ItemUsageIndicatorProps> = React.memo(
       );
     }
 
-    // Card variant for Valid Meldable Materia (shows exact "+18", "+54" value!)
+    // Card variant for Valid Meldable Materia (single unified action + emerald stat badge)
     return (
       <div
-        className={`px-2.5 py-1.5 rounded-xl border text-xs flex flex-wrap items-center justify-between gap-x-2.5 gap-y-1 max-w-full transition-colors ${
+        className={`px-2.5 py-1 rounded-lg border text-xs inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 max-w-full transition-colors ${
           isDarkMode
-            ? 'bg-gradient-to-r from-cyan-950/70 via-[#0E192D] to-emerald-950/50 border-cyan-500/50 text-cyan-100 shadow-[0_0_12px_rgba(6,182,212,0.15)]'
+            ? 'bg-gradient-to-r from-cyan-950/70 via-[#0E192D] to-emerald-950/50 border-cyan-500/45 text-cyan-100'
             : 'bg-cyan-50/90 border-cyan-300 text-cyan-950'
         } ${className}`}
       >
-        <div className="flex items-center gap-1.5 min-w-0 flex-1">
-          <span
-            className={`w-4 h-4 rounded-full border flex items-center justify-center flex-shrink-0 ${
-              isDarkMode
-                ? 'bg-cyan-500/25 border-cyan-400 text-cyan-300 shadow-[0_0_8px_rgba(34,211,238,0.5)]'
-                : 'bg-cyan-200 border-cyan-500 text-cyan-800'
-            }`}
-            title="Valid Meldable Materia Socket"
-          >
-            <Gem className="w-2.5 h-2.5" />
-          </span>
-          <span className={`font-bold break-words leading-snug ${isDarkMode ? 'text-cyan-200' : 'text-cyan-900'}`}>
-            Meld to Gear
-          </span>
-        </div>
+        <Gem
+          className={`w-3.5 h-3.5 flex-shrink-0 ${
+            isDarkMode ? 'text-cyan-400' : 'text-cyan-700'
+          }`}
+        />
+        <span className={`font-bold leading-snug ${isDarkMode ? 'text-cyan-200' : 'text-cyan-900'}`}>
+          Meld to Gear
+        </span>
+        <span className={isDarkMode ? 'text-slate-500' : 'text-slate-400'} aria-hidden="true">
+          ·
+        </span>
         <span
-          className={`text-[11px] font-mono font-bold px-2 py-0.5 rounded border flex-shrink-0 ${
-            isDarkMode
-              ? 'bg-emerald-950/90 text-emerald-300 border-emerald-500/50'
-              : 'bg-white text-emerald-800 border-emerald-300'
+          className={`font-mono font-bold flex-shrink-0 ${
+            isDarkMode ? 'text-emerald-400' : 'text-emerald-700'
           }`}
           style={{ fontVariantNumeric: 'tabular-nums' }}
         >
@@ -373,23 +368,22 @@ export const ItemUsageIndicator: React.FC<ItemUsageIndicatorProps> = React.memo(
 
     return (
       <div
-        className={`px-2.5 py-1.5 rounded-xl border text-xs flex flex-wrap items-center justify-between gap-x-2.5 gap-y-1 max-w-full transition-colors ${
+        className={`px-2.5 py-1 rounded-lg border text-xs inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 max-w-full transition-colors ${
           isDarkMode
             ? 'bg-[#121626]/90 border-indigo-500/40 text-slate-200'
             : 'bg-indigo-50/70 border-indigo-200 text-slate-800'
         } ${className}`}
       >
-        <div className="flex items-center gap-1.5 min-w-0 flex-1">
-          <Layers className="w-3.5 h-3.5 flex-shrink-0 text-indigo-400" />
-          <span className={`font-semibold break-words leading-snug ${isDarkMode ? 'text-indigo-200' : 'text-indigo-900'}`}>
-            {safeActionLabel}
-          </span>
-        </div>
+        <Layers className="w-3.5 h-3.5 flex-shrink-0 text-indigo-400" />
+        <span className={`font-semibold break-words leading-snug ${isDarkMode ? 'text-indigo-200' : 'text-indigo-900'}`}>
+          {safeActionLabel}
+        </span>
+        <span className={isDarkMode ? 'text-slate-600' : 'text-slate-400'} aria-hidden="true">
+          ·
+        </span>
         <span
-          className={`text-[10px] font-mono font-semibold px-1.5 py-0.2 rounded border flex-shrink-0 ${
-            isDarkMode
-              ? 'bg-slate-900/90 text-slate-400 border-slate-700'
-              : 'bg-white text-slate-600 border-slate-300'
+          className={`text-[10.5px] font-mono font-semibold flex-shrink-0 ${
+            isDarkMode ? 'text-slate-400' : 'text-slate-600'
           }`}
           title="Catalysts and Demimateria cannot be melded into equipment sockets"
         >
@@ -447,29 +441,28 @@ export const ItemUsageIndicator: React.FC<ItemUsageIndicatorProps> = React.memo(
 
     return (
       <div
-        className={`px-2.5 py-1.5 rounded-xl border text-xs flex flex-wrap items-center justify-between gap-x-2.5 gap-y-1 max-w-full transition-colors ${
+        className={`px-2.5 py-1 rounded-lg border text-xs inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 max-w-full transition-colors ${
           isDarkMode
             ? 'bg-amber-950/25 border-amber-500/35 text-slate-200'
             : 'bg-amber-50/80 border-amber-200 text-slate-800'
         } ${className}`}
       >
-        <div className="flex items-center gap-1.5 min-w-0 flex-1">
-          {isOrchestrionCopy ? (
-            <Music className="w-3.5 h-3.5 flex-shrink-0 text-amber-400" />
-          ) : isReagentOrAsh ? (
-            <Flame className="w-3.5 h-3.5 flex-shrink-0 text-orange-400" />
-          ) : (
-            <Hammer className="w-3.5 h-3.5 flex-shrink-0 text-amber-400" />
-          )}
-          <span className={`font-semibold break-words leading-snug ${isDarkMode ? 'text-amber-200' : 'text-amber-900'}`}>
-            {safeActionLabel}
-          </span>
-        </div>
+        {isOrchestrionCopy ? (
+          <Music className="w-3.5 h-3.5 flex-shrink-0 text-amber-400" />
+        ) : isReagentOrAsh ? (
+          <Flame className="w-3.5 h-3.5 flex-shrink-0 text-orange-400" />
+        ) : (
+          <Hammer className="w-3.5 h-3.5 flex-shrink-0 text-amber-400" />
+        )}
+        <span className={`font-semibold break-words leading-snug ${isDarkMode ? 'text-amber-200' : 'text-amber-900'}`}>
+          {safeActionLabel}
+        </span>
+        <span className={isDarkMode ? 'text-amber-500/50' : 'text-amber-400'} aria-hidden="true">
+          ·
+        </span>
         <span
-          className={`text-[10px] font-mono font-bold px-1.5 py-0.2 rounded border flex-shrink-0 ${
-            isDarkMode
-              ? 'bg-amber-950/80 text-amber-300 border-amber-500/40'
-              : 'bg-white text-amber-800 border-amber-300'
+          className={`text-[10.5px] font-mono font-bold flex-shrink-0 ${
+            isDarkMode ? 'text-amber-300' : 'text-amber-800'
           }`}
         >
           {tagLabel}
@@ -522,32 +515,33 @@ export const ItemUsageIndicator: React.FC<ItemUsageIndicatorProps> = React.memo(
 
     return (
       <div
-        className={`px-2.5 py-1.5 rounded-xl border text-xs flex flex-wrap items-center justify-between gap-x-2.5 gap-y-1 max-w-full transition-colors ${
+        className={`px-2.5 py-1 rounded-lg border text-xs inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 max-w-full transition-colors ${
           isDarkMode
             ? 'bg-emerald-950/25 border-emerald-500/35 text-slate-200'
             : 'bg-emerald-50/80 border-emerald-200 text-slate-800'
         } ${className}`}
       >
-        <div className="flex items-center gap-1.5 min-w-0 flex-1">
-          {isMedicineOrPotion ? (
-            <FlaskConical className="w-3.5 h-3.5 flex-shrink-0 text-emerald-400" />
-          ) : (
-            <Utensils className="w-3.5 h-3.5 flex-shrink-0 text-emerald-400" />
-          )}
-          <span className={`font-semibold break-words leading-snug ${isDarkMode ? 'text-emerald-200' : 'text-emerald-900'}`}>
-            {safeActionLabel}
-          </span>
-        </div>
+        {isMedicineOrPotion ? (
+          <FlaskConical className="w-3.5 h-3.5 flex-shrink-0 text-emerald-400" />
+        ) : (
+          <Utensils className="w-3.5 h-3.5 flex-shrink-0 text-emerald-400" />
+        )}
+        <span className={`font-semibold break-words leading-snug ${isDarkMode ? 'text-emerald-200' : 'text-emerald-900'}`}>
+          {safeActionLabel}
+        </span>
         {tagLabel && (
-          <span
-            className={`text-[10px] font-mono font-bold px-1.5 py-0.2 rounded border flex-shrink-0 ${
-              isDarkMode
-                ? 'bg-emerald-950/80 text-emerald-300 border-emerald-500/40'
-                : 'bg-white text-emerald-800 border-emerald-300'
-            }`}
-          >
-            {tagLabel}
-          </span>
+          <>
+            <span className={isDarkMode ? 'text-emerald-500/50' : 'text-emerald-400'} aria-hidden="true">
+              ·
+            </span>
+            <span
+              className={`text-[10.5px] font-mono font-bold flex-shrink-0 ${
+                isDarkMode ? 'text-emerald-300' : 'text-emerald-800'
+              }`}
+            >
+              {tagLabel}
+            </span>
+          </>
         )}
       </div>
     );

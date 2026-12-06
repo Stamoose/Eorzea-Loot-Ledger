@@ -38,6 +38,7 @@ import {
 import { FFXIVItemIcon } from './FFXIVItemIcon';
 import { ItemHoverTooltip } from './ItemHoverTooltip';
 import { ThemedSelect } from './ThemedSelect';
+import { PageHeader } from './PageHeader';
 
 interface QuestTrackerViewProps {
   inventory: InventorySlot[];
@@ -489,97 +490,49 @@ export const QuestTrackerView: React.FC<QuestTrackerViewProps> = ({
   return (
     <div className="space-y-5 animate-fade-in">
       {/* Unified Header & Control Container */}
-      <section
-        className={`p-5 sm:px-6 sm:py-5 rounded-2xl border shadow-[0_4px_24px_rgba(0,0,0,0.5)] transition-colors ${
-          isDarkMode
-            ? 'bg-[#0d1018] bg-gradient-to-r from-sky-950/45 via-[#111520] to-[#0d1018] border-sky-500/35'
-            : 'bg-gradient-to-r from-slate-50 via-sky-50/40 to-white border-slate-200'
-        }`}
+      <PageHeader
+        eyebrow="Expansion Quest Chronicle"
+        title="Quest Progression"
+        accent="sky"
+        isDarkMode={isDarkMode}
+        stats={[
+          {
+            label: 'Total Quests',
+            value: `${summaryStats.completed.toLocaleString()} / ${summaryStats.total.toLocaleString()}`,
+            subValue: `(${summaryStats.pct}%)`,
+            labelClassName: `text-[11px] font-sans font-semibold ${isDarkMode ? 'text-slate-200' : 'text-slate-700'}`,
+            valueClassName: `text-sm font-bold mt-0.5 whitespace-nowrap ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`,
+            subValueClassName: `text-xs font-semibold ${isDarkMode ? 'text-slate-200' : 'text-slate-700'}`,
+          },
+          {
+            label: 'MSQ Progress',
+            value: `${summaryStats.msqCompleted.toLocaleString()} / ${summaryStats.msqTotal.toLocaleString()}`,
+            subValue: `(${msqPct}%)`,
+            labelClassName: `text-[11px] font-sans font-semibold ${isDarkMode ? 'text-rose-400' : 'text-rose-600'}`,
+            valueClassName: `text-sm font-bold mt-0.5 whitespace-nowrap ${isDarkMode ? 'text-rose-300' : 'text-rose-700'}`,
+            subValueClassName: `text-xs font-semibold ${isDarkMode ? 'text-rose-400' : 'text-rose-600'}`,
+          },
+          {
+            label: 'Blue Quests',
+            value: `${summaryStats.blueCompleted.toLocaleString()} / ${summaryStats.blueTotal.toLocaleString()}`,
+            subValue: `(${bluePct}%)`,
+            labelClassName: `text-[11px] font-sans font-semibold ${isDarkMode ? 'text-cyan-400' : 'text-cyan-600'}`,
+            valueClassName: `text-sm font-bold mt-0.5 whitespace-nowrap ${isDarkMode ? 'text-cyan-300' : 'text-cyan-700'}`,
+            subValueClassName: `text-xs font-semibold ${isDarkMode ? 'text-cyan-400' : 'text-cyan-600'}`,
+          },
+          {
+            label: 'Side Quests',
+            value: `${summaryStats.sideCompleted.toLocaleString()} / ${summaryStats.sideTotal.toLocaleString()}`,
+            subValue: `(${sidePct}%)`,
+            labelClassName: `text-[11px] font-sans font-semibold ${isDarkMode ? 'text-amber-400' : 'text-amber-600'}`,
+            valueClassName: `text-sm font-bold mt-0.5 whitespace-nowrap ${isDarkMode ? 'text-amber-300' : 'text-amber-700'}`,
+            subValueClassName: `text-xs font-semibold ${isDarkMode ? 'text-amber-400' : 'text-amber-600'}`,
+          },
+        ]}
+        rightExtraTrailing={<span className="hidden xl:inline-block w-4 shrink-0" aria-hidden="true" />}
       >
-        <div className="flex flex-col xl:flex-row items-start xl:items-center justify-between gap-4">
-          <div className="space-y-1 min-w-0 flex-1">
-            <div
-              className={`text-xs font-semibold tracking-wide ${
-                isDarkMode ? 'text-sky-400' : 'text-sky-700'
-              }`}
-            >
-              Expansion Quest Chronicle · Story &amp; Unlock Progression
-            </div>
-            <h1
-              className={`font-display text-xl font-bold tracking-[0.02em] ${
-                isDarkMode ? 'text-white' : 'text-slate-900'
-              }`}
-            >
-              Quest Progression
-            </h1>
-            <p className={`text-xs max-w-2xl mt-0.5 ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
-              Main Scenario, Chronicles of a New Era, Blue Quests, Job &amp; Role Quests, Allied Societies, and Side Quests across every expansion.
-            </p>
-          </div>
-
-          {/* Unboxed Columnar KPI Stat Strip aligned vertically with the Expansion Progress Columns below */}
-          <div className="flex items-center justify-between xl:justify-end gap-4 w-full xl:w-auto shrink-0">
-            <div
-              className={`grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-0 sm:divide-x w-full xl:w-[620px] 2xl:w-[680px] shrink-0 font-mono tabular-nums ${
-                isDarkMode ? 'sm:divide-white/10' : 'sm:divide-slate-200'
-              }`}
-            >
-              <div className="sm:pr-3.5 xl:px-3.5 first:pl-0">
-                <div className={`text-[11px] font-sans font-semibold ${isDarkMode ? 'text-slate-200' : 'text-slate-700'}`}>
-                  Total Quests
-                </div>
-                <div className={`text-sm font-bold mt-0.5 whitespace-nowrap ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
-                  {summaryStats.completed.toLocaleString()} / {summaryStats.total.toLocaleString()}{' '}
-                  <span className={`text-xs font-semibold ${isDarkMode ? 'text-slate-200' : 'text-slate-700'}`}>
-                    ({summaryStats.pct}%)
-                  </span>
-                </div>
-              </div>
-              <div className="sm:px-3.5">
-                <div className={`text-[11px] font-sans font-semibold ${isDarkMode ? 'text-rose-400' : 'text-rose-600'}`}>
-                  MSQ Progress
-                </div>
-                <div className={`text-sm font-bold mt-0.5 whitespace-nowrap ${isDarkMode ? 'text-rose-300' : 'text-rose-700'}`}>
-                  {summaryStats.msqCompleted.toLocaleString()} / {summaryStats.msqTotal.toLocaleString()}{' '}
-                  <span className={`text-xs font-semibold ${isDarkMode ? 'text-rose-400' : 'text-rose-600'}`}>
-                    ({msqPct}%)
-                  </span>
-                </div>
-              </div>
-              <div className="sm:px-3.5">
-                <div className={`text-[11px] font-sans font-semibold ${isDarkMode ? 'text-cyan-400' : 'text-cyan-600'}`}>
-                  Blue Quests
-                </div>
-                <div className={`text-sm font-bold mt-0.5 whitespace-nowrap ${isDarkMode ? 'text-cyan-300' : 'text-cyan-700'}`}>
-                  {summaryStats.blueCompleted.toLocaleString()} / {summaryStats.blueTotal.toLocaleString()}{' '}
-                  <span className={`text-xs font-semibold ${isDarkMode ? 'text-cyan-400' : 'text-cyan-600'}`}>
-                    ({bluePct}%)
-                  </span>
-                </div>
-              </div>
-              <div className="sm:px-3.5">
-                <div className={`text-[11px] font-sans font-semibold ${isDarkMode ? 'text-amber-400' : 'text-amber-600'}`}>
-                  Side Quests
-                </div>
-                <div className={`text-sm font-bold mt-0.5 whitespace-nowrap ${isDarkMode ? 'text-amber-300' : 'text-amber-700'}`}>
-                  {summaryStats.sideCompleted.toLocaleString()} / {summaryStats.sideTotal.toLocaleString()}{' '}
-                  <span className={`text-xs font-semibold ${isDarkMode ? 'text-amber-400' : 'text-amber-600'}`}>
-                    ({sidePct}%)
-                  </span>
-                </div>
-              </div>
-            </div>
-            {/* Matches ChevronDown w-4 on expansion rows so MSQ / Blue / Side columns align vertically */}
-            <span className="hidden xl:inline-block w-4 shrink-0" aria-hidden="true" />
-          </div>
-        </div>
-
         {/* Main Filter Toolbar: Expansion, Quest Type, Zone, Search & Action Toggles */}
-        <div
-          className={`flex flex-wrap items-center justify-between gap-2.5 mt-4 pt-4 border-t ${
-            isDarkMode ? 'border-slate-800/80' : 'border-slate-200'
-          }`}
-        >
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex flex-wrap items-center gap-2.5 min-w-0">
             <ThemedSelect
               ariaLabel="Filter by Expansion"
@@ -716,7 +669,7 @@ export const QuestTrackerView: React.FC<QuestTrackerViewProps> = ({
             )}
           </div>
         </div>
-      </section>
+      </PageHeader>
 
       {/* Results Count */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs">
@@ -811,7 +764,7 @@ export const QuestTrackerView: React.FC<QuestTrackerViewProps> = ({
                         </div>
                         <div
                           className={`w-full h-2 rounded-full overflow-hidden ${
-                            isDarkMode ? 'bg-slate-900' : 'bg-slate-200'
+                            isDarkMode ? 'bg-slate-700/60 border border-white/15' : 'bg-slate-200'
                           }`}
                         >
                           <div
@@ -833,7 +786,7 @@ export const QuestTrackerView: React.FC<QuestTrackerViewProps> = ({
                         </div>
                         <div
                           className={`w-full h-2 rounded-full overflow-hidden ${
-                            isDarkMode ? 'bg-slate-900' : 'bg-slate-200'
+                            isDarkMode ? 'bg-slate-700/60 border border-white/15' : 'bg-slate-200'
                           }`}
                         >
                           <div
@@ -855,7 +808,7 @@ export const QuestTrackerView: React.FC<QuestTrackerViewProps> = ({
                         </div>
                         <div
                           className={`w-full h-2 rounded-full overflow-hidden ${
-                            isDarkMode ? 'bg-slate-900' : 'bg-slate-200'
+                            isDarkMode ? 'bg-slate-700/60 border border-white/15' : 'bg-slate-200'
                           }`}
                         >
                           <div

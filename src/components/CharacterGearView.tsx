@@ -2796,16 +2796,20 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
                                       )}
                                     </div>
 
-                                    <div className="flex flex-wrap gap-1 mt-1">
-                                      {upgrade.statGains.slice(0, 3).map((sg, sIdx) => (
-                                        <span
-                                          key={sIdx}
-                                          className="text-[10px] px-1.5 py-0.2 rounded bg-emerald-950/60 border border-emerald-500/30 text-emerald-300 font-mono font-semibold whitespace-nowrap"
-                                        >
-                                          +{sg.gain} {sg.statName}
-                                        </span>
-                                      ))}
-                                    </div>
+                                    {upgrade.statGains.length > 0 && (
+                                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-1 text-[10px] font-mono font-semibold text-emerald-400">
+                                        {upgrade.statGains.slice(0, 3).map((sg, sIdx) => (
+                                          <React.Fragment key={sIdx}>
+                                            {sIdx > 0 && (
+                                              <span className="text-slate-600 select-none" aria-hidden="true">|</span>
+                                            )}
+                                            <span className="whitespace-nowrap">
+                                              +{sg.gain} {sg.statName}
+                                            </span>
+                                          </React.Fragment>
+                                        ))}
+                                      </div>
+                                    )}
                                   </div>
                                 </div>
                               </div>
@@ -2998,16 +3002,20 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
                     </div>
 
                     {/* Stat Gains */}
-                    <div className="flex flex-wrap gap-2 my-2">
-                      {upgrade.statGains.map((sg, sIdx) => (
-                        <span
-                          key={sIdx}
-                          className="text-xs px-2 py-0.5 rounded-md bg-emerald-950/70 border border-emerald-500/40 text-emerald-300 font-mono font-semibold"
-                        >
-                          +{sg.gain} {sg.statName}
-                        </span>
-                      ))}
-                    </div>
+                    {upgrade.statGains.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 my-2 text-xs font-mono font-semibold text-emerald-400">
+                        {upgrade.statGains.map((sg, sIdx) => (
+                          <React.Fragment key={sIdx}>
+                            {sIdx > 0 && (
+                              <span className="text-slate-600 select-none" aria-hidden="true">|</span>
+                            )}
+                            <span className="whitespace-nowrap">
+                              +{sg.gain} {sg.statName}
+                            </span>
+                          </React.Fragment>
+                        ))}
+                      </div>
+                    )}
 
                     {/* Detailed Where to get guide */}
                     <div className="mt-3 p-3 rounded-lg bg-[#0B101D] border border-slate-800 text-xs space-y-1.5">

@@ -62,6 +62,7 @@ import { scanExTrialTotems, ScannedExTrialTotem } from '../utils/completionistPr
 import { getLocationBadgeStyle } from '../utils/locationHelper';
 import { resolveItemIconAndIdByName } from '../services/ffxivApiService';
 import { ThemedSelect } from './ThemedSelect';
+import { PageHeader } from './PageHeader';
 
 interface CompendiumViewProps {
   inventory?: InventorySlot[];
@@ -1958,71 +1959,55 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
   return (
     <div className="space-y-5">
       {/* Unified Header Container */}
-      <section className="rounded-2xl border border-cyan-500/35 bg-[#0d1018] bg-gradient-to-r from-cyan-950/45 via-[#111520] to-[#0d1018] p-5 sm:px-6 sm:py-5 shadow-[0_4px_24px_rgba(0,0,0,0.5)]">
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-          <div className="space-y-1 min-w-0">
-            <div className="text-xs font-semibold tracking-wide text-cyan-400">
-              Instance &amp; Drop Compendium · Dungeons, Trials, Raids &amp; Field Drops
-            </div>
-            <h1 className="font-display text-xl font-bold tracking-[0.02em] text-white">
-              Duty Loot &amp; Collectibles
-            </h1>
-            <p className="text-xs text-slate-400 mt-0.5">
-              Direct gear drops from Dungeons, Trials &amp; Alliance Raids, plus duty collectibles
-            </p>
+      <PageHeader
+        eyebrow="Instance & Drop Compendium"
+        title="Duty Loot & Collectibles"
+        accent="cyan"
+        isDarkMode={isDarkMode}
+        stats={[
+          {
+            label: 'Tracked Drops',
+            value: `${catalogTotals.totalCollected.toLocaleString()} / ${catalogTotals.totalTracked.toLocaleString()}`,
+            subValue: `(${trackedDropsPct}%)`,
+          },
+          {
+            label: 'Duties Complete',
+            value: `${catalogTotals.completedDuties} / ${catalogTotals.totalDuties}`,
+            subValue: `(${dutiesCompletePct}%)`,
+          },
+        ]}
+        rightExtra={
+          <div className="inline-flex p-1 rounded-xl bg-[#070A12] border border-slate-800/90">
+            <button
+              type="button"
+              onClick={() => {
+                setSubTab('by_duty');
+                setSelectedDutyId('');
+              }}
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                subTab === 'by_duty'
+                  ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-400/50 shadow-[0_0_10px_rgba(34,211,238,0.2)]'
+                  : 'text-slate-400 hover:text-slate-200 border border-transparent'
+              }`}
+            >
+              By Duty
+            </button>
+            <button
+              type="button"
+              onClick={() => setSubTab('by_category')}
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                subTab === 'by_category'
+                  ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-400/50 shadow-[0_0_10px_rgba(34,211,238,0.2)]'
+                  : 'text-slate-400 hover:text-slate-200 border border-transparent'
+              }`}
+            >
+              Collectibles
+            </button>
           </div>
-
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            <div className="grid grid-cols-2 gap-2.5 font-mono tabular-nums">
-              <div className="rounded-xl border border-slate-800/90 bg-[#070A12] px-3 py-2">
-                <div className="text-[11px] font-sans text-slate-400">Tracked Drops</div>
-                <div className="text-sm font-bold text-cyan-300 mt-0.5">
-                  {catalogTotals.totalCollected.toLocaleString()} / {catalogTotals.totalTracked.toLocaleString()}{' '}
-                  <span className="text-xs font-normal text-cyan-400/90">({trackedDropsPct}%)</span>
-                </div>
-              </div>
-              <div className="rounded-xl border border-slate-800/90 bg-[#070A12] px-3 py-2">
-                <div className="text-[11px] font-sans text-slate-400">Duties Complete</div>
-                <div className="text-sm font-bold text-cyan-300 mt-0.5">
-                  {catalogTotals.completedDuties} / {catalogTotals.totalDuties}{' '}
-                  <span className="text-xs font-normal text-cyan-400/90">({dutiesCompletePct}%)</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Primary Sub-Tab Switcher */}
-            <div className="inline-flex p-1 rounded-xl bg-[#070A12] border border-slate-800/90">
-              <button
-                type="button"
-                onClick={() => {
-                  setSubTab('by_duty');
-                  setSelectedDutyId('');
-                }}
-                className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-                  subTab === 'by_duty'
-                    ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-400/50 shadow-[0_0_10px_rgba(34,211,238,0.2)]'
-                    : 'text-slate-400 hover:text-slate-200 border border-transparent'
-                }`}
-              >
-                By Duty
-              </button>
-              <button
-                type="button"
-                onClick={() => setSubTab('by_category')}
-                className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-                  subTab === 'by_category'
-                    ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-400/50 shadow-[0_0_10px_rgba(34,211,238,0.2)]'
-                    : 'text-slate-400 hover:text-slate-200 border border-transparent'
-                }`}
-              >
-                Collectibles
-              </button>
-            </div>
-          </div>
-        </div>
-
+        }
+      >
         {/* Filter Bar (shown for By Duty & Collectibles tabs) */}
-        <div className="mt-4 pt-4 border-t border-slate-800/80 flex flex-wrap items-center gap-x-2.5 gap-y-2">
+        <div className="flex flex-wrap items-center gap-2.5">
           {/* Search Input */}
           <div className="relative flex-1 min-w-[200px] max-w-sm">
             <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -2112,7 +2097,7 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
             />
           </div>
         </div>
-      </section>
+      </PageHeader>
 
       {/* SUB-TAB 1: BY DUTY (3-Column Grid Always Visible + Inline col-span-full Expansion Drawer) */}
       {subTab === 'by_duty' && (

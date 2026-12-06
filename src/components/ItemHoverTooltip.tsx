@@ -699,13 +699,11 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
           isDarkMode ? 'bg-[#05080F]' : 'bg-slate-50'
         } ${rarityInfo.headerBorderClass}`}
       >
-        <div className="flex items-center gap-1.5 flex-wrap">
+        <div className="flex items-center gap-2 whitespace-nowrap min-w-0 overflow-hidden">
           {isUniqueItem && (
             <span
-              className={`text-[9px] font-bold uppercase px-1.5 py-0.5 rounded border ${
-                isDarkMode
-                  ? 'bg-amber-950/80 text-amber-300 border-amber-500/40'
-                  : 'bg-amber-100 text-amber-800 border-amber-300'
+              className={`text-[9.5px] font-bold uppercase tracking-wide ${
+                isDarkMode ? 'text-amber-400' : 'text-amber-700'
               }`}
             >
               Unique
@@ -713,10 +711,8 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
           )}
           {isCollectableItem && (
             <span
-              className={`text-[9px] font-bold uppercase px-1.5 py-0.5 rounded border ${
-                isDarkMode
-                  ? 'bg-cyan-950/80 text-cyan-300 border-cyan-500/40'
-                  : 'bg-cyan-100 text-cyan-800 border-cyan-300'
+              className={`text-[9.5px] font-bold uppercase tracking-wide ${
+                isDarkMode ? 'text-cyan-400' : 'text-cyan-700'
               }`}
             >
               Collectable
@@ -724,10 +720,8 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
           )}
           {isDesynthableItem && (
             <span
-              className={`text-[9px] font-bold uppercase px-1.5 py-0.5 rounded border ${
-                isDarkMode
-                  ? 'bg-indigo-950/80 text-indigo-300 border-indigo-500/40'
-                  : 'bg-indigo-100 text-indigo-800 border-indigo-300'
+              className={`text-[9.5px] font-bold uppercase tracking-wide ${
+                isDarkMode ? 'text-indigo-400' : 'text-indigo-700'
               }`}
             >
               Desynthable
@@ -735,20 +729,16 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
           )}
           {classification.isUntradable ? (
             <span
-              className={`text-[9px] font-bold uppercase px-1.5 py-0.5 rounded border ${
-                isDarkMode
-                  ? 'bg-red-950/80 text-red-300 border-red-500/40'
-                  : 'bg-red-100 text-red-800 border-red-300'
+              className={`text-[9.5px] font-bold uppercase tracking-wide ${
+                isDarkMode ? 'text-rose-400' : 'text-rose-700'
               }`}
             >
               Untradable
             </span>
           ) : (
             <span
-              className={`text-[9px] font-bold uppercase px-1.5 py-0.5 rounded border ${
-                isDarkMode
-                  ? 'bg-emerald-950/80 text-emerald-300 border-emerald-500/40'
-                  : 'bg-emerald-100 text-emerald-800 border-emerald-300'
+              className={`text-[9.5px] font-bold uppercase tracking-wide ${
+                isDarkMode ? 'text-emerald-400' : 'text-emerald-700'
               }`}
             >
               Marketable
@@ -757,7 +747,7 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
         </div>
 
         <span
-          className={`text-[10px] font-mono font-semibold flex-shrink-0 ${
+          className={`text-[10px] font-mono font-semibold flex-shrink-0 whitespace-nowrap ${
             isDarkMode ? 'text-slate-400' : 'text-slate-500'
           }`}
         >
@@ -775,7 +765,7 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
             return (
               <>
                 {displayExpansion}
-                {displayPatch ? ` • ${displayPatch}` : ''}
+                {displayPatch ? ` · ${displayPatch}` : ''}
               </>
             );
           })()}
@@ -793,14 +783,13 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
               category={classification.authenticCategory}
               gearSlot={slot.armorySlot}
               isHQ={slot.isHQ}
+              showHQBadge={true}
               sizeClassName="w-12 h-12 flex-shrink-0"
             />
             {shouldShowItemLevel(item.itemLevel, classification.authenticCategory, item.name, item.equipLevel, item.description) && (
               <span
-                className={`text-[10px] font-mono font-bold px-1.5 py-0.2 rounded border whitespace-nowrap ${
-                  isDarkMode
-                    ? 'bg-indigo-950/70 text-indigo-300 border-indigo-500/40'
-                    : 'bg-indigo-50 text-indigo-800 border-indigo-200'
+                className={`text-[10.5px] font-mono font-semibold whitespace-nowrap ${
+                  isDarkMode ? 'text-cyan-400' : 'text-cyan-700'
                 }`}
               >
                 ilvl {item.itemLevel}
@@ -812,11 +801,6 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
               <h4 className={`font-bold text-sm leading-snug line-clamp-2 ${rarityInfo.textClass}`}>
                 {item.name}
               </h4>
-              {slot.isHQ && (
-                <span className="px-1.5 py-0.2 rounded text-[10px] font-mono font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40 flex-shrink-0 mt-0.5">
-                  HQ
-                </span>
-              )}
             </div>
             <div className="flex items-center gap-1.5 mt-1 flex-wrap text-[11px]">
               <span className={`font-semibold ${isDarkMode ? 'text-cyan-300' : 'text-sky-700'}`}>

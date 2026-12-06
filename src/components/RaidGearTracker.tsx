@@ -17,6 +17,7 @@ import { ItemHoverTooltip } from './ItemHoverTooltip';
 import { useCardGridViewMode } from '../contexts/ViewDensityContext';
 import { ViewDensitySwitcher } from './ViewDensitySwitcher';
 import { ThemedSelect } from './ThemedSelect';
+import { PageHeader } from './PageHeader';
 import { EXPANSION_ORDER, ExpansionName } from '../data/relicSeriesData';
 import {
   RAID_TIER_CATALOG_SORTED,
@@ -551,87 +552,44 @@ export const RaidGearTracker: React.FC<RaidGearTrackerProps> = ({
   return (
     <div className="space-y-6 animate-fade-in">
       {/* Unified Header & Filter Container */}
-      <section
-        className={`p-5 sm:px-6 sm:py-5 rounded-2xl border shadow-[0_4px_24px_rgba(0,0,0,0.5)] transition-colors ${
-          isDarkMode
-            ? 'bg-[#0d1018] bg-gradient-to-r from-indigo-950/45 via-[#111520] to-[#0d1018] border-indigo-500/35'
-            : 'bg-gradient-to-r from-slate-50 via-indigo-50/40 to-white border-slate-200'
-        }`}
+      <PageHeader
+        eyebrow="Expansion Raid Exchange Ledger"
+        title="Raid Gear & Tokens"
+        accent="indigo"
+        isDarkMode={isDarkMode}
+        stats={[
+          {
+            label: 'Tokens in Storage',
+            value: globalSummary.totalTokensHeld,
+            subValue: `(${globalSummary.totalCurrencyTypesHeld} types)`,
+          },
+          {
+            label: 'Ready Turn-Ins',
+            value: globalSummary.totalReadyTurnIns,
+            valueClassName: `text-sm font-bold mt-0.5 whitespace-nowrap ${
+              globalSummary.totalReadyTurnIns > 0
+                ? isDarkMode
+                  ? 'text-amber-300'
+                  : 'text-amber-700'
+                : isDarkMode
+                ? 'text-slate-100'
+                : 'text-slate-900'
+            }`,
+            onClick: handleToggleShowReadyOnly,
+            isActive: showReadyOnly,
+            title: showReadyOnly
+              ? 'Showing only ready turn-ins — click to show all tiers'
+              : 'Click to filter to ready turn-ins only',
+          },
+          {
+            label: selectedRole === 'all' ? 'Raid Pieces Owned' : `${selectedRole} Owned`,
+            value: `${globalSummary.totalOwnedPieces} / ${globalSummary.totalPieces}`,
+            subValue: `(${raidPiecesPct}%)`,
+          },
+        ]}
       >
-        <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
-          <div className="space-y-1 min-w-0 flex-1">
-            <div className={`text-xs font-semibold tracking-wide ${isDarkMode ? 'text-indigo-400' : 'text-indigo-700'}`}>
-              Expansion Raid Exchange Ledger · Normal Tokens, Savage Books &amp; Alliance Coins
-            </div>
-            <h1
-              className={`font-display text-xl font-bold tracking-[0.02em] ${
-                isDarkMode ? 'text-white' : 'text-slate-900'
-              }`}
-            >
-              Raid Gear &amp; Tokens
-            </h1>
-            <p className={`text-xs max-w-2xl mt-0.5 ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
-              8-Player Normal &amp; Savage raid tokens, Mythos books, and Alliance upgrade coins
-            </p>
-          </div>
-
-          {/* Compact Dark Inset KPI Stat Tiles */}
-          <div className="grid grid-cols-3 gap-2.5 shrink-0 font-mono tabular-nums">
-            <div className={`rounded-xl border px-3 py-2 ${isDarkMode ? 'border-slate-800/90 bg-[#070A12]' : 'border-slate-200 bg-white'}`}>
-              <div className={`text-[11px] font-sans ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
-                Tokens in Storage
-              </div>
-              <div className={`text-sm font-bold mt-0.5 ${isDarkMode ? 'text-indigo-300' : 'text-indigo-700'}`}>
-                {globalSummary.totalTokensHeld}{' '}
-                <span className="text-xs font-normal text-slate-400">
-                  ({globalSummary.totalCurrencyTypesHeld} types)
-                </span>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={handleToggleShowReadyOnly}
-              aria-pressed={showReadyOnly}
-              title={
-                showReadyOnly
-                  ? 'Showing only ready turn-ins — click to show all tiers'
-                  : 'Click to filter to ready turn-ins only'
-              }
-              className={`text-left rounded-xl border px-3 py-2 transition-colors cursor-pointer ${
-                showReadyOnly
-                  ? isDarkMode
-                    ? 'bg-amber-950/40 border-amber-400/50'
-                    : 'bg-amber-50 border-amber-300'
-                  : isDarkMode
-                  ? 'border-slate-800/90 bg-[#070A12] hover:border-indigo-500/40'
-                  : 'border-slate-200 bg-white hover:bg-slate-50'
-              }`}
-            >
-              <div className={`text-[11px] font-sans ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
-                Ready Turn-Ins
-              </div>
-              <div className={`text-sm font-bold mt-0.5 ${isDarkMode ? 'text-amber-300' : 'text-amber-700'}`}>
-                {globalSummary.totalReadyTurnIns}
-              </div>
-            </button>
-            <div className={`rounded-xl border px-3 py-2 ${isDarkMode ? 'border-slate-800/90 bg-[#070A12]' : 'border-slate-200 bg-white'}`}>
-              <div className={`text-[11px] font-sans ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
-                {selectedRole === 'all' ? 'Raid Pieces Owned' : `${selectedRole} Owned`}
-              </div>
-              <div className={`text-sm font-bold mt-0.5 ${isDarkMode ? 'text-indigo-300' : 'text-indigo-700'}`}>
-                {globalSummary.totalOwnedPieces} / {globalSummary.totalPieces}{' '}
-                <span className="text-xs font-normal text-indigo-400/90">({raidPiecesPct}%)</span>
-              </div>
-            </div>
-          </div>
-        </div>
-
         {/* Single Compact Horizontal Filter Toolbar */}
-        <div
-          className={`flex flex-wrap items-center gap-x-2.5 gap-y-2 mt-4 pt-4 border-t ${
-            isDarkMode ? 'border-slate-800/80' : 'border-slate-200'
-          }`}
-        >
+        <div className="flex flex-wrap items-center gap-2.5">
           {/* Search Input */}
           <div className="relative flex-1 min-w-[200px]">
             <input
@@ -760,7 +718,7 @@ export const RaidGearTracker: React.FC<RaidGearTrackerProps> = ({
             onChange={(mode) => setCardGridMode(mode === 'grid' ? 'grid' : 'detailed')}
           />
         </div>
-      </section>
+      </PageHeader>
 
       {/* Collapsible Completed Leftovers Drawer (only rendered when leftover tokens exist) */}
       {leftoverCurrenciesBanner.length > 0 && (

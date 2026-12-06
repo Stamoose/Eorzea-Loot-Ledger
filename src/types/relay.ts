@@ -143,6 +143,7 @@ export interface RelayPacket {
     currencies?: Record<string, number>;
     currenciesById?: Record<string, number>;
     character?: Partial<LodestoneCharacter>;
+    activeContext?: 'shop' | 'market' | 'duty' | null;
     message?: string;
   };
 }

@@ -1,5 +1,28 @@
 # Changelog
 
+## 🔴v1.5.4
+### Layout, Currency Exchange, Bozja Codex, Item Inspector & Relay Accuracy Overhaul
+- **Responsive Page Headers & Narrow-Viewport Support:** Unified page headers into a compact 2-line layout without redundant subtitle copy, added responsive 2-column stat wrapping on compressed viewports, and collapsed the sidebar into a toggleable drawer below 1024px.
+- **Currency Exchange Overhaul & Market Board Profit Spender:** Added full vendor catalogs (including the `Other` tab, Framer's Kits, and crafting reagents), scoped completion bars strictly to permanent collectibles, and added live Universalis `Sales` velocity, `Qty`, `Sells for`, and `Total Gil` profit tables per currency.
+- **Bozja & Zadnor Codex Expansion & Ray Emblems:** Expanded the Lost Actions Codex to all 99 official Bozja/Zadnor actions and 36 Forgotten Fragments with compact `Holster · Bag` counters, a structured Lost Finds Holster grid, and official in-game `Ray of Valor`, `Ray of Fortitude`, and `Ray of Succor` buff icons.
+- **Automated Relic Unlocks & Streamlined Character Header:** Automated one-time relic prerequisites directly from synced Quest and Achievement data, removed the manual Lodestone sync modal and header sync button, and wired the top-right character badge directly to *Gear & Upgrades*.
+- **Item Inspector Recipe Chains & Icon Fallbacks:** Added mini item icons, hover tooltips, and click-to-inspect drilldown links for crafted outputs and required recipe ingredients, added automatic XIVAPI v2/GarlandTools icon fallbacks for Patch 7.4 materials, cleaned up stat readouts on upgrade cards, and fixed desynthesis text wrapping.
+- **Accurate Acquisition Source Detection & Uninstaller Fix:** Added same-tick currency/token spend correlation and Dalamud shop/market/duty context tracking to distinguish vendor exchanges from duty drops in *Recently Looted & Acquired*, and fixed process/cache locks in the Windows NSIS uninstaller.
+
+## 🔴v1.5.3
+### Item Inspector, Relics, Inventory & Layout Overhaul
+- **Coffer Contents & Reward Preview:** Gear, weapon, and attire coffers now display all selectable reward items in the Item Inspector with job tags, item levels, owned badges, hover tooltips, and click-to-inspect navigation with a header Back button.
+- **Upgrade & Relic Item Progression Chains:** Upgradeable non-relic gear (Primal weapons, Augmented Tomestone, Crafted) and all combat/DoH/DoL relic series now preview exact next-stage items with icons, item level jumps, materials, vendor locations, ownership status, and bidirectional drilldown navigation.
+- **Inventory MB vs. NPC Price Comparison Overhaul:** Unified Market Board and NPC sell lines into clean `MB (World): X Gil` and `NPC: X Gil` rows without redundant pills, dynamically highlighting whichever sell route yields more Gil in green.
+- **Market Board HQ/NQ Sale History & Chart Framing:** Normalized Universalis queries to base item IDs so HQ items fetch live prices and plot combined HQ/NQ sale history; added top price row dividers and anchored the sparkline chart with X/Y axes and gridlines.
+- **Quest Progression Header & Hierarchy Overhaul:** Rebuilt Quest Progression with crisp unboxed stat blocks, responsive wrap filters, and clean sub-tab hierarchy.
+- **Specific Shop Currencies, Inspector Dividers & Metadata Stability:** Displayed exact exchange currency names instead of generic tokens, added top price dividers in Market Board, and fixed endless metadata spinners with proper AbortController timeouts.
+- **Inventory `New!` Snapshot & Bozja Sync Updates:** Improved live bag snapshot comparisons and Bozja/Field Operations live sync accuracy.
+
+## 🔴v1.5.2
+- **Live Dalamud Sync & Storage Snapshots:** Enhanced multi-container synchronization across Armoury Chest, Retainers, Saddlebag, Glamour Dresser, and Armoire with `New!` acquisition tracking and Market Board valuation.
+- **Field Operations & Completionist Tracking:** Expanded Bozja, Eureka, Occult Crescent, Raid Gear, Duty Loot, and Triple Triad tracking with real-time progress metrics.
+
 ## 🔴v1.4.1
 - **Custom Borderless Windows Installer:** Replaced the standard NSIS wizard with a borderless `#0c1118` obsidian and amber-gold astrolabe installer UI supporting Current User / All Users scopes, desktop shortcuts, Windows startup, and Add/Remove Programs registration.
 - **Icon & Asset Refresh:** Regenerated multi-resolution `.ico` and favicon assets from the updated app emblem across the desktop app, installer, and Dalamud plugin.

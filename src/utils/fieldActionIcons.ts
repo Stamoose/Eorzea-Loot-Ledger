@@ -4,55 +4,107 @@ import { getApiUrl } from '../services/apiConfig';
 // Verified against https://v2.xivapi.com/api/search?sheets=Action|Item
 
 export const FIELD_ACTION_ICON_IDS: Record<string, number> = {
-  // Bozja & Zadnor Lost Actions (48)
-  lost_slash: 64674,
-  lost_death: 64675,
-  lost_focus: 64670,
-  lost_font_magic: 64671,
-  lost_font_power: 64673,
-  lost_font_skill: 64672,
-  lost_flare_star: 64735,
-  lost_chainspell: 64746,
-  lost_assassination: 64747,
-  lost_seraph_strike: 64737,
-  lost_dervish: 64739,
-  lost_rend_armor: 64736,
-  lost_burst: 64742,
-  lost_rampage: 64743,
-  lost_blood_rage: 64754,
-  lost_excellence: 64752,
+  // Bozja & Zadnor Lost Actions (all 99 MYCTemporaryItem actions)
+  lost_paralyze_iii: 64657,
   lost_banish_iii: 64658,
+  lost_manawall: 64659,
+  lost_dispel: 64660,
+  lost_stealth: 64661,
+  lost_spellforge: 64662,
+  lost_steelsting: 64663,
+  lost_swift: 64664,
   lost_protect: 64665,
   lost_shell: 64666,
-  lost_manawall: 64659,
   lost_reflect: 64667,
   lost_stoneskin: 64668,
-  lost_incense: 64687,
-  lost_protect_ii: 64748,
-  lost_shell_ii: 64749,
-  lost_bubble: 64750,
-  lost_aethershield: 64738,
-  lost_stoneskin_ii: 64741,
+  lost_bravery: 64669,
+  lost_focus: 64670,
+  lost_font_magic: 64671,
+  lost_font_skill: 64672,
+  lost_font_power: 64673,
+  lost_slash: 64674,
+  lost_death: 64675,
+  banner_noble_ends: 64676,
+  banner_honored_sacrifice: 64677,
+  banner_tireless_conviction: 64678,
   banner_firm_resolve: 64679,
+  banner_solemn_clarity: 64680,
+  banner_honed_acuity: 64681,
   lost_cure: 64682,
   lost_cure_ii: 64683,
   lost_cure_iii: 64684,
   lost_cure_iv: 64685,
   lost_arise: 64686,
-  lost_sacrifice: 64734,
-  lost_full_cure: 64753,
+  lost_incense: 64687,
+  lost_fair_trade: 64688,
+  mimic: 64689,
+  dynamis_dice: 64690,
+  resistance_phoenix: 64691,
+  resistance_reraiser: 64692,
+  resistance_potion_kit: 64693,
+  resistance_ether_kit: 64694,
+  resistance_medikit: 64695,
+  resistance_potion: 64696,
+  essence_aetherweaver: 64697,
   essence_martialist: 64698,
-  essence_skirmisher: 64704,
+  essence_savior: 64699,
+  essence_veteran: 64700,
+  essence_platebearer: 64701,
+  essence_guardian: 64702,
   essence_ordained: 64703,
+  essence_skirmisher: 64704,
+  essence_watcher: 64705,
+  essence_profane: 64706,
+  essence_irregular: 64707,
+  essence_breathtaker: 64708,
+  essence_bloodsucker: 64709,
   essence_beast: 64710,
+  essence_templar: 64711,
+  deep_essence_aetherweaver: 64712,
   deep_essence_martialist: 64713,
+  deep_essence_savior: 64714,
+  deep_essence_veteran: 64715,
+  deep_essence_platebearer: 64716,
+  deep_essence_guardian: 64717,
+  deep_essence_ordained: 64718,
+  deep_essence_skirmisher: 64719,
+  deep_essence_watcher: 64720,
+  deep_essence_profane: 64721,
+  deep_essence_irregular: 64722,
+  deep_essence_breathtaker: 64723,
+  deep_essence_bloodsucker: 64724,
+  deep_essence_beast: 64725,
+  deep_essence_templar: 64726,
+  lost_perception: 64733,
+  lost_sacrifice: 64734,
+  pure_essence_gambler: 64727,
   pure_essence_elder: 64728,
   pure_essence_duelist: 64729,
   pure_essence_fiendhunter: 64730,
+  pure_essence_indomitable: 64731,
   pure_essence_divine: 64732,
-  resistance_reraiser: 64692,
-  resistance_medikit: 64695,
+  lost_flare_star: 64735,
+  lost_rend_armor: 64736,
+  lost_seraph_strike: 64737,
+  lost_aethershield: 64738,
+  lost_dervish: 64739,
   lodestone_bozja: 64740,
+  lost_stoneskin_ii: 64741,
+  lost_burst: 64742,
+  lost_rampage: 64743,
+  light_curtain: 64744,
+  lost_reraise: 64745,
+  lost_chainspell: 64746,
+  lost_assassination: 64747,
+  lost_protect_ii: 64748,
+  lost_shell_ii: 64749,
+  lost_bubble: 64750,
+  lost_impetus: 64751,
+  lost_excellence: 64752,
+  lost_full_cure: 64753,
+  lost_blood_rage: 64754,
+  resistance_elixir: 64755,
+
 
   // Eureka Logos Actions (56)
   logos_01: 64601,
@@ -250,4 +302,145 @@ export function getPrimaryFieldActionIconUrl(actionId: string): string | null {
 export function getPrimaryFieldMaterialIconUrl(materialName: string): string | null {
   const meta = getFieldMaterialMetaByName(materialName);
   return meta ? buildXivIconUrlChain(meta.iconId)[0] : null;
+}
+
+const statusBaseIconCache = new Map<string, { iconId: number; fallbackPath?: string }>();
+const statusBaseIconPending = new Map<
+  string,
+  Promise<{ iconId: number; fallbackPath?: string }>
+>();
+
+function extractIconIdFromPath(path?: string | null): number {
+  if (!path) return 0;
+  const match = path.match(/\/(\d{6})(?:_hr1)?\.(?:png|tex)$/i);
+  return match ? Number(match[1]) : 0;
+}
+
+function getStackIconOffset(stacks?: number | null): number {
+  if (typeof stacks !== 'number' || !Number.isFinite(stacks) || stacks <= 0) {
+    return 0;
+  }
+  return Math.max(0, Math.min(9, Math.floor(stacks) - 1));
+}
+
+async function resolveXivStatusBaseIcon(
+  statusName: string
+): Promise<{ iconId: number; fallbackPath?: string }> {
+  const trimmed = statusName.trim();
+  const normalized = trimmed.toLowerCase();
+  if (!normalized) return { iconId: 0 };
+
+  const cached = statusBaseIconCache.get(normalized);
+  if (cached) return cached;
+
+  const existing = statusBaseIconPending.get(normalized);
+  if (existing) return existing;
+
+  const task = (async (): Promise<{ iconId: number; fallbackPath?: string }> => {
+    let anySucceeded = false;
+
+    // 1. Query XIVAPI Status search endpoint by exact name
+    try {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 4000);
+      try {
+        const res = await fetch(
+          `https://xivapi.com/search?indexes=Status&string=${encodeURIComponent(trimmed)}`,
+          { signal: controller.signal }
+        );
+        if (res.ok) {
+          anySucceeded = true;
+          const data = (await res.json()) as {
+            Results?: Array<{ Name?: string; Icon?: string; IconID?: number }>;
+          };
+          const exact = (data.Results || []).find(
+            (entry) => entry.Name?.trim().toLowerCase() === normalized
+          );
+          if (exact) {
+            const numericId =
+              typeof exact.IconID === 'number' && exact.IconID > 0
+                ? exact.IconID
+                : extractIconIdFromPath(exact.Icon);
+            if (numericId > 0) {
+              const resolved = { iconId: numericId };
+              statusBaseIconCache.set(normalized, resolved);
+              return resolved;
+            }
+            if (typeof exact.Icon === 'string' && exact.Icon.startsWith('/')) {
+              const resolved = { iconId: 0, fallbackPath: `https://xivapi.com${exact.Icon}` };
+              statusBaseIconCache.set(normalized, resolved);
+              return resolved;
+            }
+          }
+        }
+      } finally {
+        clearTimeout(timeout);
+      }
+    } catch {
+      // Fall through to XIVAPI v2 Status search
+    }
+
+    // 2. Fallback to XIVAPI v2 Status sheet exact query
+    try {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 4500);
+      try {
+        const query = `Name="${trimmed}"`;
+        const res = await fetch(
+          `https://v2.xivapi.com/api/search?sheets=Status&query=${encodeURIComponent(query)}&fields=Name,Icon`,
+          { signal: controller.signal }
+        );
+        if (res.ok) {
+          anySucceeded = true;
+          const data = (await res.json()) as {
+            results?: Array<{
+              fields?: {
+                Name?: string;
+                Icon?: { id?: number; path?: string; path_hr1?: string };
+              };
+            }>;
+          };
+          const exact = (data.results || []).find(
+            (entry) => entry.fields?.Name?.trim().toLowerCase() === normalized
+          );
+          const iconObj = exact?.fields?.Icon;
+          const numericId =
+            typeof iconObj?.id === 'number' && iconObj.id > 0
+              ? iconObj.id
+              : extractIconIdFromPath(iconObj?.path_hr1 || iconObj?.path);
+          if (numericId > 0) {
+            const resolved = { iconId: numericId };
+            statusBaseIconCache.set(normalized, resolved);
+            return resolved;
+          }
+        }
+      } finally {
+        clearTimeout(timeout);
+      }
+    } catch {
+      // Return empty result so custom inline Ray SVG emblem displays cleanly
+    }
+
+    if (anySucceeded) {
+      statusBaseIconCache.set(normalized, { iconId: 0 });
+    }
+    return { iconId: 0 };
+  })().finally(() => {
+    statusBaseIconPending.delete(normalized);
+  });
+
+  statusBaseIconPending.set(normalized, task);
+  return task;
+}
+
+export async function fetchXivStatusIconUrlsByExactName(
+  statusName: string,
+  stacks?: number | null
+): Promise<string[]> {
+  const base = await resolveXivStatusBaseIcon(statusName);
+  if (base.iconId > 0) {
+    const offset = getStackIconOffset(stacks);
+    return buildXivIconUrlChain(base.iconId + offset);
+  }
+  return base.fallbackPath ? [base.fallbackPath] : [];
 }

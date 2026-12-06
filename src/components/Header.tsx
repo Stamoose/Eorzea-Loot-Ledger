@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import {
-  RefreshCw,
   UserCheck,
   Minus,
   Square,
@@ -9,6 +8,7 @@ import {
   ArrowUpCircle,
   Search,
   Crown,
+  Menu,
 } from 'lucide-react';
 import { LodestoneCharacter } from '../types/ffxiv';
 import { AppReleaseInfo } from '../services/updateService';
@@ -18,20 +18,24 @@ interface HeaderProps {
   character: LodestoneCharacter;
   equippedTitle?: string;
   onNavigateToTitles?: () => void;
-  onOpenSyncModal: () => void;
+  onNavigateToGear?: () => void;
   onOpenItemLookup?: () => void;
   releaseInfo?: AppReleaseInfo | null;
   onOpenUpdateModal?: () => void;
+  isMobileNavOpen?: boolean;
+  onToggleMobileNav?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
   character,
   equippedTitle,
   onNavigateToTitles,
-  onOpenSyncModal,
+  onNavigateToGear,
   onOpenItemLookup,
   releaseInfo,
   onOpenUpdateModal,
+  isMobileNavOpen = false,
+  onToggleMobileNav,
 }) => {
 
   const [isMaximized, setIsMaximized] = useState(false);
@@ -93,6 +97,19 @@ export const Header: React.FC<HeaderProps> = ({
         
         {/* Left Column: App Branding & Badges (draggable except interactive update button) */}
         <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 py-1.5 pl-3 sm:pl-4 lg:pl-6 pr-2">
+          {onToggleMobileNav && (
+            <button
+              id="mobile-nav-drawer-toggle"
+              type="button"
+              onClick={onToggleMobileNav}
+              aria-label={isMobileNavOpen ? 'Close navigation menu' : 'Open navigation menu'}
+              aria-expanded={isMobileNavOpen}
+              className="app-no-drag lg:hidden p-1.5 rounded-lg border border-cyan-950/80 bg-[#0B101B]/90 hover:bg-[#101726] hover:border-cyan-500/50 text-slate-300 hover:text-cyan-200 transition-colors shrink-0 cursor-pointer"
+              style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
+            >
+              {isMobileNavOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+            </button>
+          )}
           <div
             id="brand-logo"
             className="w-8 h-8 sm:w-9 sm:h-9 md:w-10 md:h-10 rounded-xl bg-gradient-to-tr from-[#C9A227] via-[#06B6D4] to-[#E5C358] p-[1.5px] shadow-[0_0_16px_rgba(6,182,212,0.3)] flex items-center justify-center flex-shrink-0"
@@ -230,18 +247,20 @@ export const Header: React.FC<HeaderProps> = ({
               return (
                 <div
                   id="character-sync-btn"
-                  role="button"
-                  tabIndex={0}
-                  onClick={onOpenSyncModal}
-                  onKeyDown={(e) => {
+                  role={onNavigateToGear ? 'button' : undefined}
+                  tabIndex={onNavigateToGear ? 0 : undefined}
+                  onClick={onNavigateToGear}
+                  onKeyDown={onNavigateToGear ? (e) => {
                     if (e.key === 'Enter' || e.key === ' ') {
                       e.preventDefault();
-                      onOpenSyncModal();
+                      onNavigateToGear();
                     }
-                  }}
-                  className="app-no-drag flex items-center gap-2 px-2.5 py-1 rounded-xl border transition-all bg-[#0B101B]/90 hover:bg-[#101726] border-cyan-950/90 hover:border-cyan-500/50 text-slate-100 shadow-sm min-w-0 shrink cursor-pointer"
+                  } : undefined}
+                  className={`app-no-drag flex items-center gap-2 px-2.5 py-1 rounded-xl border transition-all bg-[#0B101B]/90 border-cyan-950/90 text-slate-100 shadow-sm min-w-0 shrink ${
+                    onNavigateToGear ? 'hover:bg-[#101726] hover:border-cyan-500/50 cursor-pointer' : ''
+                  }`}
                   style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
-                  title={hasCharacter ? 'Click to change, customize photo, or sync Lodestone character' : 'Link your FFXIV Lodestone character'}
+                  title={onNavigateToGear ? 'View Gear & Upgrades' : undefined}
                 >
                   {hasCharacter ? (
                     <>
@@ -325,7 +344,6 @@ export const Header: React.FC<HeaderProps> = ({
                       </div>
                     </>
                   )}
-                  <RefreshCw className="w-3 h-3 text-slate-400 hover:text-cyan-400 transition-colors ml-0.5 hidden sm:inline-block shrink-0" />
                 </div>
               );
             })()}

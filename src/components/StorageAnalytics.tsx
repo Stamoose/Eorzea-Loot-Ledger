@@ -37,6 +37,7 @@ import {
 import { classifyFFXIVItem, shouldShowItemLevel } from '../utils/itemClassificationHelper';
 import { cleanRetainerDisplayName } from '../utils/locationHelper';
 import { FFXIVItemIcon } from './FFXIVItemIcon';
+import { PageHeader } from './PageHeader';
 
 interface StorageAnalyticsProps {
   inventory: InventorySlot[];
@@ -53,6 +54,7 @@ const SOURCE_FILTERS: ('All' | LootAcquisitionSourceType)[] = [
   'Enemy / Duty Drop',
   'Raid / Trial Drop',
   'Market Board / Trade',
+  'Vendor / Token Exchange',
   'Vendor / Shop Purchase',
   'Gathered / Field Drop',
   'Quest / Coffer Reward',
@@ -80,6 +82,13 @@ function getSourceBadgeStyle(sourceType: LootAcquisitionSourceType, isDarkMode: 
           ? 'bg-amber-950/90 text-amber-300 border-amber-500/40'
           : 'bg-amber-100 text-amber-800 border-amber-300',
         icon: <ShoppingBag className="w-3 h-3 text-amber-400" />,
+      };
+    case 'Vendor / Token Exchange':
+      return {
+        badge: isDarkMode
+          ? 'bg-emerald-950/90 text-emerald-300 border-emerald-500/40'
+          : 'bg-emerald-100 text-emerald-800 border-emerald-300',
+        icon: <Store className="w-3 h-3 text-emerald-400" />,
       };
     case 'Vendor / Shop Purchase':
       return {
@@ -536,27 +545,13 @@ export const StorageAnalytics: React.FC<StorageAnalyticsProps> = ({
   return (
     <div className="space-y-6 animate-fade-in">
       {/* Unified Header Banner & KPI Metrics */}
-      <section
-        className={`p-5 sm:px-6 sm:py-5 rounded-2xl border shadow-[0_4px_24px_rgba(0,0,0,0.5)] transition-all ${
-          isDarkMode
-            ? 'bg-[#0d1018] bg-gradient-to-r from-emerald-950/45 via-[#111520] to-[#0d1018] border-emerald-500/35'
-            : 'bg-white border-slate-200'
-        }`}
-      >
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="space-y-1 min-w-0 flex-1">
-            <div className={`text-xs font-semibold tracking-wide ${isDarkMode ? 'text-emerald-400' : 'text-emerald-700'}`}>
-              Vault &amp; Market Metrics
-            </div>
-            <h1 className={`font-display text-xl font-bold tracking-[0.02em] ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
-              Storage Capacity &amp; Gil Valuation
-            </h1>
-            <p className={`text-xs ${isDarkMode ? 'text-slate-400' : 'text-slate-600'} mt-0.5 max-w-2xl`}>
-              Aggregate breakdown of item categories, Market Board liquidity, Grand Company seals, bag occupancy, and loot history.
-            </p>
-          </div>
-
-          <div className="flex flex-col items-start lg:items-end gap-1 shrink-0 self-start lg:self-auto">
+      <PageHeader
+        eyebrow="Vault & Market Metrics"
+        title="Storage Capacity & Gil Valuation"
+        accent="emerald"
+        isDarkMode={isDarkMode}
+        rightExtra={
+          <div className="flex flex-col items-start sm:items-end gap-1 shrink-0">
             <button
               type="button"
               onClick={handleRefreshUniversalisPrices}
@@ -598,51 +593,59 @@ export const StorageAnalytics: React.FC<StorageAnalyticsProps> = ({
                   })}
             </span>
           </div>
-        </div>
-
-        {/* Top 4 Compact Dark Inset KPI Tiles */}
+        }
+      >
+        {/* Top 4 Unboxed KPI Columns */}
         <div
-          className={`mt-4 pt-4 border-t grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2.5 font-mono tabular-nums ${
-            isDarkMode ? 'border-slate-800/80' : 'border-slate-200'
+          className={`grid grid-cols-2 gap-x-6 gap-y-3 xl:flex xl:items-center xl:justify-between xl:divide-x font-mono tabular-nums ${
+            isDarkMode ? 'xl:divide-white/10' : 'xl:divide-slate-200'
           }`}
         >
-          <div className={`rounded-xl border px-3 py-2 ${isDarkMode ? 'bg-[#070A12] border-slate-800/90' : 'bg-slate-50 border-slate-200'}`}>
-            <div className="text-[11px] font-sans text-slate-400">Total Market Value</div>
-            <div className={`text-sm font-bold mt-0.5 ${isDarkMode ? 'text-emerald-300' : 'text-emerald-700'}`}>
+          <div className="min-w-0 xl:pr-6 whitespace-nowrap">
+            <div className={`text-[11px] font-sans font-semibold ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
+              Total Market Value
+            </div>
+            <div className={`text-sm font-bold mt-0.5 ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
               {totalGilValue > 0 ? totalGilValue.toLocaleString() : '0'}{' '}
-              <span className="text-xs font-sans font-normal text-slate-400">Gil</span>
+              <span className="text-xs font-sans font-medium text-slate-400">Gil</span>
             </div>
           </div>
 
-          <div className={`rounded-xl border px-3 py-2 ${isDarkMode ? 'bg-[#070A12] border-slate-800/90' : 'bg-slate-50 border-slate-200'}`}>
-            <div className="text-[11px] font-sans text-slate-400">Claimable GC Seals</div>
-            <div className={`text-sm font-bold mt-0.5 ${isDarkMode ? 'text-emerald-300' : 'text-emerald-700'}`}>
+          <div className="min-w-0 xl:px-6 whitespace-nowrap">
+            <div className={`text-[11px] font-sans font-semibold ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
+              Claimable GC Seals
+            </div>
+            <div className={`text-sm font-bold mt-0.5 ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
               {totalGcSeals.toLocaleString()}{' '}
-              <span className="text-xs font-sans font-normal text-slate-400">
+              <span className="text-xs font-sans font-medium text-slate-400">
                 Seals ({eligibleGcPieceCount.toLocaleString()} {eligibleGcPieceCount === 1 ? 'pc' : 'pcs'})
               </span>
             </div>
           </div>
 
-          <div className={`rounded-xl border px-3 py-2 ${isDarkMode ? 'bg-[#070A12] border-slate-800/90' : 'bg-slate-50 border-slate-200'}`}>
-            <div className="text-[11px] font-sans text-slate-400">Storage Utilization</div>
-            <div className={`text-sm font-bold mt-0.5 ${isDarkMode ? 'text-emerald-300' : 'text-emerald-700'}`}>
+          <div className="min-w-0 xl:px-6 whitespace-nowrap">
+            <div className={`text-[11px] font-sans font-semibold ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
+              Storage Utilization
+            </div>
+            <div className={`text-sm font-bold mt-0.5 ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
               {storageUsedSlots.toLocaleString()} / {storageTotalSlots.toLocaleString()}{' '}
-              <span className="text-xs font-normal text-emerald-400/90">({storageUtilizationPct}%)</span>
+              <span className="text-xs font-medium text-slate-400">({storageUtilizationPct}%)</span>
             </div>
           </div>
 
-          <div className={`rounded-xl border px-3 py-2 ${isDarkMode ? 'bg-[#070A12] border-slate-800/90' : 'bg-slate-50 border-slate-200'}`}>
-            <div className="text-[11px] font-sans text-slate-400">Total Tracked Items</div>
-            <div className={`text-sm font-bold mt-0.5 ${isDarkMode ? 'text-emerald-300' : 'text-emerald-700'}`}>
+          <div className="min-w-0 xl:pl-6 whitespace-nowrap">
+            <div className={`text-[11px] font-sans font-semibold ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
+              Total Tracked Items
+            </div>
+            <div className={`text-sm font-bold mt-0.5 ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
               {totalItemsCount.toLocaleString()}{' '}
-              <span className="text-xs font-sans font-normal text-slate-400">
+              <span className="text-xs font-sans font-medium text-slate-400">
                 Units ({inventory.length.toLocaleString()} slots)
               </span>
             </div>
           </div>
         </div>
-      </section>
+      </PageHeader>
 
       {/* Bag Capacity & Category Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

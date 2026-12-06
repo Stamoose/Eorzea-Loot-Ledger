@@ -98,7 +98,7 @@ export function UpdateNotificationModal({
       style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
       onClick={onClose}
     >
-      <div className="relative w-full max-w-lg pointer-events-none">
+      <div className="relative w-full max-w-xl pointer-events-none">
         <div
           aria-hidden="true"
           className={`pointer-events-none absolute -inset-10 sm:-inset-12 rounded-[44px] blur-3xl opacity-85 ${modalGlow.radialBgClass}`}
@@ -111,7 +111,7 @@ export function UpdateNotificationModal({
         >
         <div className="h-1.5 w-full bg-gradient-to-r from-[#C9A227] via-cyan-400 to-[#38BDF8]" />
 
-        <div className="p-6 space-y-6">
+        <div className="p-6 space-y-5 max-h-[88vh] overflow-y-auto custom-scrollbar">
           <div className="flex items-start justify-between">
             <div className="flex items-center gap-3">
               <div className={`p-2.5 rounded-xl border ${
@@ -316,55 +316,149 @@ export function UpdateNotificationModal({
               </div>
             </div>
           ) : (
-            <div className="space-y-4 text-center py-4">
-              <div className="mx-auto w-12 h-12 rounded-full bg-emerald-950/40 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
-                <CheckCircle2 className="w-6 h-6" />
-              </div>
-              <div className="space-y-1">
-                <p className="text-sm font-medium text-slate-200">
-                  {releaseInfo?.statusMessage || 'You are running the latest version of Eorzea Loot Ledger.'}
-                </p>
-                <p className="text-xs text-slate-400 max-w-sm mx-auto">
-                  {releaseInfo?.statusMessage
-                    ? 'No release artifacts have been published on GitHub yet for Stamoose/Eorzea-Loot-Ledger.'
-                    : 'Click below to check GitHub Releases for newer desktop builds, or view the latest patch notes on GitHub.'}
-                </p>
-              </div>
-
-              <div className="pt-2 flex flex-col items-center gap-2.5">
-                <div className="flex flex-wrap items-center justify-center gap-2.5">
-                  <button
-                    id="update-modal-manual-recheck"
-                    onClick={onManualCheck}
-                    disabled={isButtonDisabled}
-                    className="inline-flex items-center justify-center gap-2 py-2 px-4 rounded-xl border border-slate-700 bg-slate-800/70 hover:bg-slate-700 disabled:hover:bg-slate-800/70 text-xs font-medium text-slate-200 transition disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-                  >
-                    <RefreshCw className={`w-3.5 h-3.5 text-cyan-400 ${isChecking ? 'animate-spin' : ''}`} />
-                    {isChecking
-                      ? 'Checking GitHub Releases...'
-                      : cooldownSeconds > 0
-                      ? `Check for Updates Now (${cooldownSeconds}s)`
-                      : 'Check for Updates Now'}
-                  </button>
-
-                  <a
-                    id="update-modal-view-patch-notes"
-                    href={githubReleasesUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center justify-center gap-1.5 py-2 px-3.5 rounded-xl border border-cyan-500/30 bg-cyan-950/30 hover:bg-cyan-900/40 hover:border-cyan-400/50 text-xs font-medium text-cyan-200 hover:text-cyan-100 transition"
-                  >
-                    <FileText className="w-3.5 h-3.5 text-cyan-400" />
-                    View Patch Notes
-                    <ExternalLink className="w-3 h-3 opacity-80" />
-                  </a>
+            <div className="space-y-4">
+              <div className="text-center py-2 space-y-3">
+                <div className="mx-auto w-11 h-11 rounded-full bg-emerald-950/40 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+                  <CheckCircle2 className="w-5 h-5" />
                 </div>
-                <p
-                  id="update-modal-last-checked"
-                  className="text-[11px] text-slate-400"
-                >
-                  {lastCheckedLabel}
-                </p>
+                <div className="space-y-1">
+                  <p className="text-sm font-medium text-slate-200">
+                    {releaseInfo?.statusMessage || 'You are running the latest version of Eorzea Loot Ledger.'}
+                  </p>
+                  <p className="text-xs text-slate-400 max-w-sm mx-auto">
+                    {releaseInfo?.statusMessage
+                      ? 'No release artifacts have been published on GitHub yet for Stamoose/Eorzea-Loot-Ledger.'
+                      : 'Click below to check GitHub Releases for newer desktop builds, or review the release notes below.'}
+                  </p>
+                </div>
+
+                <div className="pt-1 flex flex-col items-center gap-2">
+                  <div className="flex flex-wrap items-center justify-center gap-2.5">
+                    <button
+                      id="update-modal-manual-recheck"
+                      onClick={onManualCheck}
+                      disabled={isButtonDisabled}
+                      className="inline-flex items-center justify-center gap-2 py-2 px-4 rounded-xl border border-slate-700 bg-slate-800/70 hover:bg-slate-700 disabled:hover:bg-slate-800/70 text-xs font-medium text-slate-200 transition disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 text-cyan-400 ${isChecking ? 'animate-spin' : ''}`} />
+                      {isChecking
+                        ? 'Checking GitHub Releases...'
+                        : cooldownSeconds > 0
+                        ? `Check for Updates Now (${cooldownSeconds}s)`
+                        : 'Check for Updates Now'}
+                    </button>
+
+                    <a
+                      id="update-modal-view-patch-notes"
+                      href={githubReleasesUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center justify-center gap-1.5 py-2 px-3.5 rounded-xl border border-cyan-500/30 bg-cyan-950/30 hover:bg-cyan-900/40 hover:border-cyan-400/50 text-xs font-medium text-cyan-200 hover:text-cyan-100 transition"
+                    >
+                      <FileText className="w-3.5 h-3.5 text-cyan-400" />
+                      View Patch Notes
+                      <ExternalLink className="w-3 h-3 opacity-80" />
+                    </a>
+                  </div>
+                  <p
+                    id="update-modal-last-checked"
+                    className="text-[11px] text-slate-400"
+                  >
+                    {lastCheckedLabel}
+                  </p>
+                </div>
+              </div>
+
+              {/* Release Notes / Changelog History */}
+              <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-4 space-y-3 text-left">
+                <div className="flex items-center justify-between border-b border-slate-800/80 pb-2">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-300">
+                    <FileText className="w-3.5 h-3.5 text-cyan-400" />
+                    <span>Changelog &amp; Release Notes</span>
+                  </div>
+                  <span className="text-[11px] font-mono text-emerald-300">v{displayVersion}</span>
+                </div>
+
+                <div className="max-h-56 overflow-y-auto pr-2 space-y-4 text-xs text-slate-300 leading-relaxed custom-scrollbar">
+                  {/* v1.5.4 */}
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[13px] font-bold text-cyan-300 font-mono">v1.5.4</span>
+                      <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                        Current
+                      </span>
+                    </div>
+                    <ul className="list-disc pl-4 space-y-1.5 text-slate-300">
+                      <li className="leading-relaxed marker:text-cyan-400">
+                        <strong className="font-semibold text-white">Responsive Page Headers &amp; Narrow-Viewport Support:</strong> Unified page headers into a compact 2-line layout without redundant subtitle copy, added responsive 2-column stat wrapping on compressed viewports, and collapsed the sidebar into a toggleable drawer below 1024px.
+                      </li>
+                      <li className="leading-relaxed marker:text-cyan-400">
+                        <strong className="font-semibold text-white">Currency Exchange Overhaul &amp; Market Board Profit Spender:</strong> Added full vendor catalogs (including the <code className="font-mono text-[11px] px-1 py-0.5 rounded bg-cyan-950/70 text-cyan-300 border border-cyan-800/40">Other</code> tab, Framer&apos;s Kits, and crafting reagents), scoped completion bars strictly to permanent collectibles, and added live Universalis <code className="font-mono text-[11px] px-1 py-0.5 rounded bg-cyan-950/70 text-cyan-300 border border-cyan-800/40">Sales</code> velocity, <code className="font-mono text-[11px] px-1 py-0.5 rounded bg-cyan-950/70 text-cyan-300 border border-cyan-800/40">Qty</code>, <code className="font-mono text-[11px] px-1 py-0.5 rounded bg-cyan-950/70 text-cyan-300 border border-cyan-800/40">Sells for</code>, and <code className="font-mono text-[11px] px-1 py-0.5 rounded bg-cyan-950/70 text-cyan-300 border border-cyan-800/40">Total Gil</code> profit tables per currency.
+                      </li>
+                      <li className="leading-relaxed marker:text-cyan-400">
+                        <strong className="font-semibold text-white">Bozja &amp; Zadnor Codex Expansion &amp; Ray Emblems:</strong> Expanded the Lost Actions Codex to all 99 official Bozja/Zadnor actions and 36 Forgotten Fragments with compact <code className="font-mono text-[11px] px-1 py-0.5 rounded bg-cyan-950/70 text-cyan-300 border border-cyan-800/40">Holster · Bag</code> counters, a structured Lost Finds Holster grid, and official in-game <code className="font-mono text-[11px] px-1 py-0.5 rounded bg-cyan-950/70 text-cyan-300 border border-cyan-800/40">Ray of Valor</code>, <code className="font-mono text-[11px] px-1 py-0.5 rounded bg-cyan-950/70 text-cyan-300 border border-cyan-800/40">Ray of Fortitude</code>, and <code className="font-mono text-[11px] px-1 py-0.5 rounded bg-cyan-950/70 text-cyan-300 border border-cyan-800/40">Ray of Succor</code> buff icons.
+                      </li>
+                      <li className="leading-relaxed marker:text-cyan-400">
+                        <strong className="font-semibold text-white">Automated Relic Unlocks &amp; Streamlined Character Header:</strong> Automated one-time relic prerequisites directly from synced Quest and Achievement data, removed the manual Lodestone sync modal and header sync button, and wired the top-right character badge directly to <em>Gear &amp; Upgrades</em>.
+                      </li>
+                      <li className="leading-relaxed marker:text-cyan-400">
+                        <strong className="font-semibold text-white">Item Inspector Recipe Chains &amp; Icon Fallbacks:</strong> Added mini item icons, hover tooltips, and click-to-inspect drilldown links for crafted outputs and required recipe ingredients, added automatic XIVAPI v2/GarlandTools icon fallbacks for Patch 7.4 materials, cleaned up stat readouts on upgrade cards, and fixed desynthesis text wrapping.
+                      </li>
+                      <li className="leading-relaxed marker:text-cyan-400">
+                        <strong className="font-semibold text-white">Accurate Acquisition Source Detection &amp; Uninstaller Fix:</strong> Added same-tick currency/token spend correlation and Dalamud shop/market/duty context tracking to distinguish vendor exchanges from duty drops in <em>Recently Looted &amp; Acquired</em>, and fixed process/cache locks in the Windows NSIS uninstaller.
+                      </li>
+                    </ul>
+                  </div>
+
+                  {/* v1.5.3 */}
+                  <div className="space-y-2 border-t border-slate-800/80 pt-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[13px] font-bold text-slate-200 font-mono">v1.5.3</span>
+                      <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                        Previous
+                      </span>
+                    </div>
+                    <ul className="list-disc pl-4 space-y-1 text-slate-400">
+                      <li className="leading-relaxed marker:text-slate-500">
+                        <strong className="font-semibold text-slate-200">Coffer Contents &amp; Reward Preview:</strong> Gear, weapon, and attire coffers now display all selectable reward items in the Item Inspector with job tags, item levels, owned badges, hover tooltips, and click-to-inspect navigation with a header Back button.
+                      </li>
+                      <li className="leading-relaxed marker:text-slate-500">
+                        <strong className="font-semibold text-slate-200">Upgrade &amp; Relic Item Progression Chains:</strong> Upgradeable non-relic gear (Primal weapons, Augmented Tomestone, Crafted) and all combat/DoH/DoL relic series now preview exact next-stage items with icons, item level jumps, materials, vendor locations, ownership status, and bidirectional drilldown navigation.
+                      </li>
+                      <li className="leading-relaxed marker:text-slate-500">
+                        <strong className="font-semibold text-slate-200">Inventory MB vs. NPC Price Comparison Overhaul:</strong> Unified Market Board and NPC sell lines into clean <code className="font-mono text-[11px] px-1 py-0.5 rounded bg-slate-800/90 text-slate-300">MB (World): X Gil</code> and <code className="font-mono text-[11px] px-1 py-0.5 rounded bg-slate-800/90 text-slate-300">NPC: X Gil</code> rows without redundant pills, dynamically highlighting whichever sell route yields more Gil in green.
+                      </li>
+                      <li className="leading-relaxed marker:text-slate-500">
+                        <strong className="font-semibold text-slate-200">Market Board HQ/NQ Sale History &amp; Chart Framing:</strong> Normalized Universalis queries to base item IDs so HQ items fetch live prices and plot combined HQ/NQ sale history; added top price row dividers and anchored the sparkline chart with X/Y axes and gridlines.
+                      </li>
+                      <li className="leading-relaxed marker:text-slate-500">
+                        <strong className="font-semibold text-slate-200">Quest Progression Header &amp; Hierarchy Overhaul:</strong> Rebuilt Quest Progression with crisp unboxed stat blocks, responsive wrap filters, and clean sub-tab hierarchy.
+                      </li>
+                      <li className="leading-relaxed marker:text-slate-500">
+                        <strong className="font-semibold text-slate-200">Specific Shop Currencies, Inspector Dividers &amp; Metadata Stability:</strong> Displayed exact exchange currency names instead of generic tokens, added top price dividers in Market Board, and fixed endless metadata spinners with proper AbortController timeouts.
+                      </li>
+                      <li className="leading-relaxed marker:text-slate-500">
+                        <strong className="font-semibold text-slate-200">Inventory <code className="font-mono text-[11px] px-1 py-0.5 rounded bg-slate-800/90 text-slate-300">New!</code> Snapshot &amp; Bozja Sync Updates:</strong> Improved live bag snapshot comparisons and Bozja/Field Operations live sync accuracy.
+                      </li>
+                    </ul>
+                  </div>
+
+                  {/* v1.5.2 */}
+                  <div className="space-y-2 border-t border-slate-800/80 pt-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[13px] font-bold text-slate-200 font-mono">v1.5.2</span>
+                      <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Previous</span>
+                    </div>
+                    <ul className="list-disc pl-4 space-y-1 text-slate-400">
+                      <li className="leading-relaxed marker:text-slate-500">
+                        <strong className="font-semibold text-slate-200">Live Dalamud Sync &amp; Storage Snapshots:</strong> Enhanced multi-container synchronization across Armoury Chest, Retainers, Saddlebag, Glamour Dresser, and Armoire with <code className="font-mono text-[11px] px-1 py-0.5 rounded bg-slate-800/90 text-slate-300">New!</code> acquisition tracking and Market Board valuation.
+                      </li>
+                      <li className="leading-relaxed marker:text-slate-500">
+                        <strong className="font-semibold text-slate-200">Field Operations &amp; Completionist Tracking:</strong> Expanded Bozja, Eureka, Occult Crescent, Raid Gear, Duty Loot, and Triple Triad tracking with real-time progress metrics.
+                      </li>
+                    </ul>
+                  </div>
+                </div>
               </div>
             </div>
           )}

@@ -42,6 +42,8 @@ updateFile('package.json', (content) =>
 updateFile('dalamud-plugin/EorzeaLootLedger.csproj', (content) =>
   content
     .replace(/(<Version>)[^<]+(<\/Version>)/, `$1${nextVersion}$2`)
+    .replace(/(<AssemblyVersion>)[^<]+(<\/AssemblyVersion>)/, `$1${assemblyVersion}$2`)
+    .replace(/(<FileVersion>)[^<]+(<\/FileVersion>)/, `$1${assemblyVersion}$2`)
     .replace(
       /(<Description>Live Dalamud sync plugin for Eorzea Loot Ledger v)[^<]+(<\/Description>)/,
       `$1${nextVersion}$2`
