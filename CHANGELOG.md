@@ -1,5 +1,11 @@
 # Changelog
 
+## 🔴v1.5.5
+### Completionist Parity, Item Inspector UX, Glamour Dye Filter & Tooltip Polish
+- **Retired & Legacy Item Completionist Exclusion:** Kept retired/unobtainable items (Belts, unaugmented Tomestone gear, discontinued collectibles) searchable in Item Lookup and Item Inspector while excluding unowned retired items from completionist progress denominators.
+- **Compact Card Pills & Redesigned Inspector Trade-In Cards:** Kept inventory card exchange pills concise without coordinates, rebuilt `Shops & Trade-ins` rows into 3-line cards with click-to-copy `(X, Y)` coordinates, added per-location `CURRENT STOCK` breakdowns, and made `RECOMMENDED ACTION` verdicts directly actionable.
+- **Glamour Dye Channel Filter & Tooltip Footer Stability:** Added an `All Dyes` filter dropdown (`2 Dye Channels`, `1 Dye Channel`, `Undyeable`) in Glamour Dresser & Armoire, tightened sub-tab count spacing, and prevented hover tooltip footers from wrapping on multi-digit NPC prices.
+
 ## 🔴v1.5.4
 ### Layout, Currency Exchange, Bozja Codex, Item Inspector & Relay Accuracy Overhaul
 - **Responsive Page Headers & Narrow-Viewport Support:** Unified page headers into a compact 2-line layout without redundant subtitle copy, added responsive 2-column stat wrapping on compressed viewports, and collapsed the sidebar into a toggleable drawer below 1024px.

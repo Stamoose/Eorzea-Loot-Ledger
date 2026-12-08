@@ -30,6 +30,7 @@ import { EXPANSION_ORDER, ExpansionName } from '../data/relicSeriesData';
 import { RAID_TIER_CATALOG, RaidCurrencyDefinition, RaidTierDefinition, RaidTurnInOption } from '../data/raidGearData';
 import { identifyRelicTool, RelicToolInfo } from './relicWeaponData';
 import { QuestCatalogEntry, QuestRequiredItem } from '../data/questCatalogData';
+import { isRetiredOrUnobtainableItem } from './itemClassificationHelper';
 
 const STORAGE_KEY_COMPLETIONIST = 'ffxiv_completionist_matrix_v1';
 const STORAGE_KEY_QUEST_SYNC_PREFIX = 'ffxiv_synced_quests_v1';
@@ -538,6 +539,18 @@ export function scanRoleGearCompletion(
   const processGearCandidate = (slot: InventorySlot, itemName: string, locationLabel: string) => {
     const matchesTier = tier.prefixes.some((p) => itemName.toLowerCase().startsWith(p.toLowerCase()));
     if (!matchesTier) return;
+    if (
+      isRetiredOrUnobtainableItem(itemName, {
+        category: slot.item?.category,
+        uiCategory: slot.item?.uiCategory,
+        itemLevel: slot.item?.itemLevel,
+        equipSlotCategory: slot.item?.equipSlotCategory,
+        unobtainable: slot.item?.unobtainable ?? slot.item?.utility?.unobtainable,
+        retiredPatch: slot.item?.retiredPatch ?? slot.item?.utility?.retiredPatch,
+      })
+    ) {
+      return;
+    }
 
     const slotKey = classifyGearSlotFromName(itemName);
     const suffix = extractRoleSuffix(itemName);

@@ -45,6 +45,8 @@ export interface CompendiumSummaryKey {
   kind: 'rare' | 'gear';
   isConsumable?: boolean;
   cofferMatch?: CofferMatchRule;
+  unobtainable?: boolean;
+  retiredPatch?: string;
 }
 
 export interface CompendiumDutySummary {
@@ -74,6 +76,8 @@ export interface CompendiumRareDrop {
   dutyId: string;
   dutyName: string;
   dutyType: CompendiumDutyType;
+  unobtainable?: boolean;
+  retiredPatch?: string;
 }
 
 export interface CompendiumGearDrop {
@@ -97,6 +101,8 @@ export interface CompendiumGearDrop {
   itemLevel: number;
   dropSource: string;
   cofferMatch?: CofferMatchRule;
+  unobtainable?: boolean;
+  retiredPatch?: string;
 }
 
 export interface CompendiumDutyLootTable {

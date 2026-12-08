@@ -20,8 +20,10 @@ import {
   isEquippableGear,
   GLAMOUR_ROLE_FILTERS,
   GLAMOUR_SLOT_FILTERS,
+  GLAMOUR_DYE_FILTERS,
   GlamourRoleFilter,
   GlamourSlotFilter,
+  GlamourDyeFilter,
   getGlamourSlotCategory,
   getGlamourJobRoleInfo,
   getGlamourDyeInfo,
@@ -29,7 +31,7 @@ import {
   getContainerDisplayLabel,
   isExcludedFromOutfitSet,
 } from '../utils/glamourHelper';
-import { shouldShowItemLevel } from '../utils/itemClassificationHelper';
+import { shouldShowItemLevel, getRetiredItemInfo } from '../utils/itemClassificationHelper';
 import { getLocationBadgeStyle } from '../utils/locationHelper';
 import { apiFetch } from '../services/apiConfig';
 import { isSuspectPoisonedIlvl400 } from '../services/ffxivApiService';
@@ -149,6 +151,7 @@ export const GlamourView: React.FC<GlamourViewProps> = ({
   const [selectedStorage, setSelectedStorage] = useState<GlamourStorageTab>('all');
   const [selectedSlotCategory, setSelectedSlotCategory] = useState<GlamourSlotFilter>('All');
   const [selectedRoleFilter, setSelectedRoleFilter] = useState<GlamourRoleFilter>('All Roles');
+  const [selectedDyeFilter, setSelectedDyeFilter] = useState<GlamourDyeFilter>('All Dyes');
   const [onlySpaceSavers, setOnlySpaceSavers] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const deferredSearchQuery = useDeferredValue(searchQuery);
@@ -496,6 +499,7 @@ export const GlamourView: React.FC<GlamourViewProps> = ({
     selectedStorage,
     selectedSlotCategory,
     selectedRoleFilter,
+    selectedDyeFilter,
     onlySpaceSavers,
     deferredSearchQuery,
   ]);
@@ -573,6 +577,18 @@ export const GlamourView: React.FC<GlamourViewProps> = ({
         }
       }
 
+      // Dye channel filter
+      if (selectedDyeFilter !== 'All Dyes') {
+        const effectiveDyeCount =
+          outfitMeta && typeof outfitMeta.dyeCount === 'number' && outfitMeta.dyeCount > 0
+            ? outfitMeta.dyeCount
+            : meta?.dyeCount ?? slot.item.dyeCount;
+        const dyeInfo = getGlamourDyeInfo(effectiveItemForFilter, effectiveDyeCount);
+        if (dyeInfo.label !== selectedDyeFilter) {
+          return false;
+        }
+      }
+
       if (q) {
         const sourceLabel = getGlamourAcquisitionSource(effectiveItemForFilter).toLowerCase();
         const roleLabel = getGlamourJobRoleInfo(
@@ -602,6 +618,7 @@ export const GlamourView: React.FC<GlamourViewProps> = ({
     condensableOutfitByDresserItemId,
     selectedSlotCategory,
     selectedRoleFilter,
+    selectedDyeFilter,
     deferredSearchQuery,
   ]);
 
@@ -665,7 +682,7 @@ export const GlamourView: React.FC<GlamourViewProps> = ({
                 setSelectedStorage('all');
                 setOnlySpaceSavers(false);
               }}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center ${
                 selectedStorage === 'all' && !onlySpaceSavers
                   ? 'bg-rose-600 text-white shadow-[0_0_12px_rgba(244,63,94,0.45)]'
                   : isDarkMode
@@ -673,7 +690,7 @@ export const GlamourView: React.FC<GlamourViewProps> = ({
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              All Stored ({storedGlamourItems.length})
+              <span>{`All Stored (${storedGlamourItems.length})`}</span>
             </button>
             <button
               type="button"
@@ -682,7 +699,7 @@ export const GlamourView: React.FC<GlamourViewProps> = ({
                 setSelectedStorage('glamour_dresser');
                 setOnlySpaceSavers(false);
               }}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center ${
                 selectedStorage === 'glamour_dresser' && !onlySpaceSavers
                   ? 'bg-rose-600 text-white shadow-[0_0_12px_rgba(244,63,94,0.45)]'
                   : isDarkMode
@@ -690,7 +707,7 @@ export const GlamourView: React.FC<GlamourViewProps> = ({
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Glamour Dresser ({dresserCount})
+              <span>{`Glamour Dresser (${dresserCount})`}</span>
             </button>
             <button
               type="button"
@@ -699,7 +716,7 @@ export const GlamourView: React.FC<GlamourViewProps> = ({
                 setSelectedStorage('armoire');
                 setOnlySpaceSavers(false);
               }}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center ${
                 selectedStorage === 'armoire' && !onlySpaceSavers
                   ? 'bg-pink-600 text-white shadow-[0_0_12px_rgba(236,72,153,0.45)]'
                   : isDarkMode
@@ -707,7 +724,7 @@ export const GlamourView: React.FC<GlamourViewProps> = ({
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Armoire ({armoireCount})
+              <span>{`Armoire (${armoireCount})`}</span>
             </button>
             <button
               type="button"
@@ -716,7 +733,7 @@ export const GlamourView: React.FC<GlamourViewProps> = ({
                 setSelectedStorage('ready_to_store');
                 setOnlySpaceSavers(false);
               }}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-1.5 ${
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1.5 ${
                 selectedStorage === 'ready_to_store' && !onlySpaceSavers
                   ? 'bg-emerald-600 text-white shadow-[0_0_12px_rgba(16,185,129,0.45)]'
                   : isDarkMode
@@ -724,14 +741,14 @@ export const GlamourView: React.FC<GlamourViewProps> = ({
                   : 'text-emerald-700 hover:text-emerald-900'
               }`}
             >
-              <PackagePlus className="w-3.5 h-3.5" />
-              <span>Ready to Store ({readyToStoreItems.length})</span>
+              <PackagePlus className="w-3.5 h-3.5 shrink-0" />
+              <span>{`Ready to Store (${readyToStoreItems.length})`}</span>
             </button>
             <button
               type="button"
               id="filter-space-savers"
               onClick={handleSelectSpaceSavers}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-1.5 ${
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1.5 ${
                 onlySpaceSavers
                   ? 'bg-amber-500 text-slate-950 shadow-[0_0_12px_rgba(245,158,11,0.4)]'
                   : isDarkMode
@@ -740,8 +757,8 @@ export const GlamourView: React.FC<GlamourViewProps> = ({
               }`}
               title="Show items inside your Glamour Dresser that can be moved to the Armoire or condensed into a single Outfit Glamour slot"
             >
-              <Layers className="w-3.5 h-3.5" />
-              <span>Space Savers ({spaceSaverDresserCount})</span>
+              <Layers className="w-3.5 h-3.5 shrink-0" />
+              <span>{`Space Savers (${spaceSaverDresserCount})`}</span>
             </button>
           </div>
         </div>
@@ -808,6 +825,19 @@ export const GlamourView: React.FC<GlamourViewProps> = ({
               options={GLAMOUR_ROLE_FILTERS.map((role) => ({
                 value: role,
                 label: role,
+              }))}
+            />
+
+            <ThemedSelect
+              id="select-glamour-dye"
+              ariaLabel="Filter by Dye Channels"
+              accentColor="rose"
+              value={selectedDyeFilter}
+              onChange={(val) => setSelectedDyeFilter(val as GlamourDyeFilter)}
+              triggerClassName="font-semibold"
+              options={GLAMOUR_DYE_FILTERS.map((dye) => ({
+                value: dye,
+                label: dye,
               }))}
             />
 
@@ -931,7 +961,7 @@ export const GlamourView: React.FC<GlamourViewProps> = ({
                 No Matching Glamour Pieces
               </h4>
               <p className="text-xs text-slate-400 mt-1">
-                Try adjusting your search query, slot filter, or role filter above.
+                Try adjusting your search query, slot, role, or dye filter above.
               </p>
             </>
           )}
@@ -1019,6 +1049,14 @@ export const GlamourView: React.FC<GlamourViewProps> = ({
               );
               const dyeInfo = getGlamourDyeInfo(effectiveItem, effectiveDyeCount);
               const acquisitionSource = getGlamourAcquisitionSource(effectiveItem);
+              const retiredInfo = getRetiredItemInfo(slot.item.name, {
+                category: 'Gear & Glamour',
+                uiCategory: effectiveUiCategory,
+                itemLevel: effectiveItemLevel,
+                equipSlotCategory: slot.item.equipSlotCategory,
+                unobtainable: slot.item.unobtainable ?? slot.item.utility?.unobtainable,
+                retiredPatch: slot.item.retiredPatch ?? slot.item.utility?.retiredPatch,
+              });
               const readyLocations = isReadyTab
                 ? readyToStoreLocationsBySlotId.get(slot.id) || [
                     {
@@ -1174,6 +1212,18 @@ export const GlamourView: React.FC<GlamourViewProps> = ({
                             }
                           >
                             Outfit Set
+                          </span>
+                        )}
+                        {retiredInfo && (
+                          <span
+                            className={`text-[10px] font-semibold px-1.5 py-0.2 rounded border whitespace-nowrap shrink-0 ${
+                              isDarkMode
+                                ? 'bg-rose-950/45 text-rose-300 border-rose-500/40'
+                                : 'bg-rose-50 text-rose-700 border-rose-200'
+                            }`}
+                            title={retiredInfo.reason}
+                          >
+                            Legacy
                           </span>
                         )}
                       </div>

@@ -301,8 +301,19 @@ export const RaidGearTracker: React.FC<RaidGearTrackerProps> = ({
         ? 'Materia & Catalyst'
         : 'Gear & Glamour';
 
+    const isLegacyPiece = Boolean(piece.unobtainable || turnIn.unobtainable);
+    const pieceRetiredPatch = piece.retiredPatch || turnIn.retiredPatch;
+
     const baseItem: FFXIVItem = dbItem
-      ? { ...dbItem, icon: piece.icon || dbItem.icon }
+      ? {
+          ...dbItem,
+          icon: piece.icon || dbItem.icon,
+          ...(isLegacyPiece ? { unobtainable: true, retiredPatch: pieceRetiredPatch } : {}),
+          utility: {
+            ...dbItem.utility,
+            ...(isLegacyPiece ? { unobtainable: true, retiredPatch: pieceRetiredPatch } : {}),
+          },
+        }
       : {
           id: piece.id,
           name: piece.name,
@@ -312,23 +323,27 @@ export const RaidGearTracker: React.FC<RaidGearTrackerProps> = ({
           category: categoryLabel,
           uiCategory: piece.slot,
           classJobCategory: piece.job ? `${piece.job} (${piece.role})` : piece.role,
-          description:
-            turnIn.costPerTurnIn > 0
-              ? `Obtained by trading ${turnIn.costPerTurnIn}x ${currency.name} at ${tier.vendorNpc} in ${tier.vendorLocation}.`
-              : `4th-floor Savage coffer / drop from ${tier.title} (${currency.sourceFloor}).`,
+          ...(isLegacyPiece ? { unobtainable: true, retiredPatch: pieceRetiredPatch } : {}),
+          description: isLegacyPiece
+            ? `Retired in Patch ${pieceRetiredPatch || 'Legacy'}. Originally obtained by trading ${turnIn.costPerTurnIn}x ${currency.name} (${currency.sourceFloor}); consolidated to Augmented Poetics gear.`
+            : turnIn.costPerTurnIn > 0
+            ? `Obtained by trading ${turnIn.costPerTurnIn}x ${currency.name} at ${tier.vendorNpc} in ${tier.vendorLocation}.`
+            : `4th-floor Savage coffer / drop from ${tier.title} (${currency.sourceFloor}).`,
           stackSize: piece.slot === 'Upgrade' ? 999 : 1,
           canBeHQ: false,
           utility: {
             expansion: tier.expansion,
             patchVersion: tier.patchRange,
             verdict: 'raid_exchange',
-            verdictLabel: `${tier.title} Reward`,
-            verdictReason:
-              turnIn.costPerTurnIn > 0
-                ? `Costs ${turnIn.costPerTurnIn}x ${currency.name} (${currency.sourceFloor}) at ${tier.vendorNpc}.`
-                : `Direct 4th-floor Savage drop from ${currency.sourceFloor}.`,
+            verdictLabel: isLegacyPiece ? `${tier.title} (Legacy)` : `${tier.title} Reward`,
+            verdictReason: isLegacyPiece
+              ? `No longer obtainable (Retired in Patch ${pieceRetiredPatch || 'Legacy'}). Originally ${turnIn.costPerTurnIn}x ${currency.name}.`
+              : turnIn.costPerTurnIn > 0
+              ? `Costs ${turnIn.costPerTurnIn}x ${currency.name} (${currency.sourceFloor}) at ${tier.vendorNpc}.`
+              : `Direct 4th-floor Savage drop from ${currency.sourceFloor}.`,
             sourceOrigin: `${tier.title} (${currency.sourceFloor})`,
             isUntradable: true,
+            ...(isLegacyPiece ? { unobtainable: true, retiredPatch: pieceRetiredPatch } : {}),
             marketBoard: { isTradable: false, marketEstimateGil: 0, vendorSellPrice: 0 },
           },
         };
@@ -858,6 +873,8 @@ export const RaidGearTracker: React.FC<RaidGearTrackerProps> = ({
             const tierPercent =
               tierStats.totalPieces > 0
                 ? Math.round((tierStats.ownedPieces / tierStats.totalPieces) * 100)
+                : tierStats.isCompletedTier
+                ? 100
                 : 0;
 
             return (
@@ -1322,7 +1339,11 @@ export const RaidGearTracker: React.FC<RaidGearTrackerProps> = ({
                                       )}
                                       <span
                                         className={`font-mono tabular-nums text-[11px] font-bold px-1.5 py-0.5 rounded border whitespace-nowrap ${
-                                          isDone
+                                          tp.isLegacyOnly
+                                            ? isDarkMode
+                                              ? 'bg-rose-950/35 text-rose-300 border-rose-500/35'
+                                              : 'bg-rose-50 text-rose-700 border-rose-200'
+                                            : isDone
                                             ? isDarkMode
                                               ? 'bg-emerald-950/60 text-emerald-300 border-emerald-500/40'
                                               : 'bg-emerald-100 text-emerald-800 border-emerald-300'
@@ -1335,13 +1356,45 @@ export const RaidGearTracker: React.FC<RaidGearTrackerProps> = ({
                                             : 'bg-slate-100 text-slate-700 border-slate-300'
                                         }`}
                                       >
-                                        {tp.ownedCount} / {tp.totalCount} {unitLabel}
+                                        {tp.isLegacyOnly
+                                          ? (tp.ownedLegacyCount || 0) > 0
+                                            ? `${tp.ownedLegacyCount} owned · Legacy${
+                                                tp.retiredPatch ? ` (${tp.retiredPatch})` : ''
+                                              }`
+                                            : `Legacy${
+                                                tp.retiredPatch ? ` (Patch ${tp.retiredPatch})` : ''
+                                              }`
+                                          : `${tp.ownedCount} / ${tp.totalCount} ${unitLabel}`}
                                       </span>
                                     </div>
 
                                     {/* Right Controls: Live Deterministic Status Pill + Accordion Chevron */}
                                     <div className="flex items-center gap-1.5 shrink-0">
-                                      {isDone ? (
+                                      {tp.isLegacyOnly ? (
+                                        <span
+                                          className={`px-2 py-1 rounded-md text-[11px] font-semibold border flex items-center gap-1 whitespace-nowrap ${
+                                            (tp.ownedLegacyCount || 0) > 0
+                                              ? isDarkMode
+                                                ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-300'
+                                                : 'bg-emerald-100 border-emerald-300 text-emerald-800'
+                                              : isDarkMode
+                                              ? 'bg-rose-950/35 border-rose-500/35 text-rose-300'
+                                              : 'bg-rose-50 border-rose-200 text-rose-700'
+                                          }`}
+                                          title={
+                                            tp.retiredPatch
+                                              ? `Retired in Patch ${tp.retiredPatch} — excluded from completion total`
+                                              : 'Retired / Unobtainable — excluded from completion total'
+                                          }
+                                        >
+                                          {(tp.ownedLegacyCount || 0) > 0 && (
+                                            <Check className="w-3 h-3 shrink-0" />
+                                          )}
+                                          <span>
+                                            {(tp.ownedLegacyCount || 0) > 0 ? 'Owned · Legacy' : 'Retired'}
+                                          </span>
+                                        </span>
+                                      ) : isDone ? (
                                         <span
                                           className={`px-2 py-1 rounded-md text-[11px] font-semibold border flex items-center gap-1 whitespace-nowrap ${
                                             isDarkMode
@@ -1440,6 +1493,13 @@ export const RaidGearTracker: React.FC<RaidGearTrackerProps> = ({
                                                 ? 'Detected automatically in storage'
                                                 : '4th Floor Savage Coffer / Direct Drop (0 books)'}
                                             </span>
+                                          ) : tp.isLegacyOnly ? (
+                                            <span className="text-rose-300 font-sans font-medium">
+                                              Retired in Patch {tp.retiredPatch || 'Legacy'} — consolidated to Augmented Poetics gear
+                                              {(tp.ownedLegacyCount || 0) > 0
+                                                ? ` (${tp.ownedLegacyCount} owned in storage)`
+                                                : ''}
+                                            </span>
                                           ) : isDone ? (
                                             <span className="text-emerald-400 font-sans font-medium">
                                               All {tp.totalCount} {unitLabel.toLowerCase()} owned ·{' '}
@@ -1503,10 +1563,11 @@ export const RaidGearTracker: React.FC<RaidGearTrackerProps> = ({
                                         }
                                       >
                                         {tp.pieces.map((ps) => {
-                                          const { piece, isOwned, locations: pieceLocs } = ps;
+                                          const { piece, isOwned, locations: pieceLocs, isUnobtainable } = ps;
                                           const canRedeemPiece =
                                             !isOwned &&
                                             !isDropOnly &&
+                                            !isUnobtainable &&
                                             owned >= turnIn.costPerTurnIn;
                                           const pieceInspectable = buildInspectablePiece(
                                             tier,
@@ -1695,7 +1756,7 @@ export const RaidGearTracker: React.FC<RaidGearTrackerProps> = ({
                                                       }`}
                                                     >
                                                       <Check className="w-3 h-3" />
-                                                      <span>Owned</span>
+                                                      <span>{isUnobtainable ? 'Owned · Legacy' : 'Owned'}</span>
                                                     </span>
                                                   </>
                                                 ) : canRedeemPiece ? (
@@ -1708,6 +1769,16 @@ export const RaidGearTracker: React.FC<RaidGearTrackerProps> = ({
                                                   >
                                                     <Zap className="w-3 h-3" />
                                                     <span>Ready</span>
+                                                  </span>
+                                                ) : isUnobtainable ? (
+                                                  <span
+                                                    className={`text-[10px] px-1.5 py-0.5 rounded font-medium border whitespace-nowrap ${
+                                                      isDarkMode
+                                                        ? 'bg-rose-950/30 text-rose-300/85 border-rose-500/30'
+                                                        : 'bg-rose-50 text-rose-700 border-rose-200'
+                                                    }`}
+                                                  >
+                                                    Retired
                                                   </span>
                                                 ) : (
                                                   <span

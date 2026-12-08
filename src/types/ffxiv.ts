@@ -73,6 +73,16 @@ export interface TradeInUtility {
   category: 'Mount' | 'Minion' | 'Gear' | 'Materia' | 'Glamour' | 'Relic' | 'Orchestrion' | 'Other';
 }
 
+export interface VendorPurchaseUtility {
+  npc: string;
+  shopName?: string;
+  zone?: string;
+  subArea?: string;
+  coords?: string;
+  location: string;
+  gilCost: number;
+}
+
 export interface GrandCompanyUtility {
   sealValue?: number;
   expValue?: number;
@@ -83,6 +93,7 @@ export interface LootUtility {
   quests?: QuestUtility[];
   crafting?: CraftingUtility[];
   tradeIns?: TradeInUtility[];
+  vendors?: VendorPurchaseUtility[];
   grandCompany?: GrandCompanyUtility;
   desynthesis?: {
     job?: string;
@@ -110,6 +121,8 @@ export interface LootUtility {
   isArmoireEligible?: boolean;
   expansion: 'Dawntrail' | 'Endwalker' | 'Shadowbringers' | 'Stormblood' | 'Heavensward' | 'A Realm Reborn';
   patchVersion?: string;
+  unobtainable?: boolean;
+  retiredPatch?: string;
 }
 
 export interface FFXIVActualGearStatEntry {
@@ -153,6 +166,8 @@ export interface FFXIVItem {
   stackSize: number;
   canBeHQ: boolean;
   actualStats?: FFXIVActualGearStats;
+  unobtainable?: boolean;
+  retiredPatch?: string;
   utility: LootUtility;
 }
 
@@ -297,6 +312,7 @@ export interface InventorySlot {
   materiaSlots?: number;
   canPentameld?: boolean;
   meldedMateria?: MeldedMateria[];
+  spiritbond?: number;
   lastUpdated: string;
 }
 
@@ -455,6 +471,8 @@ export interface GearItem {
   canPentameld?: boolean;
   meldedMateria?: MeldedMateria[];
   sourceSummary?: string;
+  unobtainable?: boolean;
+  retiredPatch?: string;
   upgrades?: GearUpgradeOption[];
 }
 

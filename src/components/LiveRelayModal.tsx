@@ -3,7 +3,6 @@ import { createPortal } from 'react-dom';
 import {
   Radio,
   X,
-  CheckCircle2,
   Clock,
   Settings,
   Paperclip,
@@ -250,9 +249,6 @@ export const LiveRelayModal: React.FC<LiveRelayModalProps> = ({
                   </span>
                 )}
               </div>
-              <p className={`text-xs ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                Local loopback relay (<code className="font-mono text-cyan-300">127.0.0.1:48921</code>) for the FFXIV Dalamud plugin.
-              </p>
             </div>
           </div>
 
@@ -334,15 +330,8 @@ export const LiveRelayModal: React.FC<LiveRelayModalProps> = ({
             </div>
           )}
 
-          {/* Status banner */}
-          {isConnected ? (
-            <div className="p-3.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 flex items-center gap-3">
-              <CheckCircle2 className="w-5 h-5 text-emerald-400 flex-shrink-0" />
-              <p className="text-xs text-slate-200 leading-relaxed">
-                <strong className="text-emerald-300">Connected &amp; Streaming</strong> — Syncing inventory, gear, retainers, glamour dresser, and armoire in real time.
-              </p>
-            </div>
-          ) : (
+          {/* Waiting status banner when not yet connected */}
+          {!isConnected && (
             <div className="p-3.5 rounded-xl border border-amber-500/40 bg-amber-500/10 flex items-center gap-3">
               <Clock className="w-5 h-5 text-amber-400 flex-shrink-0 animate-pulse" />
               <p className="text-xs text-slate-200 leading-relaxed">

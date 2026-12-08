@@ -1,4 +1,4 @@
-import { CofferContentsResult, CofferRewardItem, CraftingUtility, FFXIVItem, GearUpgradePathResult, InventorySlot, ItemCategory, StorageLocation, VerdictType } from '../types/ffxiv';
+import { CofferContentsResult, CofferRewardItem, CraftingUtility, FFXIVItem, GearUpgradePathResult, InventorySlot, ItemCategory, StorageLocation, VendorPurchaseUtility, VerdictType } from '../types/ffxiv';
 import { FFXIV_DATABASE } from '../data/ffxivDatabase';
 import { apiFetch, apiFetchWithTimeout, fetchWithTimeout, METADATA_FETCH_TIMEOUT_MS } from './apiConfig';
 import { identifyRelicTool, identifyRelicWeapon } from '../utils/relicWeaponData';
@@ -7,6 +7,7 @@ import { registerFfxivSortMeta } from '../utils/ffxivBagSorter';
 import { lookupCatalogCrossReference, stripFFXIVDescriptionMarkup } from '../utils/catalogCrossReference';
 import { extractGarlandActualStats, extractXivapiActualStats, isSoulCrystalItem } from '../utils/actualGearStats';
 import { LEVELING_GEAR_BY_ID, findLevelingGearEntryByName } from '../data/levelingGearCatalog';
+import { COMMON_FFXIV_PLACE_NAMES, PHOENIX_DOWN_STARTING_VENDORS, mergeAndSortVendors } from '../utils/vendorSortHelper';
 
 // Fast O(1) indexed lookup maps
 const ffxivDbById = new Map<number, FFXIVItem>();
@@ -1749,6 +1750,7 @@ export async function fetchLiveItemData(itemId: number, itemName?: string, dataC
         expansion,
         patchVersion: crossRef?.patchVersion || clsCheck.patchVersion,
         tradeIns: crossRef?.tradeIns,
+        ...(crossRef?.vendors ? { vendors: crossRef.vendors } : {}),
         quests: crossRef?.quests,
         verdict: isGear ? 'gc_turnin' : (isTradable ? 'high_value_craft' : 'raid_exchange'),
         verdictLabel: crossRef
@@ -2088,6 +2090,7 @@ interface GarlandItemAcquisitionMeta {
   actionLabel?: string;
   sourceSummary?: string;
   tradeIns?: FFXIVItem['utility']['tradeIns'];
+  vendors?: FFXIVItem['utility']['vendors'];
   quests?: FFXIVItem['utility']['quests'];
 }
 
@@ -2118,6 +2121,7 @@ async function fetchGarlandItemAcquisition(itemId: number): Promise<GarlandItemA
 
     const partials: any[] = Array.isArray(data.partials) ? data.partials : [];
     const npcById = new Map<string, string>();
+    const npcObjById = new Map<string, any>();
     const instanceNames: string[] = [];
     const questEntries: { name: string; location?: string }[] = [];
     const itemById = new Map<string, string>();
@@ -2129,6 +2133,8 @@ async function fetchGarlandItemAcquisition(itemId: number): Promise<GarlandItemA
       if (!obj) continue;
       if (pType === 'npc' && pId && obj.n) {
         npcById.set(pId, obj.n);
+        npcObjById.set(pId, obj);
+        if (obj.i) npcObjById.set(String(obj.i), obj);
       } else if (pType === 'instance' && obj.n && !instanceNames.includes(obj.n)) {
         instanceNames.push(obj.n);
       } else if (pType === 'quest' && obj.n) {
@@ -2139,28 +2145,34 @@ async function fetchGarlandItemAcquisition(itemId: number): Promise<GarlandItemA
     }
 
     const tradeIns: NonNullable<FFXIVItem['utility']['tradeIns']> = [];
+    const seenTradeKeys = new Set<string>();
     const tradeCurrencyShops: string[] = [];
     if (Array.isArray(it.tradeCurrency)) {
-      for (const tc of it.tradeCurrency.slice(0, 3)) {
+      for (const tc of it.tradeCurrency.slice(0, 4)) {
         const shopName = tc?.shop || 'Token Exchange';
         const npcIds: any[] = Array.isArray(tc?.npcs) ? tc.npcs : [];
         const npcName = npcIds.map((nid) => npcById.get(String(nid))).find(Boolean) || '';
-        const firstListing = Array.isArray(tc?.listings) ? tc.listings[0] : null;
-        const rewardId = firstListing?.item?.[0]?.id ? String(firstListing.item[0].id) : '';
-        const rewardName = itemById.get(rewardId) || shopName;
-        const currencyId = firstListing?.currency?.[0]?.id ? String(firstListing.currency[0].id) : '';
-        const currencyName = itemById.get(currencyId) || it.name;
-        const costAmt = Number(firstListing?.currency?.[0]?.amount || 1);
         tradeCurrencyShops.push(npcName ? `${shopName} (${npcName})` : shopName);
-        tradeIns.push({
-          shopName,
-          npc: npcName || 'Exchange Vendor',
-          location: instanceNames[0] ? `From ${instanceNames[0]}` : 'Regional Token Vendor',
-          costsCount: costAmt,
-          costCurrency: currencyName || undefined,
-          rewardItem: rewardName,
-          category: 'Gear',
-        });
+        const listings: any[] = Array.isArray(tc?.listings) ? tc.listings.slice(0, 10) : [];
+        for (const listing of listings) {
+          const rewardId = listing?.item?.[0]?.id ? String(listing.item[0].id) : '';
+          const rewardName = itemById.get(rewardId) || shopName;
+          const currencyId = listing?.currency?.[0]?.id ? String(listing.currency[0].id) : '';
+          const currencyName = itemById.get(currencyId) || it.name;
+          const costAmt = Number(listing?.currency?.[0]?.amount || 1);
+          const dedupeKey = `${shopName}|${npcName}|${rewardName}|${costAmt}`.toLowerCase();
+          if (seenTradeKeys.has(dedupeKey)) continue;
+          seenTradeKeys.add(dedupeKey);
+          tradeIns.push({
+            shopName,
+            npc: npcName || 'Exchange Vendor',
+            location: instanceNames[0] ? `From ${instanceNames[0]}` : 'Regional Token Vendor',
+            costsCount: costAmt,
+            costCurrency: currencyName || undefined,
+            rewardItem: rewardName,
+            category: 'Gear',
+          });
+        }
       }
     }
 
@@ -2176,25 +2188,77 @@ async function fetchGarlandItemAcquisition(itemId: number): Promise<GarlandItemA
         const costAmt = Number(firstListing?.currency?.[0]?.amount || 1);
         const label = npcName ? `${shopName} (${npcName})` : shopName;
         tradeShopLabels.push(currencyName ? `${label} · ${costAmt}x ${currencyName}` : label);
-        tradeIns.push({
-          shopName,
-          npc: npcName || 'Exchange Vendor',
-          location:
-            instanceNames[0] ||
-            (shopName && !currencyName?.toLowerCase().includes(shopName.toLowerCase())
-              ? shopName
-              : 'Regional Exchange Vendor'),
-          costsCount: costAmt,
-          costCurrency: currencyName || undefined,
-          rewardItem: it.name,
-          category: 'Other',
-        });
+        const dedupeKey = `${shopName}|${npcName}|${it.name}|${costAmt}`.toLowerCase();
+        if (!seenTradeKeys.has(dedupeKey)) {
+          seenTradeKeys.add(dedupeKey);
+          tradeIns.push({
+            shopName,
+            npc: npcName || 'Exchange Vendor',
+            location:
+              instanceNames[0] ||
+              (shopName && !currencyName?.toLowerCase().includes(shopName.toLowerCase())
+                ? shopName
+                : 'Regional Exchange Vendor'),
+            costsCount: costAmt,
+            costCurrency: currencyName || undefined,
+            rewardItem: it.name,
+            category: 'Other',
+          });
+        }
       }
     }
 
     const vendorNpcs: string[] = Array.isArray(it.vendors)
       ? it.vendors.map((vid: any) => npcById.get(String(vid))).filter((v: any): v is string => Boolean(v))
       : [];
+
+    const rawPrice = typeof it.price === 'number' && it.price > 0 ? it.price : 0;
+    const gilPurchasePrice = itemId === 4570 ? 250 : rawPrice;
+    let vendorPurchases: NonNullable<FFXIVItem['utility']['vendors']> = [];
+    if (gilPurchasePrice > 0 && Array.isArray(it.vendors) && it.vendors.length > 0) {
+      const vendorObjs = it.vendors
+        .map((vid: any) => npcObjById.get(String(vid)))
+        .filter((obj: any) => Boolean(obj && obj.n));
+      const missingPlaceIds = Array.from(
+        new Set<number>(
+          vendorObjs
+            .flatMap((obj: any) => [Number(obj.l || 0), Number(obj.a || 0)])
+            .filter((pid: number) => Number.isInteger(pid) && pid > 0 && !clientPlaceNameCache[pid])
+        )
+      );
+      if (missingPlaceIds.length > 0) {
+        await resolveClientPlaceNamesBatch(missingPlaceIds);
+      }
+      const rawVendorList: VendorPurchaseUtility[] = vendorObjs.map((obj: any) => {
+        const lId = Number(obj.l || 0);
+        const aId = Number(obj.a || 0);
+        const zone = (lId > 0 ? clientPlaceNameCache[lId] : undefined) || 'Unknown Zone';
+        const rawSub = aId > 0 ? clientPlaceNameCache[aId] : undefined;
+        const subArea = rawSub && rawSub.toLowerCase() !== zone.toLowerCase() ? rawSub : undefined;
+        const coords =
+          Array.isArray(obj.c) && obj.c.length >= 2
+            ? `(X: ${Number(obj.c[0]).toFixed(1)}, Y: ${Number(obj.c[1]).toFixed(1)})`
+            : undefined;
+        const location = [zone, subArea ? `(${subArea})` : '', coords || '']
+          .filter(Boolean)
+          .join(' ');
+        return {
+          npc: String(obj.n).trim(),
+          ...(obj.t ? { shopName: String(obj.t).trim() } : {}),
+          zone,
+          ...(subArea ? { subArea } : {}),
+          ...(coords ? { coords } : {}),
+          location,
+          gilCost: gilPurchasePrice,
+        };
+      });
+      vendorPurchases = mergeAndSortVendors(
+        rawVendorList,
+        itemId === 4570 ? PHOENIX_DOWN_STARTING_VENDORS : undefined
+      );
+    } else if (itemId === 4570) {
+      vendorPurchases = PHOENIX_DOWN_STARTING_VENDORS;
+    }
 
     const craftRecipes: string[] = Array.isArray(it.craft)
       ? it.craft
@@ -2280,6 +2344,7 @@ async function fetchGarlandItemAcquisition(itemId: number): Promise<GarlandItemA
       actionLabel,
       sourceSummary: parts.length > 0 ? parts.join(' · ') : undefined,
       tradeIns: tradeIns.length > 0 ? tradeIns : undefined,
+      vendors: vendorPurchases.length > 0 ? vendorPurchases : undefined,
       quests: questList.length > 0 ? questList : undefined,
     };
 
@@ -2578,6 +2643,9 @@ export async function searchFFXIVItemsOnline(query: string): Promise<FFXIVItem[]
         actionLabel: verdictLabel,
         actionDetail: verdictReason,
         tradeIns: crossRef?.tradeIns || garlandMeta?.tradeIns,
+        ...(crossRef?.vendors || garlandMeta?.vendors
+          ? { vendors: crossRef?.vendors || garlandMeta?.vendors }
+          : {}),
         quests: crossRef?.quests || garlandMeta?.quests,
         verdict: relicInfo
           ? 'glamour_priority'
@@ -4905,6 +4973,109 @@ export async function fetchCofferContentsCached(
   return task;
 }
 
+const clientPlaceNameCache: Record<number, string> = {
+  ...COMMON_FFXIV_PLACE_NAMES,
+};
+
+async function resolveClientPlaceNamesBatch(placeIds: number[]): Promise<void> {
+  const missing = Array.from(
+    new Set(placeIds.filter((p) => Number.isInteger(p) && p > 0 && !clientPlaceNameCache[p]))
+  );
+  if (missing.length === 0) return;
+  const CHUNK_SIZE = 80;
+  const chunks: number[][] = [];
+  for (let i = 0; i < missing.length; i += CHUNK_SIZE) {
+    chunks.push(missing.slice(i, i + CHUNK_SIZE));
+  }
+  await Promise.all(
+    chunks.map(async (chunk) => {
+      try {
+        const res = await fetchWithTimeout(
+          `https://v2.xivapi.com/api/sheet/PlaceName?rows=${chunk.join(',')}&fields=Name`,
+          { headers: { Accept: 'application/json' } },
+          METADATA_FETCH_TIMEOUT_MS
+        );
+        if (res.ok) {
+          const data = await res.json();
+          const rows = Array.isArray(data?.rows) ? data.rows : [];
+          for (const row of rows) {
+            const rid = Number(row?.row_id || 0);
+            const pname = String(row?.fields?.Name || '').trim();
+            if (rid > 0 && pname) clientPlaceNameCache[rid] = pname;
+          }
+        }
+      } catch {
+        // Ignore transient XIVAPI v2 errors
+      }
+    })
+  );
+}
+
+const memoryItemVendorsCache = new Map<number, VendorPurchaseUtility[]>();
+const inflightItemVendorsRequests = new Map<number, Promise<VendorPurchaseUtility[]>>();
+
+export function getCachedItemVendors(itemId?: number | null): VendorPurchaseUtility[] | null {
+  if (!itemId || itemId <= 0) return null;
+  const baseId = itemId > 1000000 ? itemId % 1000000 : itemId;
+  return memoryItemVendorsCache.get(baseId) ?? null;
+}
+
+export async function fetchItemVendorsCached(itemId: number): Promise<VendorPurchaseUtility[]> {
+  const baseId = itemId > 1000000 ? itemId % 1000000 : itemId;
+  if (!Number.isInteger(baseId) || baseId <= 0) return [];
+
+  const cached = memoryItemVendorsCache.get(baseId);
+  if (cached !== undefined) return cached;
+
+  const existing = inflightItemVendorsRequests.get(baseId);
+  if (existing) return existing;
+
+  const task = (async (): Promise<VendorPurchaseUtility[]> => {
+    let resolved: VendorPurchaseUtility[] = [];
+    let resolvedFromServer = false;
+
+    try {
+      const res = await apiFetchWithTimeout(`/api/item/${baseId}/vendors`, {}, 5500);
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data?.vendors)) {
+          resolved = mergeAndSortVendors(
+            data.vendors as VendorPurchaseUtility[],
+            baseId === 4570 ? PHOENIX_DOWN_STARTING_VENDORS : undefined
+          );
+          resolvedFromServer = true;
+        }
+      }
+    } catch {
+      // Fall back to direct GarlandTools + XIVAPI v2 lookup
+    }
+
+    if (!resolvedFromServer) {
+      const garlandMeta = await fetchGarlandItemAcquisition(baseId).catch(() => null);
+      if (garlandMeta?.vendors && garlandMeta.vendors.length > 0) {
+        resolved = mergeAndSortVendors(
+          garlandMeta.vendors,
+          baseId === 4570 ? PHOENIX_DOWN_STARTING_VENDORS : undefined
+        );
+      } else if (baseId === 4570) {
+        resolved = PHOENIX_DOWN_STARTING_VENDORS;
+      }
+    }
+
+    if (memoryItemVendorsCache.size > 500) {
+      const firstKey = memoryItemVendorsCache.keys().next().value;
+      if (firstKey !== undefined) memoryItemVendorsCache.delete(firstKey);
+    }
+    memoryItemVendorsCache.set(baseId, resolved);
+    return resolved;
+  })().finally(() => {
+    inflightItemVendorsRequests.delete(baseId);
+  });
+
+  inflightItemVendorsRequests.set(baseId, task);
+  return task;
+}
+
 const memoryGearUpgradePathCache = new Map<number, GearUpgradePathResult>();
 const inflightGearUpgradePathRequests = new Map<number, Promise<GearUpgradePathResult>>();
 
@@ -5113,14 +5284,39 @@ export function enrichItemSynchronously(item: FFXIVItem, isHQ: boolean = false):
       ? localDbItem.utility.quests
       : crossRef?.quests;
 
-  const rawMergedTradeIns =
+  const existingTradeIns =
     item.utility?.tradeIns && item.utility.tradeIns.length > 0
       ? item.utility.tradeIns
       : localDbItem?.utility?.tradeIns && localDbItem.utility.tradeIns.length > 0
       ? localDbItem.utility.tradeIns
       : cachedApiMeta?.utility?.tradeIns && cachedApiMeta.utility.tradeIns.length > 0
       ? cachedApiMeta.utility.tradeIns
-      : crossRef?.tradeIns;
+      : undefined;
+
+  const existingHasCoords = Boolean(
+    existingTradeIns?.some((t) => /X:\s*\d+/i.test(t.location || ''))
+  );
+  const crossRefHasCoords = Boolean(
+    crossRef?.tradeIns?.some((t) => /X:\s*\d+/i.test(t.location || ''))
+  );
+  const rawMergedTradeIns =
+    !existingTradeIns ||
+    (crossRef?.tradeIns &&
+      crossRef.tradeIns.length > 0 &&
+      crossRefHasCoords &&
+      (!existingHasCoords || crossRef.tradeIns.length > existingTradeIns.length))
+      ? crossRef?.tradeIns || existingTradeIns
+      : existingTradeIns;
+
+  const cachedFullVendors = resolvedId > 0 ? getCachedItemVendors(resolvedId) : null;
+  const mergedVendorsList = mergeAndSortVendors(
+    cachedFullVendors || undefined,
+    item.utility?.vendors,
+    localDbItem?.utility?.vendors,
+    cachedApiMeta?.utility?.vendors,
+    crossRef?.vendors
+  );
+  const mergedVendors = mergedVendorsList.length > 0 ? mergedVendorsList : undefined;
 
   const fallbackCurrencySource =
     crossRef?.tradeIns?.[0]?.costCurrency ||
@@ -5173,6 +5369,10 @@ export function enrichItemSynchronously(item: FFXIVItem, isHQ: boolean = false):
     item.classJobCategory || cachedApiMeta?.classJobCategory || localDbItem?.classJobCategory;
   const resolvedActualStats =
     item.actualStats || cachedApiMeta?.actualStats || localDbItem?.actualStats;
+  const resolvedCategory =
+    localDbItem?.category === 'Currency & Scrip' && item.category !== 'Currency & Scrip'
+      ? localDbItem.category
+      : item.category;
   const levelingMatch =
     (resolvedId > 0 ? LEVELING_GEAR_BY_ID.get(resolvedId) : undefined) ||
     findLevelingGearEntryByName(resolvedName);
@@ -5210,6 +5410,7 @@ export function enrichItemSynchronously(item: FFXIVItem, isHQ: boolean = false):
     id: resolvedId || (localDbItem?.id ?? item.id),
     name: resolvedName,
     icon: resolvedIcon,
+    category: resolvedCategory,
     canBeHQ: Boolean(isHQ || item.canBeHQ || cachedApiMeta?.canBeHQ || localDbItem?.canBeHQ),
     itemLevel: resolvedItemLevel,
     equipLevel: resolvedEquipLevel,
@@ -5228,6 +5429,7 @@ export function enrichItemSynchronously(item: FFXIVItem, isHQ: boolean = false):
       ...(crossRef?.patchVersion && !item.utility?.patchVersion ? { patchVersion: crossRef.patchVersion } : {}),
       ...(mergedQuests ? { quests: mergedQuests } : {}),
       ...(mergedTradeIns ? { tradeIns: mergedTradeIns } : {}),
+      ...(mergedVendors && mergedVendors.length > 0 ? { vendors: mergedVendors } : {}),
       ...(mergedCrafting ? { crafting: mergedCrafting } : {}),
       ...(mergedDesynth ? { desynthesis: mergedDesynth } : {}),
       ...(mergedGc ? { grandCompany: mergedGc } : {}),

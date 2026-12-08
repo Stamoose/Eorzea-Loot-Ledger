@@ -1,4 +1,5 @@
 import { FFXIVItem } from '../types/ffxiv';
+import { isRetiredBeltOrWaistItem } from './itemClassificationHelper';
 
 /**
  * Keywords and naming patterns for items that are NEVER equippable gear.
@@ -78,6 +79,15 @@ export function isEquippableGear(item: FFXIVItem | null | undefined): boolean {
   const lowerName = item.name.toLowerCase().trim();
   const uiCatLower = (item.uiCategory || '').toLowerCase();
   if (uiCatLower === 'soul crystal' || uiCatLower === 'waist') return false;
+  if (
+    isRetiredBeltOrWaistItem(item.name, {
+      category: item.category,
+      uiCategory: item.uiCategory,
+      equipSlotCategory: item.equipSlotCategory,
+    })
+  ) {
+    return false;
+  }
 
   // Explicit non-gear keyword matches
   for (const nonGear of NON_GEAR_SUBSTRINGS) {
@@ -320,6 +330,19 @@ export const GLAMOUR_SLOT_FILTERS: GlamourSlotFilter[] = [
   'Feet',
   'Accessories',
   'Outfits',
+];
+
+export type GlamourDyeFilter =
+  | 'All Dyes'
+  | '2 Dye Channels'
+  | '1 Dye Channel'
+  | 'Undyeable';
+
+export const GLAMOUR_DYE_FILTERS: GlamourDyeFilter[] = [
+  'All Dyes',
+  '2 Dye Channels',
+  '1 Dye Channel',
+  'Undyeable',
 ];
 
 const EXCLUDED_SINGLE_SLOT_OUTFIT_NAMES = new Set([

@@ -4,7 +4,7 @@ import { Search, X, Loader2 } from 'lucide-react';
 import { FFXIVItem, InventorySlot } from '../types/ffxiv';
 import { FFXIVItemIcon } from './FFXIVItemIcon';
 import { searchFFXIVItemsOnline, getExpansionAndPatchForItem } from '../services/ffxivApiService';
-import { shouldShowItemLevel } from '../utils/itemClassificationHelper';
+import { shouldShowItemLevel, getRetiredItemInfo } from '../utils/itemClassificationHelper';
 import { checkInventoryQuantity } from '../utils/wishlistManager';
 import { ThemedSelect } from './ThemedSelect';
 import { prewarmItemInspector } from '../utils/itemInspectorPrewarm';
@@ -246,6 +246,14 @@ export const ItemLookupModal: React.FC<ItemLookupModalProps> = ({
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
                   {filteredSearchResults.map((item) => {
                     const invCheck = checkInventoryQuantity(item.id, item.name, inventory);
+                    const retiredInfo = getRetiredItemInfo(item.name, {
+                      category: item.category,
+                      uiCategory: item.uiCategory,
+                      itemLevel: item.itemLevel,
+                      equipSlotCategory: item.equipSlotCategory,
+                      unobtainable: item.unobtainable ?? item.utility?.unobtainable,
+                      retiredPatch: item.retiredPatch ?? item.utility?.retiredPatch,
+                    });
                     return (
                       <div
                         key={item.id}
@@ -294,6 +302,11 @@ export const ItemLookupModal: React.FC<ItemLookupModalProps> = ({
                                 {item.uiCategory && item.uiCategory !== item.category
                                   ? `${item.category} · ${item.uiCategory}`
                                   : item.category}
+                                {retiredInfo && (
+                                  <span className="ml-1.5 text-rose-300 font-semibold">
+                                    · Legacy ({retiredInfo.retiredPatch === 'Legacy' ? 'Retired' : `Patch ${retiredInfo.retiredPatch}`})
+                                  </span>
+                                )}
                               </p>
                             </div>
                           </div>

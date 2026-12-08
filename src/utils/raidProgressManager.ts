@@ -22,6 +22,7 @@ import {
   LocationQuantity,
   STORAGE_LOCATION_NAMES,
 } from './locationHelper';
+import { getRetiredItemInfo } from './itemClassificationHelper';
 
 export type RaidRoleFilter = 'all' | RaidRole;
 
@@ -45,6 +46,8 @@ export interface RaidPieceWithStatus {
   piece: RaidExchangePiece;
   isAutoOwned: boolean;
   isOwned: boolean;
+  isUnobtainable?: boolean;
+  retiredPatch?: string;
   locations: LocationQuantity[];
 }
 
@@ -58,6 +61,9 @@ export interface TurnInPieceProgress {
   redeemableNow: number;
   shortfallForAll: number;
   isComplete: boolean;
+  isLegacyOnly?: boolean;
+  retiredPatch?: string;
+  ownedLegacyCount?: number;
 }
 
 export function buildRaidOwnershipIndex(
@@ -170,9 +176,22 @@ export function pieceMatchesRole(
   return false;
 }
 
+export function getRaidPieceRetiredInfo(
+  piece: RaidExchangePiece,
+  turnIn?: RaidTurnInOption
+) {
+  return getRetiredItemInfo(piece.name, {
+    itemLevel: piece.ilvl,
+    uiCategory: piece.slot,
+    unobtainable: piece.unobtainable ?? turnIn?.unobtainable,
+    retiredPatch: piece.retiredPatch ?? turnIn?.retiredPatch,
+  });
+}
+
 export function getPieceOwnership(
   index: RaidOwnershipIndex,
-  piece: RaidExchangePiece
+  piece: RaidExchangePiece,
+  turnIn?: RaidTurnInOption
 ): RaidPieceWithStatus {
   const byId = index.byItemId.get(piece.id);
   const byNm = index.byName.get(piece.name.trim().toLowerCase());
@@ -196,11 +215,16 @@ export function getPieceOwnership(
 
   const locations = Array.from(merged.values());
   const isOwned = locations.length > 0;
+  const retiredInfo = getRaidPieceRetiredInfo(piece, turnIn);
+  const isUnobtainable = Boolean(piece.unobtainable || turnIn?.unobtainable || retiredInfo);
+  const retiredPatch = piece.retiredPatch || turnIn?.retiredPatch || retiredInfo?.retiredPatch;
 
   return {
     piece,
     isAutoOwned: isOwned,
     isOwned,
+    isUnobtainable,
+    retiredPatch,
     locations,
   };
 }
@@ -214,13 +238,26 @@ export function getTurnInPieceProgress(
   const rawPieces = RAID_TURN_IN_PIECES[turnIn.id] || [];
   const filteredPieces = rawPieces.filter((pc) => pieceMatchesRole(pc, roleFilter));
 
-  const pieces = filteredPieces.map((pc) => getPieceOwnership(index, pc));
+  const pieces = filteredPieces.map((pc) => getPieceOwnership(index, pc, turnIn));
 
-  const totalCount = pieces.length;
-  const ownedCount = pieces.filter((x) => x.isOwned).length;
-  const missingCount = Math.max(0, totalCount - ownedCount);
+  if (pieces.length === 0) {
+    if (turnIn.unobtainable) {
+      return {
+        pieces: [],
+        ownedCount: 0,
+        autoOwnedCount: 0,
+        totalCount: 0,
+        missingCount: 0,
+        tokensNeededForMissing: 0,
+        redeemableNow: 0,
+        shortfallForAll: 0,
+        isComplete: true,
+        isLegacyOnly: true,
+        retiredPatch: turnIn.retiredPatch,
+        ownedLegacyCount: 0,
+      };
+    }
 
-  if (totalCount === 0) {
     const needed = turnIn.costPerTurnIn;
     const redeemable =
       turnIn.costPerTurnIn > 0
@@ -238,6 +275,30 @@ export function getTurnInPieceProgress(
       isComplete: false,
     };
   }
+
+  const obtainablePieces = pieces.filter((x) => !x.isUnobtainable);
+  const ownedLegacyCount = pieces.filter((x) => x.isUnobtainable && x.isOwned).length;
+
+  if (obtainablePieces.length === 0) {
+    return {
+      pieces,
+      ownedCount: 0,
+      autoOwnedCount: 0,
+      totalCount: 0,
+      missingCount: 0,
+      tokensNeededForMissing: 0,
+      redeemableNow: 0,
+      shortfallForAll: 0,
+      isComplete: true,
+      isLegacyOnly: true,
+      retiredPatch: turnIn.retiredPatch || pieces.find((p) => p.retiredPatch)?.retiredPatch,
+      ownedLegacyCount,
+    };
+  }
+
+  const totalCount = obtainablePieces.length;
+  const ownedCount = obtainablePieces.filter((x) => x.isOwned).length;
+  const missingCount = Math.max(0, totalCount - ownedCount);
 
   const tokensNeededForMissing =
     turnIn.costPerTurnIn > 0 ? missingCount * turnIn.costPerTurnIn : 0;
@@ -261,6 +322,7 @@ export function getTurnInPieceProgress(
     redeemableNow,
     shortfallForAll,
     isComplete,
+    ownedLegacyCount,
   };
 }
 
@@ -586,7 +648,7 @@ export function scanRaidTierRoleMatrix(
       const pieces = RAID_TURN_IN_PIECES[turnIn.id] || [];
       for (const piece of pieces) {
         if (piece.ilvl > detectedIlvl) detectedIlvl = piece.ilvl;
-        const ownership = getPieceOwnership(index, piece);
+        const ownership = getPieceOwnership(index, piece, turnIn);
         const lookupKey = `${piece.slot}::${piece.role}`;
         pieceLookup.set(lookupKey, {
           piece,
@@ -613,6 +675,7 @@ export function scanRaidTierRoleMatrix(
     }
 
     let ownedCount = 0;
+    let totalSlots = 0;
     let totalRemainingTokens = 0;
 
     for (const slotSpec of ROLE_GEAR_SLOTS) {
@@ -624,15 +687,24 @@ export function scanRaidTierRoleMatrix(
 
       if (!match) {
         slots[slotSpec.slotKey] = null;
+        totalSlots += 1;
         continue;
       }
 
-      uniqueAllIds.add(match.piece.id);
+      const isUnobtainable = Boolean(match.ownership.isUnobtainable);
       const isOwned = match.ownership.isOwned;
+
+      if (!isUnobtainable) {
+        totalSlots += 1;
+        uniqueAllIds.add(match.piece.id);
+      }
+
       if (isOwned) {
-        ownedCount += 1;
-        uniqueOwnedIds.add(match.piece.id);
-      } else {
+        if (!isUnobtainable) {
+          ownedCount += 1;
+          uniqueOwnedIds.add(match.piece.id);
+        }
+      } else if (!isUnobtainable) {
         remainingByBucket[match.bucketKey] =
           (remainingByBucket[match.bucketKey] || 0) + match.cost;
         totalRemainingTokens += match.cost;
@@ -662,7 +734,7 @@ export function scanRaidTierRoleMatrix(
     return {
       role,
       ownedCount,
-      totalSlots: ROLE_GEAR_SLOTS.length,
+      totalSlots,
       slots,
       remainingByBucket,
       totalRemainingTokens,

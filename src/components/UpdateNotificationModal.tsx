@@ -380,12 +380,33 @@ export function UpdateNotificationModal({
                 </div>
 
                 <div className="max-h-56 overflow-y-auto pr-2 space-y-4 text-xs text-slate-300 leading-relaxed custom-scrollbar">
-                  {/* v1.5.4 */}
+                  {/* v1.5.5 */}
                   <div className="space-y-2">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[13px] font-bold text-cyan-300 font-mono">v1.5.4</span>
+                      <span className="text-[13px] font-bold text-cyan-300 font-mono">v1.5.5</span>
                       <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
                         Current
+                      </span>
+                    </div>
+                    <ul className="list-disc pl-4 space-y-1.5 text-slate-300">
+                      <li className="leading-relaxed marker:text-cyan-400">
+                        <strong className="font-semibold text-white">Retired &amp; Legacy Item Completionist Exclusion:</strong> Kept legacy/unobtainable items (such as removed Belts and unaugmented Tomestone gear) in the item database and Item Inspector while excluding unowned retired items from completionist progress bar denominators.
+                      </li>
+                      <li className="leading-relaxed marker:text-cyan-400">
+                        <strong className="font-semibold text-white">Compact Card Exchange Pills &amp; Click-to-Copy Inspector Coordinates:</strong> Simplified inventory card exchange badges by keeping coordinates inside the Item Inspector (with click-to-copy), redesigned <code className="font-mono text-[11px] px-1 py-0.5 rounded bg-cyan-950/70 text-cyan-300 border border-cyan-800/40">Shops &amp; Trade-ins</code> rows into 3-line cards, listed exact per-location stock rows, and tightened <code className="font-mono text-[11px] px-1 py-0.5 rounded bg-cyan-950/70 text-cyan-300 border border-cyan-800/40">RECOMMENDED ACTION</code> verdicts.
+                      </li>
+                      <li className="leading-relaxed marker:text-cyan-400">
+                        <strong className="font-semibold text-white">Glamour Dye Channel Filter &amp; Tooltip Footer Polish:</strong> Added a Dye Channels dropdown (<code className="font-mono text-[11px] px-1 py-0.5 rounded bg-cyan-950/70 text-cyan-300 border border-cyan-800/40">All Dyes</code>, <code className="font-mono text-[11px] px-1 py-0.5 rounded bg-cyan-950/70 text-cyan-300 border border-cyan-800/40">2 Dye Channels</code>, <code className="font-mono text-[11px] px-1 py-0.5 rounded bg-cyan-950/70 text-cyan-300 border border-cyan-800/40">1 Dye Channel</code>, <code className="font-mono text-[11px] px-1 py-0.5 rounded bg-cyan-950/70 text-cyan-300 border border-cyan-800/40">Undyeable</code>), tightened sub-tab count spacing, and prevented hover tooltip footers from wrapping on multi-digit NPC prices.
+                      </li>
+                    </ul>
+                  </div>
+
+                  {/* v1.5.4 */}
+                  <div className="space-y-2 border-t border-slate-800/80 pt-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[13px] font-bold text-slate-200 font-mono">v1.5.4</span>
+                      <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                        Previous
                       </span>
                     </div>
                     <ul className="list-disc pl-4 space-y-1.5 text-slate-300">

@@ -41,7 +41,9 @@ import {
   computeDutyProgress,
   findOwnedLocation,
   isCollectibleUnlockedInSet,
+  isCompendiumEntryUnobtainable,
 } from '../utils/compendiumTracker';
+import { getRetiredItemInfo } from '../utils/itemClassificationHelper';
 import {
   getCachedCategoryCollectiblesSync,
   getCachedCompendiumCatalogSync,
@@ -454,6 +456,8 @@ interface CompendiumDropRowProps {
   gearSlot?: string;
   expansion: CompendiumExpansion;
   patch?: string;
+  unobtainable?: boolean;
+  retiredPatch?: string;
   isConsumable: boolean;
   ownedLocation: OwnedItemLocation | null;
   isUnlocked: boolean;
@@ -501,6 +505,8 @@ const CompendiumDropRow = React.memo<CompendiumDropRowProps>(
     gearSlot,
     expansion,
     patch,
+    unobtainable,
+    retiredPatch,
     isConsumable,
     ownedLocation,
     isUnlocked,
@@ -518,6 +524,13 @@ const CompendiumDropRow = React.memo<CompendiumDropRowProps>(
       resolvedMeta || (effectiveIcon ? { id: verifiedIconItemId, icon: effectiveIcon } : undefined);
     const inspectItemId = verifiedIconItemId;
     const isCollected = Boolean(ownedLocation) || (isConsumable && isUnlocked);
+    const retiredInfo = getRetiredItemInfo(name, {
+      category: mapCollectibleToItemCategory(collectibleCategory),
+      uiCategory: gearSlot,
+      itemLevel,
+      unobtainable,
+      retiredPatch,
+    });
 
     if (viewDensity === 'grid') {
       return (
@@ -678,6 +691,14 @@ const CompendiumDropRow = React.memo<CompendiumDropRowProps>(
                 ilvl {itemLevel}
               </span>
             )}
+            {retiredInfo && (
+              <span
+                className="px-1.5 py-0.5 rounded-md bg-rose-950/40 border border-rose-500/35 text-[10px] font-semibold text-rose-300 whitespace-nowrap shrink-0"
+                title={retiredInfo.reason}
+              >
+                Legacy
+              </span>
+            )}
           </div>
 
           <div className="min-w-0 max-w-full">
@@ -711,6 +732,10 @@ const CompendiumDropRow = React.memo<CompendiumDropRowProps>(
                     </span>
                   )}
                 </span>
+              ) : retiredInfo ? (
+                <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-rose-950/30 border border-rose-500/30 text-[10.5px] font-medium text-rose-300 whitespace-nowrap">
+                  Retired
+                </span>
               ) : null
             ) : ownedLocation ? (
               <div
@@ -733,6 +758,10 @@ const CompendiumDropRow = React.memo<CompendiumDropRowProps>(
                   </span>
                 )}
               </div>
+            ) : retiredInfo ? (
+              <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-rose-950/30 border border-rose-500/30 text-[10.5px] font-medium text-rose-300 whitespace-nowrap">
+                Retired
+              </span>
             ) : (
               <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-[#0B101B] border border-slate-800 text-[10.5px] font-medium text-slate-500 whitespace-nowrap">
                 Missing
@@ -879,12 +908,14 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
                 itemId: r.itemId,
                 kind: 'rare' as const,
                 isConsumable: true,
+                ...(r.unobtainable ? { unobtainable: true, retiredPatch: r.retiredPatch } : {}),
               })),
               ...cachedTable.gearDrops.map((g) => ({
                 name: g.name,
                 itemId: g.itemId,
                 kind: 'gear' as const,
                 cofferMatch: g.cofferMatch,
+                ...(g.unobtainable ? { unobtainable: true, retiredPatch: g.retiredPatch } : {}),
               })),
             ];
             return { ...d, summaryKeys: rebuiltKeys };
@@ -1405,12 +1436,14 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
                 itemId: r.itemId,
                 kind: 'rare' as const,
                 isConsumable: true,
+                ...(r.unobtainable ? { unobtainable: true, retiredPatch: r.retiredPatch } : {}),
               })),
               ...table.gearDrops.map((g) => ({
                 name: g.name,
                 itemId: g.itemId,
                 kind: 'gear' as const,
                 cofferMatch: g.cofferMatch,
+                ...(g.unobtainable ? { unobtainable: true, retiredPatch: g.retiredPatch } : {}),
               })),
             ];
             setBaseDuties((prev) => {
@@ -1527,12 +1560,14 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
                 itemId: r.itemId,
                 kind: 'rare' as const,
                 isConsumable: true,
+                ...(r.unobtainable ? { unobtainable: true, retiredPatch: r.retiredPatch } : {}),
               })),
               ...norm.gearDrops.map((g) => ({
                 name: g.name,
                 itemId: g.itemId,
                 kind: 'gear' as const,
                 cofferMatch: g.cofferMatch,
+                ...(g.unobtainable ? { unobtainable: true, retiredPatch: g.retiredPatch } : {}),
               })),
             ],
           });
@@ -1697,21 +1732,30 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
       return true;
     });
 
+    const obtainableScoped = scopedByExpAndCat.filter(
+      (item) => !isCompendiumEntryUnobtainable(item)
+    );
+
     let collected = 0;
-    for (const item of scopedByExpAndCat) {
+    for (const item of obtainableScoped) {
       const owned = findOwnedLocation(ownedItemLookup, item.itemId, item.name);
       const resolvedId = item.itemId || resolvedIcons[item.name.trim().toLowerCase()]?.id;
       const unlocked = isCollectibleUnlockedInSet(unlockedSet, item.name, resolvedId);
       if (owned || unlocked) collected += 1;
     }
 
-    const total = scopedByExpAndCat.length;
+    const total = obtainableScoped.length;
     return {
       filteredCategoryItems: scopedByExpAndCat,
       categoryStats: {
         collected,
         total,
-        percent: total > 0 ? Math.round((collected / total) * 100) : 0,
+        percent:
+          total > 0
+            ? Math.round((collected / total) * 100)
+            : scopedByExpAndCat.length > 0
+            ? 100
+            : 0,
       },
     };
   }, [
@@ -1759,16 +1803,24 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
         onSelectItem(ownedLocation.slot.item, ownedLocation.slot);
         return;
       }
+      const itemCategory = mapCollectibleToItemCategory(collectibleCategory);
+      const retiredInfo = getRetiredItemInfo(name, {
+        category: itemCategory,
+        itemLevel,
+      });
       const syntheticItem: FFXIVItem = {
         id: itemId || resolvedMeta?.id || 0,
         name,
         icon: resolvedMeta?.icon || '',
         itemLevel: itemLevel || 1,
         rarity: 'rare',
-        category: mapCollectibleToItemCategory(collectibleCategory),
+        category: itemCategory,
         description: subtitle,
         stackSize: 1,
         canBeHQ: false,
+        ...(retiredInfo
+          ? { unobtainable: true, retiredPatch: retiredInfo.retiredPatch }
+          : {}),
         utility: {
           marketBoard: { isTradable: false },
           verdict: 'collectible',
@@ -1777,6 +1829,9 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
           sourceOrigin: subtitle,
           expansion,
           patchVersion: patch || getDefaultPatchForExpansion(expansion),
+          ...(retiredInfo
+            ? { unobtainable: true, retiredPatch: retiredInfo.retiredPatch }
+            : {}),
         },
       };
       onSelectItem(syntheticItem);
@@ -1803,16 +1858,25 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
         setHoveredSlotState({ slot: ownedLocation.slot, rect });
         return;
       }
+      const itemCategory = mapCollectibleToItemCategory(collectibleCategory);
+      const retiredInfo = getRetiredItemInfo(name, {
+        category: itemCategory,
+        uiCategory: gearSlot,
+        itemLevel,
+      });
       const syntheticItem: FFXIVItem = {
         id: itemId || resolvedMeta?.id || 0,
         name,
         icon: resolvedMeta?.icon || '',
         itemLevel: itemLevel || 1,
         rarity: 'rare',
-        category: mapCollectibleToItemCategory(collectibleCategory),
+        category: itemCategory,
         description: subtitle,
         stackSize: 1,
         canBeHQ: false,
+        ...(retiredInfo
+          ? { unobtainable: true, retiredPatch: retiredInfo.retiredPatch }
+          : {}),
         utility: {
           marketBoard: { isTradable: false },
           verdict: 'collectible',
@@ -1821,6 +1885,9 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
           sourceOrigin: subtitle,
           expansion,
           patchVersion: patch || getDefaultPatchForExpansion(expansion),
+          ...(retiredInfo
+            ? { unobtainable: true, retiredPatch: retiredInfo.retiredPatch }
+            : {}),
         },
       };
       const syntheticSlot: InventorySlot = {
@@ -2434,6 +2501,8 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
                                                   collectibleCategory={drop.category}
                                                   expansion={activeDuty.expansion}
                                                   patch={drop.patch || activeDuty.patch}
+                                                  unobtainable={drop.unobtainable}
+                                                  retiredPatch={drop.retiredPatch}
                                                   isConsumable={true}
                                                   ownedLocation={ownedLoc}
                                                   isUnlocked={isAutoUnlocked}
@@ -2539,6 +2608,8 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
                                                     gearSlot={gear.slot}
                                                     expansion={activeDuty.expansion}
                                                     patch={activeDuty.patch}
+                                                    unobtainable={gear.unobtainable}
+                                                    retiredPatch={gear.retiredPatch}
                                                     isConsumable={false}
                                                     ownedLocation={ownedLoc}
                                                     isUnlocked={false}
@@ -2895,6 +2966,8 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
                         collectibleCategory={drop.category}
                         expansion={drop.expansion}
                         patch={drop.patch || dutyPatchById.get(drop.dutyId)}
+                        unobtainable={drop.unobtainable}
+                        retiredPatch={drop.retiredPatch}
                         isConsumable={true}
                         ownedLocation={ownedLoc}
                         isUnlocked={isAutoUnlocked}

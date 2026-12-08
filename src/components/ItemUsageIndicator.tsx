@@ -18,7 +18,7 @@ import {
   Package,
   PackageOpen,
 } from 'lucide-react';
-import { FFXIVClassification } from '../utils/itemClassificationHelper';
+import { FFXIVClassification, formatCompactActionLabel } from '../utils/itemClassificationHelper';
 
 /**
  * Strictly determines whether an FFXIV item is a genuine meldable Materia
@@ -219,6 +219,11 @@ export const ItemUsageIndicator: React.FC<ItemUsageIndicatorProps> = React.memo(
       safeActionLabel = 'Use / Sell on Market Board';
     }
   }
+
+  const displayActionLabel =
+    variant === 'card' ? formatCompactActionLabel(safeActionLabel) : safeActionLabel;
+  const actionTooltipTitle =
+    displayActionLabel !== safeActionLabel ? safeActionLabel : undefined;
 
   // ============================================================================
   // CASE 1: VALID MELDABLE MATERIA — Crystalline Socket & Exact Stat Bonus
@@ -639,6 +644,7 @@ export const ItemUsageIndicator: React.FC<ItemUsageIndicatorProps> = React.memo(
 
   return (
     <div
+      title={actionTooltipTitle}
       className={`px-2.5 py-1.5 rounded-xl border text-xs flex flex-wrap items-center justify-between gap-x-2.5 gap-y-1 max-w-full transition-colors ${
         isDarkMode
           ? 'bg-[#0E1524]/80 border-cyan-950/90 text-slate-300'
@@ -656,7 +662,7 @@ export const ItemUsageIndicator: React.FC<ItemUsageIndicatorProps> = React.memo(
               : (isDarkMode ? 'text-amber-200' : 'text-amber-800')
           }`}
         >
-          {safeActionLabel}
+          {displayActionLabel}
         </span>
       </div>
     </div>

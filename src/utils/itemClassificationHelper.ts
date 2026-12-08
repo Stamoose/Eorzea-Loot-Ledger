@@ -64,29 +64,29 @@ const ITEM_CURATED_DESCRIPTIONS: Record<string, string> = {
   'meteor shower':
     'A festive firework that launches a cascade of sparkling miniature shooting stars across the night sky to delight onlookers.',
   'alphascape datalog v1.0':
-    'A classified encrypted data log retrieved from the Omega: Alphascape (Savage) simulation. Can be exchanged with the raid vendor in Rhalgr\'s Reach for Omega raid gear.',
+    "A classified encrypted data log retrieved from the Omega: Alphascape (Savage) simulation. Exchanged with Gelfradus in Rhalgr's Reach (X: 13.7, Y: 12.0) for Omega raid gear.",
   'alphascape datalog v2.0':
-    'An encrypted data log from Omega: Alphascape (Savage). Exchanged in Rhalgr\'s Reach for raid accessories and gear.',
+    "An encrypted data log from Omega: Alphascape (Savage). Exchanged with Gelfradus in Rhalgr's Reach (X: 13.7, Y: 12.0) for raid accessories and gear.",
   'alphascape datalog v3.0':
-    'An encrypted data log from Omega: Alphascape (Savage). Exchanged in Rhalgr\'s Reach for raid head, hands, and feet gear.',
+    "An encrypted data log from Omega: Alphascape (Savage). Exchanged with Gelfradus in Rhalgr's Reach (X: 13.7, Y: 12.0) for raid head, hands, and feet gear.",
   'alphascape datalog v4.0':
-    'An encrypted data log from Omega: Alphascape (Savage). Exchanged in Rhalgr\'s Reach for Omega raid weapons and chestpieces.',
+    "An encrypted data log from Omega: Alphascape (Savage). Exchanged with Gelfradus in Rhalgr's Reach (X: 13.7, Y: 12.0) for Omega raid weapons and chestpieces.",
   'thavnairian scalepowder':
-    'Finely milled powder made from rare Thavnairian dragon scales, purchased with Allagan Tomestones of Poetics. Turned in to Zlatan in Gangos for Resistance relic weapons.',
+    'Finely milled powder made from rare Thavnairian dragon scales, purchased with Allagan Tomestones of Poetics. Turned in to Zlatan — Gangos (X: 6.1, Y: 5.0) for Resistance relic weapons.',
   'luminous fire crystal':
-    'A radiant elemental crystal obtained from FATEs in the Dravanian Foothills. Traded to Syndony in Mor Dhona to craft an Astral Nodule for Anima weapons.',
+    'A radiant elemental crystal obtained from FATEs in the Dravanian Foothills. Traded to Syndony — Mor Dhona (X: 22.7, Y: 5.9) to craft an Astral Nodule for Anima weapons.',
   'luminous wind crystal':
-    'A buoyant wind-infused crystal obtained from FATEs in the Sea of Clouds. Traded to Syndony in Mor Dhona to craft an Astral Nodule for Anima weapons.',
+    'A buoyant wind-infused crystal obtained from FATEs in the Sea of Clouds. Traded to Syndony — Mor Dhona (X: 22.7, Y: 5.9) to craft an Astral Nodule for Anima weapons.',
   'luminous earth crystal':
-    'A dense earth-infused crystal obtained from FATEs in the Dravanian Forelands. Traded to Syndony in Mor Dhona to craft an Astral Nodule for Anima weapons.',
+    'A dense earth-infused crystal obtained from FATEs in the Dravanian Forelands. Traded to Syndony — Mor Dhona (X: 22.7, Y: 5.9) to craft an Astral Nodule for Anima weapons.',
   'luminous water crystal':
-    'A fluid water-infused crystal obtained from FATEs in the Churning Mists. Traded to Syndony in Mor Dhona to craft an Umbral Nodule for Anima weapons.',
+    'A fluid water-infused crystal obtained from FATEs in the Churning Mists. Traded to Syndony — Mor Dhona (X: 22.7, Y: 5.9) to craft an Umbral Nodule for Anima weapons.',
   'luminous lightning crystal':
-    'A crackling lightning-infused crystal obtained from FATEs in the Churning Mists. Traded to Syndony in Mor Dhona to craft an Umbral Nodule for Anima weapons.',
+    'A crackling lightning-infused crystal obtained from FATEs in the Churning Mists. Traded to Syndony — Mor Dhona (X: 22.7, Y: 5.9) to craft an Umbral Nodule for Anima weapons.',
   'luminous ice crystal':
-    'A frozen elemental crystal obtained from FATEs in the Coerthas Western Highlands. Traded to Syndony in Mor Dhona to craft an Umbral Nodule for Anima weapons.',
+    'A frozen elemental crystal obtained from FATEs in the Coerthas Western Highlands. Traded to Syndony — Mor Dhona (X: 22.7, Y: 5.9) to craft an Umbral Nodule for Anima weapons.',
   'irregular tomestone of allegory':
-    'A time-lost Allagan memory stone circulating during Moogle Treasure Trove campaigns. Can be exchanged with the Itinerant Moogle in major city-states for exclusive rewards.',
+    "A time-lost Allagan memory stone circulating during Moogle Treasure Trove campaigns. Exchanged with the Itinerant Moogle in Limsa Lominsa (X: 9.4, Y: 11.6), New Gridania (X: 12.4, Y: 12.1), or Ul'dah (X: 9.6, Y: 9.1).",
   'merlthor goby':
     'A common saltwater fish native to the shores of La Noscea, frequently used in Lominsan cooking recipes or desynthesized for water shards.',
   'malm kelp':
@@ -254,6 +254,7 @@ export function isRaidTokenOrTotemByName(name: string): boolean {
   }
   return (
     n.startsWith('unsung ') ||
+    n.includes('aac illustrated') ||
     n.includes('datalog') ||
     n.includes('manifesto') ||
     n.includes('mythos') ||
@@ -1280,32 +1281,36 @@ function internalClassifyFFXIVItem(
 
     if (n.includes('scalepowder')) {
       specificSource = 'Resistance Relic (Poetics)';
-      specificAction = 'Give to Zlatan in Gangos';
-      detail = 'Purchased with Poetics; trade 4 to Zlatan in Gangos for Resistance weapon stage 1.';
+      specificAction = 'Turn in to Zlatan — Gangos (X: 6.1, Y: 5.0)';
+      detail = 'Purchased with Poetics; trade 4 to Zlatan in Gangos (X: 6.1, Y: 5.0) for Resistance weapon stage 1.';
     } else if (n.includes('luminous')) {
       specificSource = 'Anima Relic (HW FATEs)';
-      specificAction = 'Trade to Syndony in Mor Dhona';
-      detail = 'Obtained from Heavensward FATEs; trade to Syndony at Revenant\'s Toll for Astral/Umbral Nodules.';
+      specificAction = 'Trade to Syndony — Mor Dhona (X: 22.7, Y: 5.9)';
+      detail = "Obtained from Heavensward FATEs; trade to Syndony at Revenant's Toll (Mor Dhona X: 22.7, Y: 5.9) for Astral/Umbral Nodules.";
     } else if (n.includes('singing cluster') || n.includes('crystal sand') || n.includes('umbrite') || n.includes('aether oil') || n.includes('unidentifiable ') || n.includes('pneumite')) {
       specificSource = 'Anima Relic Material';
-      specificAction = 'Anima Weapon Quest (Idyllshire)';
-      detail = 'Used in Idyllshire / Azys Lla to forge and upgrade Heavensward Anima Relic weapons.';
+      specificAction = 'Turn in to Ardashir & Ulan — Azys Lla (X: 7.4, Y: 11.5) / Idyllshire (X: 6.4, Y: 4.7)';
+      detail = 'Used with Ardashir in Azys Lla (X: 7.4, Y: 11.5) and Ulan in Idyllshire (X: 6.4, Y: 4.7) to forge Heavensward Anima Relic weapons.';
     } else if (n.includes('thavnairian mist') || n.includes('superior enchanted ink') || n.includes('alexandrite') || n.includes('mahatma')) {
       specificSource = 'Zodiac Relic Material';
-      specificAction = 'Zodiac Weapon Upgrade (North Shroud)';
-      detail = 'Used by Jalzahn and Gerolt in Hyrstmill (North Shroud) to upgrade A Realm Reborn Zodiac weapons.';
+      specificAction = 'Turn in to Jalzahn & Gerolt — North Shroud (X: 29.6, Y: 19.7)';
+      detail = 'Used by Jalzahn and Gerolt in Hyrstmill (North Shroud X: 29.6, Y: 19.7) to upgrade A Realm Reborn Zodiac weapons.';
     } else if (n.includes('allagan catalyst') || n.includes('encrypted tomestone')) {
       specificSource = 'Crystal Tower / Poetics Catalyst';
-      specificAction = 'Exchange in Mor Dhona';
-      detail = 'Obtained from Crystal Tower raids or Poetics; exchanged in Revenant\'s Toll for quest and gear upgrades.';
-    } else if (n.includes('meteorite') || n.includes('chondrite') || n.includes('achondrite') || n.includes('axilite')) {
+      specificAction = 'Exchange with Auriana — Mor Dhona (X: 22.7, Y: 6.7)';
+      detail = "Obtained from Crystal Tower raids or Poetics; exchanged with Auriana at Revenant's Toll (Mor Dhona X: 22.7, Y: 6.7).";
+    } else if (n.includes('meteorite') || n.includes('chondrite') || n.includes('achondrite') || n.includes('axilite') || n.includes('cosmic crystal')) {
       specificSource = 'Manderville Relic (Poetics)';
-      specificAction = 'Give to Gerolt in Radz-at-Han';
-      detail = 'Purchased with Poetics in Radz-at-Han; trade 3 to Gerolt to forge Manderville weapons.';
+      specificAction = 'Turn in to Gerolt — Radz-at-Han (X: 12.0, Y: 7.1)';
+      detail = 'Purchased with Poetics from Jubrunnah in Radz-at-Han (X: 12.2, Y: 10.9); trade 3 to Gerolt in Radz-at-Han (X: 12.0, Y: 7.1) for Manderville weapons.';
     } else if (n.includes('memory of the dying') || n.includes('timeworn artifact') || n.includes('raw emotion')) {
       specificSource = 'Resistance Relic (Bozja / Raids)';
-      specificAction = 'Give to Zlatan in Gangos';
-      detail = 'Gathered from Bozjan Southern Front, Zadnor, or Alliance Raids for Resistance relic steps.';
+      specificAction = 'Turn in to Zlatan — Gangos (X: 6.1, Y: 5.0)';
+      detail = 'Gathered from Bozjan Southern Front, Zadnor, or Alliance Raids; turn in to Zlatan in Gangos (X: 6.1, Y: 5.0) for Resistance relic steps.';
+    } else if (n.includes('demiatma') || n.includes('arcanite')) {
+      specificSource = 'Phantom Relic (Occult Crescent)';
+      specificAction = 'Turn in to Ermina & Dodokkuli — Phantom Village (X: 6.9, Y: 7.3)';
+      detail = 'Gathered in the Occult Crescent or Dawntrail FATEs; turn in to Ermina & Dodokkuli in Phantom Village (X: 6.9, Y: 7.3) for Phantom Relic weapons.';
     } else if (
       n.includes('anemos crystal') ||
       n.includes('pagos crystal') ||
@@ -1322,8 +1327,8 @@ function internalClassifyFFXIVItem(
       n.includes('eureka fragment')
     ) {
       specificSource = 'Eureka Relic (Level 70)';
-      specificAction = 'Exchange with Gerolt (Kugane / Eureka)';
-      detail = 'Harvested in The Forbidden Land, Eureka to forge and upgrade Level 70 Eureka Relic weapons and armor.';
+      specificAction = 'Exchange with Gerolt — Kugane (X: 8.6, Y: 14.1) or Forbidden Land, Eureka';
+      detail = 'Harvested in The Forbidden Land, Eureka to forge and upgrade Level 70 Eureka Relic weapons and armor with Gerolt.';
     }
 
     return {
@@ -1459,8 +1464,8 @@ function internalClassifyFFXIVItem(
       sourceOrigin: 'Moogle Treasure Trove Event',
       sourceBadge: 'Moogle Event',
       sourceCategory: 'event',
-      actionLabel: 'Exchange with Itinerant Moogle',
-      actionDetail: 'Limited-time event currency. Barter with the Itinerant Moogle in Limsa, Gridania, or Ul\'dah for mounts, emotes, and gear.',
+      actionLabel: "Exchange with Itinerant Moogle — Limsa (X: 9.4, Y: 11.6) / Gridania (X: 12.4, Y: 12.1) / Ul'dah (X: 9.6, Y: 9.1)",
+      actionDetail: "Limited-time event currency. Barter with the Itinerant Moogle in Limsa Lominsa (X: 9.4, Y: 11.6), New Gridania (X: 12.4, Y: 12.1), or Ul'dah (X: 9.6, Y: 9.1).",
       actionType: 'exchange',
       isUnique: false,
       isUntradable: true,
@@ -1529,34 +1534,59 @@ function internalClassifyFFXIVItem(
   // 8. RAID LOOT & RAID TOKENS (Arcadion, Pandæmonium, Eden, Omega, Alexander, Trial Totems, Coins)
   if (authenticCategory === 'Raid Totem & Token' || isRaidTokenOrTotemByName(n)) {
     let raidName = 'Raid Token';
-    let exchangeLocation = 'Endgame Raid Vendor';
+    let exchangeLocation = 'Exchange at Regional Raid Vendor';
     if (n.includes('alphascape') || n.includes('sigmascape') || n.includes('deltascape')) {
       raidName = 'Omega Raid Token';
-      exchangeLocation = 'Trade in Rhalgr\'s Reach';
+      exchangeLocation = "Exchange with Gelfradus — Rhalgr's Reach (X: 13.7, Y: 12.0)";
     } else if (n.includes('asphodelos') || n.includes('abyssos') || n.includes('anabaseios')) {
       raidName = 'Pandæmonium Token';
-      exchangeLocation = 'Trade in Radz-at-Han';
+      exchangeLocation = 'Exchange with Djole / Mylenie — Radz-at-Han (X: 10.3, Y: 9.7)';
     } else if (
+      n.includes('aac illustrated') ||
       n.includes('holosleeve') ||
-      /\bholo(blade|saber|helm|armor|surcoat|gauntlets|trousers|greaves|sabatons|earring|brooch|ring|choker|bracelet)\b/i.test(n) ||
+      /\bholo(blade|saber|helm|armor|surcoat|gauntlets|trousers|chausses|greaves|sabatons|earring|brooch|ring|choker|bracelet)\b/i.test(n) ||
       n.includes('heavyweight manifesto') ||
       n.includes('cruiserweight manifesto') ||
       n.includes('light-heavyweight')
     ) {
       raidName = 'Arcadion Raid Token';
-      exchangeLocation = 'Trade in Solution Nine';
+      exchangeLocation = 'Exchange with Hhihwi — Solution Nine (X: 8.7, Y: 13.4)';
     } else if (n.includes('eden') || n.includes('compact axle') || n.includes('compact spring') || n.startsWith('a day in the life:')) {
-      raidName = 'Eden / NieR Raid Token';
-      exchangeLocation = 'Trade in Eulmore / Crystarium';
+      raidName = 'Eden Raid Token';
+      exchangeLocation = 'Exchange with Yhal Yal — Eulmore (X: 10.0, Y: 11.5)';
     } else if (n.includes('gordian') || n.includes('midan') || n.includes('alexandrian') || n.includes('proto ultima')) {
       raidName = 'Alexander Raid Token';
-      exchangeLocation = 'Trade in Idyllshire';
+      exchangeLocation = 'Exchange with Sabina — Idyllshire (X: 5.7, Y: 5.3)';
     } else if (n.includes('totem') || n.includes('rathalos') || n.includes('ttokrrone') || n.includes('daivadipa') || n.includes('ixion') || n.includes('coeurlregina') || n.includes('behemoth') || n.includes('diamond dust')) {
       raidName = 'Trial / FATE Totem';
-      exchangeLocation = 'Exchange at Totem Vendor';
+      if (n.includes('resilient') || n.includes('skyruin') || n.includes('eternal') || n.includes('zelenia') || n.includes('recollection') || n.includes('ttokrrone')) {
+        exchangeLocation = 'Exchange with Uahuka — Solution Nine (X: 8.6, Y: 13.5)';
+      } else if (n.includes('astral') || n.includes('umbral') || n.includes('ultimatum') || n.includes('wind-swept') || n.includes('flame-cloaked') || n.includes('voidcast') || n.includes('abyssal') || n.includes('daivadipa')) {
+        exchangeLocation = 'Exchange with Nesvaaz — Radz-at-Han (X: 10.6, Y: 10.0)';
+      } else if (n.includes('immaculate') || n.includes('hades') || n.includes('titania') || n.includes('fae') || n.includes('ruby') || n.includes('emerald') || n.includes('diamond') || n.includes('mourning')) {
+        exchangeLocation = 'Exchange with Fhilsfath — Eulmore (X: 10.2, Y: 11.7)';
+      } else if (n.includes('byakko') || n.includes('lunar') || n.includes('suzaku') || n.includes('seiryu') || n.includes('revelry') || n.includes('bliss') || n.includes('crimson') || n.includes('rathalos')) {
+        exchangeLocation = "Exchange with Eschina — Rhalgr's Reach (X: 13.8, Y: 11.8)";
+      } else if (n.includes('goddess') || n.includes('expanse') || n.includes('hive') || n.includes('thordan') || n.includes('sephirot') || n.includes('niddhogg') || n.includes('zurvan') || n.includes('fiend') || n.includes('demon')) {
+        exchangeLocation = 'Exchange with Bertana — Idyllshire (X: 5.9, Y: 5.2)';
+      } else {
+        exchangeLocation = 'Exchange with Uahuka — Solution Nine (X: 8.6, Y: 13.5) / Nesvaaz — Radz-at-Han (X: 10.6, Y: 10.0)';
+      }
     } else if (n.includes('coin')) {
       raidName = 'Alliance Raid Coin';
-      exchangeLocation = 'Gear Upgrade Exchange';
+      if (n.includes('ordelle') || n.includes('montiont') || n.includes('ranperre')) {
+        exchangeLocation = 'Exchange with Uahuka — Solution Nine (X: 8.6, Y: 13.5)';
+      } else if (n.includes('aglaia') || n.includes('euphrosyne') || n.includes('thaleia')) {
+        exchangeLocation = 'Exchange with Nesvaaz — Radz-at-Han (X: 10.6, Y: 10.0)';
+      } else if (n.includes('manufactured') || n.includes('puppet') || n.includes('breach') || n.includes('copied')) {
+        exchangeLocation = 'Exchange with Fathard — Eulmore (X: 10.2, Y: 11.7)';
+      } else if (n.includes('rabanastran') || n.includes('gougan') || n.includes('mullondeis')) {
+        exchangeLocation = "Exchange with Eschina — Rhalgr's Reach (X: 13.8, Y: 11.8)";
+      } else if (n.includes('mhachi')) {
+        exchangeLocation = 'Exchange with Bertana — Idyllshire (X: 5.9, Y: 5.2)';
+      } else {
+        exchangeLocation = 'Exchange at Regional Alliance Raid Vendor';
+      }
     }
 
     return {
@@ -1603,10 +1633,13 @@ function internalClassifyFFXIVItem(
 
   // 9. TOMESTONE GEAR (Mnemonics, Mathematics, Heliometry, Aesthetics, Poetics, Credendum, Lunar Envoy, Radiant's, Cryptlurker, Crystarium, Scaevan, Dai-ryumyaku, Shire, Primal, Ironworks)
   const isBozjanGear =
-    n.includes('bozjan ') ||
-    n.startsWith("law's order ") ||
-    n.startsWith("augmented law's order ") ||
-    n.startsWith("blade's ");
+    authenticCategory === 'Gear & Glamour' &&
+    !isBozjanFieldCurrency(n) &&
+    !isFieldLockboxItem(n) &&
+    (n.includes('bozjan ') ||
+      n.startsWith("law's order ") ||
+      n.startsWith("augmented law's order ") ||
+      n.startsWith("blade's "));
 
   const isTomestoneGear =
     !isBozjanGear &&
@@ -1623,6 +1656,7 @@ function internalClassifyFFXIVItem(
      n.includes('moonward') ||
      n.includes('cryptlurker') ||
      n.includes('crystarium') ||
+     n.includes('deepshadow') ||
      n.includes('scaevan') ||
      /\bkai$/i.test(n) ||
      n.includes('ryumyaku') ||
@@ -1632,7 +1666,7 @@ function internalClassifyFFXIVItem(
      n.includes('hailstorm') ||
      n.includes('yasha') ||
      n.includes('asuran') ||
-     n.includes('ironworks') ||
+     (n.includes('ironworks') && !n.includes('of crafting') && !n.includes('of gathering') && (itemLevel === 0 || itemLevel <= 135)) ||
      /\b(noct|evenstar|daystar|auroral|gloam|astral|burtgang|glanzfaust|conqueror|liberator|rosenbogen|yagrush|laevateinn|vajra)\b/i.test(n) ||
      n.includes('book of spades') ||
      n.includes('book of diamonds') ||
@@ -1652,7 +1686,7 @@ function internalClassifyFFXIVItem(
       tomeSub = 'Aesthetics Gear (DT 7.0)';
     } else if (n.includes('credendum') || n.includes('lunar envoy') || n.includes("radiant'") || n.includes('radiant ') || n.includes('moonward') || (n.startsWith('augmented ') && itemLevel >= 570 && itemLevel <= 665)) {
       tomeSub = 'Tomestone Gear (EW)';
-    } else if (n.includes('cryptlurker') || n.includes('crystarium') || (n.startsWith('augmented ') && itemLevel >= 460 && itemLevel <= 535)) {
+    } else if (n.includes('cryptlurker') || n.includes('crystarium') || n.includes('deepshadow') || (n.startsWith('augmented ') && itemLevel >= 460 && itemLevel <= 535)) {
       tomeSub = 'Poetics Gear (ShB)';
     } else if (n.includes('scaevan') || /\bkai$/i.test(n) || n.includes('ryumyaku') || n.includes('lost allagan') || (n.startsWith('augmented ') && itemLevel >= 330 && itemLevel <= 405)) {
       tomeSub = 'Poetics Gear (SB)';
@@ -2095,11 +2129,11 @@ function internalClassifyFFXIVItem(
   if (authenticCategory === 'Food & Tincture') {
     if (n === 'phoenix down') {
       return {
-        sourceOrigin: 'Deep Dungeon Sacks (PotD / HoH) · Treasure Chests · Ventures',
+        sourceOrigin: 'Vendor Purchase (250 Gil — City Merchants) · Deep Dungeon Sacks (PotD / HoH) · Treasure Chests · Ventures',
         sourceBadge: 'Revival Item',
         sourceCategory: 'food',
-        actionLabel: 'Revive KO\'d Party Member',
-        actionDetail: 'Restores a KO\'d party member to life in dungeons, deep dungeons, and field operations. Stackable to 999 (Patch 7.3+).',
+        actionLabel: "Revive KO'd Party Member",
+        actionDetail: 'Purchased from city Merchant & Mender NPCs for 250 Gil or found in Deep Dungeon sacks, chests, and ventures. Stackable to 999 (Patch 7.3+).',
         actionType: 'use',
         isUnique: false,
         isUntradable: false,
@@ -2314,17 +2348,17 @@ function internalClassifyFFXIVItem(
   }
 
   // 16. CURRENCY & SCRIP (Tomestones, Scrips, Certificates, Potsherds, Vouchers, Beast Tribe Tokens, Bozjan Currency)
-  if (authenticCategory === 'Currency & Scrip') {
+  if (authenticCategory === 'Currency & Scrip' || isBozjanFieldCurrency(n)) {
     if (isBozjanFieldCurrency(n)) {
       const isCluster = n.includes('cluster');
       return {
         sourceOrigin: 'Bozjan Southern Front / Zadnor',
-        sourceBadge: isCluster ? 'Bozjan Cluster' : 'Bozjan Coin',
+        sourceBadge: 'Bozjan Exchange Currency',
         sourceCategory: 'tomestone',
-        actionLabel: 'Exchange: Resistance Quartermaster (Bozjan / Zadnor Gear & Items)',
+        actionLabel: 'Exchange at Resistance Quartermaster — Gangos (X: 5.5, Y: 5.4) or Bozjan Southern Front / Zadnor',
         actionDetail: isCluster
-          ? 'Field currency dropped from magitek enemies in the Bozjan Southern Front and Zadnor. Exchange with the Resistance Quartermaster for mounts, emotes, fragments, and field gear.'
-          : 'Resistance coin earned in Bozjan Southern Front Skirmishes, Critical Engagements, and Castrum Lacus Litore / Delubrum Reginae. Exchange with the Resistance Quartermaster for Bozjan gear and upgrade mats.',
+          ? 'Field currency dropped from 4th Legion enemies in the Bozjan Southern Front and Zadnor. Exchange with the Resistance Quartermaster in Gangos (X: 5.5, Y: 5.4) / Bozja (X: 14.2, Y: 29.6) for mounts, emotes, hairstyles, and fragments.'
+          : "Resistance coin earned in Bozjan Southern Front, Castrum Lacus Litore, Delubrum Reginae, and The Dalriada. Exchange at Resistance Quartermaster — Gangos (X: 5.5, Y: 5.4) or Bozjan Southern Front / Zadnor for Bozjan / Law's Order / Blade's gear and upgrades.",
         actionType: 'exchange',
         isUnique: false,
         isUntradable: true,
@@ -2332,7 +2366,7 @@ function internalClassifyFFXIVItem(
         isArmoireEligible: false,
         enhancedDescription:
           ITEM_CURATED_DESCRIPTIONS[n] ||
-          `Save the Queen currency (${name}) traded at the Resistance Quartermaster for Bozjan / Zadnor rewards.`,
+          `Save the Queen currency (${name}) exchanged at Resistance Quartermaster — Gangos (X: 5.5, Y: 5.4) or Bozjan Southern Front / Zadnor.`,
         badgeClass: isDarkMode
           ? 'bg-emerald-950/70 text-emerald-300 border border-emerald-500/40'
           : 'bg-emerald-50 text-emerald-800 border border-emerald-200',
@@ -2342,19 +2376,115 @@ function internalClassifyFFXIVItem(
     }
 
     let badge = 'Currency & Scrip';
-    let action = 'Spend at Regional Vendors';
+    let action = 'Spend at Regional Currency Vendor';
     if (n.includes('certificate of commendation')) {
       badge = 'Wondrous Tails';
-      action = 'Exchange with Khloe Aliapoh (Idyllshire)';
+      action = 'Exchange with Khloe Aliapoh — Idyllshire (X: 5.7, Y: 6.1)';
+    } else if (n.includes('gelmorran potsherd')) {
+      badge = 'Deep Dungeon Potsherd';
+      action = 'Exchange with E-Una-Kotor — South Shroud (X: 25.0, Y: 20.6)';
+    } else if (n.includes('empyrean potsherd')) {
+      badge = 'Deep Dungeon Potsherd';
+      action = 'Exchange with Confederate Custodian — The Ruby Sea (X: 21.2, Y: 9.3)';
+    } else if (n.includes('orthos') && n.includes('potsherd')) {
+      badge = 'Deep Dungeon Potsherd';
+      action = 'Exchange with Synthesis Node — Mor Dhona (X: 34.9, Y: 19.1)';
     } else if (n.includes('potsherd')) {
       badge = 'Dungeon Potsherd';
-      action = 'Exchange for Mounts / Rewards';
-    } else if (n.includes('titan mythrilshield') || n.includes('titan electrumshield') || n.includes('coral armband') || n.includes('sylphic goldleaf') || n.includes("amalj'ok") || n.includes('vanu whitebone') || n.includes('steel gil') || n.includes('carved kupo nut')) {
+      action = 'Exchange with E-Una-Kotor — South Shroud (X: 25.0, Y: 20.6)';
+    } else if (n.includes('tomestone of mnemonics') || n.includes('tomestone of mathematics') || n.includes('tomestone of heliometry') || n.includes('tomestone of aesthetics')) {
+      badge = 'Endgame Tomestone';
+      action = "Exchange with Uah'shepya — Solution Nine (X: 8.6, Y: 13.5)";
+    } else if (n.includes('tomestone of poetics')) {
+      badge = 'Legacy Tomestone';
+      action = 'Exchange with Auriana — Mor Dhona (X: 22.7, Y: 6.7) / Hismena — Idyllshire (X: 5.8, Y: 5.3)';
+    } else if (n.includes('bicolor gemstone')) {
+      badge = 'FATE Currency';
+      action = 'Exchange with Gemstone Trader — Tuliyollal (X: 12.8, Y: 13.0) / Old Sharlayan (X: 11.8, Y: 13.2)';
+    } else if (n.includes('sack of nuts')) {
+      badge = 'Hunt Currency';
+      action = "Exchange with Ryubool Ja — Tuliyollal (X: 13.9, Y: 13.4) / J'lakshai — Old Sharlayan (X: 11.9, Y: 13.3)";
+    } else if (n.includes('centurio seal')) {
+      badge = 'Hunt Currency';
+      action = 'Exchange with Ardolain — Foundation (X: 13.0, Y: 11.8)';
+    } else if (n.includes('allied seal')) {
+      badge = 'Hunt Currency';
+      action = "Exchange with Hunt Billmaster — Limsa (X: 13.1, Y: 12.4) / Gridania (X: 9.7, Y: 11.3) / Ul'dah (X: 8.1, Y: 9.3)";
+    } else if (n.includes('scrip')) {
+      badge = 'DoH / DoL Scrip';
+      action = 'Exchange with Scrip Exchange — Solution Nine (X: 9.1, Y: 13.5) / Old Sharlayan (X: 4.9, Y: 9.3)';
+    } else if (n.includes('trophy crystal')) {
+      badge = 'PvP Currency';
+      action = "Exchange with Crystal Quartermaster — Wolves' Den Pier (X: 4.4, Y: 6.1)";
+    } else if (n.includes('wolf mark')) {
+      badge = 'PvP Currency';
+      action = "Exchange with Mark Quartermaster — Wolves' Den Pier (X: 4.4, Y: 6.1)";
+    } else if (n === 'mgp' || n.includes('manderville gold saucer point')) {
+      badge = 'Gold Saucer Currency';
+      action = 'Exchange with Gold Saucer Attendant — The Gold Saucer (X: 5.1, Y: 6.7)';
+    } else if (n.includes('pelu pelplume')) {
       badge = 'Allied Society Token';
-      action = 'Exchange at Allied Society Vendor';
+      action = 'Exchange with Pelupelu Trader — Urqopacha (X: 25.4, Y: 32.1)';
+    } else if (n.includes('yok huy ward')) {
+      badge = 'Allied Society Token';
+      action = 'Exchange with Yok Huy Trader — Urqopacha (X: 16.0, Y: 25.5)';
+    } else if (n.includes('mamool ja nanook')) {
+      badge = 'Allied Society Token';
+      action = "Exchange with Mamool Ja Trader — Yak T'el (X: 30.2, Y: 34.4)";
+    } else if (n.includes('arkasodara pana')) {
+      badge = 'Allied Society Token';
+      action = 'Exchange with Ghul Gul — Thavnair (X: 20.1, Y: 28.4)';
+    } else if (n.includes('omicron omnitoken')) {
+      badge = 'Allied Society Token';
+      action = 'Exchange with N-0598 — Ultima Thule (X: 27.6, Y: 24.4)';
+    } else if (n.includes('loporrit carat')) {
+      badge = 'Allied Society Token';
+      action = 'Exchange with Coingway — Mare Lamentorum (X: 17.5, Y: 15.6)';
+    } else if (n.includes('fae fancy')) {
+      badge = 'Allied Society Token';
+      action = 'Exchange with Jul Oul — Il Mheg (X: 12.7, Y: 32.9)';
+    } else if (n.includes('hammered frogment')) {
+      badge = 'Allied Society Token';
+      action = 'Exchange with Mizzen — Lakeland (X: 15.8, Y: 30.3)';
+    } else if (n.includes('qitari compliment')) {
+      badge = 'Allied Society Token';
+      action = "Exchange with Qhoterl Pasol — The Rak'tika Greatwood (X: 37.3, Y: 17.5)";
+    } else if (n.includes('kojin sango')) {
+      badge = 'Allied Society Token';
+      action = 'Exchange with Shikitahe — The Ruby Sea (X: 29.3, Y: 16.9)';
+    } else if (n.includes('ananta dreamstaff')) {
+      badge = 'Allied Society Token';
+      action = 'Exchange with Madhura — The Fringes (X: 21.0, Y: 26.2)';
+    } else if (n.includes('namazu koban')) {
+      badge = 'Allied Society Token';
+      action = 'Exchange with Gyosho — The Azim Steppe (X: 5.8, Y: 23.4)';
+    } else if (n.includes('vanu whitebone')) {
+      badge = 'Allied Society Token';
+      action = 'Exchange with Luna Vanu — The Sea of Clouds (X: 7.0, Y: 14.3)';
+    } else if (n.includes('black copper gil')) {
+      badge = 'Allied Society Token';
+      action = 'Exchange with Vath Stickpeddler — The Dravanian Forelands (X: 23.7, Y: 19.1)';
+    } else if (n.includes('carved kupo nut')) {
+      badge = 'Allied Society Token';
+      action = 'Exchange with Mogmul — The Churning Mists (X: 15.9, Y: 28.5)';
+    } else if (n.includes('ixali oaknot')) {
+      badge = 'Allied Society Token';
+      action = 'Exchange with Ixali Vendor — North Shroud (X: 24.9, Y: 22.7)';
+    } else if (n.includes('sylphic goldleaf')) {
+      badge = 'Allied Society Token';
+      action = 'Exchange with Sylphic Vendor — East Shroud (X: 22.3, Y: 26.3)';
+    } else if (n.includes('titan cobaltpiece') || n.includes('titan mythrilshield') || n.includes('titan electrumshield')) {
+      badge = 'Allied Society Token';
+      action = 'Exchange with Kobold Vendor — Outer La Noscea (X: 21.6, Y: 17.8)';
+    } else if (n.includes('coral armband')) {
+      badge = 'Allied Society Token';
+      action = 'Exchange with Sahagin Vendor — Western La Noscea (X: 17.0, Y: 22.4)';
+    } else if (n.includes("amalj'ok") || n.includes('steel gil')) {
+      badge = 'Allied Society Token';
+      action = "Exchange with Amalj'aa Vendor — Southern Thanalan (X: 23.3, Y: 14.2)";
     } else if (n.includes('voucher') || n.includes('rising token') || n.includes('certificate of collaboration')) {
       badge = 'Event Voucher';
-      action = 'Exchange with Recompense Officer / Vendor';
+      action = "Exchange with Recompense Officer — Limsa (X: 11.4, Y: 14.4) / Gridania (X: 10.0, Y: 8.4) / Ul'dah (X: 12.6, Y: 13.1)";
     }
 
     return {
@@ -2380,11 +2510,23 @@ function internalClassifyFFXIVItem(
   // 16a. FIELD OPERATION LOCKBOXES (Eureka / Bozja / Zadnor)
   if (isFieldLockboxItem(n)) {
     const isBozjaBox = n.includes('southern front') || n.includes('bozjan') || n.includes('zadnor');
+    let lockboxAction = 'Unlock with Expedition Lockpick — Kugane (X: 8.5, Y: 14.1) or Forbidden Land, Eureka';
+    if (isBozjaBox) {
+      lockboxAction = 'Unlock with Resistance Locksmith — Gangos (X: 5.6, Y: 5.4) or Bozjan Southern Front / Zadnor';
+    } else if (n.includes('anemos')) {
+      lockboxAction = 'Unlock with Expedition Lockpick — Eureka Anemos (X: 18.2, Y: 31.8) or Kugane (X: 8.5, Y: 14.1)';
+    } else if (n.includes('pagos')) {
+      lockboxAction = 'Unlock with Expedition Lockpick — Eureka Pagos (X: 3.6, Y: 25.1) or Kugane (X: 8.5, Y: 14.1)';
+    } else if (n.includes('pyros')) {
+      lockboxAction = 'Unlock with Expedition Lockpick — Eureka Pyros (X: 15.1, Y: 23.6) or Kugane (X: 8.5, Y: 14.1)';
+    } else if (n.includes('hydatos')) {
+      lockboxAction = 'Unlock with Expedition Lockpick — Eureka Hydatos (X: 21.1, Y: 13.5) or Kugane (X: 8.5, Y: 14.1)';
+    }
     return {
       sourceOrigin: isBozjaBox ? 'Bozjan Southern Front / Zadnor' : 'Forbidden Land, Eureka',
       sourceBadge: 'Field Lockbox',
       sourceCategory: 'miscellany',
-      actionLabel: isBozjaBox ? 'Unlock with Resistance Locksmith' : 'Unlock with Expedition Lockpick',
+      actionLabel: lockboxAction,
       actionDetail: 'Sealed field operation chest containing glamour attire, materia, furnishings, or rare mounts.',
       actionType: 'exchange',
       isUnique: false,
@@ -2423,12 +2565,17 @@ function internalClassifyFFXIVItem(
   }
 
   if (n.includes('aetherpool grip')) {
+    const gripAction = n.includes('empyrean')
+      ? 'Exchange with Confederate Custodian — The Ruby Sea (X: 21.2, Y: 9.3)'
+      : n.includes('orthos')
+      ? 'Exchange with Synthesis Node — Mor Dhona (X: 34.9, Y: 19.1)'
+      : 'Exchange with E-Una-Kotor — South Shroud (X: 25.0, Y: 20.6)';
     return {
       sourceOrigin: 'Deep Dungeon Exchange',
       sourceBadge: 'Aetherpool Grip',
       sourceCategory: 'special',
-      actionLabel: 'Trade with Confederate / E-Una-Kotor',
-      actionDetail: 'Consolidated Aetherpool token from Palace of the Dead or Heaven-on-High. Exchange for Padjali/Kinna/Empyrean weapons or furniture.',
+      actionLabel: gripAction,
+      actionDetail: 'Consolidated Aetherpool token from Palace of the Dead, Heaven-on-High, or Eureka Orthos. Exchange for Deep Dungeon weapons or rewards.',
       actionType: 'exchange',
       isUnique: false,
       isUntradable: true,
@@ -2468,8 +2615,8 @@ function internalClassifyFFXIVItem(
       sourceOrigin: 'Bozjan Southern Front / Zadnor',
       sourceBadge: 'Bozja Lost Action',
       sourceCategory: 'miscellany',
-      actionLabel: 'Appraise at Resistance Historian',
-      actionDetail: 'Unappraised crystal fragment from Bozja/Zadnor. Appraise with the Resistance Historian for Lost Actions.',
+      actionLabel: 'Appraise with Resistance Historian — Gangos (X: 5.6, Y: 5.4) or Bozjan Southern Front / Zadnor',
+      actionDetail: 'Unappraised crystal fragment from Bozja/Zadnor. Appraise with the Resistance Historian — Gangos (X: 5.6, Y: 5.4) or Bozjan Southern Front / Zadnor for Lost Actions.',
       actionType: 'exchange',
       isUnique: false,
       isUntradable: false,
@@ -2482,19 +2629,24 @@ function internalClassifyFFXIVItem(
     };
   }
 
-  if (n.includes('-trimmed sack') || n.includes('-haloed sack')) {
+  if (n.includes('-trimmed sack') || n.includes('-haloed sack') || (n.includes('orthos') && n.includes('sack'))) {
+    const sackAction = n.includes('-haloed')
+      ? 'Appraise with Confederate Appraiser — The Ruby Sea (X: 21.4, Y: 9.2)'
+      : n.includes('orthos')
+      ? 'Appraise with Valeroine — Mor Dhona (X: 34.9, Y: 19.0)'
+      : 'Appraise with Expedition Bishop — South Shroud (X: 25.1, Y: 20.7)';
     return {
       sourceOrigin: 'Deep Dungeon Accursed Hoard',
       sourceBadge: 'Accursed Hoard',
       sourceCategory: 'miscellany',
-      actionLabel: 'Appraise at Expedition Bishop',
-      actionDetail: 'Sealed treasure sack recovered from the Accursed Hoard. Take to the Expedition Bishop to appraise.',
+      actionLabel: sackAction,
+      actionDetail: 'Sealed treasure sack recovered from the Accursed Hoard. Take to the Deep Dungeon appraiser to reveal rewards.',
       actionType: 'exchange',
       isUnique: false,
       isUntradable: true,
       isGlamourEligible: false,
       isArmoireEligible: false,
-      enhancedDescription: `Sealed Accursed Hoard treasure sack (${name}) from Palace of the Dead / Heaven-on-High.`,
+      enhancedDescription: `Sealed Accursed Hoard treasure sack (${name}) from Palace of the Dead, Heaven-on-High, or Eureka Orthos.`,
       badgeClass: isDarkMode ? 'bg-amber-950/60 text-amber-300 border border-amber-500/30' : 'bg-amber-50 text-amber-800 border border-amber-200',
       cardBorderClass: isDarkMode ? 'border-amber-500/30' : 'border-amber-200',
       glowClass: '',
@@ -3330,3 +3482,518 @@ export function isNonItemQuestUnlock(
     })
   );
 }
+
+export interface RetiredTomestoneInfo {
+  retiredPatch: string;
+  originalSource: string;
+}
+
+const RETIRED_EW_CREDENDUM_WEAPONS = new Set<string>([
+  'polaris point',
+  'wrathgrinder',
+  'blood rapture',
+  'cerberus fang',
+  "night's wolf",
+  "avatar's scythe",
+  "dragon's beard fists",
+  'higan shigan',
+  'shinobi knives',
+  "bluebird's nest",
+  'vitória do povo',
+  'twin moons',
+  'ignis malus',
+  'encounter in lilies',
+  'lamplight crook',
+  "bunny's crescent",
+  'faerie fancy',
+  'star gazer',
+  'isnae phis',
+]);
+
+const RETIRED_SB_RYUMYAKU_WEAPONS = new Set<string>([
+  'homura',
+  'mikazuki',
+  'odenta',
+  'otegine',
+  'jikki',
+  'kanesada',
+  'niokiyotsuna',
+  'kujakuo',
+  'ikkansai',
+  'makibi',
+  'kinyoshu',
+  'shishio',
+  'byakurenge',
+  'koyoshu',
+  'kontengi',
+]);
+
+const RETIRED_HW_LORE_WEAPONS = new Set<string>([
+  'hellfire blade',
+  'hellfire battleaxe',
+  'hellfire guillotine',
+  'slipstream partisan',
+  'hellfire claws',
+  'hellfire katana',
+  'torrent kris',
+  'torrent longbow',
+  'torrent musketoon',
+  'hailstorm rod',
+  'hailstorm grimoire',
+  'hailstorm rapier',
+  'hailstorm cane',
+  'hailstorm codex',
+  'hailstorm astrometer',
+]);
+
+export function getRetiredTomestoneGearInfo(
+  name: string,
+  category?: string,
+  itemLevel: number = 0
+): RetiredTomestoneInfo | null {
+  const n = (name || '').toLowerCase().trim();
+  if (!n) return null;
+  if (category && category !== 'Gear & Glamour') return null;
+  if (
+    n.startsWith('augmented ') ||
+    n.includes('dai-ryumyaku') ||
+    n.includes('coffer') ||
+    n.includes('replica ')
+  ) {
+    return null;
+  }
+
+  // Patch 7.0 (Dawntrail): Endwalker unaugmented Tomestone sets consolidated to Augmented
+  if (
+    n.includes('credendum') ||
+    n.includes('lunar envoy') ||
+    ((n.includes("radiant'") || n.includes('radiant ')) && (itemLevel === 0 || (itemLevel >= 580 && itemLevel <= 595))) ||
+    (RETIRED_EW_CREDENDUM_WEAPONS.has(n) && (itemLevel === 0 || itemLevel === 650))
+  ) {
+    return { retiredPatch: '7.0', originalSource: 'Tomestone Gear (EW)' };
+  }
+
+  // Patch 6.0 (Endwalker): Shadowbringers unaugmented Tomestone sets consolidated to Augmented
+  if (
+    n.includes('cryptlurker') ||
+    n.includes('deepshadow') ||
+    (n.includes('crystarium') && !n.includes('crystalline') && (itemLevel === 0 || (itemLevel >= 485 && itemLevel <= 495)))
+  ) {
+    return { retiredPatch: '6.0', originalSource: 'Poetics Gear (ShB)' };
+  }
+
+  // Patch 5.0 (Shadowbringers): Stormblood unaugmented Tomestone sets consolidated to Augmented
+  if (
+    n.includes('scaevan') ||
+    n.includes('ryumyaku') ||
+    n.includes('lost allagan') ||
+    (RETIRED_SB_RYUMYAKU_WEAPONS.has(n) && (itemLevel === 0 || itemLevel === 360))
+  ) {
+    return { retiredPatch: '5.0', originalSource: 'Poetics Gear (SB)' };
+  }
+
+  // Patch 4.0 (Stormblood): Heavensward unaugmented Tomestone sets consolidated to Augmented
+  if (
+    n.includes('shire ') ||
+    n.includes("shire'") ||
+    n.includes('hailstorm') ||
+    (n.includes('primal ') && (itemLevel === 0 || (itemLevel >= 225 && itemLevel <= 235))) ||
+    (RETIRED_HW_LORE_WEAPONS.has(n) && (itemLevel === 0 || itemLevel === 230))
+  ) {
+    return { retiredPatch: '4.0', originalSource: 'Poetics Gear (HW)' };
+  }
+
+  // Patch 3.0 (Heavensward): ARR unaugmented Ironworks set consolidated to Augmented Ironworks
+  if (
+    n.includes('ironworks') &&
+    !n.includes('of crafting') &&
+    !n.includes('of gathering') &&
+    (itemLevel === 0 || itemLevel <= 125)
+  ) {
+    return { retiredPatch: '3.0', originalSource: 'Poetics Gear (ARR)' };
+  }
+
+  return null;
+}
+
+export interface RetiredItemInfo {
+  retiredPatch: string;
+  reason: string;
+  originalSource: string;
+  kind: 'belt' | 'tomestone' | 'discontinued';
+}
+
+const NON_WAIST_EQUIP_UI_CATEGORIES = new Set([
+  'head',
+  'body',
+  'hands',
+  'legs',
+  'feet',
+  'earrings',
+  'necklace',
+  'bracelets',
+  'ring',
+  'weapon',
+  'shield',
+  'soul crystal',
+  'outfits',
+]);
+
+const NON_GEAR_BELT_EXCLUSIONS = [
+  'coffer',
+  'card',
+  'orchestrion',
+  'faded copy',
+  'totem',
+  'token',
+  'scroll',
+  'prism',
+  'dye',
+  'waistclout',
+  'buckle',
+  'strap',
+  'seatbelt',
+  'beltline',
+];
+
+const NAMED_WAIST_SASH_PATTERN =
+  /^(allagan|high allagan|dreadwyrm|gordian|midan|alexandrian|omega|diamond|genji|edengate|edencall|edenmete|edenmorn|ironworks|augmented ironworks|shire|augmented shire|scaevan|augmented scaevan|cryptlurker|augmented cryptlurker|deepshadow|augmented deepshadow|crystarium|augmented crystarium|yafaemi|mhachi|ivalician|orbonne|ronkan|amaurotine|bozjan|law's order|blade's|exarchic|rakshasa|neo-ishgardian)\b.*\b(belt|sash|tassets|girdle|faulds)\b/i;
+
+export function isRetiredBeltOrWaistItem(
+  name: string,
+  options?: {
+    category?: string;
+    uiCategory?: string;
+    equipSlotCategory?: number;
+  }
+): boolean {
+  const n = (name || '').toLowerCase().trim();
+  const uiCat = (options?.uiCategory || '').toLowerCase().trim();
+  if (options?.equipSlotCategory === 6 || uiCat === 'waist') {
+    return true;
+  }
+  if (!n) return false;
+  if (options?.category && options.category !== 'Gear & Glamour') return false;
+  if (uiCat && NON_WAIST_EQUIP_UI_CATEGORIES.has(uiCat)) return false;
+  if (NON_GEAR_BELT_EXCLUSIONS.some((kw) => n.includes(kw))) return false;
+
+  if (/\b(belt|tassets|plate belt)\b/i.test(n)) {
+    return true;
+  }
+  if (/\b(sash|girdle|faulds)\s+of\b/i.test(n)) {
+    return true;
+  }
+  if (NAMED_WAIST_SASH_PATTERN.test(n)) {
+    return true;
+  }
+  return false;
+}
+
+export function getRetiredItemInfo(
+  name: string,
+  options?: {
+    category?: string;
+    uiCategory?: string;
+    itemLevel?: number;
+    equipSlotCategory?: number;
+    unobtainable?: boolean;
+    retiredPatch?: string;
+    originalSource?: string;
+  }
+): RetiredItemInfo | null {
+  const isBelt = isRetiredBeltOrWaistItem(name, options);
+  if (isBelt) {
+    return {
+      retiredPatch: options?.retiredPatch || '6.0',
+      reason: `Belts Removed (Patch ${options?.retiredPatch || '6.0'})`,
+      originalSource: options?.originalSource || 'Waist Slot Gear (Retired)',
+      kind: 'belt',
+    };
+  }
+
+  const tomeInfo = getRetiredTomestoneGearInfo(
+    name,
+    options?.category,
+    options?.itemLevel || 0
+  );
+  if (tomeInfo) {
+    return {
+      retiredPatch: options?.retiredPatch || tomeInfo.retiredPatch,
+      reason: `Consolidated to Augmented (Patch ${options?.retiredPatch || tomeInfo.retiredPatch})`,
+      originalSource: options?.originalSource || tomeInfo.originalSource,
+      kind: 'tomestone',
+    };
+  }
+
+  if (options?.unobtainable || options?.retiredPatch) {
+    const patch = options.retiredPatch || 'Legacy';
+    return {
+      retiredPatch: patch,
+      reason: options.retiredPatch ? `Retired in Patch ${patch}` : 'Discontinued / Legacy Item',
+      originalSource: options.originalSource || 'Discontinued Content',
+      kind: 'discontinued',
+    };
+  }
+
+  return null;
+}
+
+export function isRetiredOrUnobtainableItem(
+  name: string,
+  options?: {
+    category?: string;
+    uiCategory?: string;
+    itemLevel?: number;
+    equipSlotCategory?: number;
+    unobtainable?: boolean;
+    retiredPatch?: string;
+  }
+): boolean {
+  return Boolean(getRetiredItemInfo(name, options));
+}
+
+const COMPACT_CITY_HUB_NAMES = [
+  'limsa',
+  'gridania',
+  "ul'dah",
+  'uldah',
+  'ishgard',
+  'foundation',
+  'kugane',
+  'crystarium',
+  'eulmore',
+  'old sharlayan',
+  'radz-at-han',
+  'tuliyollal',
+  'solution nine',
+  'mor dhona',
+  'idyllshire',
+  "rhalgr's reach",
+];
+
+function isCompactCityOrHubLocation(locationSegment: string): boolean {
+  const cleaned = (locationSegment || '')
+    .replace(/\(\s*X\s*:[^)]+Y\s*:[^)]+\)/gi, '')
+    .trim()
+    .toLowerCase();
+  if (!cleaned) return false;
+  return COMPACT_CITY_HUB_NAMES.some((hub) => cleaned.includes(hub));
+}
+
+/**
+ * Formats inventory item card utility pills cleanly by stripping all (X, Y)
+ * coordinates and long multi-zone chains, while collapsing 3+ city vendor lists
+ * to "(3 Cities)" and preserving full coordinates exclusively inside Item Inspector.
+ */
+export function formatCompactActionLabel(actionLabel: string): string {
+  const raw = (actionLabel || '').trim();
+  if (!raw) return raw;
+
+  const coordMatches = raw.match(/\(\s*X\s*:[^)]+Y\s*:[^)]+\)/gi);
+  const slashParts = raw
+    .split(/\s*\/\s*/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  const dashSplitRegex = /\s+—\s+/;
+
+  // 1. 3+ multi-location lists separated by "/" -> "Action with NPC (3 Cities)"
+  if (coordMatches && coordMatches.length >= 3 && slashParts.length >= 3) {
+    if (dashSplitRegex.test(slashParts[0]) && slashParts.slice(1).every((p) => !dashSplitRegex.test(p))) {
+      const [prefix, firstLocation] = slashParts[0].split(dashSplitRegex);
+      const locations = [firstLocation, ...slashParts.slice(1)].filter(Boolean);
+      if (prefix && locations.length >= 3) {
+        const unit = locations.every(isCompactCityOrHubLocation) ? 'Cities' : 'Locations';
+        return `${prefix.trim()} (${locations.length} ${unit})`;
+      }
+    }
+
+    if (slashParts.every((p) => dashSplitRegex.test(p))) {
+      const npcPrefixes: string[] = [];
+      const locations: string[] = [];
+      for (const part of slashParts) {
+        const [npcPart, locPart] = part.split(dashSplitRegex);
+        if (npcPart && locPart) {
+          npcPrefixes.push(npcPart.trim());
+          locations.push(locPart.trim());
+        }
+      }
+      if (npcPrefixes.length >= 3 && locations.length === slashParts.length) {
+        const unit = locations.every(isCompactCityOrHubLocation) ? 'Cities' : 'Locations';
+        return `${npcPrefixes.join(' / ')} (${locations.length} ${unit})`;
+      }
+    }
+  }
+
+  // 2. Long multi-zone chains after "—" joined by "or" (e.g. Bozja / Zadnor / Eureka)
+  const dashMatch = raw.match(/^(.+?)\s+—\s+(.+)$/);
+  if (dashMatch) {
+    const beforeDash = dashMatch[1].trim();
+    const afterDash = dashMatch[2].trim();
+    if (/\bor\b/i.test(afterDash)) {
+      return beforeDash;
+    }
+  }
+
+  // 3. Strip any remaining (X: ..., Y: ...) coordinates for concise card pills
+  if (coordMatches && coordMatches.length > 0) {
+    return raw
+      .replace(/\s*\(\s*X\s*:[^)]*Y\s*:[^)]*\)/gi, '')
+      .replace(/\s+\/\s+/g, ' / ')
+      .replace(/\s{2,}/g, ' ')
+      .trim();
+  }
+
+  return raw;
+}
+
+export interface TradeInTriageEntry {
+  shopName?: string;
+  npc?: string;
+  location?: string;
+  costsCount: number;
+  costCurrency?: string;
+  rewardItem: string;
+  category?: string;
+}
+
+function inferTokenUnitNoun(itemNameLower: string): string {
+  if (itemNameLower.includes('coin')) return 'coins';
+  if (itemNameLower.includes('totem')) return 'totems';
+  if (itemNameLower.includes('potsherd')) return 'potsherds';
+  if (itemNameLower.includes('certificate')) return 'certificates';
+  if (itemNameLower.includes('tomestone')) return 'tomestones';
+  if (itemNameLower.includes('seal')) return 'seals';
+  if (itemNameLower.includes('gemstone')) return 'gemstones';
+  if (itemNameLower.includes('manifesto') || itemNameLower.includes('book') || itemNameLower.includes('mythos') || itemNameLower.includes('page')) return 'books';
+  if (itemNameLower.includes('grip')) return 'grips';
+  if (itemNameLower.includes('cluster')) return 'clusters';
+  if (itemNameLower.includes('voucher')) return 'vouchers';
+  if (itemNameLower.includes('scrip')) return 'scrips';
+  if (itemNameLower.includes('feather') || itemNameLower.includes('horn') || itemNameLower.includes('scale')) return 'tokens';
+  return 'tokens';
+}
+
+function formatCompactRewardSummary(tradeIns: TradeInTriageEntry[]): string {
+  const uniqueNames: string[] = [];
+  const seen = new Set<string>();
+  for (const t of tradeIns) {
+    const raw = (t.rewardItem || '').trim();
+    if (!raw) continue;
+    const shortened = raw
+      .replace(/\s*\(ilvl\s*\d+[^)]*\)/gi, '')
+      .replace(/\s*\(Mount\)/gi, '')
+      .trim();
+    const key = shortened.toLowerCase();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    uniqueNames.push(shortened);
+    if (uniqueNames.length >= 2) break;
+  }
+  if (uniqueNames.length === 0) return 'exchange rewards';
+  if (uniqueNames.length === 1) return uniqueNames[0];
+  return `${uniqueNames[0]} or ${uniqueNames[1]}`;
+}
+
+/**
+ * Generates an inventory triage recommendation for the Item Inspector's
+ * RECOMMENDED ACTION field when an item has entries in Shops & Trade-ins,
+ * keeping NPC names, zones, and (X, Y) coordinates exclusively in Shops & Trade-ins.
+ */
+export function getTradeInTriageRecommendation(params: {
+  itemName: string;
+  quantity: number;
+  tradeIns: TradeInTriageEntry[];
+  fallbackActionLabel: string;
+  authenticCategory?: string;
+  isRetired?: boolean;
+}): string {
+  const {
+    itemName,
+    quantity,
+    tradeIns,
+    fallbackActionLabel,
+    authenticCategory,
+    isRetired,
+  } = params;
+
+  if (!tradeIns || tradeIns.length === 0) {
+    return fallbackActionLabel;
+  }
+
+  const nameLower = (itemName || '').trim().toLowerCase();
+
+  if (isRetired) {
+    return 'Keep for glamour, store in Glamour Dresser, or deliver to Grand Company (no longer sold by vendors)';
+  }
+
+  // Detect whether this item IS the reward obtained via Shops & Trade-ins (e.g. gear, mount, coffer)
+  // rather than a currency/token spent at a vendor.
+  const isRewardItemItself = tradeIns.every((t) => {
+    const rewardLower = (t.rewardItem || '').trim().toLowerCase();
+    const shopLower = (t.shopName || '').trim().toLowerCase();
+    const costLower = (t.costCurrency || '').trim().toLowerCase();
+    if (costLower && costLower === nameLower) return false;
+    return rewardLower === nameLower || rewardLower === shopLower;
+  });
+
+  if (isRewardItemItself) {
+    const fallbackLower = (fallbackActionLabel || '').toLowerCase();
+    const repeatsLocationOrVendor =
+      /\(\s*x\s*:/i.test(fallbackActionLabel || '') ||
+      fallbackActionLabel.includes('—') ||
+      fallbackLower.includes('exchange') ||
+      fallbackLower.includes('vendor');
+
+    if (!repeatsLocationOrVendor && fallbackActionLabel) {
+      return fallbackActionLabel;
+    }
+    if (authenticCategory === 'Gear & Glamour') {
+      return 'Equip, glamour, or turn in via GC Expert Delivery';
+    }
+    return 'Use to unlock or keep in storage';
+  }
+
+  // Specific well-known Bozjan / Zadnor field currencies for crisp guidance
+  if (nameLower === 'bozjan platinum coin') {
+    return quantity >= 3
+      ? `Exchange in sets of 3 coins for Augmented Blade's gear or Zadnor collectibles`
+      : `Hold until you have 3+ coins to trade for Augmented Blade's gear or Zadnor collectibles`;
+  }
+
+  const validCosts = tradeIns
+    .map((t) => t.costsCount)
+    .filter((n): n is number => typeof n === 'number' && n > 0);
+  const minCost = validCosts.length > 0 ? Math.min(...validCosts) : 1;
+  const maxCost = validCosts.length > 0 ? Math.max(...validCosts) : minCost;
+  const unitNoun = inferTokenUnitNoun(nameLower);
+
+  // Extreme Trial Totems (weapons at 10, mount at 50 or 99)
+  const mountTrade = tradeIns.find((t) => t.category === 'Mount' && t.costsCount >= 20);
+  if (nameLower.includes('totem') && mountTrade) {
+    const mountReward = mountTrade.rewardItem || 'the EX mount';
+    const mountCost = mountTrade.costsCount;
+    if (quantity >= mountCost) {
+      return `Redeem ${mountCost}× for ${mountReward} or trade for EX gear`;
+    }
+    if (quantity >= minCost) {
+      return `Spend ${minCost}+ now for EX gear, or keep saving toward ${mountCost}× for ${mountReward}`;
+    }
+    return `Hold until you have ${minCost}+ totems for EX gear or ${mountCost}× for ${mountReward}`;
+  }
+
+  const rewardSummary = formatCompactRewardSummary(tradeIns);
+
+  if (minCost === 1 && maxCost === 1) {
+    return quantity >= 1
+      ? `Redeem 1+ for ${rewardSummary}`
+      : `Collect 1+ to trade for ${rewardSummary}`;
+  }
+
+  if (quantity >= minCost) {
+    return `Exchange ${minCost}+ ${unitNoun} for ${rewardSummary}`;
+  }
+
+  return `Hold until you have ${minCost}+ ${unitNoun} to trade for ${rewardSummary}`;
+}
+
+

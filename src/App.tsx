@@ -2174,6 +2174,13 @@ export default function App() {
           ? resolvedRetainerJobRaw.trim()
           : undefined;
 
+      const rawSpiritbond =
+        typeof it.spiritbond === 'number'
+          ? it.spiritbond
+          : typeof it.Spiritbond === 'number'
+          ? it.Spiritbond
+          : undefined;
+
       return {
         id:
           loc === 'retainer_equipped'
@@ -2193,6 +2200,7 @@ export default function App() {
         ...(typeof rawMateriaSlotCount === 'number' ? { materiaSlots: rawMateriaSlotCount } : {}),
         ...(typeof rawCanPentameld === 'boolean' ? { canPentameld: rawCanPentameld } : {}),
         ...(rawMeldedMateria && rawMeldedMateria.length > 0 ? { meldedMateria: rawMeldedMateria } : {}),
+        ...(typeof rawSpiritbond === 'number' && rawSpiritbond > 0 ? { spiritbond: rawSpiritbond } : {}),
         lastUpdated: new Date().toISOString(),
       };
     })

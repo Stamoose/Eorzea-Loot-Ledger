@@ -150,7 +150,10 @@ export const RoleGearSetMatrix: React.FC<RoleGearSetMatrixProps> = ({
       <div className="px-4 pb-4 pt-1 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-2.5">
           {matrix.roles.map((roleProg) => {
             const isRoleComplete = roleProg.ownedCount >= roleProg.totalSlots;
-            const pct = Math.round((roleProg.ownedCount / roleProg.totalSlots) * 100);
+            const pct =
+              roleProg.totalSlots > 0
+                ? Math.round((roleProg.ownedCount / roleProg.totalSlots) * 100)
+                : 100;
 
             return (
               <div

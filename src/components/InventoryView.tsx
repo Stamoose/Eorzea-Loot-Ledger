@@ -18,7 +18,7 @@ import { ItemHoverTooltip, deriveAuthenticRarity } from './ItemHoverTooltip';
 import { checkItemSafeToDiscard } from '../utils/relicProgressManager';
 import { buildRaidOwnershipIndex, RaidOwnershipIndex } from '../utils/raidProgressManager';
 import { cleanRetainerDisplayName, formatSlotLocationLabel } from '../utils/locationHelper';
-import { classifyFFXIVItem, getAuthenticCategory, getNpcSellPrice, hasCachedNpcSellPriceEntry, isActualEquippableGear, isExplicitlyNonUniqueItem, isVendorUnsellableItem, shouldShowItemLevel } from '../utils/itemClassificationHelper';
+import { classifyFFXIVItem, getAuthenticCategory, getNpcSellPrice, hasCachedNpcSellPriceEntry, isExplicitlyNonUniqueItem, isVendorUnsellableItem, shouldShowItemLevel } from '../utils/itemClassificationHelper';
 import {
   getStorageContainersMeta,
   getContainerLastUpdated,
@@ -331,12 +331,6 @@ const InventoryRow: React.FC<InventoryRowProps> = React.memo(
         ? Math.max(999, slot.item.stackSize || 999)
         : (slot.item.stackSize || 1);
       const effectiveQuantity = isUniqueItem ? 1 : Math.max(1, slot.quantity || 1);
-      const isEquippableGear = isActualEquippableGear(
-        slot.item.name,
-        rarityVisuals.classification.authenticCategory,
-        slot.item.equipLevel,
-        slot.item.description
-      );
       const exceptions = getActionableItemExceptions(slot, rarityVisuals.classification);
       const subCategoryLabel =
         rarityVisuals.classification.sourceBadge === 'Materia' && !isValidMeldableMateria(slot.item.name)
@@ -365,7 +359,6 @@ const InventoryRow: React.FC<InventoryRowProps> = React.memo(
         isUniqueItem,
         effectiveStackSize,
         effectiveQuantity,
-        isEquippableGear,
         exceptions,
         subCategoryLabel,
         metadataParts,
@@ -380,7 +373,6 @@ const InventoryRow: React.FC<InventoryRowProps> = React.memo(
       isUniqueItem,
       effectiveStackSize,
       effectiveQuantity,
-      isEquippableGear,
       exceptions,
       subCategoryLabel,
       metadataParts,
@@ -586,20 +578,6 @@ const InventoryRow: React.FC<InventoryRowProps> = React.memo(
                   >
                     Untradable
                   </span>
-                  {isEquippableGear && vendorGil <= 0 && (
-                    <>
-                      <span className={isDarkMode ? 'text-slate-600' : 'text-slate-400'} aria-hidden="true">
-                        •
-                      </span>
-                      <span
-                        className={`font-medium whitespace-nowrap ${
-                          isDarkMode ? 'text-violet-400' : 'text-violet-600'
-                        }`}
-                      >
-                        Soulbound
-                      </span>
-                    </>
-                  )}
                 </>
               )}
 

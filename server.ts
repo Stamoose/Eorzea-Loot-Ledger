@@ -7,6 +7,12 @@ import { applyVisualBagSortToRawItems, registerFfxivSortMeta } from './src/utils
 import { getAuthenticCategory, isActualEquippableGear, isExplicitlyNonUniqueItem, isGenuineMateriaOrCatalyst, isVendorUnsellableItem } from './src/utils/itemClassificationHelper';
 import { extractGarlandActualStats, extractXivapiActualStats, isSoulCrystalItem } from './src/utils/actualGearStats';
 import { stripFFXIVDescriptionMarkup } from './src/utils/catalogCrossReference';
+import {
+  COMMON_FFXIV_PLACE_NAMES,
+  PHOENIX_DOWN_STARTING_VENDORS,
+  mergeAndSortVendors,
+} from './src/utils/vendorSortHelper';
+import type { VendorPurchaseUtility } from './src/types/ffxiv';
 
 dotenv.config();
 
@@ -3363,46 +3369,148 @@ function extractAllInventoryItems(payload: any): any[] {
 
   // Non-Relic Gear Upgrade / Augmentation Path Resolver (GarlandTools tradeCurrency/tradeShops + XIVAPI v2 PlaceName & Augmented lookup)
   const gearUpgradePathCache: Record<number, { upgradeTarget: any | null; upgradedFrom: any | null }> = {};
+  const itemVendorsCache: Record<number, VendorPurchaseUtility[]> = {};
   const placeNameCache: Record<number, string> = {
-    67: 'Mor Dhona',
-    478: 'Idyllshire',
-    1677: "Rhalgr's Reach",
-    2405: 'Eulmore',
-    3145: 'The Crystarium',
-    3562: 'Old Sharlayan',
-    3707: 'Radz-at-Han',
-    4503: 'Solution Nine',
-    28: 'Limsa Lominsa Upper Decks',
-    52: 'New Gridania',
-    53: 'Old Gridania',
-    40: "Ul'dah - Steps of Nald",
-    41: 'Steps of Thal',
-    2107: 'Foundation',
-    2404: 'Kugane',
-    4158: 'Tuliyollal',
+    ...COMMON_FFXIV_PLACE_NAMES,
   };
 
   async function resolvePlaceNamesBatch(placeIds: number[]): Promise<void> {
     const missing = Array.from(new Set(placeIds.filter((p) => Number.isInteger(p) && p > 0 && !placeNameCache[p])));
     if (missing.length === 0) return;
+    const CHUNK_SIZE = 80;
+    const chunks: number[][] = [];
+    for (let i = 0; i < missing.length; i += CHUNK_SIZE) {
+      chunks.push(missing.slice(i, i + CHUNK_SIZE));
+    }
+    await Promise.all(
+      chunks.map(async (chunk) => {
+        try {
+          const controller = new AbortController();
+          const timeout = setTimeout(() => controller.abort(), 4500);
+          const r = await fetch(
+            `https://v2.xivapi.com/api/sheet/PlaceName?rows=${chunk.join(',')}&fields=Name`,
+            { signal: controller.signal }
+          );
+          clearTimeout(timeout);
+          if (r.ok) {
+            const j = await r.json();
+            for (const row of (Array.isArray(j?.rows) ? j.rows : [])) {
+              const rid = Number(row?.row_id);
+              const pname = String(row?.fields?.Name || '').trim();
+              if (rid > 0 && pname) placeNameCache[rid] = pname;
+            }
+          }
+        } catch {}
+      })
+    );
+  }
+
+  async function resolveItemVendorsFromRemote(itemId: number): Promise<VendorPurchaseUtility[]> {
+    if (itemVendorsCache[itemId]) {
+      return itemVendorsCache[itemId];
+    }
+
+    const browserHeaders = {
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+      Accept: 'application/json, text/plain, */*',
+    };
+
     try {
       const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 4000);
-      const r = await fetch(
-        `https://v2.xivapi.com/api/sheet/PlaceName?rows=${missing.slice(0, 30).join(',')}&fields=Name`,
-        { signal: controller.signal }
+      const timeout = setTimeout(() => controller.abort(), 5000);
+      let gtDoc: any = null;
+      try {
+        const r = await fetch(`https://www.garlandtools.org/db/doc/item/en/3/${itemId}.json`, {
+          headers: browserHeaders,
+          signal: controller.signal,
+        });
+        if (r.ok) gtDoc = await r.json();
+      } finally {
+        clearTimeout(timeout);
+      }
+
+      const it = gtDoc?.item;
+      const vendorIds = new Set<string>(
+        Array.isArray(it?.vendors) ? it.vendors.map((v: any) => String(v)) : []
       );
-      clearTimeout(timeout);
-      if (r.ok) {
-        const j = await r.json();
-        for (const row of (Array.isArray(j?.rows) ? j.rows : [])) {
-          const rid = Number(row?.row_id);
-          const pname = String(row?.fields?.Name || '').trim();
-          if (rid > 0 && pname) placeNameCache[rid] = pname;
+      const rawPrice = Number(it?.price || 0);
+      const effectivePrice = itemId === 4570 ? 250 : rawPrice;
+
+      const resolvedList: VendorPurchaseUtility[] = [];
+      if (effectivePrice > 0 && vendorIds.size > 0) {
+        const partials: any[] = Array.isArray(gtDoc?.partials) ? gtDoc.partials : [];
+        const matchingNpcs = partials.filter(
+          (p: any) =>
+            p?.type === 'npc' &&
+            p?.obj &&
+            (vendorIds.has(String(p.id)) || vendorIds.has(String(p.obj.i)))
+        );
+
+        const placeIdsToResolve: number[] = [];
+        for (const p of matchingNpcs) {
+          const lId = Number(p.obj.l || 0);
+          const aId = Number(p.obj.a || 0);
+          if (lId > 0) placeIdsToResolve.push(lId);
+          if (aId > 0) placeIdsToResolve.push(aId);
+        }
+        await resolvePlaceNamesBatch(placeIdsToResolve);
+
+        for (const p of matchingNpcs) {
+          const obj = p.obj;
+          const npcName = String(obj.n || '').trim();
+          if (!npcName) continue;
+          const shopName = obj.t ? String(obj.t).trim() : undefined;
+          const lId = Number(obj.l || 0);
+          const aId = Number(obj.a || 0);
+          const zone = (lId > 0 ? placeNameCache[lId] : undefined) || 'Unknown Zone';
+          const rawSub = aId > 0 ? placeNameCache[aId] : undefined;
+          const subArea = rawSub && rawSub.toLowerCase() !== zone.toLowerCase() ? rawSub : undefined;
+          const coords =
+            Array.isArray(obj.c) && obj.c.length >= 2
+              ? `(X: ${Number(obj.c[0]).toFixed(1)}, Y: ${Number(obj.c[1]).toFixed(1)})`
+              : undefined;
+          const location = [zone, subArea ? `(${subArea})` : '', coords || '']
+            .filter(Boolean)
+            .join(' ');
+          resolvedList.push({
+            npc: npcName,
+            ...(shopName ? { shopName } : {}),
+            zone,
+            ...(subArea ? { subArea } : {}),
+            ...(coords ? { coords } : {}),
+            location,
+            gilCost: effectivePrice,
+          });
         }
       }
-    } catch {}
+
+      const finalVendors = mergeAndSortVendors(
+        resolvedList,
+        itemId === 4570 ? PHOENIX_DOWN_STARTING_VENDORS : undefined
+      );
+      if (gtDoc?.item) {
+        itemVendorsCache[itemId] = finalVendors;
+      }
+      return finalVendors;
+    } catch {
+      return itemId === 4570 ? PHOENIX_DOWN_STARTING_VENDORS : [];
+    }
   }
+
+  app.get('/api/item/:id/vendors', async (req, res) => {
+    const rawId = parseInt(req.params.id, 10);
+    const id = rawId > 1000000 ? rawId % 1000000 : rawId;
+    if (!id || isNaN(id) || id <= 0) {
+      res.status(400).json({ error: 'Valid positive item ID required' });
+      return;
+    }
+    const vendors = await resolveItemVendorsFromRemote(id);
+    res.json({
+      success: true,
+      itemId: id,
+      vendors,
+    });
+  });
 
   function isIgnoredUpgradeShop(shopName: string): boolean {
     const lower = (shopName || '').toLowerCase();

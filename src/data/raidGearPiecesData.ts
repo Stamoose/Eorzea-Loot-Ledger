@@ -18,6 +18,8 @@ export interface RaidExchangePiece {
   role: RaidPieceRoleTag;
   job?: string;
   ilvl: number;
+  unobtainable?: boolean;
+  retiredPatch?: string;
 }
 
 const xi = (n: string): string => {
@@ -2847,3 +2849,28 @@ export const RAID_TURN_IN_PIECES: Record<string, RaidExchangePiece[]> = {
     p(16544, "Illuminati Deepest Gobdip", "20685", "Upgrade", "All", 1),
   ],
 };
+
+const RETIRED_TURN_IN_PATCH: Record<string, string> = {
+  'ew-ana-weap': '7.0',
+  'ew-aby-weap': '7.0',
+  'ew-asp-weap': '7.0',
+  'shb-ep-weap': '6.0',
+  'shb-ev-weap': '6.0',
+  'shb-eg-weap': '6.0',
+  'sb-alp-weap': '5.0',
+  'sb-sig-weap': '5.0',
+  'sb-del-weap': '5.0',
+  'hw-cre-weap': '4.0',
+  'hw-mid-weap': '4.0',
+};
+
+for (const [turnInId, retiredPatch] of Object.entries(RETIRED_TURN_IN_PATCH)) {
+  const list = RAID_TURN_IN_PIECES[turnInId];
+  if (list) {
+    RAID_TURN_IN_PIECES[turnInId] = list.map((piece) => ({
+      ...piece,
+      unobtainable: true,
+      retiredPatch,
+    }));
+  }
+}

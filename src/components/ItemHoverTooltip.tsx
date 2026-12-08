@@ -18,7 +18,7 @@ import {
 import { InventorySlot, CraftingUtility, ItemRarity } from '../types/ffxiv';
 import { FFXIVItemIcon } from './FFXIVItemIcon';
 import { STORAGE_LOCATION_NAMES } from '../utils/locationHelper';
-import { classifyFFXIVItem, FFXIVClassification, getNpcSellPrice, getQuestUnlockInfo, isActualEquippableGear, isExplicitlyNonUniqueItem, isVendorUnsellableItem, shouldShowItemLevel } from '../utils/itemClassificationHelper';
+import { classifyFFXIVItem, FFXIVClassification, getNpcSellPrice, getQuestUnlockInfo, isExplicitlyNonUniqueItem, isVendorUnsellableItem, shouldShowItemLevel } from '../utils/itemClassificationHelper';
 import { checkItemSafeToDiscard } from '../utils/relicProgressManager';
 import { ItemUsageIndicator, isValidMeldableMateria } from './ItemUsageIndicator';
 import {
@@ -124,20 +124,10 @@ export function deriveAuthenticRarity(
     classification.sourceCategory === 'tomestone' ||
     (classification.isUnique && classification.isUntradable)
   ) {
-    const isEquippableGearForRarity = isActualEquippableGear(
-      slot.item.name,
-      classification.authenticCategory,
-      slot.item.equipLevel,
-      slot.item.description
-    );
     return {
       tier: 'rare',
       label: 'Rare (EX / Unique)',
-      subLabel: classification.isUnique
-        ? isEquippableGearForRarity
-          ? 'Unique • Soulbound'
-          : 'Unique • Non-Market'
-        : 'Rare Grade',
+      subLabel: classification.isUnique ? 'Unique • Non-Market' : 'Rare Grade',
       textClass: isDarkMode ? 'text-cyan-300' : 'text-sky-700',
       iconBorderClass: isDarkMode ? 'border-sky-400/80' : 'border-sky-500/80',
       titleTintClass: isDarkMode ? 'text-sky-200 group-hover:text-sky-100' : 'text-sky-800 group-hover:text-sky-950',
@@ -247,7 +237,7 @@ export function getSynthesizedCraftingSources(
     acquisitionMethod = 'Weaver Loom • Botanist Harvesting / Treasure Maps';
   } else if (nameLower.includes('phoenix down')) {
     craftingDiscipline = 'Non-Craftable Item';
-    acquisitionMethod = 'Palace of the Dead / Heaven-on-High / Deep Dungeon Sacks • Treasure Chests & Ventures';
+    acquisitionMethod = 'Vendor Purchase (250 Gil — City Merchants) • Deep Dungeon Sacks (PotD / HoH) • Treasure Chests & Ventures';
     desynthInfo = null;
   } else if (nameLower.includes('durability draught') || nameLower.includes('company-issue tonic')) {
     craftingDiscipline = 'Non-Craftable Utility';
@@ -532,12 +522,6 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
 
   if (!anchorRect || !item || typeof document === 'undefined') return null;
 
-  const isEquippableGear = isActualEquippableGear(
-    item.name,
-    classification.authenticCategory,
-    item.equipLevel,
-    item.description
-  );
   const isNonUniqueOverride = isExplicitlyNonUniqueItem(item.name, item.id);
   const isUniqueItem = isNonUniqueOverride ? false : Boolean(classification.isUnique || item.utility?.isUnique);
   const descLower = (item.description || '').toLowerCase();
@@ -1309,16 +1293,16 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
         }`}
         style={{ fontVariantNumeric: 'tabular-nums' }}
       >
-        <div className="flex items-center gap-1.5 font-mono">
+        <div className="flex items-center gap-1.5 font-mono min-w-0 whitespace-nowrap">
           {isItemTradable ? (
             <>
-              <TrendingUp className="w-3.5 h-3.5 text-emerald-400 flex-shrink-0" />
-              <span className={isDarkMode ? 'text-emerald-300 font-semibold' : 'text-emerald-700 font-bold'}>
+              <TrendingUp className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              <span className={`whitespace-nowrap shrink-0 ${isDarkMode ? 'text-emerald-300 font-semibold' : 'text-emerald-700 font-bold'}`}>
                 Market Tradable
               </span>
               {rawVendorSellPrice > 0 && (
                 <span
-                  className={`text-[10px] ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}
+                  className={`text-[10px] whitespace-nowrap shrink-0 ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}
                   title={
                     effectiveQuantity > 1
                       ? `NPC Vendor: ${rawVendorSellPrice.toLocaleString()} Gil each (${totalNpcGil.toLocaleString()} Gil for stack of ${effectiveQuantity})`
@@ -1331,9 +1315,9 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
             </>
           ) : (
             <>
-              <Coins className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
+              <Coins className="w-3.5 h-3.5 text-slate-400 shrink-0" />
               <span
-                className={isDarkMode ? 'text-slate-300' : 'text-slate-600'}
+                className={`whitespace-nowrap shrink-0 ${isDarkMode ? 'text-slate-300' : 'text-slate-600'}`}
                 title={
                   rawVendorSellPrice > 0 && effectiveQuantity > 1
                     ? `NPC Vendor: ${rawVendorSellPrice.toLocaleString()} Gil each (${totalNpcGil.toLocaleString()} Gil for stack of ${effectiveQuantity})`
@@ -1342,12 +1326,10 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
               >
                 {rawVendorSellPrice > 0
                   ? `Vendor: ${rawVendorSellPrice.toLocaleString()} Gil${effectiveQuantity > 1 ? ' ea' : ''}`
-                  : isEquippableGear
-                  ? 'Soulbound / Non-Market'
                   : 'Market Prohibited'}
               </span>
               {item.utility?.grandCompany?.sealValue && (
-                <span className="text-emerald-400 font-semibold ml-1">
+                <span className="text-emerald-400 font-semibold ml-1 whitespace-nowrap shrink-0">
                   • {item.utility.grandCompany.sealValue.toLocaleString()} Seals
                 </span>
               )}
@@ -1355,8 +1337,8 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
           )}
         </div>
 
-        <span className={`text-[10px] font-medium ${isDarkMode ? 'text-cyan-400/80' : 'text-sky-600'}`}>
-          Click for Full Inspector &rarr;
+        <span className={`text-[10px] font-medium ml-auto shrink-0 whitespace-nowrap ${isDarkMode ? 'text-cyan-400/80' : 'text-sky-600'}`}>
+          Full Inspector &rarr;
         </span>
       </div>
     </div>

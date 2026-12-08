@@ -91,4 +91,9 @@ updateFile('scripts/build-custom-installer.cjs', (content) =>
   content.replace(/(pkg\.version\s*\|\|\s*')[^']+(')/, `$1${nextVersion}$2`)
 );
 
+// 8. index.html
+updateFile('index.html', (content) =>
+  content.replace(/(<title>Eorzea Loot Ledger v)[^<]+(<\/title>)/, `$1${nextVersion}$2`)
+);
+
 console.log(`\nVersion synchronized to v${nextVersion} (AssemblyVersion ${assemblyVersion}).`);

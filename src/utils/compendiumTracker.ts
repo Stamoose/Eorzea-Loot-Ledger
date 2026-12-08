@@ -10,6 +10,7 @@ import {
 } from '../types/compendium';
 import { EX_TRIAL_TOTEMS } from '../data/completionistMatrixData';
 import { formatSlotLocationLabel, STORAGE_LOCATION_NAMES } from './locationHelper';
+import { isRetiredOrUnobtainableItem } from './itemClassificationHelper';
 
 export const UNLOCKED_COLLECTIBLES_STORAGE_KEY = 'ffxiv_unlocked_collectibles_v1';
 
@@ -523,17 +524,65 @@ export function isSummaryKeyCollected(
   return false;
 }
 
+export function isCompendiumEntryUnobtainable(entry: {
+  name: string;
+  unobtainable?: boolean;
+  retiredPatch?: string;
+}): boolean {
+  return Boolean(
+    entry.unobtainable ||
+      isRetiredOrUnobtainableItem(entry.name, {
+        unobtainable: entry.unobtainable,
+        retiredPatch: entry.retiredPatch,
+      })
+  );
+}
+
 export function computeDutyProgress(
   duty: CompendiumDutySummary,
   ownedLookup: OwnedItemLookup,
   unlockedSet: Set<string>
-): { collected: number; total: number; percent: number; isCompleted: boolean } {
-  const total = duty.summaryKeys.length;
-  if (total === 0) {
-    return { collected: 0, total: 0, percent: 0, isCompleted: false };
+): {
+  collected: number;
+  total: number;
+  percent: number;
+  isCompleted: boolean;
+  ownedLegacyCount?: number;
+} {
+  if (duty.summaryKeys.length === 0) {
+    return { collected: 0, total: 0, percent: 0, isCompleted: false, ownedLegacyCount: 0 };
   }
-  let collected = 0;
+
+  const obtainableKeys: CompendiumSummaryKey[] = [];
+  const legacyKeys: CompendiumSummaryKey[] = [];
   for (const key of duty.summaryKeys) {
+    if (isCompendiumEntryUnobtainable(key)) {
+      legacyKeys.push(key);
+    } else {
+      obtainableKeys.push(key);
+    }
+  }
+
+  let ownedLegacyCount = 0;
+  for (const key of legacyKeys) {
+    if (isSummaryKeyCollected(key, ownedLookup, unlockedSet)) {
+      ownedLegacyCount += 1;
+    }
+  }
+
+  const total = obtainableKeys.length;
+  if (total === 0) {
+    return {
+      collected: 0,
+      total: 0,
+      percent: 100,
+      isCompleted: true,
+      ownedLegacyCount,
+    };
+  }
+
+  let collected = 0;
+  for (const key of obtainableKeys) {
     if (isSummaryKeyCollected(key, ownedLookup, unlockedSet)) {
       collected += 1;
     }
@@ -544,5 +593,6 @@ export function computeDutyProgress(
     total,
     percent,
     isCompleted: collected >= total,
+    ownedLegacyCount,
   };
 }

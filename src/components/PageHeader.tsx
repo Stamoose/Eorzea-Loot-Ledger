@@ -168,18 +168,18 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
         isDarkMode ? theme.darkSection : theme.lightSection
       } ${className}`}
     >
-      <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-5">
+      <div className="flex flex-col xl:flex-row xl:flex-wrap xl:items-center xl:justify-between gap-x-5 gap-y-4">
         {/* Left Side: Crisp 2-Line Tight Header */}
-        <div className="space-y-1 min-w-0 flex-1">
+        <div className="space-y-1 shrink-0 min-w-0">
           <div
-            className={`text-[11px] font-bold uppercase tracking-[0.14em] ${
+            className={`text-[11px] font-bold uppercase tracking-[0.14em] sm:whitespace-nowrap ${
               isDarkMode ? theme.darkEyebrow : theme.lightEyebrow
             }`}
           >
             {eyebrow}
           </div>
           <h1
-            className={`font-display text-xl sm:text-[22px] font-bold uppercase tracking-[0.03em] leading-tight ${
+            className={`font-display text-xl sm:text-[22px] font-bold uppercase tracking-[0.03em] leading-tight sm:whitespace-nowrap ${
               isDarkMode ? 'text-white' : 'text-slate-900'
             }`}
           >
@@ -189,7 +189,7 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
 
         {/* Right Side: Responsive Unboxed Stat Columns + Optional Controls */}
         {hasRight && (
-          <div className="flex flex-col sm:flex-row sm:items-center xl:justify-end gap-4 sm:gap-5 shrink-0">
+          <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center xl:justify-end gap-4 sm:gap-5 max-w-full xl:shrink-0">
             {hasStats && stats && (
               <div
                 className={`grid grid-cols-2 gap-x-6 gap-y-3 xl:flex xl:items-center xl:divide-x font-mono tabular-nums ${
@@ -197,7 +197,7 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
                 } ${statsClassName || ''}`}
               >
                 {stats.map((stat, idx) => {
-                  const colClass = `min-w-0 xl:px-6 first:xl:pl-0 last:xl:pr-0 whitespace-nowrap`;
+                  const colClass = `min-w-0 xl:px-3.5 2xl:px-6 first:xl:pl-0 last:xl:pr-0 whitespace-nowrap`;
                   const labelClass =
                     stat.labelClassName ||
                     `text-[11px] font-sans font-semibold ${
