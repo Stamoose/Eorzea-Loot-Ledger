@@ -50,6 +50,12 @@ Because FFXIV loads storage containers on demand in client memory, here is what 
 <img width="1349" height="857" alt="Quest Progression" src="https://github.com/user-attachments/assets/65858292-1b86-4aae-a290-d34a339ee4d8" />
 <img width="1347" height="859" alt="Field Operations Tracking" src="https://github.com/user-attachments/assets/22d07773-75cb-4166-a7c1-bd38e21e6c94" />
 
+---
+## 👤 About the Author
 
+Built by **Moose** (**Mergood Windwalker** on Excalibur · Aether), a longtime *Final Fantasy XIV* player, relic grinder, and multi-retainer hoarder. I created *Eorzea Loot Ledger* first and foremost for myself, to solve the everyday headache of tracking gear upgrades, glamour storage, field operation mats, and completionist checklists across nine retainers without juggling spreadsheets. If anyone else benefits from my personal project, please feel free to let me know what's good, what's bad, or what's needed.
 
+Feedback, bug reports, and feature ideas are always welcome via [GitHub Issues](https://github.com/Stamoose/Eorzea-Loot-Ledger/issues).
+
+---
 *FINAL FANTASY is a registered trademark of Square Enix Holdings Co., Ltd. FINAL FANTASY XIV © SQUARE ENIX CO., LTD. All Rights Reserved. This application is an unofficial third-party utility and is not affiliated with Square Enix.*
