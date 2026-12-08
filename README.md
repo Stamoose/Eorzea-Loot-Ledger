@@ -34,6 +34,15 @@
    - Open `/xlplugins` → **Dev Plugins** and enable **Eorzea Loot Ledger Sync**.
 3. **Launch Eorzea Loot Ledger** — your bags, armoury chest, saddlebag, retainers, glamour dresser, and armoire sync automatically in the background.
 
+## 🔒 Security & Antivirus Verification
+
+Because *Eorzea Loot Ledger* is a free, open-source project without a paid commercial code-signing certificate, newly released builds may occasionally trigger false-positive warnings on Windows until Microsoft clears the new file hash:
+
+- **Post-Release Microsoft Review:** Every new release executable (`SETUP-Installer` and `PORTABLE-Standalone`) is submitted directly to **Microsoft Security Intelligence** immediately after publishing, though automated and analyst clearance typically takes **12–48 hours**.
+- **Windows SmartScreen (*"Windows protected your PC"*):** On first launch of a fresh release, click **More info → Run anyway** (or right-click the `.exe` → **Properties** → check **Unblock**).
+- **Windows Defender / Browser Download Block:** If Defender flags a brand-new release immediately after upload, you can either wait 24–48 hours for Microsoft's cloud definitions to update, use the `PORTABLE-Standalone` build, or restore/allow the file under **Windows Security → Virus & threat protection → Protection history**.
+- **Verify Your Download:** All source code and release builds are compiled transparently from this repository; you can also compare your downloaded file's SHA-256 hash against the checksum listed under **Assets** on the [Releases](https://github.com/Stamoose/Eorzea-Loot-Ledger/releases) page.
+
 ## 💡 How In-Game Inventory Loading Works
 
 Because FFXIV loads storage containers on demand in client memory, here is what triggers each container to sync:
