@@ -661,12 +661,45 @@ export default function App() {
               mergedOps[k] && typeof mergedOps[k] === 'object' && !Array.isArray(mergedOps[k])
                 ? { ...mergedOps[k] }
                 : {};
+            const incomingCacheObserved = Boolean((v as Record<string, any>).lostFindsCacheObserved);
             for (const [subKey, subVal] of Object.entries(v as Record<string, any>)) {
               if (Array.isArray(subVal)) {
-                if (subVal.length > 0 || !Array.isArray(prevSub[subKey])) {
+                if (subKey === 'discoveredLostActionIds' || subKey === 'discoveredMycItemIds') {
+                  const normalizedIds = Array.from(
+                    new Set(
+                      subVal
+                        .map((id: any) => Number(id))
+                        .filter((id: number) => Number.isFinite(id) && id > 0)
+                    )
+                  ).sort((a, b) => a - b);
+                  if (
+                    normalizedIds.length > 0 ||
+                    incomingCacheObserved ||
+                    !Array.isArray(prevSub[subKey])
+                  ) {
+                    prevSub[subKey] = normalizedIds;
+                  }
+                } else if (
+                  subVal.length > 0 ||
+                  (subKey === 'lostFindsCache' && incomingCacheObserved) ||
+                  !Array.isArray(prevSub[subKey])
+                ) {
                   prevSub[subKey] = subVal;
                 }
               } else if (subVal !== null && subVal !== undefined) {
+                if (subKey === 'lostFindsCacheObserved' && subVal === false && prevSub.lostFindsCacheObserved === true) {
+                  continue;
+                }
+                if (
+                  typeof subVal === 'object' &&
+                  Object.keys(subVal).length === 0 &&
+                  !incomingCacheObserved &&
+                  prevSub[subKey] &&
+                  typeof prevSub[subKey] === 'object' &&
+                  Object.keys(prevSub[subKey]).length > 0
+                ) {
+                  continue;
+                }
                 prevSub[subKey] = subVal;
               }
             }
@@ -1140,10 +1173,18 @@ export default function App() {
     },
   ]);
   const [lootToasts, setLootToasts] = useState<LiveLootToast[]>([]);
+  const [isBridgePollingPaused, setIsBridgePollingPaused] = useState<boolean>(false);
+  const [isBridgeReconnecting, setIsBridgeReconnecting] = useState<boolean>(false);
   const wsRef = useRef<WebSocket | null>(null);
   const localWsRef = useRef<WebSocket | null>(null);
   const sseRef = useRef<EventSource | null>(null);
   const pollTimerRef = useRef<number | null>(null);
+  const bridgeTimerRef = useRef<number | null>(null);
+  const consecutiveBridgeFailuresRef = useRef<number>(0);
+  const isBridgePausedRef = useRef<boolean>(false);
+  const isBridgeUnmountedRef = useRef<boolean>(false);
+  const lastResumeRetryAtRef = useRef<number>(0);
+  const runBridgeProbeCycleRef = useRef<((forcePushToServer?: boolean) => Promise<void>) | null>(null);
   const relayStatusRef = useRef<RelayConnectionStatus>(relayStatus);
   const isGameRunningRef = useRef<boolean>(isGameRunning);
   const isPollingTelemetryRef = useRef<boolean>(false);
@@ -1158,18 +1199,35 @@ export default function App() {
     isGameRunningRef.current = isGameRunning;
   }, [isGameRunning]);
 
+  const setRelayStatusSafe = useCallback((nextStatus: RelayConnectionStatus) => {
+    if (relayStatusRef.current !== nextStatus) {
+      relayStatusRef.current = nextStatus;
+      setRelayStatus((prev) => (prev === nextStatus ? prev : nextStatus));
+    }
+  }, []);
+
+  const setIsGameRunningSafe = useCallback((nextRunning: boolean) => {
+    if (isGameRunningRef.current !== nextRunning) {
+      isGameRunningRef.current = nextRunning;
+      setIsGameRunning((prev) => (prev === nextRunning ? prev : nextRunning));
+    }
+  }, []);
+
+  const setBridgePollingPausedSafe = useCallback((nextPaused: boolean) => {
+    isBridgePausedRef.current = nextPaused;
+    setIsBridgePollingPaused((prev) => (prev === nextPaused ? prev : nextPaused));
+  }, []);
+
+  const setBridgeReconnectingSafe = useCallback((nextReconnecting: boolean) => {
+    setIsBridgeReconnecting((prev) => (prev === nextReconnecting ? prev : nextReconnecting));
+  }, []);
+
   const updateConnectionTelemetry = useCallback(
     (nextStatus: RelayConnectionStatus, nextRunning: boolean) => {
-      if (relayStatusRef.current !== nextStatus) {
-        relayStatusRef.current = nextStatus;
-        setRelayStatus(nextStatus);
-      }
-      if (isGameRunningRef.current !== nextRunning) {
-        isGameRunningRef.current = nextRunning;
-        setIsGameRunning(nextRunning);
-      }
+      setRelayStatusSafe(nextStatus);
+      setIsGameRunningSafe(nextRunning);
     },
-    []
+    [setRelayStatusSafe, setIsGameRunningSafe]
   );
 
   // Selected item for Utility Inspector Modal
@@ -1210,6 +1268,7 @@ export default function App() {
   } | null>(null);
   const [inspectedFieldAction, setInspectedFieldAction] =
     useState<InspectedFieldActionTarget | null>(null);
+  const [topInspectorModal, setTopInspectorModal] = useState<'item' | 'field_action'>('item');
   const [externalRelicJumpRequest, setExternalRelicJumpRequest] = useState<{
     seriesId: string;
     expansion: ExpansionName;
@@ -3151,11 +3210,11 @@ export default function App() {
         if (snapTime > lastAppliedSnapshotTimeRef.current || !hasLoadedInitialInventoryRef.current) {
           await fetchLatestServerSnapshot(false);
         }
-      } else if (data.needsFreshPush) {
+      } else if (data.needsFreshPush && !isBridgePausedRef.current && !isProbingBridgeRef.current) {
         const now = Date.now();
         if (now - lastForcePushRef.current > 10000) {
           lastForcePushRef.current = now;
-          probeLocalPluginBridge(true);
+          void runBridgeProbeCycleRef.current?.(true);
         }
       }
 
@@ -3189,8 +3248,7 @@ export default function App() {
 
     if (isFreshLivePacket) {
       lastInGameActivityTimeRef.current = Date.now();
-      setRelayStatus('in_game_active');
-      setIsGameRunning(true);
+      updateConnectionTelemetry('in_game_active', true);
     }
 
     const itemData = packet.item || packet.Item || packet.data?.item || packet.data?.Item || packet.payload?.item || packet.payload?.Item || packet.payload;
@@ -3268,7 +3326,7 @@ export default function App() {
       pollTimerRef.current = null;
     }
 
-    setRelayStatus('waiting_for_game');
+    setRelayStatusSafe('waiting_for_game');
 
     // Cloud Live Stream (SSE)
     const streamUrl = getApiUrl(`/api/relay/stream?channel=${encodeURIComponent(syncChannel)}`);
@@ -3284,7 +3342,7 @@ export default function App() {
 
       sse.onopen = () => {
         if (lastInGameActivityTimeRef.current === 0) {
-          setRelayStatus('waiting_for_game');
+          setRelayStatusSafe('waiting_for_game');
         }
         addRelayLog({
           type: 'HANDSHAKE',
@@ -3312,11 +3370,11 @@ export default function App() {
       sse.onerror = () => {
         // EventSource automatically reconnects
         if (lastInGameActivityTimeRef.current === 0) {
-          setRelayStatus('connecting');
+          setRelayStatusSafe('connecting');
         }
       };
     } catch (err: any) {
-      setRelayStatus('error');
+      setRelayStatusSafe('error');
       addRelayLog({
         type: 'PONG',
         summary: `SSE stream connection notice: ${err.message}`,
@@ -3352,7 +3410,7 @@ export default function App() {
       clearInterval(pollTimerRef.current);
       pollTimerRef.current = null;
     }
-    setRelayStatus('disconnected');
+    setRelayStatusSafe('disconnected');
   };
 
   // Auto-connect to Cloud Live Stream and Direct Local Bridge on mount
@@ -3387,7 +3445,7 @@ export default function App() {
 
   // In-Game Simulation Trigger
   const handleTriggerSimulation = (presetId: string) => {
-    setRelayStatus('simulated');
+    setRelayStatusSafe('simulated');
     const preset = SIMULATION_PRESETS.find((p) => p.id === presetId);
     if (!preset) return;
 
@@ -3415,7 +3473,7 @@ export default function App() {
     itemPayload: InGameItemPayload,
     actionType: 'loot' | 'consume' | 'move'
   ) => {
-    setRelayStatus('simulated');
+    setRelayStatusSafe('simulated');
     if (actionType === 'loot') {
       handleLiveLootAction(itemPayload);
     } else if (actionType === 'consume') {
@@ -3997,8 +4055,7 @@ export default function App() {
       });
 
       lastInGameActivityTimeRef.current = Date.now();
-      setRelayStatus('in_game_active');
-      setIsGameRunning(true);
+      updateConnectionTelemetry('in_game_active', true);
 
       // Auto update attached file metadata
       setAttachedFile((prev) => {
@@ -4039,73 +4096,161 @@ export default function App() {
     }
   };
 
+  const BRIDGE_ONLINE_INTERVAL_MS = 2000;
+  const BRIDGE_BACKOFF_DELAYS_MS = [3000, 10000, 30000, 60000];
+  const MAX_CONSECUTIVE_BRIDGE_FAILURES = 3;
+
+  const clearBridgeTimer = useCallback(() => {
+    if (bridgeTimerRef.current !== null) {
+      clearTimeout(bridgeTimerRef.current);
+      bridgeTimerRef.current = null;
+    }
+  }, []);
+
   // Direct Local Bridge probe (http://127.0.0.1:48921/) for zero-config real-time sync
-  const probeLocalPluginBridge = async (forcePushToServer: boolean = false) => {
-    if (isProbingBridgeRef.current) return;
+  const probeLocalPluginBridge = async (
+    forcePushToServer: boolean = false
+  ): Promise<'ok' | 'failed' | 'busy'> => {
+    if (isProbingBridgeRef.current) return 'busy';
     isProbingBridgeRef.current = true;
+    let timeoutId: ReturnType<typeof setTimeout> | null = null;
     try {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 1400);
+      timeoutId = setTimeout(() => controller.abort(), 1400);
       const res = await fetch('http://127.0.0.1:48921/', {
         signal: controller.signal,
         mode: 'cors',
       });
-      clearTimeout(timeoutId);
-      if (res.ok) {
-        const data = await res.json();
-        if (data) {
-          const bridgePluginVer = String(data.pluginVersion || data.PluginVersion || '').trim();
-          if (bridgePluginVer) {
-            setConnectedPluginVersion((prev) => (prev === bridgePluginVer ? prev : bridgePluginVer));
-          }
-          applyIncomingCurrencySnapshot(data);
-          applyIncomingUnlockSnapshot(data);
+      if (timeoutId !== null) {
+        clearTimeout(timeoutId);
+        timeoutId = null;
+      }
+      if (!res.ok) {
+        consecutiveBridgeFailuresRef.current += 1;
+        return 'failed';
+      }
+
+      const data = await res.json();
+      consecutiveBridgeFailuresRef.current = 0;
+      setBridgePollingPausedSafe(false);
+
+      if (data) {
+        const bridgePluginVer = String(data.pluginVersion || data.PluginVersion || '').trim();
+        if (bridgePluginVer) {
+          setConnectedPluginVersion((prev) => (prev === bridgePluginVer ? prev : bridgePluginVer));
         }
-        const bridgePacketType = String(data?.type || data?.Type || 'FULL_SYNC').toUpperCase();
-        const isFullBridgeSync = bridgePacketType === 'FULL_SYNC' || bridgePacketType === 'INVENTORY_SNAPSHOT';
-        if (data && Array.isArray(data.items) && (data.items.length > 0 || isFullBridgeSync)) {
-          const snapTime = Number(data.timestamp || Date.now());
-          lastInGameActivityTimeRef.current = Date.now();
-          updateConnectionTelemetry('in_game_active', true);
+        applyIncomingCurrencySnapshot(data);
+        applyIncomingUnlockSnapshot(data);
+      }
+      const bridgePacketType = String(data?.type || data?.Type || 'FULL_SYNC').toUpperCase();
+      const isFullBridgeSync = bridgePacketType === 'FULL_SYNC' || bridgePacketType === 'INVENTORY_SNAPSHOT';
+      if (data && Array.isArray(data.items) && (data.items.length > 0 || isFullBridgeSync)) {
+        const snapTime = Number(data.timestamp || Date.now());
+        lastInGameActivityTimeRef.current = Date.now();
+        updateConnectionTelemetry('in_game_active', true);
 
-          const bridgeFingerprint = computeSnapshotPayloadFingerprint(data);
-          const incomingBridgeLevel = Number(data.level ?? data.Level ?? data.jobLevel ?? data.activeJob?.level ?? 0) || 0;
-          const needsCharacterLevelSync =
-            incomingBridgeLevel > 0 &&
-            !(Number(characterRef.current?.activeJob?.level) > 0);
-          const isUnchangedBridgePayload =
-            hasLoadedInitialInventoryRef.current &&
-            !needsCharacterLevelSync &&
-            bridgeFingerprint !== '' &&
-            bridgeFingerprint === lastAppliedPayloadFingerprintRef.current;
+        const bridgeFingerprint = computeSnapshotPayloadFingerprint(data);
+        const incomingBridgeLevel = Number(data.level ?? data.Level ?? data.jobLevel ?? data.activeJob?.level ?? 0) || 0;
+        const needsCharacterLevelSync =
+          incomingBridgeLevel > 0 &&
+          !(Number(characterRef.current?.activeJob?.level) > 0);
+        const isUnchangedBridgePayload =
+          hasLoadedInitialInventoryRef.current &&
+          !needsCharacterLevelSync &&
+          bridgeFingerprint !== '' &&
+          bridgeFingerprint === lastAppliedPayloadFingerprintRef.current;
 
-          if (isUnchangedBridgePayload && !forcePushToServer) {
-            if (snapTime > lastAppliedSnapshotTimeRef.current) {
-              lastAppliedSnapshotTimeRef.current = snapTime;
-              safeSetItem(LAST_SNAPSHOT_TS_KEY, String(snapTime));
-            }
-          } else if (snapTime > lastAppliedSnapshotTimeRef.current || forcePushToServer || needsCharacterLevelSync) {
-            if ((snapTime > lastAppliedSnapshotTimeRef.current || needsCharacterLevelSync) && !isUnchangedBridgePayload) {
-              lastAppliedSnapshotTimeRef.current = Math.max(lastAppliedSnapshotTimeRef.current, snapTime);
-              applyFullInventorySnapshot(data, 'Dalamud Live Bridge (127.0.0.1:48921)', {
-                replaceAlwaysLoaded: isFullBridgeSync,
-              });
-            }
-            // Also forward to backend relay so server-side item metadata enrichment stays warm
-            fetch('/api/relay/push', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify(data),
-            }).catch(() => {});
+        if (isUnchangedBridgePayload && !forcePushToServer) {
+          if (snapTime > lastAppliedSnapshotTimeRef.current) {
+            lastAppliedSnapshotTimeRef.current = snapTime;
+            safeSetItem(LAST_SNAPSHOT_TS_KEY, String(snapTime));
           }
+        } else if (snapTime > lastAppliedSnapshotTimeRef.current || forcePushToServer || needsCharacterLevelSync) {
+          if ((snapTime > lastAppliedSnapshotTimeRef.current || needsCharacterLevelSync) && !isUnchangedBridgePayload) {
+            lastAppliedSnapshotTimeRef.current = Math.max(lastAppliedSnapshotTimeRef.current, snapTime);
+            applyFullInventorySnapshot(data, 'Dalamud Live Bridge (127.0.0.1:48921)', {
+              replaceAlwaysLoaded: isFullBridgeSync,
+            });
+          }
+          // Also forward to backend relay so server-side item metadata enrichment stays warm
+          fetch('/api/relay/push', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(data),
+          }).catch(() => {});
         }
       }
+      return 'ok';
     } catch {
-      // Local bridge not running yet
+      consecutiveBridgeFailuresRef.current += 1;
+      return 'failed';
     } finally {
+      if (timeoutId !== null) {
+        clearTimeout(timeoutId);
+      }
       isProbingBridgeRef.current = false;
     }
   };
+
+  const scheduleNextBridgeProbe = useCallback(
+    (delayMs: number) => {
+      clearBridgeTimer();
+      if (isBridgeUnmountedRef.current || isBridgePausedRef.current) return;
+      bridgeTimerRef.current = window.setTimeout(() => {
+        void runBridgeProbeCycleRef.current?.(false);
+      }, delayMs);
+    },
+    [clearBridgeTimer]
+  );
+
+  const runBridgeProbeCycle = async (forcePushToServer: boolean = false) => {
+    if (isBridgeUnmountedRef.current) return;
+    const outcome = await probeLocalPluginBridge(forcePushToServer);
+    if (isBridgeUnmountedRef.current) return;
+
+    if (outcome === 'busy') {
+      if (!isBridgePausedRef.current && bridgeTimerRef.current === null) {
+        scheduleNextBridgeProbe(1500);
+      }
+      return;
+    }
+
+    if (outcome === 'ok') {
+      scheduleNextBridgeProbe(BRIDGE_ONLINE_INTERVAL_MS);
+      return;
+    }
+
+    const failures = consecutiveBridgeFailuresRef.current;
+    if (failures >= MAX_CONSECUTIVE_BRIDGE_FAILURES) {
+      setBridgePollingPausedSafe(true);
+      clearBridgeTimer();
+      if (isGameRunningRef.current && Date.now() - lastInGameActivityTimeRef.current >= 6000) {
+        updateConnectionTelemetry('waiting_for_game', false);
+      }
+      return;
+    }
+
+    const backoffIdx = Math.min(
+      Math.max(0, failures - 1),
+      BRIDGE_BACKOFF_DELAYS_MS.length - 1
+    );
+    scheduleNextBridgeProbe(BRIDGE_BACKOFF_DELAYS_MS[backoffIdx]);
+  };
+
+  runBridgeProbeCycleRef.current = runBridgeProbeCycle;
+
+  const handleReconnectLocalBridge = useCallback(async () => {
+    if (isBridgeUnmountedRef.current) return;
+    clearBridgeTimer();
+    consecutiveBridgeFailuresRef.current = 0;
+    setBridgePollingPausedSafe(false);
+    setBridgeReconnectingSafe(true);
+    try {
+      await runBridgeProbeCycleRef.current?.(true);
+    } finally {
+      setBridgeReconnectingSafe(false);
+    }
+  }, [clearBridgeTimer, setBridgePollingPausedSafe, setBridgeReconnectingSafe]);
 
   // Keep hasLoadedInitialInventoryRef in sync with inventory state
   useEffect(() => {
@@ -4141,13 +4286,41 @@ export default function App() {
   }, []);
 
   // Automatic real-time polling of the headless Dalamud Local Bridge (http://127.0.0.1:48921/)
+  // Uses exponential backoff on connection failure and auto-pauses after 3 consecutive refusals.
   useEffect(() => {
-    probeLocalPluginBridge();
-    const bridgeTimer = setInterval(() => {
-      probeLocalPluginBridge();
-    }, 2000);
-    return () => clearInterval(bridgeTimer);
-  }, []);
+    isBridgeUnmountedRef.current = false;
+    consecutiveBridgeFailuresRef.current = 0;
+    isBridgePausedRef.current = false;
+    void runBridgeProbeCycleRef.current?.(false);
+
+    const triggerResumeRetryIfPaused = () => {
+      if (isBridgeUnmountedRef.current || !isBridgePausedRef.current) return;
+      const now = Date.now();
+      if (now - lastResumeRetryAtRef.current < 1000) return;
+      lastResumeRetryAtRef.current = now;
+      void handleReconnectLocalBridge();
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        triggerResumeRetryIfPaused();
+      }
+    };
+
+    const handleWindowFocus = () => {
+      triggerResumeRetryIfPaused();
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('focus', handleWindowFocus);
+
+    return () => {
+      isBridgeUnmountedRef.current = true;
+      clearBridgeTimer();
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('focus', handleWindowFocus);
+    };
+  }, [clearBridgeTimer, handleReconnectLocalBridge]);
 
   // Inventory Slot Handlers
   const handleUpdateSlotQuantity = useCallback((slotId: string, delta: number) => {
@@ -4202,9 +4375,22 @@ export default function App() {
     );
   }, []);
 
-  const handleSelectInspectItem = useCallback((item: FFXIVItem, slot: InventorySlot | null = null) => {
-    setSelectedInspectItem({ item, slot });
+  const openInspectItem = useCallback(
+    (item: FFXIVItem, slot: InventorySlot | null = null, fromItemLookup = false) => {
+      setSelectedInspectItem({ item, slot, ...(fromItemLookup ? { fromItemLookup: true } : {}) });
+      setTopInspectorModal('item');
+    },
+    []
+  );
+
+  const openInspectFieldAction = useCallback((target: InspectedFieldActionTarget) => {
+    setInspectedFieldAction(target);
+    setTopInspectorModal('field_action');
   }, []);
+
+  const handleSelectInspectItem = useCallback((item: FFXIVItem, slot: InventorySlot | null = null) => {
+    openInspectItem(item, slot);
+  }, [openInspectItem]);
 
   const handleOpenLiveRelay = useCallback(() => {
     setIsLiveRelayOpen(true);
@@ -4397,6 +4583,9 @@ export default function App() {
           onQuickJumpSlot={handleQuickJumpSlot}
           onSelectItem={handleSelectInspectItem}
           onOpenLiveRelay={handleOpenLiveRelay}
+          onReconnectRelay={handleReconnectLocalBridge}
+          isBridgePollingPaused={isBridgePollingPaused}
+          isBridgeReconnecting={isBridgeReconnecting}
           relayStatus={relayStatus}
           isGameRunning={isGameRunning}
           isPluginOutdated={isPluginOutdated}
@@ -4594,8 +4783,8 @@ export default function App() {
                         syncedUnlocks={syncedUnlocks}
                         syncedQuestState={syncedQuestState}
                         syncedCurrencies={syncedCurrencies}
-                        onSelectItem={(item, slot) => setSelectedInspectItem({ item, slot: slot || null })}
-                        onInspectAction={(target) => setInspectedFieldAction(target)}
+                        onSelectItem={(item, slot) => openInspectItem(item, slot || null)}
+                        onInspectAction={(target) => openInspectFieldAction(target)}
                         onJumpToRelicSeries={(seriesId, expansion) => {
                           setExternalRelicJumpRequest({ seriesId, expansion, nonce: Date.now() });
                           setActiveTab('relic_planner');
@@ -4695,6 +4884,9 @@ export default function App() {
         isPluginOutdated={isPluginOutdated}
         status={relayStatus}
         isGameRunning={isGameRunning}
+        isBridgePollingPaused={isBridgePollingPaused}
+        isBridgeReconnecting={isBridgeReconnecting}
+        onReconnectRelay={handleReconnectLocalBridge}
         onScanWorkspace={handleScanWorkspace}
         onUploadJsonPayload={handleUploadJsonPayload}
       />
@@ -4746,9 +4938,17 @@ export default function App() {
           key={`${inspectedFieldAction.kind}:${inspectedFieldAction.action.id}`}
           target={inspectedFieldAction}
           inventory={inventory}
+          syncedUnlocks={syncedUnlocks}
           activeSectionTab={activeTab}
-          onClose={() => setInspectedFieldAction(null)}
-          onSelectItem={(item, slot) => setSelectedInspectItem({ item, slot: slot || null })}
+          onClose={() => {
+            setInspectedFieldAction(null);
+            if (selectedInspectItem) setTopInspectorModal('item');
+          }}
+          onSelectItem={(item, slot) => openInspectItem(item, slot || null)}
+          isTopMost={!selectedInspectItem || topInspectorModal === 'field_action'}
+          modalZIndexClass={
+            selectedInspectItem && topInspectorModal === 'field_action' ? 'z-[95]' : 'z-50'
+          }
           isDarkMode={isDarkMode}
         />
       )}
@@ -4758,7 +4958,10 @@ export default function App() {
         <ItemUtilityModal
           key={`${selectedInspectItem.slot?.id || ''}:${selectedInspectItem.item.id || ''}:${selectedInspectItem.item.name}`}
           isOpen={!!selectedInspectItem}
-          onClose={() => setSelectedInspectItem(null)}
+          onClose={() => {
+            setSelectedInspectItem(null);
+            if (inspectedFieldAction) setTopInspectorModal('field_action');
+          }}
           item={selectedInspectItem.item}
           inventorySlot={selectedInspectItem.slot}
           inventory={inventory}
@@ -4768,6 +4971,11 @@ export default function App() {
           marketScope={marketScope}
           activeSectionTab={activeTab}
           useItemAccentGlow={Boolean(selectedInspectItem.fromItemLookup)}
+          onInspectFieldAction={openInspectFieldAction}
+          isTopMost={!inspectedFieldAction || topInspectorModal === 'item'}
+          modalZIndexClass={
+            inspectedFieldAction && topInspectorModal === 'item' ? 'z-[95]' : 'z-[80]'
+          }
           isDarkMode={isDarkMode}
         />
       )}

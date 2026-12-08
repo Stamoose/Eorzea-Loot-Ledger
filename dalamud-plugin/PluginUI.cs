@@ -9,7 +9,7 @@ namespace EorzeaLootLedger
         private readonly Plugin plugin;
 
         public StatusWindow(Plugin plugin)
-            : base("Eorzea Loot Ledger Sync v1.5.5###EorzeaLootLedgerStatusWindow", ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoCollapse)
+            : base("Eorzea Loot Ledger Sync v1.5.6###EorzeaLootLedgerStatusWindow", ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoCollapse)
         {
             this.plugin = plugin;
             RespectCloseHotkey = true;
@@ -44,7 +44,8 @@ namespace EorzeaLootLedger
                 "• Equipped Gear, Bags & Armoury Chest: Sync on login or zone change.\n" +
                 "• Chocobo Saddlebag: Syncs when opened once in-game.\n" +
                 "• Retainers & Retainer Gear: Sync when selected at any Summoning Bell.\n" +
-                "• Glamour Dresser & Armoire: Sync when opened at an Inn Room or Squadron Barracks."
+                "• Glamour Dresser & Armoire: Sync when opened at an Inn Room or Squadron Barracks.\n" +
+                "• Bozja Lost Finds Cache & Holster: Sync when opened in Gangos, Bozja, or Zadnor."
             );
         }
     }

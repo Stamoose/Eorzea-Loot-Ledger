@@ -54,6 +54,7 @@ export interface SyncedLostFindsAction {
   mycItemId?: number;
   name: string;
   quantity: number;
+  discovered?: boolean;
   slot?: number;
 }
 
@@ -65,8 +66,17 @@ export interface SyncedFieldOperationsProgress {
     valor?: number | null;
     fortitude?: number | null;
     succor?: number | null;
-    lostFindsCacheCount?: number | null;
+    lostFindsHolsterCount?: number | null;
     lostFindsHolster?: SyncedLostFindsAction[];
+    lostFindsCacheCount?: number | null;
+    lostFindsCacheTotalCount?: number | null;
+    lostFindsCacheObserved?: boolean;
+    lostFindsCache?:
+      | SyncedLostFindsAction[]
+      | Record<string, number | Partial<SyncedLostFindsAction>>;
+    lostFindsCacheByActionId?: Record<string, number>;
+    discoveredLostActionIds?: number[];
+    discoveredMycItemIds?: number[];
   };
   eureka?: {
     elementalLevel?: number | null;

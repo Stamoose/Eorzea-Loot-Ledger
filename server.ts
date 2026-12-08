@@ -2242,12 +2242,45 @@ function extractAllInventoryItems(payload: any): any[] {
             sameChar && merged[key] && typeof merged[key] === 'object' && !Array.isArray(merged[key])
               ? { ...merged[key] }
               : {};
+          const incomingCacheObserved = Boolean((val as Record<string, any>).lostFindsCacheObserved);
           for (const [subKey, subVal] of Object.entries(val as Record<string, any>)) {
             if (Array.isArray(subVal)) {
-              if (subVal.length > 0 || !Array.isArray(prevSub[subKey])) {
+              if (subKey === 'discoveredLostActionIds' || subKey === 'discoveredMycItemIds') {
+                const normalizedIds = Array.from(
+                  new Set(
+                    subVal
+                      .map((id: any) => Number(id))
+                      .filter((id: number) => Number.isFinite(id) && id > 0)
+                  )
+                ).sort((a, b) => a - b);
+                if (
+                  normalizedIds.length > 0 ||
+                  incomingCacheObserved ||
+                  !Array.isArray(prevSub[subKey])
+                ) {
+                  prevSub[subKey] = normalizedIds;
+                }
+              } else if (
+                subVal.length > 0 ||
+                (subKey === 'lostFindsCache' && incomingCacheObserved) ||
+                !Array.isArray(prevSub[subKey])
+              ) {
                 prevSub[subKey] = subVal;
               }
             } else if (subVal !== null && subVal !== undefined) {
+              if (subKey === 'lostFindsCacheObserved' && subVal === false && prevSub.lostFindsCacheObserved === true) {
+                continue;
+              }
+              if (
+                typeof subVal === 'object' &&
+                Object.keys(subVal).length === 0 &&
+                !incomingCacheObserved &&
+                prevSub[subKey] &&
+                typeof prevSub[subKey] === 'object' &&
+                Object.keys(prevSub[subKey]).length > 0
+              ) {
+                continue;
+              }
               prevSub[subKey] = subVal;
             }
           }

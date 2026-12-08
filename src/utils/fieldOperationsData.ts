@@ -37,7 +37,24 @@ export interface PhantomJobDef {
   masteryBonus: string;
 }
 
-export type LostActionCategory = 'Offensive' | 'Defensive' | 'Restorative' | 'Tactical' | 'Item-Related';
+export type LostActionCategory =
+  | 'Offensive'
+  | 'Defensive'
+  | 'Restorative'
+  | 'Beneficial'
+  | 'Tactical'
+  | 'Detrimental'
+  | 'Item-Related';
+
+export const BOZJA_LOST_ACTION_CATEGORIES: LostActionCategory[] = [
+  'Offensive',
+  'Defensive',
+  'Restorative',
+  'Beneficial',
+  'Tactical',
+  'Detrimental',
+  'Item-Related',
+];
 
 export interface LostActionDef {
   id: string;
@@ -53,6 +70,7 @@ export interface LostActionDef {
   effect: string;
   fragmentName: string;
   fragmentItemId?: number;
+  alternateFragments?: Array<{ name: string; itemId: number }>;
   dropSource: string;
 }
 
@@ -518,7 +536,8 @@ const la = (
   fragmentName: string,
   fragmentItemId: number,
   dropSource: string,
-  effect: string
+  effect: string,
+  alternateFragments?: Array<{ name: string; itemId: number }>
 ): LostActionDef => ({
   id,
   name,
@@ -533,39 +552,107 @@ const la = (
   effect,
   fragmentName,
   fragmentItemId,
+  ...(alternateFragments && alternateFragments.length > 0 ? { alternateFragments } : {}),
   dropSource,
 });
 
 // Complete, verified catalog of ALL 99 official Bozja & Zadnor Lost Actions (MYCTemporaryItem 1–99)
+// Ordered strictly by FFXIV's 7 official Lost Finds Cache categories and exact in-game Order sequence
 export const BOZJA_LOST_ACTIONS: LostActionDef[] = [
-  // Rank 1 — Caution / Preparation / Skill
-  la('lost_manawall', 'Lost Manawall', 3, 20703, 'Defensive', 'Ability', 1, 2, 16, 'Instant · 360s', 'Forgotten Fragment of Caution', 30884, 'Bozjan Southern Front Zone 1 mobs, Skirmishes & Cluster Exchange', 'Temporarily applies Heavy to self, while reducing damage taken by 90% and nullifying most knockback and draw-in effects. Duration: 6s.'),
-  la('lost_stealth', 'Lost Stealth', 5, 20705, 'Tactical', 'Ability', 1, 99, 2, 'Instant · 15s', 'Forgotten Fragment of Caution', 30884, 'Bozjan Southern Front Zone 1 mobs, Skirmishes & Cluster Exchange', 'Blend in with your surroundings, making it impossible for most enemies to detect you, but reducing movement speed by 25%. Cannot be executed while in combat.'),
-  la('lost_protect', 'Lost Protect', 9, 20709, 'Defensive', 'Spell', 1, 'Unlimited', 2, '2.5s · 2.5s', 'Forgotten Fragment of Caution', 30884, 'Bozjan Southern Front Zone 1 mobs, Skirmishes & Cluster Exchange', 'Applies a barrier to self or target player reducing physical damage taken by 10%. Duration: 30m.'),
-  la('lost_shell', 'Lost Shell', 10, 20710, 'Defensive', 'Spell', 1, 'Unlimited', 2, '2.5s · 2.5s', 'Forgotten Fragment of Caution', 30884, 'Bozjan Southern Front Zone 1 mobs, Skirmishes & Cluster Exchange', 'Applies a barrier to self or target player reducing magic damage taken by 10%. Duration: 30m.'),
-  la('lost_cure', 'Lost Cure', 26, 20726, 'Restorative', 'Spell', 1, 'Unlimited', 2, '2.0s · 2.5s', 'Forgotten Fragment of Caution', 30884, 'Bozjan Southern Front Zone 1 mobs, Skirmishes & Cluster Exchange', "Restores target's HP. Cure Potency: 15,000."),
-  la('lost_cure_iii', 'Lost Cure III', 28, 20728, 'Restorative', 'Spell', 1, 99, 3, '2.0s · 2.5s', 'Forgotten Fragment of Caution', 30884, 'Bozjan Southern Front Zone 1 mobs, Skirmishes & Cluster Exchange', "Restores own or target party member's HP and all party members nearby target. Cure Potency: 15,000."),
-  la('lost_incense', 'Lost Incense', 31, 20731, 'Defensive', 'Ability', 1, 'Unlimited', 2, 'Instant · 20s', 'Forgotten Fragment of Caution', 30884, 'Bozjan Southern Front Zone 1 mobs, Skirmishes & Cluster Exchange', "Gesture threateningly, placing yourself at the top of a target's enmity list while increasing enmity generation and reducing damage taken by 20% for 20s."),
-  la('resistance_phoenix', 'Resistance Phoenix', 35, 20735, 'Item-Related', 'Consumable', 1, 'Consumable', 4, 'Item · Persistent', 'Forgotten Fragment of Preparation', 30885, 'Bozjan Southern Front Skirmishes & Cluster Exchange', 'Resurrects target to a weakened state.'),
-  la('resistance_potion', 'Resistance Potion', 40, 20740, 'Item-Related', 'Consumable', 1, 'Consumable', 1, 'Item · 40s', 'Forgotten Fragment of Preparation', 30885, 'Bozjan Southern Front Skirmishes & Cluster Exchange', 'Gradually restores HP (Cure Potency: 1,600) for 40s. Shares recast with Dynamis Dice and Resistance Elixir.'),
-  la('essence_aetherweaver', 'Essence of the Aetherweaver', 41, 20741, 'Item-Related', 'Essence', 1, 'Consumable', 4, 'Item · Persistent', 'Forgotten Fragment of Skill', 30886, 'Bozjan Southern Front Rank I–III mobs & Cluster Exchange', 'Increases damage dealt by 80%. Incompatible with other Essence or Deep Essence actions.'),
-  la('essence_martialist', 'Essence of the Martialist', 42, 20742, 'Item-Related', 'Essence', 1, 'Consumable', 4, 'Item · Persistent', 'Forgotten Fragment of Skill', 30886, 'Bozjan Southern Front Rank I–III mobs & Cluster Exchange', 'Increases damage dealt by 60%. Incompatible with other Essence or Deep Essence actions.'),
-  la('essence_savior', 'Essence of the Savior', 43, 20743, 'Item-Related', 'Essence', 1, 'Consumable', 4, 'Item · Persistent', 'Forgotten Fragment of Skill', 30886, 'Bozjan Southern Front Rank I–III mobs & Cluster Exchange', 'Increases healing potency by 60%. Incompatible with other Essence or Deep Essence actions.'),
-  la('essence_veteran', 'Essence of the Veteran', 44, 20744, 'Item-Related', 'Essence', 1, 'Consumable', 4, 'Item · Persistent', 'Forgotten Fragment of Skill', 30886, 'Bozjan Southern Front Rank I–III mobs & Cluster Exchange', 'Increases physical defense by 150%, magic defense by 45%, and maximum HP by 60%. Incompatible with other Essence actions.'),
-  la('essence_platebearer', 'Essence of the Platebearer', 45, 20745, 'Item-Related', 'Essence', 1, 'Consumable', 4, 'Item · Persistent', 'Forgotten Fragment of Skill', 30886, 'Bozjan Southern Front Rank I–III mobs & Cluster Exchange', 'Increases defense by 80% and maximum HP by 45%. Incompatible with other Essence or Deep Essence actions.'),
+  // 1. Offensive (12 actions)
+  la('lost_focus', 'Lost Focus', 14, 20714, 'Offensive', 'Ability', 8, 32, 6, 'Instant · 2.5s', 'Forgotten Fragment of Violence', 30891, 'Bozjan Southern Front Rank III–V mobs & Castrum Lacus Litore', 'Stacks Boost up to 16 (+15% potency per stack on next weaponskill) for 30s.'),
+  la('lost_font_magic', 'Lost Font of Magic', 15, 20715, 'Offensive', 'Ability', 12, 10, 25, 'Instant · 120s', 'Forgotten Fragment of Sagacity', 30896, 'Castrum Lacus Litore, Bozjan Zone 3 & Cluster Exchange', 'Increases damage dealt by 70% while draining MP for 30s (Veteran grants Spell Shield: -50% magic damage taken).'),
+  la('lost_font_power', 'Lost Font of Power', 17, 20717, 'Offensive', 'Ability', 12, 10, 25, 'Instant · 120s', 'Forgotten Fragment of Sagacity', 30896, 'Castrum Lacus Litore, Bozjan Zone 3 & Cluster Exchange', 'Increases damage dealt by 30% (+40% with Irregular) and critical hit rate by 40% for 30s (Platebearer grants Solid Shield).'),
+  la('lost_slash', 'Lost Slash', 18, 20718, 'Offensive', 'Weaponskill', 8, 10, 10, 'Instant · 90s', 'Forgotten Fragment of Violence', 30891, 'Bozjan Southern Front Rank III–V mobs & Castrum Lacus Litore', 'Delivers an 800-potency conal AoE physical attack; triples potency (2,400) when dealing critical damage.'),
+  la('lost_death', 'Lost Death', 19, 20719, 'Offensive', 'Spell', 8, 10, 6, '5.0s · 60s', 'Forgotten Fragment of Violence', 30891, 'Bozjan Southern Front Rank III–V mobs & Castrum Lacus Litore', 'Attempts to KO target (higher chance at lower HP; Ordained boosts success rate).'),
+  la('banner_noble_ends', 'Banner of Noble Ends', 20, 20720, 'Offensive', 'Banner', 8, 10, 10, 'Instant · 90s', 'Forgotten Fragment of Resolve', 30892, 'Bozjan Southern Front Critical Engagements & Castrum Lacus Litore', 'Increases damage dealt by 50% while reducing own HP recovery via most healing actions by 100% for 15s.'),
+  la('banner_honored_sacrifice', 'Banner of Honored Sacrifice', 21, 20721, 'Offensive', 'Banner', 8, 10, 10, 'Instant · 90s', 'Forgotten Fragment of Resolve', 30892, 'Bozjan Southern Front Critical Engagements & Castrum Lacus Litore', 'Increases damage dealt by 55% while gradually draining HP for 15s.'),
+  la('banner_honed_acuity', 'Banner of Honed Acuity', 25, 20725, 'Offensive', 'Banner', 8, 10, 6, 'Instant · 180s', 'Forgotten Fragment of Resolve', 30892, 'Bozjan Southern Front Critical Engagements & Castrum Lacus Litore', 'Evade 3 attacks to grant Banner of Transcendent Finesse (+30% crit rate & 20% haste for 180s).'),
+  la('lost_fair_trade', 'Lost Fair Trade', 32, 20732, 'Offensive', 'Weaponskill', 15, 99, 2, 'Instant · 4s', 'Forgotten Fragment of Caprice', 30899, 'Castrum Lacus Litore, Bozjan Duels & Cluster Exchange', 'Sacrifices a random stocked lost action to deal 50–1,000 potency damage based on its weight.'),
+  la('lost_flare_star', 'Lost Flare Star', 79, 22352, 'Offensive', 'Spell', 15, 'Unlimited', 20, 'Instant · 5s', 'Forgotten Fragment of Clarity', 32165, 'Delubrum Reginae (Normal & Savage) & Cluster Exchange', '9,000 MP. Deals 300 potency AoE damage plus a 350-potency 60s DoT (1 per target).'),
+  la('lost_chainspell', 'Lost Chainspell', 90, 23913, 'Offensive', 'Ability', 18, 20, 20, 'Instant · 90s', 'Forgotten Fragment of Artistry', 33773, 'Zadnor Zone 2–3 Skirmishes & The Dalriada', 'Eliminates spell cast time and increases spell damage by 45% (100% & 0 MP penalty with Ordained; 90s with Watcher) for 30s.'),
+  la('lost_assassination', 'Lost Assassination', 91, 23914, 'Offensive', 'Weaponskill', 18, 99, 8, 'Instant · 15s', 'Forgotten Fragment of Artistry', 33773, 'Zadnor Zone 2–3 Skirmishes & The Dalriada', 'Deals 350-potency strike with rear KO chance (Beast grants Lost Font of Power for 18s).'),
 
-  // Rank 4 — Ingenuity / Care
-  la('lost_paralyze_iii', 'Lost Paralyze III', 1, 20701, 'Tactical', 'Spell', 4, 99, 3, '2.5s · 2.5s', 'Forgotten Fragment of Ingenuity', 30887, 'Bozjan Southern Front Zone 1–2 Skirmishes & Cluster Exchange', 'Afflicts target and all nearby enemies with Paralysis for 60s.'),
-  la('lost_banish_iii', 'Lost Banish III', 2, 20702, 'Offensive', 'Spell', 4, 99, 3, '2.5s · 2.5s', 'Forgotten Fragment of Ingenuity', 30887, 'Bozjan Southern Front Zone 1–2 Skirmishes & Cluster Exchange', 'Deals AoE unaspected magic damage (200 potency) and increases damage undead enemies take by 25% for 60s.'),
-  la('lost_dispel', 'Lost Dispel', 4, 20704, 'Tactical', 'Spell', 4, 15, 3, '2.5s · 2.5s', 'Forgotten Fragment of Ingenuity', 30887, 'Bozjan Southern Front Zone 1–2 Skirmishes & Cluster Exchange', 'Removes one beneficial status from target. Cancels auto-attack upon execution.'),
-  la('lost_spellforge', 'Lost Spellforge', 6, 20706, 'Offensive', 'Spell', 4, 'Unlimited', 3, '2.5s · 2.5s', 'Forgotten Fragment of Ingenuity', 30887, 'Bozjan Southern Front Zone 1–2 Skirmishes & Cluster Exchange', 'All attacks by self or target ally deal magic damage for 300s (cannot stack with Lost Steelsting).'),
-  la('lost_steelsting', 'Lost Steelsting', 7, 20707, 'Offensive', 'Spell', 4, 'Unlimited', 3, '2.5s · 2.5s', 'Forgotten Fragment of Ingenuity', 30887, 'Bozjan Southern Front Zone 1–2 Skirmishes & Cluster Exchange', 'All attacks by self or target ally deal physical damage for 300s (cannot stack with Lost Spellforge).'),
-  la('lost_swift', 'Lost Swift', 8, 20708, 'Tactical', 'Ability', 4, 25, 4, 'Instant · 90s', 'Forgotten Fragment of Ingenuity', 30887, 'Bozjan Southern Front Zone 1–2 Skirmishes & Cluster Exchange', 'Greatly increases movement speed for 10s (Breathtaker: +30% evasion for 60s; Watcher: 60% Rapid Recast for 30s).'),
-  la('resistance_reraiser', 'Resistance Reraiser', 36, 20736, 'Item-Related', 'Consumable', 4, 'Consumable', 8, 'Item · Persistent', 'Forgotten Fragment of Care', 30888, 'Bozjan Southern Front Skirmishes & Cluster Exchange', 'Grants an 70% chance of automatic revival upon KO for 180m.'),
-  la('resistance_potion_kit', 'Resistance Potion Kit', 37, 20737, 'Item-Related', 'Consumable', 4, 'Consumable', 3, 'Item · 30s', 'Forgotten Fragment of Care', 30888, 'Bozjan Southern Front Skirmishes & Cluster Exchange', 'Grants Auto-potion for 600s, automatically restoring HP when falling below 50% (Breathtaker reduces end chance to 10%).'),
-  la('resistance_ether_kit', 'Resistance Ether Kit', 38, 20738, 'Item-Related', 'Consumable', 4, 'Consumable', 3, 'Item · 30s', 'Forgotten Fragment of Care', 30888, 'Bozjan Southern Front Skirmishes & Cluster Exchange', 'Grants Auto-ether for 600s, automatically restoring MP when falling below 20% (Breathtaker reduces end chance to 10%).'),
+  // 2. Defensive (6 actions)
+  la('lost_manawall', 'Lost Manawall', 3, 20703, 'Defensive', 'Ability', 2, 2, 16, 'Instant · 360s', 'Forgotten Fragment of Caution', 30884, 'Bozjan Southern Front Zone 1 mobs, Skirmishes & Cluster Exchange', 'Temporarily applies Heavy to self, while reducing damage taken by 90% and nullifying most knockback and draw-in effects. Duration: 6s.'),
+  la('banner_tireless_conviction', 'Banner of Tireless Conviction', 22, 20722, 'Defensive', 'Banner', 8, 10, 6, 'Instant · 180s', 'Forgotten Fragment of Resolve', 30892, 'Bozjan Southern Front Critical Engagements & Castrum Lacus Litore', 'Gains stacks on damage taken (up to 5) to grant Banner of Unyielding Defense (-30% damage taken for 180s).'),
+  la('banner_firm_resolve', 'Banner of Firm Resolve', 23, 20723, 'Defensive', 'Banner', 8, 10, 6, 'Instant · 180s', 'Forgotten Fragment of Resolve', 30892, 'Bozjan Southern Front Critical Engagements & Castrum Lacus Litore', 'Gains stacks on damage taken (up to 5) to grant Banner of Unyielding Defense (-30% damage taken for 180s).'),
+  la('lost_incense', 'Lost Incense', 31, 20731, 'Defensive', 'Ability', 2, 'Unlimited', 2, 'Instant · 20s', 'Forgotten Fragment of Caution', 30884, 'Bozjan Southern Front Zone 1 mobs, Skirmishes & Cluster Exchange', "Gesture threateningly, placing yourself at the top of a target's enmity list while increasing enmity generation and reducing damage taken by 20% for 20s."),
+  la('lost_excellence', 'Lost Excellence', 96, 23919, 'Defensive', 'Ability', 25, 5, 25, 'Instant · 300s', 'Forgotten Fragment of Heroism', 33777, 'Zadnor Zone 3 Critical Engagements & The Dalriada', 'Cures Weakness, grants 10s invulnerability (+65% dmg), then Memorable (+65% dmg, -10% dmg taken for 50s).'),
+  la('lost_blood_rage', 'Lost Blood Rage', 98, 23921, 'Defensive', 'Ability', 25, 10, 25, 'Instant · 180s', 'Forgotten Fragment of Cunning', 33779, 'Zadnor Zone 3 Star Mobs, Duels & The Dalriada', 'Stack 4 gap-closers within 18s to trigger Blood Rush: +60% damage, -75% ability recast, HP/MP regen for 30s.'),
 
-  // Rank 5 — Awakening
+  // 3. Restorative (9 actions)
+  la('banner_solemn_clarity', 'Banner of Solemn Clarity', 24, 20724, 'Restorative', 'Banner', 8, 10, 6, 'Instant · 180s', 'Forgotten Fragment of Resolve', 30892, 'Bozjan Southern Front Critical Engagements & Castrum Lacus Litore', 'Stand still to build 4 stacks and grant Banner of Limitless Grace (+50% healing potency & lower MP cost for 120s).'),
+  la('lost_cure', 'Lost Cure', 26, 20726, 'Restorative', 'Spell', 2, 'Unlimited', 2, '2.0s · 2.5s', 'Forgotten Fragment of Caution', 30884, 'Bozjan Southern Front Zone 1 mobs, Skirmishes & Cluster Exchange', "Restores target's HP. Cure Potency: 15,000."),
+  la('lost_cure_ii', 'Lost Cure II', 27, 20727, 'Restorative', 'Ability', 8, 50, 5, 'Instant · 5s', 'Forgotten Fragment of Compassion', 30893, 'Bozjan Southern Front Rank II–V mobs, Skirmishes & Castrum Lacus Litore', "Restores target's HP (Cure Potency: 21,700; Savior grants 6,000 Regen for 21s)."),
+  la('lost_cure_iii', 'Lost Cure III', 28, 20728, 'Restorative', 'Spell', 2, 99, 3, '2.0s · 2.5s', 'Forgotten Fragment of Caution', 30884, 'Bozjan Southern Front Zone 1 mobs, Skirmishes & Cluster Exchange', "Restores own or target party member's HP and all party members nearby target. Cure Potency: 15,000."),
+  la('lost_cure_iv', 'Lost Cure IV', 29, 20729, 'Restorative', 'Ability', 8, 25, 5, 'Instant · 5s', 'Forgotten Fragment of Compassion', 30893, 'Bozjan Southern Front Rank II–V mobs, Skirmishes & Castrum Lacus Litore', "Restores target and nearby party members' HP (Cure Potency: 21,700; Savior grants 6,000 Regen for 21s)."),
+  la('lost_arise', 'Lost Arise', 30, 20730, 'Restorative', 'Spell', 8, 5, 6, '3.0s · 2.5s', 'Forgotten Fragment of Compassion', 30893, 'Bozjan Southern Front Rank II–V mobs, Skirmishes & Castrum Lacus Litore', "Restores all of a KO'd target's HP and removes Weakness if present."),
+  la('lost_sacrifice', 'Lost Sacrifice', 72, 22345, 'Restorative', 'Spell', 14, 1, 19, '3.0s · 2.5s', 'Forgotten Fragment of Loss', 32164, 'Delubrum Reginae (Normal & Savage)', "Restores all of a KO'd target's HP while inflicting Sacrifice on self (KO after 10s)."),
+  la('lost_reraise', 'Lost Reraise', 89, 23912, 'Restorative', 'Spell', 18, 2, 12, '2.5s · 2.5s', 'Forgotten Fragment of Hope', 33772, 'Zadnor Critical Engagements & The Dalriada', 'Grants Reraise to self or target player (80% chance of automatic revival upon KO for 180m).'),
+  la('lost_full_cure', 'Lost Full Cure', 97, 23920, 'Restorative', 'Ability', 25, 10, 15, 'Instant · 180s', 'Forgotten Fragment of Revelation', 33778, 'Zadnor Zone 3 Critical Engagements & The Dalriada', 'Fully restores party HP & MP and grants Auto-potion & Auto-ether for 600s (Breathtaker reduces consume chance to 10%).'),
+
+  // 4. Beneficial (13 actions)
+  la('lost_spellforge', 'Lost Spellforge', 6, 20706, 'Beneficial', 'Spell', 5, 'Unlimited', 3, '2.5s · 2.5s', 'Forgotten Fragment of Ingenuity', 30887, 'Bozjan Southern Front Zone 1–2 Skirmishes & Cluster Exchange', 'All attacks by self or target ally deal magic damage for 300s (cannot stack with Lost Steelsting).'),
+  la('lost_steelsting', 'Lost Steelsting', 7, 20707, 'Beneficial', 'Spell', 5, 'Unlimited', 3, '2.5s · 2.5s', 'Forgotten Fragment of Ingenuity', 30887, 'Bozjan Southern Front Zone 1–2 Skirmishes & Cluster Exchange', 'All attacks by self or target ally deal physical damage for 300s (cannot stack with Lost Spellforge).'),
+  la('lost_protect', 'Lost Protect', 9, 20709, 'Beneficial', 'Spell', 2, 'Unlimited', 2, '2.5s · 2.5s', 'Forgotten Fragment of Caution', 30884, 'Bozjan Southern Front Zone 1 mobs, Skirmishes & Cluster Exchange', 'Applies a barrier to self or target player reducing physical damage taken by 10%. Duration: 30m.'),
+  la('lost_shell', 'Lost Shell', 10, 20710, 'Beneficial', 'Spell', 2, 'Unlimited', 2, '2.5s · 2.5s', 'Forgotten Fragment of Caution', 30884, 'Bozjan Southern Front Zone 1 mobs, Skirmishes & Cluster Exchange', 'Applies a barrier to self or target player reducing magic damage taken by 10%. Duration: 30m.'),
+  la('lost_reflect', 'Lost Reflect', 11, 20711, 'Beneficial', 'Spell', 8, 99, 8, 'Instant · 2.5s', 'Forgotten Fragment of Support', 30890, 'Bozjan Southern Front Rank III+ mobs & Sprites', 'Creates a barrier reflecting most magic attacks for 10s (30s with Guardian). Core action for solo Sprite & Cluster farming.'),
+  la('lost_stoneskin', 'Lost Stoneskin', 12, 20712, 'Beneficial', 'Spell', 8, 99, 4, '2.0s · 2.5s', 'Forgotten Fragment of Support', 30890, 'Bozjan Southern Front Rank III+ mobs & Sprites', "Applies a barrier to self or target player absorbing damage equal to 15% of target's maximum HP for 60s."),
+  la('lost_bravery', 'Lost Bravery', 13, 20713, 'Beneficial', 'Spell', 8, 99, 8, '2.5s · 2.5s', 'Forgotten Fragment of Support', 30890, 'Bozjan Southern Front Rank III+ mobs & Sprites', 'Increases damage dealt by an ally or self by 5% for 600s.'),
+  la('lost_aethershield', 'Lost Aethershield', 82, 22355, 'Beneficial', 'Ability', 15, 15, 8, 'Instant · 60s', 'Forgotten Fragment of Fortitude', 32833, 'Delubrum Reginae (Normal & Savage)', 'Reduces damage taken by self and nearby party members by 30% for 15s.'),
+  la('lost_dervish', 'Lost Dervish', 83, 22356, 'Beneficial', 'Ability', 15, 15, 8, 'Instant · 90s', 'Forgotten Fragment of Finesse', 32832, 'Delubrum Reginae (Normal & Savage)', 'Increases party crit rate by 10%, damage dealt by 7%, and reduces cast/recast/auto-attack delay by 1% for 60s.'),
+  la(
+    'lost_stoneskin_ii',
+    'Lost Stoneskin II',
+    85,
+    23908,
+    'Beneficial',
+    'Spell',
+    16,
+    99,
+    5,
+    '3.0s · 2.5s',
+    'Forgotten Fragment of Rage',
+    33769,
+    'Zadnor Zone 1–3 Rank II–V mobs (appraises from Rage or Ferocity)',
+    'Creates a barrier around self and nearby party members absorbing damage totaling 10% of maximum HP for 30s.',
+    [{ name: 'Forgotten Fragment of Ferocity', itemId: 33770 }]
+  ),
+  la('lost_protect_ii', 'Lost Protect II', 92, 23915, 'Beneficial', 'Spell', 22, 'Unlimited', 3, '2.5s · 2.5s', 'Forgotten Fragment of Desperation', 33774, 'Zadnor Zone 2–3 & The Dalriada', 'Applies a barrier to self or target reducing physical damage taken by 15% for 30m.'),
+  la('lost_shell_ii', 'Lost Shell II', 93, 23916, 'Beneficial', 'Spell', 22, 'Unlimited', 3, '2.5s · 2.5s', 'Forgotten Fragment of Desperation', 33774, 'Zadnor Zone 2–3 & The Dalriada', 'Applies a barrier to self or target reducing magic damage taken by 15% for 30m.'),
+  la('lost_bubble', 'Lost Bubble', 94, 23917, 'Beneficial', 'Spell', 22, 99, 5, '2.5s · 2.5s', 'Forgotten Fragment of Tenacity', 33775, 'Zadnor Critical Engagements & The Dalriada', 'Increases maximum HP of self or target player by 30% for 600s.'),
+
+  // 5. Tactical (6 actions)
+  la('lost_stealth', 'Lost Stealth', 5, 20705, 'Tactical', 'Ability', 2, 99, 2, 'Instant · 15s', 'Forgotten Fragment of Caution', 30884, 'Bozjan Southern Front Zone 1 mobs, Skirmishes & Cluster Exchange', 'Blend in with your surroundings, making it impossible for most enemies to detect you, but reducing movement speed by 25%. Cannot be executed while in combat.'),
+  la('lost_swift', 'Lost Swift', 8, 20708, 'Tactical', 'Ability', 5, 25, 4, 'Instant · 90s', 'Forgotten Fragment of Ingenuity', 30887, 'Bozjan Southern Front Zone 1–2 Skirmishes & Cluster Exchange', 'Greatly increases movement speed for 10s (Breathtaker: +30% evasion for 60s; Watcher: 60% Rapid Recast for 30s).'),
+  la('lost_font_skill', 'Lost Font of Skill', 16, 20716, 'Tactical', 'Ability', 12, 5, 20, 'Instant · 300s', 'Forgotten Fragment of Sagacity', 30896, 'Castrum Lacus Litore, Bozjan Zone 3 & Cluster Exchange', 'Resets the recast timer for most actions and role actions.'),
+  la('mimic', 'Mimic', 33, 20733, 'Tactical', 'Ability', 15, 1, 12, 'Instant · 5s', 'Forgotten Fragment of Caprice', 30899, 'Castrum Lacus Litore, Bozjan Duels & Cluster Exchange', 'Copies the lost techniques equipped by a targeted ally (cannot be executed while in combat).'),
+  la('lost_perception', 'Lost Perception', 71, 22344, 'Tactical', 'Ability', 10, 99, 4, 'Instant · 1.5s', 'Forgotten Fragment of Observation', 32162, 'Delubrum Reginae (Normal & Savage)', 'Detects traps within 15y (alerts within 36y). Usable only in Delubrum Reginae.'),
+  la('lost_impetus', 'Lost Impetus', 95, 23918, 'Tactical', 'Ability', 22, 50, 10, 'Instant · 30s', 'Forgotten Fragment of Inspiration', 33776, 'Zadnor Zone 3 mobs & Critical Engagements', 'Dashes 10y forward and grants Lost Swift to party (Breathtaker: +15% evasion; Watcher: 25% Rapid Recast).'),
+
+  // 6. Detrimental (7 actions)
+  la('lost_paralyze_iii', 'Lost Paralyze III', 1, 20701, 'Detrimental', 'Spell', 5, 99, 3, '2.5s · 2.5s', 'Forgotten Fragment of Ingenuity', 30887, 'Bozjan Southern Front Zone 1–2 Skirmishes & Cluster Exchange', 'Afflicts target and all nearby enemies with Paralysis for 60s.'),
+  la('lost_banish_iii', 'Lost Banish III', 2, 20702, 'Detrimental', 'Spell', 5, 99, 3, '2.5s · 2.5s', 'Forgotten Fragment of Ingenuity', 30887, 'Bozjan Southern Front Zone 1–2 Skirmishes & Cluster Exchange', 'Deals AoE unaspected magic damage (200 potency) and increases damage undead enemies take by 25% for 60s.'),
+  la('lost_dispel', 'Lost Dispel', 4, 20704, 'Detrimental', 'Spell', 5, 15, 3, '2.5s · 2.5s', 'Forgotten Fragment of Ingenuity', 30887, 'Bozjan Southern Front Zone 1–2 Skirmishes & Cluster Exchange', 'Removes one beneficial status from target. Cancels auto-attack upon execution.'),
+  la('lost_rend_armor', 'Lost Rend Armor', 80, 22353, 'Detrimental', 'Ability', 15, 15, 8, 'Instant · 60s', 'Forgotten Fragment of Contention', 32831, 'Delubrum Reginae (Normal & Savage)', "Delivers a 100-potency jumping attack and increases target's damage taken by 10% for 30s."),
+  la('lost_seraph_strike', 'Lost Seraph Strike', 81, 22354, 'Detrimental', 'Ability', 15, 'Unlimited', 8, 'Instant · 60s', 'Forgotten Fragment of Divinity', 32834, 'Delubrum Reginae (Normal & Savage)', "Deals 500-potency AoE damage, cuts target accuracy by 10%, and grants Cleric Stance (+60% dmg, -60% healing) for 15s."),
+  la('lost_burst', 'Lost Burst', 86, 23909, 'Detrimental', 'Spell', 16, 99, 5, 'Instant · 2.5s', 'Forgotten Fragment of Rage', 33769, 'Zadnor Zone 1–3 Rank II–V mobs', 'Deals 300-potency AoE lightning damage, interrupts, and increases damage taken by Magical Aversion foes by 10%.'),
+  la('lost_rampage', 'Lost Rampage', 87, 23910, 'Detrimental', 'Weaponskill', 16, 99, 5, 'Instant · 2.5s', 'Forgotten Fragment of Ferocity', 33770, 'Zadnor Zone 1–3 Rank II–V mobs', 'Deals 300-potency AoE physical damage, interrupts, and increases damage taken by Physical Aversion foes by 10%.'),
+
+  // 7. Item-Related (46 actions)
+  la('dynamis_dice', 'Dynamis Dice', 34, 20734, 'Item-Related', 'Consumable', 15, 'Consumable', 11, 'Item · 180s', 'Forgotten Fragment of Caprice', 30899, 'Castrum Lacus Litore, Bozjan Duels & Cluster Exchange', 'Spins the wheel of fate for a random buff/debuff effect while in combat.'),
+  la('resistance_phoenix', 'Resistance Phoenix', 35, 20735, 'Item-Related', 'Consumable', 2, 'Consumable', 4, 'Item · Persistent', 'Forgotten Fragment of Preparation', 30885, 'Bozjan Southern Front Skirmishes & Cluster Exchange', 'Resurrects target to a weakened state.'),
+  la('resistance_reraiser', 'Resistance Reraiser', 36, 20736, 'Item-Related', 'Consumable', 5, 'Consumable', 8, 'Item · Persistent', 'Forgotten Fragment of Care', 30888, 'Bozjan Southern Front Skirmishes & Cluster Exchange', 'Grants an 70% chance of automatic revival upon KO for 180m.'),
+  la('resistance_potion_kit', 'Resistance Potion Kit', 37, 20737, 'Item-Related', 'Consumable', 5, 'Consumable', 3, 'Item · 30s', 'Forgotten Fragment of Care', 30888, 'Bozjan Southern Front Skirmishes & Cluster Exchange', 'Grants Auto-potion for 600s, automatically restoring HP when falling below 50% (Breathtaker reduces end chance to 10%).'),
+  la('resistance_ether_kit', 'Resistance Ether Kit', 38, 20738, 'Item-Related', 'Consumable', 5, 'Consumable', 3, 'Item · 30s', 'Forgotten Fragment of Care', 30888, 'Bozjan Southern Front Skirmishes & Cluster Exchange', 'Grants Auto-ether for 600s, automatically restoring MP when falling below 20% (Breathtaker reduces end chance to 10%).'),
+  la('resistance_medikit', 'Resistance Medikit', 39, 20739, 'Item-Related', 'Consumable', 8, 'Consumable', 3, 'Item · 45s', 'Forgotten Fragment of Compassion', 30893, 'Bozjan Southern Front Rank II–V mobs, Skirmishes & Castrum Lacus Litore', 'Cleanses a single detrimental effect or places a 30m protective status-ailment barrier on self.'),
+  la('resistance_potion', 'Resistance Potion', 40, 20740, 'Item-Related', 'Consumable', 2, 'Consumable', 1, 'Item · 40s', 'Forgotten Fragment of Preparation', 30885, 'Bozjan Southern Front Skirmishes & Cluster Exchange', 'Gradually restores HP (Cure Potency: 1,600) for 40s. Shares recast with Dynamis Dice and Resistance Elixir.'),
+  la('essence_aetherweaver', 'Essence of the Aetherweaver', 41, 20741, 'Item-Related', 'Essence', 2, 'Consumable', 4, 'Item · Persistent', 'Forgotten Fragment of Skill', 30886, 'Bozjan Southern Front Rank I–III mobs & Cluster Exchange', 'Increases damage dealt by 80%. Incompatible with other Essence or Deep Essence actions.'),
+  la('essence_martialist', 'Essence of the Martialist', 42, 20742, 'Item-Related', 'Essence', 2, 'Consumable', 4, 'Item · Persistent', 'Forgotten Fragment of Skill', 30886, 'Bozjan Southern Front Rank I–III mobs & Cluster Exchange', 'Increases damage dealt by 60%. Incompatible with other Essence or Deep Essence actions.'),
+  la('essence_savior', 'Essence of the Savior', 43, 20743, 'Item-Related', 'Essence', 2, 'Consumable', 4, 'Item · Persistent', 'Forgotten Fragment of Skill', 30886, 'Bozjan Southern Front Rank I–III mobs & Cluster Exchange', 'Increases healing potency by 60%. Incompatible with other Essence or Deep Essence actions.'),
+  la('essence_veteran', 'Essence of the Veteran', 44, 20744, 'Item-Related', 'Essence', 2, 'Consumable', 4, 'Item · Persistent', 'Forgotten Fragment of Skill', 30886, 'Bozjan Southern Front Rank I–III mobs & Cluster Exchange', 'Increases physical defense by 150%, magic defense by 45%, and maximum HP by 60%. Incompatible with other Essence actions.'),
+  la('essence_platebearer', 'Essence of the Platebearer', 45, 20745, 'Item-Related', 'Essence', 2, 'Consumable', 4, 'Item · Persistent', 'Forgotten Fragment of Skill', 30886, 'Bozjan Southern Front Rank I–III mobs & Cluster Exchange', 'Increases defense by 80% and maximum HP by 45%. Incompatible with other Essence or Deep Essence actions.'),
   la('essence_guardian', 'Essence of the Guardian', 46, 20746, 'Item-Related', 'Essence', 5, 'Consumable', 6, 'Item · Persistent', 'Forgotten Fragment of Awakening', 30889, 'Bozjan Southern Front Rank II–IV mobs & Skirmishes', 'Increases defense by 30% and maximum HP by 10%. Enhances Lost Reflect duration to 30s.'),
   la('essence_ordained', 'Essence of the Ordained', 47, 20747, 'Item-Related', 'Essence', 5, 'Consumable', 6, 'Item · Persistent', 'Forgotten Fragment of Awakening', 30889, 'Bozjan Southern Front Rank II–IV mobs & Skirmishes', 'Increases damage dealt by 20%, healing potency by 25%, and maximum MP by 50%. Enhances Lost Death & Lost Chainspell.'),
   la('essence_skirmisher', 'Essence of the Skirmisher', 48, 20748, 'Item-Related', 'Essence', 5, 'Consumable', 6, 'Item · Persistent', 'Forgotten Fragment of Awakening', 30889, 'Bozjan Southern Front Rank II–IV mobs & Skirmishes', 'Increases damage dealt by 20% and critical hit rate by 15%.'),
@@ -573,47 +660,14 @@ export const BOZJA_LOST_ACTIONS: LostActionDef[] = [
   la('essence_profane', 'Essence of the Profane', 50, 20750, 'Item-Related', 'Essence', 5, 'Consumable', 6, 'Item · Persistent', 'Forgotten Fragment of Awakening', 30889, 'Bozjan Southern Front Rank II–IV mobs & Skirmishes', 'Reduces healing potency by 70% while increasing damage dealt by 100%.'),
   la('essence_irregular', 'Essence of the Irregular', 51, 20751, 'Item-Related', 'Essence', 5, 'Consumable', 6, 'Item · Persistent', 'Forgotten Fragment of Awakening', 30889, 'Bozjan Southern Front Rank II–IV mobs & Skirmishes', 'Increases damage dealt by 90% and damage taken by 200% while reducing max HP by 30%. Enhances Lost Font of Power.'),
   la('essence_breathtaker', 'Essence of the Breathtaker', 52, 20752, 'Item-Related', 'Essence', 5, 'Consumable', 6, 'Item · Persistent', 'Forgotten Fragment of Awakening', 30889, 'Bozjan Southern Front Rank II–IV mobs & Skirmishes', 'Increases poison resistance, movement/mount speed, and evasion by 10%. Enhances Potion/Ether Kits, Full Cure, Swift & Impetus.'),
-
-  // Rank 7 — Support
-  la('lost_reflect', 'Lost Reflect', 11, 20711, 'Defensive', 'Spell', 7, 99, 8, 'Instant · 2.5s', 'Forgotten Fragment of Support', 30890, 'Bozjan Southern Front Rank III+ mobs & Sprites', 'Creates a barrier reflecting most magic attacks for 10s (30s with Guardian). Core action for solo Sprite & Cluster farming.'),
-  la('lost_stoneskin', 'Lost Stoneskin', 12, 20712, 'Defensive', 'Spell', 7, 99, 4, '2.0s · 2.5s', 'Forgotten Fragment of Support', 30890, 'Bozjan Southern Front Rank III+ mobs & Sprites', "Applies a barrier to self or target player absorbing damage equal to 15% of target's maximum HP for 60s."),
-  la('lost_bravery', 'Lost Bravery', 13, 20713, 'Offensive', 'Spell', 7, 99, 8, '2.5s · 2.5s', 'Forgotten Fragment of Support', 30890, 'Bozjan Southern Front Rank III+ mobs & Sprites', 'Increases damage dealt by an ally or self by 5% for 600s.'),
-
-  // Rank 8 — Violence
-  la('lost_focus', 'Lost Focus', 14, 20714, 'Offensive', 'Ability', 8, 32, 6, 'Instant · 2.5s', 'Forgotten Fragment of Violence', 30891, 'Bozjan Southern Front Rank III–V mobs & Castrum Lacus Litore', 'Stacks Boost up to 16 (+15% potency per stack on next weaponskill) for 30s.'),
-  la('lost_slash', 'Lost Slash', 18, 20718, 'Offensive', 'Weaponskill', 8, 10, 10, 'Instant · 90s', 'Forgotten Fragment of Violence', 30891, 'Bozjan Southern Front Rank III–V mobs & Castrum Lacus Litore', 'Delivers an 800-potency conal AoE physical attack; triples potency (2,400) when dealing critical damage.'),
-  la('lost_death', 'Lost Death', 19, 20719, 'Offensive', 'Spell', 8, 10, 6, '5.0s · 60s', 'Forgotten Fragment of Violence', 30891, 'Bozjan Southern Front Rank III–V mobs & Castrum Lacus Litore', 'Attempts to KO target (higher chance at lower HP; Ordained boosts success rate).'),
-
-  // Rank 9 — Resolve
-  la('banner_noble_ends', 'Banner of Noble Ends', 20, 20720, 'Offensive', 'Banner', 9, 10, 10, 'Instant · 90s', 'Forgotten Fragment of Resolve', 30892, 'Bozjan Southern Front Critical Engagements & Castrum Lacus Litore', 'Increases damage dealt by 50% while reducing own HP recovery via most healing actions by 100% for 15s.'),
-  la('banner_honored_sacrifice', 'Banner of Honored Sacrifice', 21, 20721, 'Offensive', 'Banner', 9, 10, 10, 'Instant · 90s', 'Forgotten Fragment of Resolve', 30892, 'Bozjan Southern Front Critical Engagements & Castrum Lacus Litore', 'Increases damage dealt by 55% while gradually draining HP for 15s.'),
-  la('banner_tireless_conviction', 'Banner of Tireless Conviction', 22, 20722, 'Defensive', 'Banner', 9, 10, 6, 'Instant · 180s', 'Forgotten Fragment of Resolve', 30892, 'Bozjan Southern Front Critical Engagements & Castrum Lacus Litore', 'Gains stacks on damage taken (up to 5) to grant Banner of Unyielding Defense (-30% damage taken for 180s).'),
-  la('banner_firm_resolve', 'Banner of Firm Resolve', 23, 20723, 'Defensive', 'Banner', 9, 10, 6, 'Instant · 180s', 'Forgotten Fragment of Resolve', 30892, 'Bozjan Southern Front Critical Engagements & Castrum Lacus Litore', 'Gains stacks on damage taken (up to 5) to grant Banner of Unyielding Defense (-30% damage taken for 180s).'),
-  la('banner_solemn_clarity', 'Banner of Solemn Clarity', 24, 20724, 'Restorative', 'Banner', 9, 10, 6, 'Instant · 180s', 'Forgotten Fragment of Resolve', 30892, 'Bozjan Southern Front Critical Engagements & Castrum Lacus Litore', 'Stand still to build 4 stacks and grant Banner of Limitless Grace (+50% healing potency & lower MP cost for 120s).'),
-  la('banner_honed_acuity', 'Banner of Honed Acuity', 25, 20725, 'Offensive', 'Banner', 9, 10, 6, 'Instant · 180s', 'Forgotten Fragment of Resolve', 30892, 'Bozjan Southern Front Critical Engagements & Castrum Lacus Litore', 'Evade 3 attacks to grant Banner of Transcendent Finesse (+30% crit rate & 20% haste for 180s).'),
-
-  // Rank 10 — Compassion / Superstition
-  la('lost_cure_ii', 'Lost Cure II', 27, 20727, 'Restorative', 'Ability', 10, 50, 5, 'Instant · 5s', 'Forgotten Fragment of Compassion', 30893, 'Bozjan Southern Front Rank II–V mobs, Skirmishes & Castrum Lacus Litore', "Restores target's HP (Cure Potency: 21,700; Savior grants 6,000 Regen for 21s)."),
-  la('lost_cure_iv', 'Lost Cure IV', 29, 20729, 'Restorative', 'Ability', 10, 25, 5, 'Instant · 5s', 'Forgotten Fragment of Compassion', 30893, 'Bozjan Southern Front Rank II–V mobs, Skirmishes & Castrum Lacus Litore', "Restores target and nearby party members' HP (Cure Potency: 21,700; Savior grants 6,000 Regen for 21s)."),
-  la('lost_arise', 'Lost Arise', 30, 20730, 'Restorative', 'Spell', 10, 5, 6, '3.0s · 2.5s', 'Forgotten Fragment of Compassion', 30893, 'Bozjan Southern Front Rank II–V mobs, Skirmishes & Castrum Lacus Litore', "Restores all of a KO'd target's HP and removes Weakness if present."),
-  la('resistance_medikit', 'Resistance Medikit', 39, 20739, 'Item-Related', 'Consumable', 10, 'Consumable', 3, 'Item · 45s', 'Forgotten Fragment of Compassion', 30893, 'Bozjan Southern Front Rank II–V mobs, Skirmishes & Castrum Lacus Litore', 'Cleanses a single detrimental effect or places a 30m protective status-ailment barrier on self.'),
-  la('essence_bloodsucker', 'Essence of the Bloodsucker', 53, 20753, 'Item-Related', 'Essence', 10, 'Consumable', 6, 'Item · Persistent', 'Forgotten Fragment of Superstition', 30894, 'Bozjan Southern Front Zone 3 mobs & Castrum Lacus Litore', 'Increases damage dealt by 40% and absorbs a portion of damage dealt as HP.'),
-  la('essence_beast', 'Essence of the Beast', 54, 20754, 'Item-Related', 'Essence', 10, 'Consumable', 6, 'Item · Persistent', 'Forgotten Fragment of Superstition', 30894, 'Bozjan Southern Front Zone 3 mobs & Castrum Lacus Litore', 'Increases defense by 50%, max HP by 45%, and absorbs HP from damage dealt. Enhances Lost Assassination.'),
-  la('essence_templar', 'Essence of the Templar', 55, 20755, 'Item-Related', 'Essence', 10, 'Consumable', 6, 'Item · Persistent', 'Forgotten Fragment of Superstition', 30894, 'Bozjan Southern Front Zone 3 mobs & Castrum Lacus Litore', 'Increases defense by 50%, max HP by 45%, and damage dealt by 60%.'),
-
-  // Rank 11 — Mastery
+  la('essence_bloodsucker', 'Essence of the Bloodsucker', 53, 20753, 'Item-Related', 'Essence', 11, 'Consumable', 6, 'Item · Persistent', 'Forgotten Fragment of Superstition', 30894, 'Bozjan Southern Front Zone 3 mobs & Castrum Lacus Litore', 'Increases damage dealt by 40% and absorbs a portion of damage dealt as HP.'),
+  la('essence_beast', 'Essence of the Beast', 54, 20754, 'Item-Related', 'Essence', 11, 'Consumable', 6, 'Item · Persistent', 'Forgotten Fragment of Superstition', 30894, 'Bozjan Southern Front Zone 3 mobs & Castrum Lacus Litore', 'Increases defense by 50%, max HP by 45%, and absorbs HP from damage dealt. Enhances Lost Assassination.'),
+  la('essence_templar', 'Essence of the Templar', 55, 20755, 'Item-Related', 'Essence', 11, 'Consumable', 6, 'Item · Persistent', 'Forgotten Fragment of Superstition', 30894, 'Bozjan Southern Front Zone 3 mobs & Castrum Lacus Litore', 'Increases defense by 50%, max HP by 45%, and damage dealt by 60%.'),
   la('deep_essence_aetherweaver', 'Deep Essence of the Aetherweaver', 56, 20756, 'Item-Related', 'Deep Essence', 11, 'Consumable', 6, 'Item · Persistent', 'Forgotten Fragment of Mastery', 30895, 'Castrum Lacus Litore, Bozjan Star Mobs & Delubrum Reginae', 'Increases damage dealt by 96%. Incompatible with other Essence actions.'),
   la('deep_essence_martialist', 'Deep Essence of the Martialist', 57, 20757, 'Item-Related', 'Deep Essence', 11, 'Consumable', 6, 'Item · Persistent', 'Forgotten Fragment of Mastery', 30895, 'Castrum Lacus Litore, Bozjan Star Mobs & Delubrum Reginae', 'Increases damage dealt by 72%. Incompatible with other Essence actions.'),
   la('deep_essence_savior', 'Deep Essence of the Savior', 58, 20758, 'Item-Related', 'Deep Essence', 11, 'Consumable', 6, 'Item · Persistent', 'Forgotten Fragment of Mastery', 30895, 'Castrum Lacus Litore, Bozjan Star Mobs & Delubrum Reginae', 'Increases healing potency by 72%. Incompatible with other Essence actions.'),
   la('deep_essence_veteran', 'Deep Essence of the Veteran', 59, 20759, 'Item-Related', 'Deep Essence', 11, 'Consumable', 6, 'Item · Persistent', 'Forgotten Fragment of Mastery', 30895, 'Castrum Lacus Litore, Bozjan Star Mobs & Delubrum Reginae', 'Increases physical defense by 180%, magic defense by 54%, and max HP by 72%.'),
   la('deep_essence_platebearer', 'Deep Essence of the Platebearer', 60, 20760, 'Item-Related', 'Deep Essence', 11, 'Consumable', 6, 'Item · Persistent', 'Forgotten Fragment of Mastery', 30895, 'Castrum Lacus Litore, Bozjan Star Mobs & Delubrum Reginae', 'Increases defense by 96% and maximum HP by 54%.'),
-
-  // Rank 12 — Sagacity
-  la('lost_font_magic', 'Lost Font of Magic', 15, 20715, 'Offensive', 'Ability', 12, 10, 25, 'Instant · 120s', 'Forgotten Fragment of Sagacity', 30896, 'Castrum Lacus Litore, Bozjan Zone 3 & Cluster Exchange', 'Increases damage dealt by 70% while draining MP for 30s (Veteran grants Spell Shield: -50% magic damage taken).'),
-  la('lost_font_skill', 'Lost Font of Skill', 16, 20716, 'Offensive', 'Ability', 12, 5, 20, 'Instant · 300s', 'Forgotten Fragment of Sagacity', 30896, 'Castrum Lacus Litore, Bozjan Zone 3 & Cluster Exchange', 'Resets the recast timer for most actions and role actions.'),
-  la('lost_font_power', 'Lost Font of Power', 17, 20717, 'Offensive', 'Ability', 12, 10, 25, 'Instant · 120s', 'Forgotten Fragment of Sagacity', 30896, 'Castrum Lacus Litore, Bozjan Zone 3 & Cluster Exchange', 'Increases damage dealt by 30% (+40% with Irregular) and critical hit rate by 40% for 30s (Platebearer grants Solid Shield).'),
-
-  // Rank 13 — Becoming
   la('deep_essence_guardian', 'Deep Essence of the Guardian', 61, 20761, 'Item-Related', 'Deep Essence', 13, 'Consumable', 10, 'Item · Persistent', 'Forgotten Fragment of Becoming', 30897, 'Castrum Lacus Litore & Bozjan Southern Front Star Mobs', 'Increases defense by 36% and max HP by 12%. Enhances Lost Reflect duration to 30s.'),
   la('deep_essence_ordained', 'Deep Essence of the Ordained', 62, 20762, 'Item-Related', 'Deep Essence', 13, 'Consumable', 10, 'Item · Persistent', 'Forgotten Fragment of Becoming', 30897, 'Castrum Lacus Litore & Bozjan Southern Front Star Mobs', 'Increases damage dealt by 24%, healing potency by 30%, and max MP by 60%. Enhances Lost Death & Chainspell.'),
   la('deep_essence_skirmisher', 'Deep Essence of the Skirmisher', 63, 20763, 'Item-Related', 'Deep Essence', 13, 'Consumable', 10, 'Item · Persistent', 'Forgotten Fragment of Becoming', 30897, 'Castrum Lacus Litore & Bozjan Southern Front Star Mobs', 'Increases damage dealt by 24% and critical hit rate by 18%.'),
@@ -621,47 +675,37 @@ export const BOZJA_LOST_ACTIONS: LostActionDef[] = [
   la('deep_essence_profane', 'Deep Essence of the Profane', 65, 20765, 'Item-Related', 'Deep Essence', 13, 'Consumable', 10, 'Item · Persistent', 'Forgotten Fragment of Becoming', 30897, 'Castrum Lacus Litore & Bozjan Southern Front Star Mobs', 'Reduces healing potency by 70% while increasing damage dealt by 120%.'),
   la('deep_essence_irregular', 'Deep Essence of the Irregular', 66, 20766, 'Item-Related', 'Deep Essence', 13, 'Consumable', 10, 'Item · Persistent', 'Forgotten Fragment of Becoming', 30897, 'Castrum Lacus Litore & Bozjan Southern Front Star Mobs', 'Increases damage dealt by 108% and damage taken by 200% while reducing max HP by 30%. Enhances Lost Font of Power.'),
   la('deep_essence_breathtaker', 'Deep Essence of the Breathtaker', 67, 20767, 'Item-Related', 'Deep Essence', 13, 'Consumable', 10, 'Item · Persistent', 'Forgotten Fragment of Becoming', 30897, 'Castrum Lacus Litore & Bozjan Southern Front Star Mobs', 'Increases poison resistance, movement/mount speed, and evasion by 20%. Enhances Kits, Full Cure, Swift & Impetus.'),
-
-  // Rank 14 — Transcendence
   la('deep_essence_bloodsucker', 'Deep Essence of the Bloodsucker', 68, 20768, 'Item-Related', 'Deep Essence', 14, 'Consumable', 10, 'Item · Persistent', 'Forgotten Fragment of Transcendence', 30898, 'Castrum Lacus Litore, Bozjan Star Mobs & Delubrum Reginae', 'Increases damage dealt by 48% and absorbs a portion of damage dealt as HP.'),
   la('deep_essence_beast', 'Deep Essence of the Beast', 69, 20769, 'Item-Related', 'Deep Essence', 14, 'Consumable', 10, 'Item · Persistent', 'Forgotten Fragment of Transcendence', 30898, 'Castrum Lacus Litore, Bozjan Star Mobs & Delubrum Reginae', 'Increases defense by 60%, max HP by 54%, and absorbs HP from damage dealt. Enhances Lost Assassination.'),
   la('deep_essence_templar', 'Deep Essence of the Templar', 70, 20770, 'Item-Related', 'Deep Essence', 14, 'Consumable', 10, 'Item · Persistent', 'Forgotten Fragment of Transcendence', 30898, 'Castrum Lacus Litore, Bozjan Star Mobs & Delubrum Reginae', 'Increases defense by 60%, max HP by 54%, and damage dealt by 72%.'),
-
-  // Rank 15 — Caprice & Delubrum Reginae Fragments
-  la('lost_fair_trade', 'Lost Fair Trade', 32, 20732, 'Offensive', 'Weaponskill', 15, 99, 2, 'Instant · 4s', 'Forgotten Fragment of Caprice', 30899, 'Castrum Lacus Litore, Bozjan Duels & Cluster Exchange', 'Sacrifices a random stocked lost action to deal 50–1,000 potency damage based on its weight.'),
-  la('mimic', 'Mimic', 33, 20733, 'Tactical', 'Ability', 15, 1, 12, 'Instant · 5s', 'Forgotten Fragment of Caprice', 30899, 'Castrum Lacus Litore, Bozjan Duels & Cluster Exchange', 'Copies the lost techniques equipped by a targeted ally (cannot be executed while in combat).'),
-  la('dynamis_dice', 'Dynamis Dice', 34, 20734, 'Item-Related', 'Consumable', 15, 'Consumable', 11, 'Item · 180s', 'Forgotten Fragment of Caprice', 30899, 'Castrum Lacus Litore, Bozjan Duels & Cluster Exchange', 'Spins the wheel of fate for a random buff/debuff effect while in combat.'),
-  la('lost_perception', 'Lost Perception', 71, 22344, 'Tactical', 'Ability', 15, 99, 4, 'Instant · 1.5s', 'Forgotten Fragment of Observation', 32162, 'Delubrum Reginae (Normal & Savage)', 'Detects traps within 15y (alerts within 36y). Usable only in Delubrum Reginae.'),
-  la('lost_sacrifice', 'Lost Sacrifice', 72, 22345, 'Restorative', 'Spell', 15, 1, 19, '3.0s · 2.5s', 'Forgotten Fragment of Loss', 32164, 'Delubrum Reginae (Normal & Savage)', "Restores all of a KO'd target's HP while inflicting Sacrifice on self (KO after 10s)."),
-  la('pure_essence_gambler', 'Pure Essence of the Gambler', 73, 22346, 'Item-Related', 'Pure Essence', 15, 'Consumable', 12, 'Item · Persistent', 'Forgotten Fragment of Deception', 32163, 'Delubrum Reginae (Normal & Savage)', 'Delubrum Reginae only. Increases evasion by 11%, critical hit rate by 77%, and direct hit rate by 77%.'),
+  la('pure_essence_gambler', 'Pure Essence of the Gambler', 73, 22346, 'Item-Related', 'Pure Essence', 13, 'Consumable', 12, 'Item · Persistent', 'Forgotten Fragment of Deception', 32163, 'Delubrum Reginae (Normal & Savage)', 'Delubrum Reginae only. Increases evasion by 11%, critical hit rate by 77%, and direct hit rate by 77%.'),
   la('pure_essence_elder', 'Pure Essence of the Elder', 74, 22347, 'Item-Related', 'Pure Essence', 15, 'Consumable', 12, 'Item · Persistent', 'Forgotten Fragment of Clarity', 32165, 'Delubrum Reginae (Normal & Savage) & Cluster Exchange', 'Delubrum Reginae only. Increases defense by 25%, damage dealt by 50%, and maximum HP by 100%.'),
   la('pure_essence_duelist', 'Pure Essence of the Duelist', 75, 22348, 'Item-Related', 'Pure Essence', 15, 'Consumable', 12, 'Item · Persistent', 'Forgotten Fragment of Contention', 32831, 'Delubrum Reginae (Normal & Savage)', 'Delubrum Reginae only. Increases defense by 60%, damage dealt by 60%, and maximum HP by 81%.'),
   la('pure_essence_fiendhunter', 'Pure Essence of the Fiendhunter', 76, 22349, 'Item-Related', 'Pure Essence', 15, 'Consumable', 12, 'Item · Persistent', 'Forgotten Fragment of Finesse', 32832, 'Delubrum Reginae (Normal & Savage)', 'Delubrum Reginae only. Increases defense by 60%, damage dealt by 50%, and maximum HP by 81%.'),
   la('pure_essence_indomitable', 'Pure Essence of the Indomitable', 77, 22350, 'Item-Related', 'Pure Essence', 15, 'Consumable', 12, 'Item · Persistent', 'Forgotten Fragment of Fortitude', 32833, 'Delubrum Reginae (Normal & Savage)', 'Delubrum Reginae only. Increases defense by 40%, damage dealt by 72%, and maximum HP by 50%.'),
   la('pure_essence_divine', 'Pure Essence of the Divine', 78, 22351, 'Item-Related', 'Pure Essence', 15, 'Consumable', 12, 'Item · Persistent', 'Forgotten Fragment of Divinity', 32834, 'Delubrum Reginae (Normal & Savage)', 'Delubrum Reginae only. Increases defense by 25%, damage dealt by 35%, and maximum HP by 100%.'),
-  la('lost_flare_star', 'Lost Flare Star', 79, 22352, 'Offensive', 'Spell', 15, 'Unlimited', 20, 'Instant · 5s', 'Forgotten Fragment of Clarity', 32165, 'Delubrum Reginae (Normal & Savage) & Cluster Exchange', '9,000 MP. Deals 300 potency AoE damage plus a 350-potency 60s DoT (1 per target).'),
-  la('lost_rend_armor', 'Lost Rend Armor', 80, 22353, 'Offensive', 'Ability', 15, 15, 8, 'Instant · 60s', 'Forgotten Fragment of Contention', 32831, 'Delubrum Reginae (Normal & Savage)', "Delivers a 100-potency jumping attack and increases target's damage taken by 10% for 30s."),
-  la('lost_seraph_strike', 'Lost Seraph Strike', 81, 22354, 'Offensive', 'Ability', 15, 'Unlimited', 8, 'Instant · 60s', 'Forgotten Fragment of Divinity', 32834, 'Delubrum Reginae (Normal & Savage)', "Deals 500-potency AoE damage, cuts target accuracy by 10%, and grants Cleric Stance (+60% dmg, -60% healing) for 15s."),
-  la('lost_aethershield', 'Lost Aethershield', 82, 22355, 'Defensive', 'Ability', 15, 15, 8, 'Instant · 60s', 'Forgotten Fragment of Fortitude', 32833, 'Delubrum Reginae (Normal & Savage)', 'Reduces damage taken by self and nearby party members by 30% for 15s.'),
-  la('lost_dervish', 'Lost Dervish', 83, 22356, 'Offensive', 'Ability', 15, 15, 8, 'Instant · 90s', 'Forgotten Fragment of Finesse', 32832, 'Delubrum Reginae (Normal & Savage)', 'Increases party crit rate by 10%, damage dealt by 7%, and reduces cast/recast/auto-attack delay by 1% for 60s.'),
-
-  // Rank 16–25 — Zadnor Fragments
   la('lodestone_bozja', 'Lodestone', 84, 23907, 'Item-Related', 'Consumable', 16, 'Consumable', 1, 'Item · 2.5s', 'Forgotten Fragment of History', 33768, 'Zadnor Zone 1–3 & Cluster Exchange', 'Instantly returns user to the starting Resistance Base of the area (out of combat).'),
-  la('lost_stoneskin_ii', 'Lost Stoneskin II', 85, 23908, 'Defensive', 'Spell', 16, 99, 5, '3.0s · 2.5s', 'Forgotten Fragment of Rage', 33769, 'Zadnor Zone 1–3 Rank II–V mobs', 'Creates a barrier around self and nearby party members absorbing damage totaling 10% of maximum HP for 30s.'),
-  la('lost_burst', 'Lost Burst', 86, 23909, 'Offensive', 'Spell', 16, 99, 5, 'Instant · 2.5s', 'Forgotten Fragment of Rage', 33769, 'Zadnor Zone 1–3 Rank II–V mobs', 'Deals 300-potency AoE lightning damage, interrupts, and increases damage taken by Magical Aversion foes by 10%.'),
-  la('lost_rampage', 'Lost Rampage', 87, 23910, 'Offensive', 'Weaponskill', 17, 99, 5, 'Instant · 2.5s', 'Forgotten Fragment of Ferocity', 33770, 'Zadnor Zone 1–3 Rank II–V mobs', 'Deals 300-potency AoE physical damage, interrupts, and increases damage taken by Physical Aversion foes by 10%.'),
-  la('light_curtain', 'Light Curtain', 88, 23911, 'Item-Related', 'Consumable', 17, 'Consumable', 1, 'Item · 2.5s', 'Forgotten Fragment of Moonlight', 33771, 'Zadnor Zone 1–3 Skirmishes & Cluster Exchange', 'Grants Lost Reflect (reflects most magic attacks for 10s) to self.'),
-  la('lost_reraise', 'Lost Reraise', 89, 23912, 'Restorative', 'Spell', 18, 2, 12, '2.5s · 2.5s', 'Forgotten Fragment of Hope', 33772, 'Zadnor Critical Engagements & The Dalriada', 'Grants Reraise to self or target player (80% chance of automatic revival upon KO for 180m).'),
-  la('lost_chainspell', 'Lost Chainspell', 90, 23913, 'Offensive', 'Ability', 19, 20, 20, 'Instant · 90s', 'Forgotten Fragment of Artistry', 33773, 'Zadnor Zone 2–3 Skirmishes & The Dalriada', 'Eliminates spell cast time and increases spell damage by 45% (100% & 0 MP penalty with Ordained; 90s with Watcher) for 30s.'),
-  la('lost_assassination', 'Lost Assassination', 91, 23914, 'Offensive', 'Weaponskill', 19, 99, 8, 'Instant · 15s', 'Forgotten Fragment of Artistry', 33773, 'Zadnor Zone 2–3 Skirmishes & The Dalriada', 'Deals 350-potency strike with rear KO chance (Beast grants Lost Font of Power for 18s).'),
-  la('lost_protect_ii', 'Lost Protect II', 92, 23915, 'Defensive', 'Spell', 20, 'Unlimited', 3, '2.5s · 2.5s', 'Forgotten Fragment of Desperation', 33774, 'Zadnor Zone 2–3 & The Dalriada', 'Applies a barrier to self or target reducing physical damage taken by 15% for 30m.'),
-  la('lost_shell_ii', 'Lost Shell II', 93, 23916, 'Defensive', 'Spell', 20, 'Unlimited', 3, '2.5s · 2.5s', 'Forgotten Fragment of Desperation', 33774, 'Zadnor Zone 2–3 & The Dalriada', 'Applies a barrier to self or target reducing magic damage taken by 15% for 30m.'),
-  la('lost_bubble', 'Lost Bubble', 94, 23917, 'Defensive', 'Spell', 21, 99, 5, '2.5s · 2.5s', 'Forgotten Fragment of Tenacity', 33775, 'Zadnor Critical Engagements & The Dalriada', 'Increases maximum HP of self or target player by 30% for 600s.'),
-  la('lost_impetus', 'Lost Impetus', 95, 23918, 'Tactical', 'Ability', 22, 50, 10, 'Instant · 30s', 'Forgotten Fragment of Inspiration', 33776, 'Zadnor Zone 3 mobs & Critical Engagements', 'Dashes 10y forward and grants Lost Swift to party (Breathtaker: +15% evasion; Watcher: 25% Rapid Recast).'),
-  la('lost_excellence', 'Lost Excellence', 96, 23919, 'Defensive', 'Ability', 23, 5, 25, 'Instant · 300s', 'Forgotten Fragment of Heroism', 33777, 'Zadnor Zone 3 Critical Engagements & The Dalriada', 'Cures Weakness, grants 10s invulnerability (+65% dmg), then Memorable (+65% dmg, -10% dmg taken for 50s).'),
-  la('resistance_elixir', 'Resistance Elixir', 99, 23922, 'Item-Related', 'Consumable', 23, 'Consumable', 4, 'Item · 90s', 'Forgotten Fragment of Cunning', 33779, 'Zadnor Critical Engagements & The Dalriada (also Heroism & Revelation)', 'Restores own HP and MP to maximum. Shares recast with Resistance Potion and Dynamis Dice.'),
-  la('lost_full_cure', 'Lost Full Cure', 97, 23920, 'Restorative', 'Ability', 24, 10, 15, 'Instant · 180s', 'Forgotten Fragment of Revelation', 33778, 'Zadnor Zone 3 Critical Engagements & The Dalriada', 'Fully restores party HP & MP and grants Auto-potion & Auto-ether for 600s (Breathtaker reduces consume chance to 10%).'),
-  la('lost_blood_rage', 'Lost Blood Rage', 98, 23921, 'Defensive', 'Ability', 25, 10, 25, 'Instant · 180s', 'Forgotten Fragment of Cunning', 33779, 'Zadnor Zone 3 Star Mobs, Duels & The Dalriada', 'Stack 4 gap-closers within 18s to trigger Blood Rush: +60% damage, -75% ability recast, HP/MP regen for 30s.'),
+  la('light_curtain', 'Light Curtain', 88, 23911, 'Item-Related', 'Consumable', 18, 'Consumable', 1, 'Item · 2.5s', 'Forgotten Fragment of Moonlight', 33771, 'Zadnor Zone 1–3 Skirmishes & Cluster Exchange', 'Grants Lost Reflect (reflects most magic attacks for 10s) to self.'),
+  la(
+    'resistance_elixir',
+    'Resistance Elixir',
+    99,
+    23922,
+    'Item-Related',
+    'Consumable',
+    25,
+    'Consumable',
+    4,
+    'Item · 90s',
+    'Forgotten Fragment of Cunning',
+    33779,
+    'Zadnor Critical Engagements & The Dalriada (appraises from Heroism, Revelation, or Cunning)',
+    'Restores own HP and MP to maximum. Shares recast with Resistance Potion and Dynamis Dice.',
+    [
+      { name: 'Forgotten Fragment of Heroism', itemId: 33777 },
+      { name: 'Forgotten Fragment of Revelation', itemId: 33778 },
+    ]
+  ),
 ];
 
 export const BOZJA_MATERIALS: FieldOperationMaterialDef[] = [
@@ -879,7 +923,7 @@ export const BOZJA_MATERIALS: FieldOperationMaterialDef[] = [
     ['Forgotten Fragment of Divinity', 'Pure Essence of the Divine & Lost Seraph Strike'],
     ['Forgotten Fragment of History', 'Lodestone (Return to Resistance Base)'],
     ['Forgotten Fragment of Rage', 'Lost Stoneskin II & Lost Burst'],
-    ['Forgotten Fragment of Ferocity', 'Lost Rampage'],
+    ['Forgotten Fragment of Ferocity', 'Lost Stoneskin II & Lost Rampage'],
     ['Forgotten Fragment of Moonlight', 'Light Curtain'],
     ['Forgotten Fragment of Hope', 'Lost Reraise'],
     ['Forgotten Fragment of Artistry', 'Lost Chainspell & Lost Assassination'],
@@ -1892,6 +1936,126 @@ export function getOwnedQuantityByName(
   const byName = countsByName[itemName.trim().toLowerCase()] || 0;
   if (byName > 0 || !countsById || !itemId || itemId <= 0) return byName;
   return countsById[itemId % 1000000] || 0;
+}
+
+export function isForgottenFragmentItem(name?: string | null): boolean {
+  return /^forgotten fragment of\b/i.test((name || '').trim());
+}
+
+export function getLostActionsForFragment(
+  fragmentName?: string | null,
+  fragmentItemId?: number
+): LostActionDef[] {
+  const nameLower = (fragmentName || '').trim().toLowerCase();
+  const baseId =
+    fragmentItemId && fragmentItemId > 0 ? fragmentItemId % 1000000 : undefined;
+  if (!nameLower && !baseId) return [];
+
+  return BOZJA_LOST_ACTIONS.filter((act) => {
+    if (nameLower && act.fragmentName.trim().toLowerCase() === nameLower) {
+      return true;
+    }
+    if (baseId && act.fragmentItemId && act.fragmentItemId === baseId) {
+      return true;
+    }
+    if (
+      act.alternateFragments?.some(
+        (alt) =>
+          (nameLower && alt.name.trim().toLowerCase() === nameLower) ||
+          (baseId && alt.itemId === baseId)
+      )
+    ) {
+      return true;
+    }
+    return false;
+  });
+}
+
+export function getBozjanClusterWalletCount(
+  syncedCurrencies?: Record<string, number> | null
+): number {
+  if (!syncedCurrencies) return 0;
+  const raw =
+    syncedCurrencies.bozjan_cluster ??
+    syncedCurrencies['31135'] ??
+    syncedCurrencies['Bozjan Cluster'] ??
+    syncedCurrencies['bozjan cluster'];
+  if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) {
+    return Math.floor(raw);
+  }
+  return 0;
+}
+
+export function getFieldMaterialOwnedCount(
+  itemName: string,
+  countsByName: Record<string, number>,
+  syncedCurrencies?: Record<string, number> | null,
+  countsById?: Record<number, number>,
+  itemId?: number
+): number {
+  const bagQty = getOwnedQuantityByName(countsByName, itemName, countsById, itemId);
+  const keyLower = itemName.trim().toLowerCase();
+  const baseId = itemId && itemId > 0 ? itemId % 1000000 : undefined;
+  if (keyLower === 'bozjan cluster' || baseId === 31135) {
+    return Math.max(bagQty, getBozjanClusterWalletCount(syncedCurrencies));
+  }
+  return bagQty;
+}
+
+export function getLostActionSourceFragments(
+  action: LostActionDef
+): Array<{ name: string; itemId?: number }> {
+  const sources: Array<{ name: string; itemId?: number }> = [
+    { name: action.fragmentName, itemId: action.fragmentItemId },
+  ];
+  const seen = new Set<string>([action.fragmentName.trim().toLowerCase()]);
+  for (const alt of action.alternateFragments || []) {
+    const key = alt.name.trim().toLowerCase();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    sources.push({ name: alt.name, itemId: alt.itemId });
+  }
+  return sources;
+}
+
+export function getLostActionFragmentCount(
+  action: LostActionDef,
+  countsByName: Record<string, number>,
+  countsById?: Record<number, number>
+): number {
+  let total = 0;
+  for (const src of getLostActionSourceFragments(action)) {
+    total += getOwnedQuantityByName(countsByName, src.name, countsById, src.itemId);
+  }
+  return total;
+}
+
+export function formatLostActionBagTooltip(
+  action: LostActionDef,
+  totalCount: number,
+  countsByName: Record<string, number>,
+  countsById?: Record<number, number>
+): string {
+  const sources = getLostActionSourceFragments(action);
+  const unit = totalCount === 1 ? 'fragment' : 'fragments';
+  if (sources.length <= 1) {
+    return `${totalCount.toLocaleString()} unappraised source ${unit} in storage (${action.fragmentName})`;
+  }
+  const sourceDetail =
+    totalCount > 0
+      ? sources
+          .map(
+            (src) =>
+              `${src.name} ×${getOwnedQuantityByName(
+                countsByName,
+                src.name,
+                countsById,
+                src.itemId
+              ).toLocaleString()}`
+          )
+          .join(', ')
+      : sources.map((src) => src.name).join(' / ');
+  return `${totalCount.toLocaleString()} unappraised source ${unit} in storage (${sourceDetail})`;
 }
 
 /**

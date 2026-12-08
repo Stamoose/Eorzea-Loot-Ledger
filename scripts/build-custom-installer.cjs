@@ -6,7 +6,7 @@ const { execFileSync } = require('child_process');
 
 const rootDir = path.join(__dirname, '..');
 const pkg = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf-8'));
-const appVersion = String(pkg.version || '1.5.5').trim();
+const appVersion = String(pkg.version || '1.5.6').trim();
 const releaseDir = path.join(rootDir, 'release');
 const winUnpackedDir = path.join(releaseDir, 'win-unpacked');
 const iconPath = path.join(rootDir, 'electron', 'icon.ico');

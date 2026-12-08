@@ -8,6 +8,10 @@ interface FieldActionHoverTooltipProps {
   anchorRect: DOMRect;
   ownedMaterialCount: number;
   materialLabel: string;
+  cacheCount?: number;
+  holsterCount?: number;
+  isDiscovered?: boolean;
+  cacheObserved?: boolean;
 }
 
 export const FieldActionHoverTooltip: React.FC<FieldActionHoverTooltipProps> = ({
@@ -15,11 +19,15 @@ export const FieldActionHoverTooltip: React.FC<FieldActionHoverTooltipProps> = (
   anchorRect,
   ownedMaterialCount,
   materialLabel,
+  cacheCount = 0,
+  holsterCount = 0,
+  isDiscovered = false,
+  cacheObserved = false,
 }) => {
   if (typeof document === 'undefined') return null;
 
   const tooltipWidth = 340;
-  const estimatedHeight = 250;
+  const estimatedHeight = target.kind === 'lost' ? 290 : 250;
   const padding = 12;
 
   let left = anchorRect.right + 10;
@@ -37,7 +45,7 @@ export const FieldActionHoverTooltip: React.FC<FieldActionHoverTooltipProps> = (
     return createPortal(
       <div
         style={{ top, left, width: tooltipWidth }}
-        className="fixed z-[90] pointer-events-none rounded-xl border border-lime-500/40 bg-[#0A0F1A]/95 p-3.5 text-slate-100 shadow-[0_16px_42px_rgba(0,0,0,0.85)] space-y-2.5"
+        className="fixed z-[110] pointer-events-none rounded-xl border border-lime-500/40 bg-[#0A0F1A]/95 p-3.5 text-slate-100 shadow-[0_16px_42px_rgba(0,0,0,0.85)] space-y-2.5"
       >
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
@@ -78,11 +86,14 @@ export const FieldActionHoverTooltip: React.FC<FieldActionHoverTooltipProps> = (
   const cornerMaterial = isLogos
     ? target.action.primaryLogograms[0]
     : target.action.fragmentName;
+  const cornerIsActive = isLogos
+    ? ownedMaterialCount > 0
+    : ownedMaterialCount > 0 || cacheCount > 0 || holsterCount > 0;
 
   return createPortal(
     <div
       style={{ top, left, width: tooltipWidth }}
-      className="fixed z-[90] pointer-events-none rounded-xl border border-lime-500/40 bg-[#0A0F1A]/95 p-3.5 text-slate-100 shadow-[0_16px_42px_rgba(0,0,0,0.85)] space-y-2.5"
+      className="fixed z-[110] pointer-events-none rounded-xl border border-lime-500/40 bg-[#0A0F1A]/95 p-3.5 text-slate-100 shadow-[0_16px_42px_rgba(0,0,0,0.85)] space-y-2.5"
     >
       <div className="flex items-start gap-2.5">
         <FieldActionIcon
@@ -90,15 +101,22 @@ export const FieldActionHoverTooltip: React.FC<FieldActionHoverTooltipProps> = (
           name={target.action.name}
           category={target.action.category}
           cornerMaterialName={cornerMaterial}
-          cornerOwned={ownedMaterialCount > 0}
+          cornerOwned={cornerIsActive}
           sizeClassName="w-10 h-10"
           cornerSizeClassName="w-4 h-4"
         />
         <div className="min-w-0 flex-1">
-          <div className="text-[10.5px] font-medium text-lime-400">
-            {isLogos
-              ? `#${String(target.action.number).padStart(2, '0')} · ${target.action.category} · ${target.action.roles}`
-              : `${target.action.category} · ${target.action.subType} · Rank ${target.action.rankRequired}+`}
+          <div className="text-[10.5px] font-medium text-lime-400 flex flex-wrap items-center gap-x-1.5">
+            <span>
+              {isLogos
+                ? `#${String(target.action.number).padStart(2, '0')} · ${target.action.category} · ${target.action.roles}`
+                : `${target.action.category} · ${target.action.subType} · Rank ${target.action.rankRequired}+`}
+            </span>
+            {!isLogos && (isDiscovered || cacheObserved) && (
+              <span className={isDiscovered ? 'text-emerald-300' : 'text-slate-400'}>
+                · {isDiscovered ? 'Discovered' : 'Undiscovered'}
+              </span>
+            )}
           </div>
           <div className="text-sm font-bold text-white leading-tight truncate">
             {target.action.name}
@@ -121,6 +139,20 @@ export const FieldActionHoverTooltip: React.FC<FieldActionHoverTooltipProps> = (
         </div>
       )}
 
+      {!isLogos && (
+        <div className="rounded-lg border border-slate-800 bg-[#070A12] px-2.5 py-1.5 flex items-center justify-between gap-2 text-[11px] font-mono tabular-nums">
+          <span className={`font-bold ${cacheCount > 0 ? 'text-cyan-300' : 'text-slate-500'}`}>
+            Cache: {cacheCount.toLocaleString()}
+          </span>
+          <span className={`font-bold ${holsterCount > 0 ? 'text-emerald-300' : 'text-slate-500'}`}>
+            Holster: {holsterCount.toLocaleString()}
+          </span>
+          <span className={`font-bold ${ownedMaterialCount > 0 ? 'text-lime-300' : 'text-slate-500'}`}>
+            Fragments: {ownedMaterialCount.toLocaleString()}
+          </span>
+        </div>
+      )}
+
       <div className="pt-2 border-t border-slate-800/90 flex items-center justify-between gap-2 text-[11px]">
         <span className="text-slate-400 truncate">{materialLabel}</span>
         <span
@@ -128,7 +160,9 @@ export const FieldActionHoverTooltip: React.FC<FieldActionHoverTooltipProps> = (
             ownedMaterialCount > 0 ? 'text-lime-400' : 'text-slate-500'
           }`}
         >
-          ×{ownedMaterialCount.toLocaleString()} Owned
+          {isLogos
+            ? `×${ownedMaterialCount.toLocaleString()} Owned`
+            : `×${ownedMaterialCount.toLocaleString()} Unappraised`}
         </span>
       </div>
     </div>,

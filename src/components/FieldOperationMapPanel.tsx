@@ -21,8 +21,10 @@ import {
   FieldOperationZoneId,
   buildFieldOpInspectableItem,
   buildMaterialLookupByName,
-  getOwnedQuantityByName,
+  getBozjanClusterWalletCount,
+  getFieldMaterialOwnedCount,
 } from '../utils/fieldOperationsData';
+import { SyncedCurrencyBalances } from '../utils/currencyTracker';
 import { prewarmItemInspector } from '../utils/itemInspectorPrewarm';
 import { FFXIVItemIcon } from './FFXIVItemIcon';
 
@@ -30,6 +32,7 @@ interface FieldOperationMapPanelProps {
   zoneId: FieldOperationZoneId;
   inventory: InventorySlot[];
   countsByName: Record<string, number>;
+  syncedCurrencies?: SyncedCurrencyBalances | null;
   onSelectItem: (item: FFXIVItem, slot?: InventorySlot | null) => void;
   isDarkMode?: boolean;
 }
@@ -198,6 +201,7 @@ export const FieldOperationMapPanel: React.FC<FieldOperationMapPanelProps> = ({
   zoneId,
   inventory,
   countsByName,
+  syncedCurrencies,
   onSelectItem,
 }) => {
   const maps = useMemo<FieldMapDef[]>(() => getMapsForZone(zoneId), [zoneId]);
@@ -289,7 +293,17 @@ export const FieldOperationMapPanel: React.FC<FieldOperationMapPanelProps> = ({
   const resolveDropInspectable = (dropName: string): { item: FFXIVItem; slot: InventorySlot } => {
     const mat = materialLookup.get(dropName.trim().toLowerCase());
     if (mat) {
-      return buildFieldOpInspectableItem(mat, inventory);
+      const built = buildFieldOpInspectableItem(mat, inventory);
+      if (mat.name.trim().toLowerCase() === 'bozjan cluster') {
+        const walletQty = getBozjanClusterWalletCount(syncedCurrencies);
+        if (walletQty > built.slot.quantity) {
+          return {
+            item: built.item,
+            slot: { ...built.slot, quantity: walletQty },
+          };
+        }
+      }
+      return built;
     }
     const lower = dropName.trim().toLowerCase();
     const realSlot = inventory.find((s) => s.item?.name?.trim().toLowerCase() === lower);
@@ -378,7 +392,11 @@ export const FieldOperationMapPanel: React.FC<FieldOperationMapPanelProps> = ({
               Notable Drops &amp; Live Owned
             </div>
             {pin.drops.map((drop) => {
-              const owned = getOwnedQuantityByName(countsByName, drop.name);
+              const owned = getFieldMaterialOwnedCount(
+                drop.name,
+                countsByName,
+                syncedCurrencies
+              );
               return (
                 <div
                   key={drop.name}
@@ -750,7 +768,11 @@ export const FieldOperationMapPanel: React.FC<FieldOperationMapPanelProps> = ({
                     ) : (
                       <div className="flex-1 min-h-0 overflow-y-auto pr-1 space-y-1.5">
                         {inspectedPin.drops.map((drop) => {
-                          const owned = getOwnedQuantityByName(countsByName, drop.name);
+                          const owned = getFieldMaterialOwnedCount(
+                            drop.name,
+                            countsByName,
+                            syncedCurrencies
+                          );
                           const resolved = resolveDropInspectable(drop.name);
                           return (
                             <button
@@ -762,8 +784,8 @@ export const FieldOperationMapPanel: React.FC<FieldOperationMapPanelProps> = ({
                               onClick={() => onSelectItem(resolved.item, resolved.slot)}
                               className={`w-full rounded-lg border p-2 text-left flex items-center justify-between gap-2.5 transition-colors cursor-pointer group ${
                                 owned > 0
-                                  ? 'bg-[#09120D] border-lime-500/35 hover:border-lime-400/75'
-                                  : 'bg-[#070A12] border-slate-800 hover:border-lime-500/45'
+                                  ? 'bg-[#08100C] border-lime-500/35 hover:border-lime-400/75 hover:bg-lime-950/25'
+                                  : 'bg-[#070A12] border-slate-800/90 hover:border-lime-500/45 hover:bg-[#0B1117]'
                               }`}
                             >
                               <div className="flex items-center gap-2.5 min-w-0">

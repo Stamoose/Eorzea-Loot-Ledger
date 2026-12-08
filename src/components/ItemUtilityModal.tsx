@@ -100,6 +100,9 @@ import {
   getTabModalGlowPreset,
 } from '../utils/modalThemeGlow';
 import { CURRENCY_WALLET_DEFINITIONS } from '../utils/currencyTracker';
+import { FieldActionIcon } from './FieldActionIcon';
+import type { InspectedFieldActionTarget } from './FieldActionDetailModal';
+import { getLostActionsForFragment } from '../utils/fieldOperationsData';
 
 function resolveWalletCurrencyIcon(label: string): string | null {
   const clean = (label || '').trim().toLowerCase();
@@ -189,6 +192,9 @@ interface ItemUtilityModalProps {
   marketScope?: MarketPriceScope;
   activeSectionTab?: AppTabId;
   useItemAccentGlow?: boolean;
+  onInspectFieldAction?: (target: InspectedFieldActionTarget) => void;
+  isTopMost?: boolean;
+  modalZIndexClass?: string;
   isDarkMode: boolean;
 }
 
@@ -488,6 +494,9 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
   marketScope = 'all_na',
   activeSectionTab,
   useItemAccentGlow = false,
+  onInspectFieldAction,
+  isTopMost = true,
+  modalZIndexClass = 'z-[80]',
   isDarkMode,
 }) => {
   const homeWorld = (currentWorld || '').trim() || 'Excalibur';
@@ -734,7 +743,7 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
 
   // Escape pops back to parent item if drilled down, otherwise closes modal
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || !isTopMost) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setHoveredLinkedItem(null);
@@ -748,7 +757,7 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose, inspectStack.length]);
+  }, [isOpen, isTopMost, onClose, inspectStack.length]);
 
   const currentItem = useMemo<FFXIVItem | null>(() => {
     let resolved =
@@ -2456,6 +2465,8 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
     };
   };
 
+  const appraisedLostActions = getLostActionsForFragment(currentItem.name, currentItem.id);
+
   return (
     <div
       id="item-utility-modal"
@@ -2464,7 +2475,7 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm app-no-drag"
+      className={`fixed inset-0 ${modalZIndexClass} flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm app-no-drag`}
       style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
     >
       <div className="relative w-full max-w-3xl pointer-events-none">
@@ -4048,6 +4059,94 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
                     </div>
                   );
                 })()}
+
+              {/* 1F. FORGOTTEN FRAGMENT APPRAISAL OUTCOMES (BOZJA & ZADNOR LOST ACTIONS) */}
+              {appraisedLostActions.length > 0 && (
+                <div className="py-5 first:pt-0 last:pb-0 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Swords className="w-4 h-4 text-lime-400 shrink-0" />
+                      <span
+                        className={`text-xs font-bold uppercase tracking-wider ${
+                          isDarkMode ? 'text-lime-300' : 'text-lime-800'
+                        }`}
+                      >
+                        Appraises Into Lost Actions
+                      </span>
+                    </div>
+                    <span
+                      className={`text-[11px] font-mono ${
+                        isDarkMode ? 'text-slate-400' : 'text-slate-500'
+                      }`}
+                    >
+                      {appraisedLostActions.length}{' '}
+                      {appraisedLostActions.length === 1 ? 'action' : 'actions'}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                    {appraisedLostActions.map((act) => {
+                      const canInspect = Boolean(onInspectFieldAction);
+                      return (
+                        <button
+                          key={act.id}
+                          type="button"
+                          disabled={!canInspect}
+                          onClick={() => {
+                            if (!onInspectFieldAction) return;
+                            setHoveredLinkedItem(null);
+                            onInspectFieldAction({ kind: 'lost', action: act });
+                          }}
+                          title={`Inspect Lost Action: ${act.name}`}
+                          className={`group w-full text-left flex items-center gap-2.5 px-2.5 py-2 rounded-lg border transition-colors ${
+                            canInspect ? 'cursor-pointer' : 'cursor-default'
+                          } ${
+                            isDarkMode
+                              ? 'border-white/[0.06] bg-white/[0.02] hover:bg-lime-950/25 hover:border-lime-400/45'
+                              : 'border-slate-200/80 bg-slate-50/70 hover:bg-lime-50/80 hover:border-lime-400'
+                          }`}
+                        >
+                          <FieldActionIcon
+                            actionId={act.id}
+                            name={act.name}
+                            category={act.category}
+                            showCornerBadge={false}
+                            sizeClassName="w-8 h-8"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div
+                              className={`text-xs font-semibold truncate transition-colors ${
+                                isDarkMode
+                                  ? 'text-slate-100 group-hover:text-lime-200'
+                                  : 'text-slate-900 group-hover:text-lime-800'
+                              }`}
+                            >
+                              {act.name}
+                            </div>
+                            <div className="flex items-center gap-1.5 mt-0.5 text-[10px] font-mono">
+                              <span className={isDarkMode ? 'text-lime-400/90' : 'text-lime-700'}>
+                                {act.category}
+                              </span>
+                              <span className={isDarkMode ? 'text-slate-500' : 'text-slate-400'}>
+                                · {act.subType} · Rank {act.rankRequired}+
+                              </span>
+                            </div>
+                          </div>
+                          {canInspect && (
+                            <ChevronRight
+                              className={`w-3.5 h-3.5 shrink-0 transition-colors ${
+                                isDarkMode
+                                  ? 'text-slate-600 group-hover:text-lime-300'
+                                  : 'text-slate-400 group-hover:text-lime-600'
+                              }`}
+                            />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               {/* 2. UNIFIED ORIGIN, RECOMMENDED ACTION & STORAGE CLASSIFICATION */}
               <div className="py-5 first:pt-0 last:pb-0 space-y-3">

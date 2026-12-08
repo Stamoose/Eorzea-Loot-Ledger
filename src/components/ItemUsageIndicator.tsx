@@ -410,7 +410,7 @@ export const ItemUsageIndicator: React.FC<ItemUsageIndicatorProps> = React.memo(
       nameLower.includes('reagent') ||
       nameLower.includes('water');
 
-    let tagLabel = 'Crafting Mat';
+    let tagLabel: string | null = null;
     if (isOrchestrionCopy) tagLabel = 'ALC Roll';
     else if (nameLower.includes('bomb ash')) tagLabel = 'BSM / ALC';
     else if (nameLower.includes('leather') || nameLower.includes('hide') || nameLower.includes('skin')) tagLabel = 'LTW Mat';
@@ -433,19 +433,22 @@ export const ItemUsageIndicator: React.FC<ItemUsageIndicatorProps> = React.memo(
               {safeActionLabel}
             </span>
           </div>
-          <span
-            className={`text-[10px] font-mono font-bold flex-shrink-0 ${
-              isDarkMode ? 'text-amber-300/90' : 'text-amber-800'
-            }`}
-          >
-            {tagLabel}
-          </span>
+          {tagLabel && (
+            <span
+              className={`text-[10px] font-mono font-bold flex-shrink-0 ${
+                isDarkMode ? 'text-amber-300/90' : 'text-amber-800'
+              }`}
+            >
+              {tagLabel}
+            </span>
+          )}
         </div>
       );
     }
 
     return (
       <div
+        title={actionTooltipTitle}
         className={`px-2.5 py-1 rounded-lg border text-xs inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 max-w-full transition-colors ${
           isDarkMode
             ? 'bg-amber-950/25 border-amber-500/35 text-slate-200'
@@ -460,18 +463,22 @@ export const ItemUsageIndicator: React.FC<ItemUsageIndicatorProps> = React.memo(
           <Hammer className="w-3.5 h-3.5 flex-shrink-0 text-amber-400" />
         )}
         <span className={`font-semibold break-words leading-snug ${isDarkMode ? 'text-amber-200' : 'text-amber-900'}`}>
-          {safeActionLabel}
+          {displayActionLabel}
         </span>
-        <span className={isDarkMode ? 'text-amber-500/50' : 'text-amber-400'} aria-hidden="true">
-          ·
-        </span>
-        <span
-          className={`text-[10.5px] font-mono font-bold flex-shrink-0 ${
-            isDarkMode ? 'text-amber-300' : 'text-amber-800'
-          }`}
-        >
-          {tagLabel}
-        </span>
+        {tagLabel && (
+          <>
+            <span className={isDarkMode ? 'text-amber-500/50' : 'text-amber-400'} aria-hidden="true">
+              ·
+            </span>
+            <span
+              className={`text-[10.5px] font-mono font-bold flex-shrink-0 ${
+                isDarkMode ? 'text-amber-300' : 'text-amber-800'
+              }`}
+            >
+              {tagLabel}
+            </span>
+          </>
+        )}
       </div>
     );
   }

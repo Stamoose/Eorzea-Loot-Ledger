@@ -1,5 +1,13 @@
 # Changelog
 
+## 🔴v1.5.6
+### Bozja Lost Finds Cache Sync, 7-Category Codex & Field Operations Overhaul
+- **Live Bozja & Zadnor Lost Finds Cache Sync:** Added live scanning and persistent in-memory caching of your Bozja & Zadnor Lost Finds Cache inventory and unlocked/discovered progress via the C# Dalamud plugin.
+- **1:1 7-Category Lost Actions Codex:** Reorganized all 99 Lost Actions into FFXIV's 7 official categories (`Offensive`, `Defensive`, `Restorative`, `Beneficial`, `Tactical`, `Detrimental`, `Item-Related`) with category icons, audited Forgotten Fragment source mappings, and exact in-game Cache slot ordering.
+- **Streamlined `X / 200` Counters & Unified 2-State Cards:** Replaced cluttered per-card lines with clean `X / 200` Cache stock indicators and standardized all Field Operations grids into a strict 2-state Owned vs. Unowned card border and surface system.
+- **Clickable Forgotten Fragment Appraisal Outcomes:** Displayed clickable `Appraises Into` Lost Action previews with official icons inside the Item Inspector modal while keeping overview grid cards compact.
+- **Live Bozjan Cluster Tracking & Cleaner Headers:** Mapped `Bozjan Cluster` to read from FFXIV's synced Special Currency storage (updating both the Bozja currency grid and map pin tracker) and removed redundant progress bars and summary strips from Field Operations headers.
+
 ## 🔴v1.5.5
 ### Completionist Parity, Item Inspector UX, Glamour Dye Filter & Tooltip Polish
 - **Retired & Legacy Item Completionist Exclusion:** Kept retired/unobtainable items (Belts, unaugmented Tomestone gear, discontinued collectibles) searchable in Item Lookup and Item Inspector while excluding unowned retired items from completionist progress denominators.

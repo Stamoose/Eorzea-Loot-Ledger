@@ -11,8 +11,10 @@ import {
   loadTitleUserTrackingState,
 } from '../services/titleService';
 import {
+  BOZJA_LOST_ACTIONS,
   BOZJA_MILESTONES,
   EUREKA_MILESTONES,
+  LostActionDef,
   OCCULT_MILESTONES,
   buildInventoryCountByName,
   getOwnedQuantityByName,
@@ -30,6 +32,56 @@ export const DEMIATMA_NAMES = [
 export interface SyncedMilestoneResult {
   cleared: boolean;
   sourceLabel: string;
+}
+
+export interface SyncedBozjaActionEntry {
+  name: string;
+  quantity: number;
+  itemId?: number;
+  actionId?: number;
+  mycItemId?: number;
+  discovered?: boolean;
+}
+
+const normalizeActionKey = (value?: string | null): string =>
+  (value || '').trim().toLowerCase().replace(/\s+/g, ' ');
+
+const LOST_BY_ID = new Map<string, LostActionDef>();
+const LOST_BY_MYC_ID = new Map<number, LostActionDef>();
+const LOST_BY_ACTION_ID = new Map<number, LostActionDef>();
+const LOST_BY_NAME = new Map<string, LostActionDef>();
+
+for (const act of BOZJA_LOST_ACTIONS) {
+  LOST_BY_ID.set(act.id.toLowerCase(), act);
+  if (act.mycItemId) LOST_BY_MYC_ID.set(act.mycItemId, act);
+  if (act.actionId) LOST_BY_ACTION_ID.set(act.actionId, act);
+  LOST_BY_NAME.set(normalizeActionKey(act.name), act);
+}
+
+export function resolveLostActionDef(entry: {
+  id?: string;
+  name?: string;
+  mycItemId?: number;
+  actionId?: number;
+  itemId?: number;
+}): LostActionDef | null {
+  if (entry.id && LOST_BY_ID.has(entry.id.trim().toLowerCase())) {
+    return LOST_BY_ID.get(entry.id.trim().toLowerCase()) || null;
+  }
+  if (entry.mycItemId && LOST_BY_MYC_ID.has(entry.mycItemId)) {
+    return LOST_BY_MYC_ID.get(entry.mycItemId) || null;
+  }
+  if (entry.actionId && LOST_BY_ACTION_ID.has(entry.actionId)) {
+    return LOST_BY_ACTION_ID.get(entry.actionId) || null;
+  }
+  if (entry.itemId && LOST_BY_ACTION_ID.has(entry.itemId)) {
+    return LOST_BY_ACTION_ID.get(entry.itemId) || null;
+  }
+  const norm = normalizeActionKey(entry.name);
+  if (norm && LOST_BY_NAME.has(norm)) {
+    return LOST_BY_NAME.get(norm) || null;
+  }
+  return null;
 }
 
 export interface FieldOperationsSyncSummary {
@@ -54,8 +106,16 @@ export interface FieldOperationsSyncSummary {
   bozjaValorRank: number | null;
   bozjaFortitudeRank: number | null;
   bozjaSuccorRank: number | null;
+  bozjaLostFindsHolsterCount: number | null;
+  bozjaLostFindsHolster: SyncedBozjaActionEntry[];
   bozjaLostFindsCacheCount: number | null;
-  bozjaLostFindsHolster: { name: string; quantity: number; itemId?: number; actionId?: number; mycItemId?: number }[];
+  bozjaLostFindsCacheTotalCount: number | null;
+  bozjaLostFindsCacheObserved: boolean;
+  bozjaLostFindsCache: SyncedBozjaActionEntry[];
+  bozjaCacheCountByLostId: Record<string, number>;
+  bozjaHolsterCountByLostId: Record<string, number>;
+  bozjaDiscoveredLostIds: string[];
+  bozjaDiscoveredCount: number;
   bozjaMilestones: Record<string, SyncedMilestoneResult>;
   bozjaClearedCount: number;
 
@@ -234,7 +294,7 @@ export function deriveFieldOperationsSyncSummary(params: {
     typeof fo?.bozja?.succor === 'number' && Number.isFinite(fo.bozja.succor) && fo.bozja.succor >= 0
       ? Math.floor(fo.bozja.succor)
       : null;
-  const liveBozjaHolster = Array.isArray(fo?.bozja?.lostFindsHolster)
+  const liveBozjaHolster: SyncedBozjaActionEntry[] = Array.isArray(fo?.bozja?.lostFindsHolster)
     ? fo.bozja.lostFindsHolster
         .filter((h) => h && (h.name || h.actionId || h.itemId || h.mycItemId) && Number(h.quantity ?? (h as any).count) > 0)
         .map((h) => ({
@@ -244,16 +304,171 @@ export function deriveFieldOperationsSyncSummary(params: {
               ? h.name.trim()
               : `Lost Action #${h.actionId || h.itemId || h.mycItemId}`,
           quantity: Math.floor(Number(h.quantity ?? (h as any).count) || 0),
+          discovered: true,
         }))
     : [];
-  const liveBozjaCacheCount =
-    typeof fo?.bozja?.lostFindsCacheCount === 'number' &&
-    Number.isFinite(fo.bozja.lostFindsCacheCount) &&
-    fo.bozja.lostFindsCacheCount >= 0
+
+  const bozjaCacheObserved = Boolean(fo?.bozja?.lostFindsCacheObserved);
+  const rawCache = fo?.bozja?.lostFindsCache;
+  const rawCacheByAction = fo?.bozja?.lostFindsCacheByActionId;
+  const liveBozjaCache: SyncedBozjaActionEntry[] = [];
+
+  if (Array.isArray(rawCache)) {
+    for (const c of rawCache) {
+      if (!c || (!c.name && !c.actionId && !c.itemId && !c.mycItemId)) continue;
+      const qty = Math.max(0, Math.floor(Number(c.quantity ?? (c as any).count) || 0));
+      const isDisc = qty > 0 || c.discovered === true;
+      if (qty <= 0 && !isDisc) continue;
+      liveBozjaCache.push({
+        name:
+          typeof c.name === 'string' && c.name.trim()
+            ? c.name.trim()
+            : `Lost Action #${c.actionId || c.itemId || c.mycItemId}`,
+        quantity: qty,
+        itemId: c.itemId,
+        actionId: c.actionId,
+        mycItemId: c.mycItemId,
+        discovered: isDisc,
+      });
+    }
+  } else if (rawCache && typeof rawCache === 'object') {
+    for (const [key, val] of Object.entries(rawCache)) {
+      const numericKey = Number(key);
+      const isNumKey = Number.isFinite(numericKey) && numericKey > 0;
+      const matched = resolveLostActionDef({
+        id: !isNumKey ? key : undefined,
+        name: !isNumKey ? key : undefined,
+        mycItemId: isNumKey && numericKey < 1000 ? numericKey : undefined,
+        actionId: isNumKey && numericKey >= 1000 ? numericKey : undefined,
+      });
+      if (typeof val === 'number') {
+        const qty = Math.max(0, Math.floor(val));
+        if (qty <= 0) continue;
+        liveBozjaCache.push({
+          name: matched?.name || key,
+          quantity: qty,
+          itemId: matched?.actionId,
+          actionId: matched?.actionId,
+          mycItemId: matched?.mycItemId,
+          discovered: true,
+        });
+      } else if (val && typeof val === 'object') {
+        const qty = Math.max(0, Math.floor(Number((val as any).quantity ?? (val as any).count) || 0));
+        const isDisc = qty > 0 || (val as any).discovered === true;
+        if (qty <= 0 && !isDisc) continue;
+        liveBozjaCache.push({
+          name:
+            (typeof (val as any).name === 'string' && (val as any).name.trim()) ||
+            matched?.name ||
+            key,
+          quantity: qty,
+          itemId: (val as any).itemId ?? matched?.actionId,
+          actionId: (val as any).actionId ?? matched?.actionId,
+          mycItemId: (val as any).mycItemId ?? matched?.mycItemId,
+          discovered: isDisc,
+        });
+      }
+    }
+  } else if (rawCacheByAction && typeof rawCacheByAction === 'object') {
+    for (const [key, val] of Object.entries(rawCacheByAction)) {
+      const qty = Math.max(0, Math.floor(Number(val) || 0));
+      if (qty <= 0) continue;
+      const num = Number(key);
+      const matched = resolveLostActionDef({
+        name: Number.isFinite(num) ? undefined : key,
+        actionId: Number.isFinite(num) && num >= 1000 ? num : undefined,
+        mycItemId: Number.isFinite(num) && num > 0 && num < 1000 ? num : undefined,
+      });
+      liveBozjaCache.push({
+        name: matched?.name || key,
+        quantity: qty,
+        itemId: matched?.actionId,
+        actionId: matched?.actionId,
+        mycItemId: matched?.mycItemId,
+        discovered: true,
+      });
+    }
+  }
+
+  const hasDedicatedHolsterCount =
+    typeof fo?.bozja?.lostFindsHolsterCount === 'number' &&
+    Number.isFinite(fo.bozja.lostFindsHolsterCount) &&
+    fo.bozja.lostFindsHolsterCount >= 0;
+
+  const hasDedicatedCachePayload =
+    bozjaCacheObserved ||
+    liveBozjaCache.length > 0 ||
+    typeof fo?.bozja?.lostFindsCacheTotalCount === 'number';
+
+  const liveBozjaHolsterCount = hasDedicatedHolsterCount
+    ? Math.floor(fo!.bozja!.lostFindsHolsterCount!)
+    : liveBozjaHolster.length > 0
+    ? liveBozjaHolster.reduce((sum, h) => sum + (h.quantity || 0), 0)
+    : !hasDedicatedCachePayload &&
+      typeof fo?.bozja?.lostFindsCacheCount === 'number' &&
+      Number.isFinite(fo.bozja.lostFindsCacheCount) &&
+      fo.bozja.lostFindsCacheCount >= 0
+    ? Math.floor(fo.bozja.lostFindsCacheCount)
+    : null;
+
+  const liveBozjaCacheTotalCount =
+    typeof fo?.bozja?.lostFindsCacheTotalCount === 'number' &&
+    Number.isFinite(fo.bozja.lostFindsCacheTotalCount) &&
+    fo.bozja.lostFindsCacheTotalCount >= 0
+      ? Math.floor(fo.bozja.lostFindsCacheTotalCount)
+      : hasDedicatedCachePayload &&
+        typeof fo?.bozja?.lostFindsCacheCount === 'number' &&
+        Number.isFinite(fo.bozja.lostFindsCacheCount) &&
+        fo.bozja.lostFindsCacheCount >= 0
       ? Math.floor(fo.bozja.lostFindsCacheCount)
-      : liveBozjaHolster.length > 0
-      ? liveBozjaHolster.reduce((sum, h) => sum + (h.quantity || 0), 0)
+      : liveBozjaCache.length > 0
+      ? liveBozjaCache.reduce((sum, c) => sum + (c.quantity || 0), 0)
+      : bozjaCacheObserved
+      ? 0
       : null;
+
+  const bozjaCacheCountByLostId: Record<string, number> = {};
+  const bozjaHolsterCountByLostId: Record<string, number> = {};
+  const discoveredLostIdSet = new Set<string>();
+
+  for (const h of liveBozjaHolster) {
+    const matched = resolveLostActionDef(h);
+    if (!matched) continue;
+    if (h.quantity > 0) {
+      bozjaHolsterCountByLostId[matched.id] =
+        (bozjaHolsterCountByLostId[matched.id] || 0) + h.quantity;
+      discoveredLostIdSet.add(matched.id);
+    }
+  }
+
+  for (const c of liveBozjaCache) {
+    const matched = resolveLostActionDef(c);
+    if (!matched) continue;
+    if (c.quantity > 0) {
+      bozjaCacheCountByLostId[matched.id] =
+        (bozjaCacheCountByLostId[matched.id] || 0) + c.quantity;
+    }
+    if (c.quantity > 0 || c.discovered === true) {
+      discoveredLostIdSet.add(matched.id);
+    }
+  }
+
+  if (Array.isArray(fo?.bozja?.discoveredLostActionIds)) {
+    for (const rawId of fo.bozja.discoveredLostActionIds) {
+      const id = Number(rawId);
+      if (!Number.isFinite(id) || id <= 0) continue;
+      const matched = resolveLostActionDef({ actionId: id });
+      if (matched) discoveredLostIdSet.add(matched.id);
+    }
+  }
+  if (Array.isArray(fo?.bozja?.discoveredMycItemIds)) {
+    for (const rawId of fo.bozja.discoveredMycItemIds) {
+      const id = Number(rawId);
+      if (!Number.isFinite(id) || id <= 0) continue;
+      const matched = resolveLostActionDef({ mycItemId: id });
+      if (matched) discoveredLostIdSet.add(matched.id);
+    }
+  }
   const liveEurekaLv =
     typeof fo?.eureka?.elementalLevel === 'number' &&
     Number.isFinite(fo.eureka.elementalLevel) &&
@@ -464,8 +679,16 @@ export function deriveFieldOperationsSyncSummary(params: {
     bozjaValorRank: liveBozjaValorRank,
     bozjaFortitudeRank: liveBozjaFortitudeRank,
     bozjaSuccorRank: liveBozjaSuccorRank,
-    bozjaLostFindsCacheCount: liveBozjaCacheCount,
+    bozjaLostFindsHolsterCount: liveBozjaHolsterCount,
     bozjaLostFindsHolster: liveBozjaHolster,
+    bozjaLostFindsCacheCount: liveBozjaCacheTotalCount ?? liveBozjaHolsterCount,
+    bozjaLostFindsCacheTotalCount: liveBozjaCacheTotalCount,
+    bozjaLostFindsCacheObserved: bozjaCacheObserved || liveBozjaCache.length > 0,
+    bozjaLostFindsCache: liveBozjaCache,
+    bozjaCacheCountByLostId,
+    bozjaHolsterCountByLostId,
+    bozjaDiscoveredLostIds: Array.from(discoveredLostIdSet),
+    bozjaDiscoveredCount: discoveredLostIdSet.size,
     bozjaMilestones,
     bozjaClearedCount,
     eurekaLevel60Verified,

@@ -33,6 +33,9 @@ export interface LiveRelayModalProps {
   isPluginOutdated?: boolean;
   status?: RelayConnectionStatus;
   isGameRunning?: boolean;
+  isBridgePollingPaused?: boolean;
+  isBridgeReconnecting?: boolean;
+  onReconnectRelay?: () => void;
   onScanWorkspace?: () => Promise<{
     success: boolean;
     found: boolean;
@@ -62,6 +65,9 @@ export const LiveRelayModal: React.FC<LiveRelayModalProps> = ({
   isPluginOutdated = false,
   status,
   isGameRunning,
+  isBridgePollingPaused = false,
+  isBridgeReconnecting = false,
+  onReconnectRelay,
 }) => {
   const isElectron =
     typeof window !== 'undefined' && Boolean(window.electronAPI?.isElectron);
@@ -332,11 +338,28 @@ export const LiveRelayModal: React.FC<LiveRelayModalProps> = ({
 
           {/* Waiting status banner when not yet connected */}
           {!isConnected && (
-            <div className="p-3.5 rounded-xl border border-amber-500/40 bg-amber-500/10 flex items-center gap-3">
-              <Clock className="w-5 h-5 text-amber-400 flex-shrink-0 animate-pulse" />
-              <p className="text-xs text-slate-200 leading-relaxed">
-                <strong className="text-amber-300">Waiting for FFXIV</strong> — Enable the plugin in-game to start syncing.
-              </p>
+            <div className="p-3.5 rounded-xl border border-amber-500/40 bg-amber-500/10 flex items-center justify-between gap-3 flex-wrap sm:flex-nowrap">
+              <div className="flex items-center gap-3 min-w-0">
+                <Clock className="w-5 h-5 text-amber-400 flex-shrink-0 animate-pulse" />
+                <p className="text-xs text-slate-200 leading-relaxed">
+                  <strong className="text-amber-300">Waiting for FFXIV</strong> —{' '}
+                  {isBridgePollingPaused
+                    ? 'Background polling paused while FFXIV is offline.'
+                    : 'Enable the plugin in-game to start syncing.'}
+                </p>
+              </div>
+              {onReconnectRelay && (
+                <button
+                  id="relay-modal-reconnect-btn"
+                  type="button"
+                  onClick={onReconnectRelay}
+                  disabled={isBridgeReconnecting}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-amber-400/50 bg-amber-400/20 hover:bg-amber-400/30 text-amber-100 font-semibold text-[11px] transition cursor-pointer shrink-0 disabled:opacity-60"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isBridgeReconnecting ? 'animate-spin' : ''}`} />
+                  {isBridgeReconnecting ? 'Checking...' : 'Reconnect'}
+                </button>
+              )}
             </div>
           )}
 

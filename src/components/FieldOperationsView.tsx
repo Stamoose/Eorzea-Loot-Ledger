@@ -4,15 +4,20 @@ import {
   Award,
   CheckCircle2,
   ChevronDown,
+  ChevronsDown,
+  ChevronsUp,
   Circle,
+  Compass,
   Cpu,
   ExternalLink,
   FlaskConical,
   Gem,
+  HeartPulse,
   LayoutGrid,
   PackageCheck,
   Rows3,
   Search,
+  Shield,
   Swords,
   X,
 } from 'lucide-react';
@@ -23,6 +28,7 @@ import { SyncedCurrencyBalances } from '../utils/currencyTracker';
 import { ExpansionName } from '../data/relicSeriesData';
 import {
   BOZJA_LOST_ACTIONS,
+  BOZJA_LOST_ACTION_CATEGORIES,
   BOZJA_MATERIALS,
   BOZJA_MAX_HONOR_RANK,
   BOZJA_MAX_RESISTANCE_RANK,
@@ -45,6 +51,9 @@ import {
   buildFieldOpInspectableItem,
   buildInventoryCountById,
   buildInventoryCountByName,
+  getBozjanClusterWalletCount,
+  getLostActionFragmentCount,
+  getLostActionSourceFragments,
   getOwnedQuantityByName,
 } from '../utils/fieldOperationsData';
 import { fetchXivStatusIconUrlsByExactName } from '../utils/fieldActionIcons';
@@ -74,12 +83,64 @@ interface FieldOperationsViewProps {
 
 const LOST_CATEGORY_OPTIONS: ('All' | LostActionCategory)[] = [
   'All',
-  'Offensive',
-  'Defensive',
-  'Restorative',
-  'Tactical',
-  'Item-Related',
+  ...BOZJA_LOST_ACTION_CATEGORIES,
 ];
+
+const LOST_CATEGORY_META: Record<
+  LostActionCategory,
+  {
+    Icon: React.ComponentType<{ className?: string }>;
+    iconClass: string;
+    badgeClass: string;
+  }
+> = {
+  Offensive: {
+    Icon: Swords,
+    iconClass: 'text-red-400',
+    badgeClass: 'bg-red-500/15 border-red-500/40 text-red-400',
+  },
+  Defensive: {
+    Icon: Shield,
+    iconClass: 'text-blue-400',
+    badgeClass: 'bg-blue-500/15 border-blue-500/40 text-blue-400',
+  },
+  Restorative: {
+    Icon: HeartPulse,
+    iconClass: 'text-emerald-400',
+    badgeClass: 'bg-emerald-500/15 border-emerald-500/40 text-emerald-400',
+  },
+  Beneficial: {
+    Icon: ChevronsUp,
+    iconClass: 'text-cyan-400',
+    badgeClass: 'bg-cyan-500/15 border-cyan-500/40 text-cyan-400',
+  },
+  Tactical: {
+    Icon: Compass,
+    iconClass: 'text-amber-300',
+    badgeClass: 'bg-amber-500/15 border-amber-500/40 text-amber-300',
+  },
+  Detrimental: {
+    Icon: ChevronsDown,
+    iconClass: 'text-purple-400',
+    badgeClass: 'bg-purple-500/15 border-purple-500/40 text-purple-400',
+  },
+  'Item-Related': {
+    Icon: FlaskConical,
+    iconClass: 'text-teal-400',
+    badgeClass: 'bg-teal-500/15 border-teal-500/40 text-teal-400',
+  },
+};
+
+function getFieldOpCardSurfaceClass(owned: boolean, isDarkMode: boolean): string {
+  if (owned) {
+    return isDarkMode
+      ? 'bg-[#08100C] border-lime-500/35 hover:border-lime-400/75 hover:bg-lime-950/25'
+      : 'bg-lime-50/50 border-lime-300 hover:border-lime-500';
+  }
+  return isDarkMode
+    ? 'bg-[#070A12] border-slate-800/90 hover:border-lime-500/45 hover:bg-[#0B1117]'
+    : 'bg-white border-slate-200 hover:border-lime-400';
+}
 
 const LOGOS_CATEGORY_OPTIONS: ('All' | LogosActionCategory)[] = [
   'All',
@@ -92,10 +153,36 @@ const LOGOS_CATEGORY_OPTIONS: ('All' | LogosActionCategory)[] = [
 
 type ActionViewMode = 'compact' | 'detailed';
 type ActionSortMode = 'owned_desc' | 'rank_asc' | 'alpha_asc' | 'category';
+type LostActionSortMode =
+  | 'cache_order'
+  | 'usable_desc'
+  | 'fragments_desc'
+  | 'combined_desc'
+  | 'rank_asc'
+  | 'alpha_asc';
+type LostStockFilter = 'all' | 'usable' | 'fragments' | 'ready' | 'discovered' | 'undiscovered';
+
+const LOST_SORT_OPTIONS = [
+  { value: 'cache_order', label: 'In-Game Cache Order' },
+  { value: 'usable_desc', label: 'Usable Stock (Cache + Holster)' },
+  { value: 'fragments_desc', label: 'Unappraised Fragments (High → Low)' },
+  { value: 'combined_desc', label: 'All Stock (Cache + Holster + Fragments)' },
+  { value: 'rank_asc', label: 'Resistance Rank (Low → High)' },
+  { value: 'alpha_asc', label: 'Alphabetical (A → Z)' },
+];
+
+const LOST_STOCK_FILTER_OPTIONS = [
+  { value: 'all', label: 'All Actions' },
+  { value: 'usable', label: 'Usable Stock (Cache + Holster)' },
+  { value: 'fragments', label: 'Unappraised Fragments Ready' },
+  { value: 'ready', label: 'Any Stock or Fragments' },
+  { value: 'discovered', label: 'Discovered Only' },
+  { value: 'undiscovered', label: 'Undiscovered Only' },
+];
 
 const ACTION_SORT_OPTIONS = [
-  { value: 'owned_desc', label: 'Holster & Fragments Owned (High → Low)' },
-  { value: 'rank_asc', label: 'Resistance / Elemental Rank (Low → High)' },
+  { value: 'owned_desc', label: 'Logograms Owned (High → Low)' },
+  { value: 'rank_asc', label: 'Elemental Level (Low → High)' },
   { value: 'alpha_asc', label: 'Alphabetical (A → Z)' },
   { value: 'category', label: 'Category' },
 ];
@@ -104,8 +191,10 @@ const LOST_CATEGORY_ORDER: Record<LostActionCategory, number> = {
   Offensive: 0,
   Defensive: 1,
   Restorative: 2,
-  Tactical: 3,
-  'Item-Related': 4,
+  Beneficial: 3,
+  Tactical: 4,
+  Detrimental: 5,
+  'Item-Related': 6,
 };
 
 const LOGOS_CATEGORY_ORDER: Record<LogosActionCategory, number> = {
@@ -311,8 +400,8 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [actionViewMode, setActionViewMode] = useState<ActionViewMode>('compact');
   const [lostCategoryFilter, setLostCategoryFilter] = useState<'All' | LostActionCategory>('All');
-  const [lostOwnedOnly, setLostOwnedOnly] = useState(false);
-  const [lostSortMode, setLostSortMode] = useState<ActionSortMode>('owned_desc');
+  const [lostStockFilter, setLostStockFilter] = useState<LostStockFilter>('all');
+  const [lostSortMode, setLostSortMode] = useState<LostActionSortMode>('cache_order');
   const [logosCategoryFilter, setLogosCategoryFilter] = useState<'All' | LogosActionCategory>('All');
   const [logosOwnedOnly, setLogosOwnedOnly] = useState(false);
   const [logosSortMode, setLogosSortMode] = useState<ActionSortMode>('owned_desc');
@@ -329,6 +418,10 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
     rect: DOMRect;
     ownedMaterialCount: number;
     materialLabel: string;
+    cacheCount?: number;
+    holsterCount?: number;
+    isDiscovered?: boolean;
+    cacheObserved?: boolean;
   } | null>(null);
 
   useEffect(() => {
@@ -362,24 +455,17 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
   const getWalletCurrencyOwned = (matName: string, itemId?: number): number => {
     const keyLower = matName.trim().toLowerCase();
     if (keyLower === 'bozjan cluster' || itemId === 31135) {
-      const raw =
-        syncedCurrencies?.bozjan_cluster ??
-        syncedCurrencies?.['31135'] ??
-        syncedCurrencies?.['Bozjan Cluster'];
-      if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) {
-        return Math.floor(raw);
-      }
+      return getBozjanClusterWalletCount(syncedCurrencies);
     }
     return 0;
   };
 
-  const { holsterCountByLostId, holsterCountByName, resolvedHolsterEntries } = useMemo(() => {
-    const byLostId = new Map<string, number>();
-    const byName = new Map<string, number>();
+  const { resolvedHolsterEntries, discoveredLostIdSet } = useMemo(() => {
     const aggregated = new Map<
       string,
       { key: string; name: string; quantity: number; matchedAction: LostActionDef | null }
     >();
+    const discoveredSet = new Set<string>(syncSummary.bozjaDiscoveredLostIds || []);
 
     for (const entry of syncSummary.bozjaLostFindsHolster || []) {
       const qty = Math.floor(Number(entry?.quantity) || 0);
@@ -388,10 +474,7 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
       const displayName = matchedAction?.name || entry.name?.trim() || 'Lost Action';
       const nameLower = normalizeActionKey(displayName);
       if (matchedAction) {
-        byLostId.set(matchedAction.id, (byLostId.get(matchedAction.id) || 0) + qty);
-      }
-      if (nameLower) {
-        byName.set(nameLower, (byName.get(nameLower) || 0) + qty);
+        discoveredSet.add(matchedAction.id);
       }
       const aggKey = matchedAction ? `id:${matchedAction.id}` : `name:${nameLower}`;
       const existing = aggregated.get(aggKey);
@@ -411,42 +494,50 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
       (a, b) => b.quantity - a.quantity || a.name.localeCompare(b.name)
     );
     return {
-      holsterCountByLostId: byLostId,
-      holsterCountByName: byName,
       resolvedHolsterEntries: entries,
+      discoveredLostIdSet: discoveredSet,
     };
-  }, [syncSummary.bozjaLostFindsHolster]);
+  }, [syncSummary.bozjaLostFindsHolster, syncSummary.bozjaDiscoveredLostIds]);
 
-  const getLostActionHolsterCount = (act: LostActionDef): number => {
-    const byId = holsterCountByLostId.get(act.id);
-    if (byId !== undefined) return byId;
-    return holsterCountByName.get(normalizeActionKey(act.name)) || 0;
-  };
+  const getLostActionCacheCount = (act: LostActionDef): number =>
+    syncSummary.bozjaCacheCountByLostId[act.id] || 0;
 
-  // Live total tracked Field Operations items in bags/retainers + Currency wallet
-  const totalFieldMaterialsOwned = useMemo(() => {
-    let total = 0;
-    const seenNames = new Set<string>();
-    for (const mat of [...OCCULT_MATERIALS, ...BOZJA_MATERIALS, ...EUREKA_MATERIALS]) {
-      const key = mat.name.trim().toLowerCase();
-      if (seenNames.has(key)) continue;
-      seenNames.add(key);
-      const bagQty = getOwnedQuantityByName(countsByName, mat.name);
-      const walletQty = getWalletCurrencyOwned(mat.name);
-      total += Math.max(bagQty, walletQty);
+  const getLostActionHolsterCount = (act: LostActionDef): number =>
+    syncSummary.bozjaHolsterCountByLostId[act.id] || 0;
+
+  const isLostActionDiscovered = (act: LostActionDef): boolean =>
+    discoveredLostIdSet.has(act.id) ||
+    getLostActionCacheCount(act) > 0 ||
+    getLostActionHolsterCount(act) > 0;
+
+  const {
+    lostDiscoveredCount,
+    lostCacheStockedCount,
+    lostFragReadyCount,
+  } = useMemo(() => {
+    let discovered = 0;
+    let cacheStocked = 0;
+    let fragReady = 0;
+    for (const act of BOZJA_LOST_ACTIONS) {
+      const cacheQty = syncSummary.bozjaCacheCountByLostId[act.id] || 0;
+      const holsterQty = syncSummary.bozjaHolsterCountByLostId[act.id] || 0;
+      const fragQty = getLostActionFragmentCount(act, countsByName, countsById);
+      if (discoveredLostIdSet.has(act.id) || cacheQty > 0 || holsterQty > 0) discovered += 1;
+      if (cacheQty > 0) cacheStocked += 1;
+      if (fragQty > 0) fragReady += 1;
     }
-    return total;
-  }, [countsByName, syncedCurrencies]);
-
-  const lostReadyCount = useMemo(
-    () =>
-      BOZJA_LOST_ACTIONS.filter(
-        (act) =>
-          getOwnedQuantityByName(countsByName, act.fragmentName, countsById, act.fragmentItemId) > 0 ||
-          getLostActionHolsterCount(act) > 0
-      ).length,
-    [countsByName, countsById, holsterCountByLostId, holsterCountByName]
-  );
+    return {
+      lostDiscoveredCount: discovered,
+      lostCacheStockedCount: cacheStocked,
+      lostFragReadyCount: fragReady,
+    };
+  }, [
+    countsByName,
+    countsById,
+    syncSummary.bozjaCacheCountByLostId,
+    syncSummary.bozjaHolsterCountByLostId,
+    discoveredLostIdSet,
+  ]);
 
   const logosReadyCount = useMemo(
     () =>
@@ -462,35 +553,64 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
   const filteredLostActions = useMemo(() => {
     const list = BOZJA_LOST_ACTIONS.filter((act) => {
       if (lostCategoryFilter !== 'All' && act.category !== lostCategoryFilter) return false;
-      const ownedFrags = getOwnedQuantityByName(
-        countsByName,
-        act.fragmentName,
-        countsById,
-        act.fragmentItemId
-      );
+      const ownedFrags = getLostActionFragmentCount(act, countsByName, countsById);
+      const ownedCache = getLostActionCacheCount(act);
       const ownedHolster = getLostActionHolsterCount(act);
-      if (lostOwnedOnly && ownedFrags <= 0 && ownedHolster <= 0) return false;
+      const usableStock = ownedCache + ownedHolster;
+      const discovered = isLostActionDiscovered(act);
+
+      if (lostStockFilter === 'usable' && usableStock <= 0) return false;
+      if (lostStockFilter === 'fragments' && ownedFrags <= 0) return false;
+      if (lostStockFilter === 'ready' && usableStock <= 0 && ownedFrags <= 0) return false;
+      if (lostStockFilter === 'discovered' && !discovered) return false;
+      if (lostStockFilter === 'undiscovered' && discovered) return false;
+
       if (!normalizedQuery) return true;
       return (
         act.name.toLowerCase().includes(normalizedQuery) ||
-        act.fragmentName.toLowerCase().includes(normalizedQuery) ||
+        getLostActionSourceFragments(act).some((src) =>
+          src.name.toLowerCase().includes(normalizedQuery)
+        ) ||
         act.effect.toLowerCase().includes(normalizedQuery) ||
         act.subType.toLowerCase().includes(normalizedQuery)
       );
     });
 
     return [...list].sort((a, b) => {
-      const fragA = getOwnedQuantityByName(countsByName, a.fragmentName, countsById, a.fragmentItemId);
-      const fragB = getOwnedQuantityByName(countsByName, b.fragmentName, countsById, b.fragmentItemId);
+      const fragA = getLostActionFragmentCount(a, countsByName, countsById);
+      const fragB = getLostActionFragmentCount(b, countsByName, countsById);
+      const cacheA = getLostActionCacheCount(a);
+      const cacheB = getLostActionCacheCount(b);
       const holA = getLostActionHolsterCount(a);
       const holB = getLostActionHolsterCount(b);
-      const ownedA = fragA + holA;
-      const ownedB = fragB + holB;
-      if (lostSortMode === 'owned_desc') {
-        const hasHolA = holA > 0 ? 1 : 0;
-        const hasHolB = holB > 0 ? 1 : 0;
-        if (hasHolB !== hasHolA) return hasHolB - hasHolA;
-        if (ownedB !== ownedA) return ownedB - ownedA;
+      const usableA = cacheA + holA;
+      const usableB = cacheB + holB;
+      const combinedA = usableA + fragA;
+      const combinedB = usableB + fragB;
+
+      if (lostSortMode === 'cache_order') {
+        const catDiff = LOST_CATEGORY_ORDER[a.category] - LOST_CATEGORY_ORDER[b.category];
+        if (catDiff !== 0) return catDiff;
+        const orderA = a.mycItemId ?? 999;
+        const orderB = b.mycItemId ?? 999;
+        if (orderA !== orderB) return orderA - orderB;
+        return a.name.localeCompare(b.name);
+      }
+      if (lostSortMode === 'usable_desc') {
+        if (usableB !== usableA) return usableB - usableA;
+        if (fragB !== fragA) return fragB - fragA;
+        if (a.rankRequired !== b.rankRequired) return a.rankRequired - b.rankRequired;
+        return a.name.localeCompare(b.name);
+      }
+      if (lostSortMode === 'fragments_desc') {
+        if (fragB !== fragA) return fragB - fragA;
+        if (usableB !== usableA) return usableB - usableA;
+        if (a.rankRequired !== b.rankRequired) return a.rankRequired - b.rankRequired;
+        return a.name.localeCompare(b.name);
+      }
+      if (lostSortMode === 'combined_desc') {
+        if (combinedB !== combinedA) return combinedB - combinedA;
+        if (usableB !== usableA) return usableB - usableA;
         if (a.rankRequired !== b.rankRequired) return a.rankRequired - b.rankRequired;
         return a.name.localeCompare(b.name);
       }
@@ -498,24 +618,56 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
         if (a.rankRequired !== b.rankRequired) return a.rankRequired - b.rankRequired;
         return a.name.localeCompare(b.name);
       }
-      if (lostSortMode === 'category') {
-        const catDiff = LOST_CATEGORY_ORDER[a.category] - LOST_CATEGORY_ORDER[b.category];
-        if (catDiff !== 0) return catDiff;
-        if (ownedB !== ownedA) return ownedB - ownedA;
-        return a.name.localeCompare(b.name);
-      }
       return a.name.localeCompare(b.name);
     });
   }, [
     lostCategoryFilter,
-    lostOwnedOnly,
+    lostStockFilter,
     lostSortMode,
     normalizedQuery,
     countsByName,
     countsById,
-    holsterCountByLostId,
-    holsterCountByName,
+    syncSummary.bozjaCacheCountByLostId,
+    syncSummary.bozjaHolsterCountByLostId,
+    discoveredLostIdSet,
   ]);
+
+  const lostCategoryTotals = useMemo(() => {
+    const totals = {} as Record<
+      LostActionCategory,
+      { total: number; owned: number; discovered: number }
+    >;
+    for (const cat of BOZJA_LOST_ACTION_CATEGORIES) {
+      totals[cat] = { total: 0, owned: 0, discovered: 0 };
+    }
+    for (const act of BOZJA_LOST_ACTIONS) {
+      const bucket = totals[act.category];
+      bucket.total += 1;
+      const cacheQty = syncSummary.bozjaCacheCountByLostId[act.id] || 0;
+      const holsterQty = syncSummary.bozjaHolsterCountByLostId[act.id] || 0;
+      if (cacheQty > 0) bucket.owned += 1;
+      if (discoveredLostIdSet.has(act.id) || cacheQty > 0 || holsterQty > 0) {
+        bucket.discovered += 1;
+      }
+    }
+    return totals;
+  }, [
+    syncSummary.bozjaCacheCountByLostId,
+    syncSummary.bozjaHolsterCountByLostId,
+    discoveredLostIdSet,
+  ]);
+
+  const groupedLostSections = useMemo(() => {
+    const categoriesToShow =
+      lostCategoryFilter === 'All' ? BOZJA_LOST_ACTION_CATEGORIES : [lostCategoryFilter];
+    return categoriesToShow
+      .map((category) => ({
+        category,
+        actions: filteredLostActions.filter((act) => act.category === category),
+        stats: lostCategoryTotals[category],
+      }))
+      .filter((section) => section.actions.length > 0);
+  }, [lostCategoryFilter, filteredLostActions, lostCategoryTotals]);
 
   // Filtered & Sorted Logos Actions (driven strictly by live Logogram inventory)
   const filteredLogosActions = useMemo(() => {
@@ -661,9 +813,10 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
     const extraLocs = locs.length > 1 ? ` +${locs.length - 1}` : '';
 
     return (
-      <button
+      <div
         key={mat.id}
-        type="button"
+        role="button"
+        tabIndex={0}
         onMouseEnter={(e) => {
           const rect = e.currentTarget.getBoundingClientRect();
           setHoveredSlotState({ slot: effectiveSlot, rect });
@@ -674,56 +827,53 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
           setHoveredSlotState(null);
           onSelectItem(item, effectiveSlot);
         }}
-        className={`group rounded-xl border p-3 text-left transition-colors cursor-pointer flex items-center justify-between gap-2.5 ${
-          owned > 0
-            ? isDarkMode
-              ? 'bg-[#08100C] border-lime-500/35 hover:border-lime-400/75 hover:bg-lime-950/25'
-              : 'bg-lime-50/50 border-lime-300 hover:border-lime-500'
-            : isDarkMode
-            ? 'bg-[#070A12] border-slate-800/90 hover:border-lime-500/45 hover:bg-[#0B1117]'
-            : 'bg-white border-slate-200 hover:border-lime-400'
-        }`}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            setHoveredSlotState(null);
+            onSelectItem(item, effectiveSlot);
+          }
+        }}
+        className={`group rounded-xl border p-3 text-left transition-colors cursor-pointer flex flex-col justify-between gap-2.5 ${getFieldOpCardSurfaceClass(
+          owned > 0,
+          isDarkMode
+        )}`}
       >
-        <div className="flex items-center gap-2.5 min-w-0">
-          <FFXIVItemIcon
-            icon={item.icon}
-            name={item.name}
-            itemId={item.id || undefined}
-            category={item.category}
-            sizeClassName="w-9 h-9"
-          />
-          <div className="min-w-0">
-            <div className="text-xs font-semibold text-slate-100 group-hover:text-lime-200 truncate flex items-center gap-1">
-              <span className="truncate">{mat.name}</span>
-              <ExternalLink className="w-3 h-3 opacity-40 group-hover:opacity-100 shrink-0" />
-            </div>
-            <div className="text-[11px] text-slate-400 truncate mt-0.5">
-              {mat.groupLabel} · {primaryLoc}
-              {extraLocs}
+        <div className="flex items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <FFXIVItemIcon
+              icon={item.icon}
+              name={item.name}
+              itemId={item.id || undefined}
+              category={item.category}
+              sizeClassName="w-9 h-9"
+            />
+            <div className="min-w-0">
+              <div className="text-xs font-semibold text-slate-100 group-hover:text-lime-200 truncate flex items-center gap-1">
+                <span className="truncate">{mat.name}</span>
+                <ExternalLink className="w-3 h-3 opacity-40 group-hover:opacity-100 shrink-0" />
+              </div>
+              <div className="text-[11px] text-slate-400 truncate mt-0.5">
+                {mat.groupLabel} · {primaryLoc}
+                {extraLocs}
+              </div>
             </div>
           </div>
-        </div>
 
-        <div className="shrink-0 text-right font-mono tabular-nums">
-          <div
-            className={`text-sm font-bold ${
-              owned > 0 ? 'text-lime-400' : 'text-slate-500'
-            }`}
-          >
-            ×{owned.toLocaleString()}
+          <div className="shrink-0 text-right font-mono tabular-nums">
+            <div
+              className={`text-sm font-bold ${
+                owned > 0 ? 'text-lime-400' : 'text-slate-500'
+              }`}
+            >
+              ×{owned.toLocaleString()}
+            </div>
+            <div className="text-[10px] text-slate-500">Owned</div>
           </div>
-          <div className="text-[10px] text-slate-500">Owned</div>
         </div>
-      </button>
+      </div>
     );
   };
-
-  const milestonesPct =
-    syncSummary.totalMilestones > 0
-      ? Math.round((syncSummary.totalClearedMilestones / syncSummary.totalMilestones) * 100)
-      : 0;
-  const demiatmaPct = Math.round((syncSummary.demiatmaOwnedTotal / 18) * 100);
-  const logosReadyPct = Math.round((logosReadyCount / 56) * 100);
 
   return (
     <div id="field-operations-view" className="space-y-5">
@@ -733,27 +883,6 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
         title="Field Operations"
         accent="lime"
         isDarkMode={true}
-        stats={[
-          {
-            label: 'Milestones',
-            value: `${syncSummary.totalClearedMilestones} / ${syncSummary.totalMilestones}`,
-            subValue: `(${milestonesPct}%)`,
-          },
-          {
-            label: 'Demiatmas (7.25)',
-            value: `${syncSummary.demiatmaOwnedTotal} / 18`,
-            subValue: `(${demiatmaPct}%)`,
-          },
-          {
-            label: 'Logos w/ Mats',
-            value: `${logosReadyCount} / 56`,
-            subValue: `(${logosReadyPct}%)`,
-          },
-          {
-            label: 'Field Mats Owned',
-            value: totalFieldMaterialsOwned.toLocaleString(),
-          },
-        ]}
       >
         {/* Search & Expand/Collapse Control Bar */}
         <div className="flex flex-wrap items-center justify-between gap-2.5">
@@ -799,19 +928,6 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
       <div className="space-y-4">
         {FIELD_OPERATION_ZONES.map((zone) => {
           const isOpen = expandedZones[zone.id];
-          const percent =
-            zone.id === 'occult_crescent'
-              ? syncSummary.occultPercent
-              : zone.id === 'bozja_zadnor'
-              ? syncSummary.bozjaPercent
-              : syncSummary.eurekaPercent;
-
-          const headerMetricText =
-            zone.id === 'occult_crescent'
-              ? `${syncSummary.occultClearedCount}/${OCCULT_MILESTONES.length} Milestones · ${syncSummary.demiatmaOwnedTotal}/18 Demiatmas`
-              : zone.id === 'bozja_zadnor'
-              ? `${syncSummary.bozjaClearedCount}/${BOZJA_MILESTONES.length} Raids Cleared · ${lostReadyCount}/${BOZJA_LOST_ACTIONS.length} Actions w/ Fragments or Holster`
-              : `${syncSummary.eurekaClearedCount}/${EUREKA_MILESTONES.length} Milestones · ${logosReadyCount}/56 Actions w/ Logograms`;
 
           return (
             <section
@@ -868,22 +984,8 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
                   </div>
                 </div>
 
-                {/* Progress Bar + Open Relic Planner Button + Chevron */}
-                <div className="flex flex-wrap sm:flex-nowrap items-center justify-between xl:justify-end gap-3.5 shrink-0">
-                  <div className="w-full sm:w-64 text-right font-mono tabular-nums space-y-1">
-                    <div className="text-[11px] font-bold flex items-center justify-end gap-1.5 text-slate-200">
-                      <span className="truncate">{headerMetricText}</span>
-                      <span className="text-slate-500">·</span>
-                      <span className="text-lime-400 shrink-0">{percent}%</span>
-                    </div>
-                    <div className="w-full h-2 rounded-full overflow-hidden bg-slate-900">
-                      <div
-                        className="h-full bg-gradient-to-r from-lime-500 to-emerald-400 transition-all duration-200"
-                        style={{ width: `${percent}%` }}
-                      />
-                    </div>
-                  </div>
-
+                {/* Open Relic Planner Button + Chevron */}
+                <div className="flex items-center justify-end gap-3.5 shrink-0">
                   <button
                     type="button"
                     onClick={(e) => {
@@ -1048,7 +1150,10 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
                                   setHoveredActionState(null);
                                   onInspectAction(target);
                                 }}
-                                className="group rounded-xl border border-slate-800/90 bg-[#0B101B] hover:border-lime-500/45 hover:bg-[#0F1624] p-2.5 text-left transition-colors cursor-pointer flex flex-col justify-between gap-2"
+                                className={`group rounded-xl border p-2.5 text-left transition-colors cursor-pointer flex flex-col justify-between gap-2 ${getFieldOpCardSurfaceClass(
+                                  false,
+                                  isDarkMode
+                                )}`}
                               >
                                 <div className="min-w-0 space-y-1">
                                   <div className="text-[10.5px] font-medium text-lime-400 truncate">
@@ -1140,8 +1245,10 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
                               />
                             </div>
 
-                            {(syncSummary.bozjaMettle !== null || syncSummary.bozjaLostFindsCacheCount !== null) && (
-                              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono tabular-nums text-slate-300 pt-0.5">
+                            {(syncSummary.bozjaMettle !== null ||
+                              syncSummary.bozjaLostFindsCacheTotalCount !== null ||
+                              syncSummary.bozjaLostFindsHolsterCount !== null) && (
+                              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[11px] font-mono tabular-nums text-slate-300 pt-0.5">
                                 {syncSummary.bozjaMettle !== null && (
                                   <span>
                                     Mettle: <strong className="text-lime-300">{syncSummary.bozjaMettle.toLocaleString()}</strong>
@@ -1152,11 +1259,24 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
                                     )}
                                   </span>
                                 )}
-                                {syncSummary.bozjaLostFindsCacheCount !== null && (
-                                  <span>
-                                    Lost Finds Holster: <strong className="text-cyan-300">{syncSummary.bozjaLostFindsCacheCount}</strong>
-                                  </span>
-                                )}
+                                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 ml-auto">
+                                  {syncSummary.bozjaLostFindsCacheTotalCount !== null && (
+                                    <span>
+                                      Lost Finds Cache:{' '}
+                                      <strong className="text-cyan-300">
+                                        {syncSummary.bozjaLostFindsCacheTotalCount.toLocaleString()}
+                                      </strong>
+                                    </span>
+                                  )}
+                                  {syncSummary.bozjaLostFindsHolsterCount !== null && (
+                                    <span>
+                                      Lost Finds Holster:{' '}
+                                      <strong className="text-emerald-300">
+                                        {syncSummary.bozjaLostFindsHolsterCount.toLocaleString()}
+                                      </strong>
+                                    </span>
+                                  )}
+                                </div>
                               </div>
                             )}
 
@@ -1194,12 +1314,18 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
                                     );
 
                                     if (matched) {
-                                      const fragOwned = getOwnedQuantityByName(
+                                      const fragOwned = getLostActionFragmentCount(
+                                        matched,
                                         countsByName,
-                                        matched.fragmentName,
-                                        countsById,
-                                        matched.fragmentItemId
+                                        countsById
                                       );
+                                      const sources = getLostActionSourceFragments(matched);
+                                      const materialLabel =
+                                        sources.length > 1
+                                          ? `Forgotten Fragment of ${sources
+                                              .map((s) => s.name.replace(/^Forgotten Fragment of /, ''))
+                                              .join(' / ')}`
+                                          : matched.fragmentName;
                                       const target: InspectedFieldActionTarget = {
                                         kind: 'lost',
                                         action: matched,
@@ -1213,7 +1339,11 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
                                               target,
                                               rect: e.currentTarget.getBoundingClientRect(),
                                               ownedMaterialCount: fragOwned,
-                                              materialLabel: matched.fragmentName,
+                                              materialLabel,
+                                              cacheCount: getLostActionCacheCount(matched),
+                                              holsterCount: getLostActionHolsterCount(matched),
+                                              isDiscovered: isLostActionDiscovered(matched),
+                                              cacheObserved: syncSummary.bozjaLostFindsCacheObserved,
                                             });
                                           }}
                                           onMouseLeave={() => setHoveredActionState(null)}
@@ -1221,7 +1351,10 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
                                             setHoveredActionState(null);
                                             onInspectAction(target);
                                           }}
-                                          className="rounded-lg border border-cyan-500/30 hover:border-cyan-400/70 bg-[#070A12] hover:bg-cyan-950/20 px-2 py-1.5 flex items-center justify-between gap-2 text-left transition-colors cursor-pointer min-w-0"
+                                          className={`rounded-lg border px-2 py-1.5 flex items-center justify-between gap-2 text-left transition-colors cursor-pointer min-w-0 ${getFieldOpCardSurfaceClass(
+                                            true,
+                                            isDarkMode
+                                          )}`}
                                         >
                                           {inner}
                                         </button>
@@ -1231,7 +1364,10 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
                                     return (
                                       <div
                                         key={entry.key}
-                                        className="rounded-lg border border-slate-800 bg-[#070A12] px-2 py-1.5 flex items-center justify-between gap-2 min-w-0"
+                                        className={`rounded-lg border px-2 py-1.5 flex items-center justify-between gap-2 min-w-0 ${getFieldOpCardSurfaceClass(
+                                          true,
+                                          isDarkMode
+                                        )}`}
                                       >
                                         {inner}
                                       </div>
@@ -1342,6 +1478,7 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
                         zoneId="bozja_zadnor"
                         inventory={inventory}
                         countsByName={countsByName}
+                        syncedCurrencies={syncedCurrencies}
                         onSelectItem={onSelectItem}
                         isDarkMode={isDarkMode}
                       />
@@ -1351,14 +1488,23 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
                         <div className="flex flex-col gap-2.5">
                           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                             <div>
-                              <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                                <Swords className="w-4 h-4 text-lime-400" />
+                              <h3 className="text-sm font-bold text-white flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                                <Swords className="w-4 h-4 text-lime-400 shrink-0" />
                                 <span>
-                                  Lost Actions Codex ({lostReadyCount} / {BOZJA_LOST_ACTIONS.length} with Fragments or Holster)
+                                  Lost Actions Codex · {lostDiscoveredCount} / {BOZJA_LOST_ACTIONS.length} Discovered
                                 </span>
                               </h3>
                               <p className="text-xs text-slate-400">
-                                Hover for full effects or click any Lost Action to inspect Forgotten Fragments in your bags/retainers
+                                <span className="font-mono tabular-nums text-cyan-300">
+                                  {lostCacheStockedCount}
+                                </span>{' '}
+                                stocked in Cache ·{' '}
+                                <span className="font-mono tabular-nums text-lime-300">
+                                  {lostFragReadyCount}
+                                </span>{' '}
+                                with unappraised fragments
+                                {!syncSummary.bozjaLostFindsCacheObserved &&
+                                  ' · Open your Lost Finds Cache in Gangos, Bozja, or Zadnor once to sync Cache stock'}
                               </p>
                             </div>
 
@@ -1397,238 +1543,302 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
                             </div>
                           </div>
 
-                          {/* Category Pills + Owned Mats Only + Sort Dropdown */}
-                          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2">
+                          {/* Category Filters + Availability Filter + Sort Dropdown */}
+                          <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2">
                             <div className="flex flex-wrap items-center gap-1.5">
-                              {LOST_CATEGORY_OPTIONS.map((cat) => (
-                                <button
-                                  key={cat}
-                                  type="button"
-                                  onClick={() => setLostCategoryFilter(cat)}
-                                  className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
-                                    lostCategoryFilter === cat
-                                      ? 'bg-lime-500/20 border-lime-400/60 text-lime-300'
-                                      : 'bg-[#0B101B] border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700'
-                                  }`}
-                                >
-                                  {cat}
-                                </button>
-                              ))}
-
-                              <button
-                                type="button"
-                                aria-pressed={lostOwnedOnly}
-                                onClick={() => setLostOwnedOnly((v) => !v)}
-                                className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
-                                  lostOwnedOnly
-                                    ? 'bg-lime-500/20 border-lime-400/60 text-lime-200'
-                                    : 'bg-[#0B101B] border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700'
-                                }`}
-                              >
-                                Owned Mats Only
-                              </button>
+                              {LOST_CATEGORY_OPTIONS.map((cat) => {
+                                const isActive = lostCategoryFilter === cat;
+                                const catMeta = cat === 'All' ? null : LOST_CATEGORY_META[cat];
+                                const CatIcon = catMeta?.Icon;
+                                const catCount =
+                                  cat === 'All'
+                                    ? BOZJA_LOST_ACTIONS.length
+                                    : lostCategoryTotals[cat].total;
+                                return (
+                                  <button
+                                    key={cat}
+                                    type="button"
+                                    onClick={() => setLostCategoryFilter(cat)}
+                                    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                                      isActive
+                                        ? 'bg-lime-500/20 border-lime-400/60 text-lime-300'
+                                        : 'bg-[#0B101B] border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700'
+                                    }`}
+                                  >
+                                    {CatIcon && (
+                                      <CatIcon
+                                        className={`w-3.5 h-3.5 shrink-0 ${catMeta.iconClass}`}
+                                      />
+                                    )}
+                                    <span>{cat}</span>
+                                    <span
+                                      className={`text-[10px] font-mono tabular-nums ${
+                                        isActive ? 'text-lime-200/80' : 'text-slate-500'
+                                      }`}
+                                    >
+                                      {catCount}
+                                    </span>
+                                  </button>
+                                );
+                              })}
                             </div>
 
-                            <ThemedSelect
-                              ariaLabel="Sort Lost Actions"
-                              accentColor="lime"
-                              value={lostSortMode}
-                              onChange={(val) => setLostSortMode(val as ActionSortMode)}
-                              options={ACTION_SORT_OPTIONS}
-                              className="w-full lg:w-72"
-                            />
+                            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
+                              <ThemedSelect
+                                ariaLabel="Filter Lost Actions by Stock or Discovery"
+                                accentColor="lime"
+                                value={lostStockFilter}
+                                onChange={(val) => setLostStockFilter(val as LostStockFilter)}
+                                options={LOST_STOCK_FILTER_OPTIONS}
+                                className="w-full sm:w-60"
+                              />
+                              <ThemedSelect
+                                ariaLabel="Sort Lost Actions"
+                                accentColor="lime"
+                                value={lostSortMode}
+                                onChange={(val) => setLostSortMode(val as LostActionSortMode)}
+                                options={LOST_SORT_OPTIONS}
+                                className="w-full sm:w-72"
+                              />
+                            </div>
                           </div>
                         </div>
 
-                        {filteredLostActions.length === 0 ? (
+                        {groupedLostSections.length === 0 ? (
                           <div className="rounded-xl border border-slate-800/90 bg-[#0B101B] p-6 text-center text-xs text-slate-400">
                             No Lost Actions match the active filter.
                           </div>
-                        ) : actionViewMode === 'compact' ? (
-                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-2 overflow-hidden">
-                            {filteredLostActions.map((act) => {
-                              const fragCount = getOwnedQuantityByName(
-                                countsByName,
-                                act.fragmentName,
-                                countsById,
-                                act.fragmentItemId
-                              );
-                              const holsterCount = getLostActionHolsterCount(act);
-                              const hasReady = fragCount > 0 || holsterCount > 0;
-                              const target: InspectedFieldActionTarget = { kind: 'lost', action: act };
-                              const counterTitle =
-                                holsterCount > 0
-                                  ? `${holsterCount} in Lost Finds Holster · ${fragCount.toLocaleString()} Forgotten Fragments in Storage`
-                                  : `${fragCount.toLocaleString()} Forgotten Fragments in Storage`;
-
-                              return (
-                                <button
-                                  key={act.id}
-                                  type="button"
-                                  onMouseEnter={(e) => {
-                                    setHoveredActionState({
-                                      target,
-                                      rect: e.currentTarget.getBoundingClientRect(),
-                                      ownedMaterialCount: fragCount,
-                                      materialLabel: act.fragmentName,
-                                    });
-                                  }}
-                                  onMouseLeave={() => setHoveredActionState(null)}
-                                  onClick={() => {
-                                    setHoveredActionState(null);
-                                    onInspectAction(target);
-                                  }}
-                                  className={`group min-w-0 overflow-hidden rounded-xl border p-2.5 text-left transition-colors cursor-pointer flex flex-col justify-between gap-2 ${
-                                    hasReady
-                                      ? 'bg-[#09120D] border-lime-500/35 hover:border-lime-400/75'
-                                      : 'bg-[#0B101B] border-slate-800/90 hover:border-lime-500/45'
-                                  }`}
-                                >
-                                  <div className="flex items-start gap-2 min-w-0">
-                                    <FieldActionIcon
-                                      actionId={act.id}
-                                      name={act.name}
-                                      category={act.category}
-                                      cornerMaterialName={act.fragmentName}
-                                      cornerOwned={hasReady}
-                                      sizeClassName="w-9 h-9"
-                                      cornerSizeClassName="w-3.5 h-3.5"
-                                    />
-                                    <div className="min-w-0 flex-1">
-                                      <h4 className="text-xs font-bold text-white group-hover:text-lime-200 line-clamp-2 leading-snug">
-                                        {act.name}
-                                      </h4>
-                                    </div>
-                                  </div>
-
-                                  <div className="flex items-center justify-between gap-1.5 min-w-0 text-[10px] font-mono tabular-nums">
-                                    <span className="px-1.5 py-0.5 rounded bg-[#070A12] border border-slate-800 text-slate-300 font-semibold shrink-0">
-                                      R{act.rankRequired}+
-                                    </span>
-                                    {holsterCount > 0 ? (
-                                      <span
-                                        title={counterTitle}
-                                        className="px-1.5 py-0.5 rounded border font-bold whitespace-nowrap truncate bg-cyan-950/35 border-cyan-500/40 text-cyan-200 min-w-0"
-                                      >
-                                        <span className="text-cyan-300">Holster {holsterCount}</span>
-                                        <span className="text-slate-500"> · </span>
-                                        <span className={fragCount > 0 ? 'text-lime-300' : 'text-slate-400'}>
-                                          Bag {fragCount.toLocaleString()}
-                                        </span>
-                                      </span>
-                                    ) : (
-                                      <span
-                                        title={counterTitle}
-                                        className={`px-1.5 py-0.5 rounded border font-bold whitespace-nowrap truncate min-w-0 ${
-                                          fragCount > 0
-                                            ? 'bg-lime-500/15 border-lime-500/40 text-lime-300'
-                                            : 'bg-[#070A12] border-slate-800/80 text-slate-500'
-                                        }`}
-                                      >
-                                        Bag: {fragCount.toLocaleString()}
-                                      </span>
-                                    )}
-                                  </div>
-                                </button>
-                              );
-                            })}
-                          </div>
                         ) : (
-                          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5 overflow-hidden">
-                            {filteredLostActions.map((act) => {
-                              const fragCount = getOwnedQuantityByName(
-                                countsByName,
-                                act.fragmentName,
-                                countsById,
-                                act.fragmentItemId
-                              );
-                              const holsterCount = getLostActionHolsterCount(act);
-                              const hasReady = fragCount > 0 || holsterCount > 0;
-                              const target: InspectedFieldActionTarget = { kind: 'lost', action: act };
-                              const counterTitle =
-                                holsterCount > 0
-                                  ? `${holsterCount} in Lost Finds Holster · ${fragCount.toLocaleString()} Forgotten Fragments in Storage`
-                                  : `${fragCount.toLocaleString()} Forgotten Fragments in Storage`;
+                          <div className="space-y-4">
+                            {groupedLostSections.map(({ category, actions: sectionActions, stats }) => {
+                              const catMeta = LOST_CATEGORY_META[category];
+                              const CatIcon = catMeta.Icon;
 
-                              return (
-                                <button
-                                  key={act.id}
-                                  type="button"
-                                  onMouseEnter={(e) => {
-                                    setHoveredActionState({
-                                      target,
-                                      rect: e.currentTarget.getBoundingClientRect(),
-                                      ownedMaterialCount: fragCount,
-                                      materialLabel: act.fragmentName,
-                                    });
-                                  }}
-                                  onMouseLeave={() => setHoveredActionState(null)}
-                                  onClick={() => {
-                                    setHoveredActionState(null);
-                                    onInspectAction(target);
-                                  }}
-                                  className={`group min-w-0 overflow-hidden rounded-xl border p-3.5 text-left transition-colors cursor-pointer flex flex-col justify-between gap-2.5 ${
-                                    hasReady
-                                      ? 'bg-[#09120D] border-lime-500/35 hover:border-lime-400/75'
-                                      : 'bg-[#0B101B] border-slate-800/90 hover:border-lime-500/45'
-                                  }`}
-                                >
-                                  <div className="space-y-2">
-                                    <div className="flex items-start justify-between gap-2.5">
-                                      <div className="flex items-start gap-2.5 min-w-0">
+                              const renderLostActionCard = (act: LostActionDef) => {
+                                const fragCount = getLostActionFragmentCount(
+                                  act,
+                                  countsByName,
+                                  countsById
+                                );
+                                const sourceFragments = getLostActionSourceFragments(act);
+                                const materialLabel =
+                                  sourceFragments.length > 1
+                                    ? `Forgotten Fragment of ${sourceFragments
+                                        .map((s) => s.name.replace(/^Forgotten Fragment of /, ''))
+                                        .join(' / ')}`
+                                    : act.fragmentName;
+                                const cacheCount = getLostActionCacheCount(act);
+                                const holsterCount = getLostActionHolsterCount(act);
+                                const isDiscovered = isLostActionDiscovered(act);
+                                const target: InspectedFieldActionTarget = { kind: 'lost', action: act };
+
+                                if (actionViewMode === 'compact') {
+                                  return (
+                                    <button
+                                      key={act.id}
+                                      type="button"
+                                      onMouseEnter={(e) => {
+                                        setHoveredActionState({
+                                          target,
+                                          rect: e.currentTarget.getBoundingClientRect(),
+                                          ownedMaterialCount: fragCount,
+                                          materialLabel,
+                                          cacheCount,
+                                          holsterCount,
+                                          isDiscovered,
+                                          cacheObserved: syncSummary.bozjaLostFindsCacheObserved,
+                                        });
+                                      }}
+                                      onMouseLeave={() => setHoveredActionState(null)}
+                                      onClick={() => {
+                                        setHoveredActionState(null);
+                                        onInspectAction(target);
+                                      }}
+                                      className={`group min-w-0 overflow-hidden rounded-xl border p-2.5 text-left transition-colors cursor-pointer flex flex-col justify-between gap-2 ${getFieldOpCardSurfaceClass(
+                                        cacheCount > 0,
+                                        isDarkMode
+                                      )}`}
+                                    >
+                                      <div className="flex items-start gap-2 min-w-0">
                                         <FieldActionIcon
                                           actionId={act.id}
                                           name={act.name}
                                           category={act.category}
                                           cornerMaterialName={act.fragmentName}
-                                          cornerOwned={hasReady}
-                                          sizeClassName="w-10 h-10"
-                                          cornerSizeClassName="w-4 h-4"
+                                          cornerOwned={cacheCount > 0}
+                                          sizeClassName="w-9 h-9"
+                                          cornerSizeClassName="w-3.5 h-3.5"
                                         />
-                                        <div className="min-w-0">
-                                          <div className="text-[11px] text-lime-400 font-medium">
-                                            {act.category} · {act.subType} · Rank {act.rankRequired}+
+                                        <div className="min-w-0 flex-1 space-y-0.5">
+                                          <div className="text-[10px] font-mono tabular-nums text-slate-400 font-semibold">
+                                            R{act.rankRequired}+
                                           </div>
-                                          <h4 className="text-sm font-bold text-white group-hover:text-lime-200 truncate">
+                                          <h4 className="text-xs font-bold text-white group-hover:text-lime-200 line-clamp-2 leading-snug">
                                             {act.name}
                                           </h4>
                                         </div>
                                       </div>
-                                      <ExternalLink className="w-3.5 h-3.5 text-slate-500 group-hover:text-lime-300 shrink-0 mt-0.5" />
+
+                                      <div className="pt-1.5 border-t border-slate-800/75 flex items-center justify-between gap-2 text-[11px] font-mono tabular-nums">
+                                        <span className="text-[10.5px] font-sans text-slate-400 truncate">
+                                          {act.subType}
+                                        </span>
+                                        <span
+                                          title={`${cacheCount.toLocaleString()} / 200 stocked in Lost Finds Cache`}
+                                          className="whitespace-nowrap shrink-0"
+                                        >
+                                          <span
+                                            className={
+                                              cacheCount > 0
+                                                ? 'font-bold text-amber-300'
+                                                : 'text-slate-500'
+                                            }
+                                          >
+                                            {cacheCount.toLocaleString()}
+                                          </span>{' '}
+                                          <span className="text-[10px] text-slate-500">/ 200</span>
+                                        </span>
+                                      </div>
+                                    </button>
+                                  );
+                                }
+
+                                return (
+                                  <button
+                                    key={act.id}
+                                    type="button"
+                                    onMouseEnter={(e) => {
+                                      setHoveredActionState({
+                                        target,
+                                        rect: e.currentTarget.getBoundingClientRect(),
+                                        ownedMaterialCount: fragCount,
+                                        materialLabel,
+                                        cacheCount,
+                                        holsterCount,
+                                        isDiscovered,
+                                        cacheObserved: syncSummary.bozjaLostFindsCacheObserved,
+                                      });
+                                    }}
+                                    onMouseLeave={() => setHoveredActionState(null)}
+                                    onClick={() => {
+                                      setHoveredActionState(null);
+                                      onInspectAction(target);
+                                    }}
+                                    className={`group min-w-0 overflow-hidden rounded-xl border p-3.5 text-left transition-colors cursor-pointer flex flex-col justify-between gap-2.5 ${getFieldOpCardSurfaceClass(
+                                      cacheCount > 0,
+                                      isDarkMode
+                                    )}`}
+                                  >
+                                    <div className="space-y-2">
+                                      <div className="flex items-start justify-between gap-2.5">
+                                        <div className="flex items-start gap-2.5 min-w-0">
+                                          <FieldActionIcon
+                                            actionId={act.id}
+                                            name={act.name}
+                                            category={act.category}
+                                            cornerMaterialName={act.fragmentName}
+                                            cornerOwned={cacheCount > 0}
+                                            sizeClassName="w-10 h-10"
+                                            cornerSizeClassName="w-4 h-4"
+                                          />
+                                          <div className="min-w-0">
+                                            <div className="text-[11px] text-lime-400 font-medium">
+                                              {act.category} · {act.subType} · Rank {act.rankRequired}+
+                                            </div>
+                                            <h4 className="text-sm font-bold text-white group-hover:text-lime-200 truncate">
+                                              {act.name}
+                                            </h4>
+                                          </div>
+                                        </div>
+                                        <ExternalLink className="w-3.5 h-3.5 text-slate-500 group-hover:text-lime-300 shrink-0 mt-0.5" />
+                                      </div>
+
+                                      <p className="text-xs text-slate-300 line-clamp-2 leading-relaxed">
+                                        {act.effect}
+                                      </p>
                                     </div>
 
-                                    <p className="text-xs text-slate-300 line-clamp-2 leading-relaxed">
-                                      {act.effect}
-                                    </p>
+                                    <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between gap-3 text-[11px]">
+                                      <span
+                                        title={materialLabel}
+                                        className="text-slate-400 truncate"
+                                      >
+                                        Source: {materialLabel}
+                                      </span>
+                                      <span
+                                        title={`${cacheCount.toLocaleString()} / 200 stocked in Lost Finds Cache`}
+                                        className="font-mono tabular-nums whitespace-nowrap shrink-0"
+                                      >
+                                        <span
+                                          className={
+                                            cacheCount > 0
+                                              ? 'font-bold text-amber-300'
+                                              : 'text-slate-500'
+                                          }
+                                        >
+                                          {cacheCount.toLocaleString()}
+                                        </span>{' '}
+                                        <span className="text-[10px] text-slate-500">/ 200</span>
+                                      </span>
+                                    </div>
+                                  </button>
+                                );
+                              };
+
+                              return (
+                                <section key={category} className="space-y-2">
+                                  <div className="flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b border-slate-800/80">
+                                    <div className="flex items-center gap-2">
+                                      <span
+                                        className={`w-6 h-6 rounded-lg border flex items-center justify-center shrink-0 ${catMeta.badgeClass}`}
+                                      >
+                                        <CatIcon className="w-3.5 h-3.5" />
+                                      </span>
+                                      <h4 className="text-xs font-bold uppercase tracking-wider text-slate-100">
+                                        {category}
+                                      </h4>
+                                    </div>
+                                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] font-mono tabular-nums text-slate-400">
+                                      <span>
+                                        <span
+                                          className={
+                                            stats.owned > 0
+                                              ? 'font-semibold text-lime-300'
+                                              : 'text-slate-300'
+                                          }
+                                        >
+                                          {stats.owned}
+                                        </span>{' '}
+                                        / {stats.total}{' '}
+                                        <span className="font-sans text-slate-500">Owned</span>
+                                      </span>
+                                      <span className="text-slate-700">·</span>
+                                      <span>
+                                        <span className="text-slate-200">{stats.discovered}</span> /{' '}
+                                        {stats.total}{' '}
+                                        <span className="font-sans text-slate-500">Discovered</span>
+                                      </span>
+                                      {sectionActions.length !== stats.total && (
+                                        <>
+                                          <span className="text-slate-700">·</span>
+                                          <span className="font-sans text-slate-500">
+                                            Showing {sectionActions.length}
+                                          </span>
+                                        </>
+                                      )}
+                                    </div>
                                   </div>
 
-                                  <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between gap-2 min-w-0 text-[11px]">
-                                    <span className="text-slate-400 truncate min-w-0">
-                                      {act.fragmentName}
-                                    </span>
-                                    {holsterCount > 0 ? (
-                                      <span
-                                        title={counterTitle}
-                                        className="px-1.5 py-0.5 rounded bg-cyan-950/35 border border-cyan-500/40 font-mono tabular-nums font-bold whitespace-nowrap shrink-0"
-                                      >
-                                        <span className="text-cyan-300">Holster {holsterCount}</span>
-                                        <span className="text-slate-500"> · </span>
-                                        <span className={fragCount > 0 ? 'text-lime-300' : 'text-slate-400'}>
-                                          Bag {fragCount.toLocaleString()}
-                                        </span>
-                                      </span>
-                                    ) : (
-                                      <span
-                                        title={counterTitle}
-                                        className={`font-mono tabular-nums font-bold whitespace-nowrap shrink-0 ${
-                                          fragCount > 0 ? 'text-lime-400' : 'text-slate-500'
-                                        }`}
-                                      >
-                                        Bag: {fragCount.toLocaleString()}
-                                      </span>
-                                    )}
-                                  </div>
-                                </button>
+                                  {actionViewMode === 'compact' ? (
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-2 overflow-hidden">
+                                      {sectionActions.map(renderLostActionCard)}
+                                    </div>
+                                  ) : (
+                                    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5 overflow-hidden">
+                                      {sectionActions.map(renderLostActionCard)}
+                                    </div>
+                                  )}
+                                </section>
                               );
                             })}
                           </div>
@@ -1842,6 +2052,7 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
                         zoneId="eureka"
                         inventory={inventory}
                         countsByName={countsByName}
+                        syncedCurrencies={syncedCurrencies}
                         onSelectItem={onSelectItem}
                         isDarkMode={isDarkMode}
                       />
@@ -1977,11 +2188,10 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
                                     setHoveredActionState(null);
                                     onInspectAction(target);
                                   }}
-                                  className={`group rounded-xl border p-2.5 text-left transition-colors cursor-pointer flex flex-col justify-between gap-2 ${
-                                    ownedLogoCount > 0
-                                      ? 'bg-[#09120D] border-lime-500/35 hover:border-lime-400/75'
-                                      : 'bg-[#0B101B] border-slate-800/90 hover:border-lime-500/45'
-                                  }`}
+                                  className={`group rounded-xl border p-2.5 text-left transition-colors cursor-pointer flex flex-col justify-between gap-2 ${getFieldOpCardSurfaceClass(
+                                    ownedLogoCount > 0,
+                                    isDarkMode
+                                  )}`}
                                 >
                                   <div className="flex items-start gap-2 min-w-0">
                                     <FieldActionIcon
@@ -2052,11 +2262,10 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
                                     setHoveredActionState(null);
                                     onInspectAction(target);
                                   }}
-                                  className={`group rounded-xl border p-3.5 text-left transition-colors cursor-pointer flex flex-col justify-between gap-2 ${
-                                    ownedLogoCount > 0
-                                      ? 'bg-[#09120D] border-lime-500/35 hover:border-lime-400/75'
-                                      : 'bg-[#0B101B] border-slate-800/90 hover:border-lime-500/45'
-                                  }`}
+                                  className={`group rounded-xl border p-3.5 text-left transition-colors cursor-pointer flex flex-col justify-between gap-2 ${getFieldOpCardSurfaceClass(
+                                    ownedLogoCount > 0,
+                                    isDarkMode
+                                  )}`}
                                 >
                                   <div className="space-y-2">
                                     <div className="flex items-start justify-between gap-2.5">
@@ -2164,6 +2373,10 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
           anchorRect={hoveredActionState.rect}
           ownedMaterialCount={hoveredActionState.ownedMaterialCount}
           materialLabel={hoveredActionState.materialLabel}
+          cacheCount={hoveredActionState.cacheCount}
+          holsterCount={hoveredActionState.holsterCount}
+          isDiscovered={hoveredActionState.isDiscovered}
+          cacheObserved={hoveredActionState.cacheObserved}
         />
       )}
     </div>

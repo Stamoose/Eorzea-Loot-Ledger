@@ -380,12 +380,39 @@ export function UpdateNotificationModal({
                 </div>
 
                 <div className="max-h-56 overflow-y-auto pr-2 space-y-4 text-xs text-slate-300 leading-relaxed custom-scrollbar">
-                  {/* v1.5.5 */}
+                  {/* v1.5.6 */}
                   <div className="space-y-2">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[13px] font-bold text-cyan-300 font-mono">v1.5.5</span>
+                      <span className="text-[13px] font-bold text-cyan-300 font-mono">v1.5.6</span>
                       <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
                         Current
+                      </span>
+                    </div>
+                    <ul className="list-disc pl-4 space-y-1.5 text-slate-300">
+                      <li className="leading-relaxed marker:text-cyan-400">
+                        <strong className="font-semibold text-white">Live Bozja &amp; Zadnor Lost Finds Cache Sync:</strong> Added live scanning and in-memory snapshot persistence of your Bozja &amp; Zadnor Lost Finds Cache inventory and unlocked/discovered progress via the C# Dalamud plugin.
+                      </li>
+                      <li className="leading-relaxed marker:text-cyan-400">
+                        <strong className="font-semibold text-white">1:1 7-Category Lost Actions Codex:</strong> Reorganized all 99 Lost Actions into the 7 official FFXIV categories (Offensive, Defensive, Restorative, Beneficial, Tactical, Detrimental, Item-Related) with category icons, accurate source Forgotten Fragment mappings, and exact in-game Cache slot ordering.
+                      </li>
+                      <li className="leading-relaxed marker:text-cyan-400">
+                        <strong className="font-semibold text-white">Streamlined Action Counters &amp; Unified 2-State Cards:</strong> Replaced cluttered per-card counters with clean <code className="font-mono text-[11px] px-1 py-0.5 rounded bg-cyan-950/70 text-cyan-300 border border-cyan-800/40">X / 200</code> Cache stock indicators and standardized all Field Operations cards into a consistent 2-state Owned vs. Unowned color system.
+                      </li>
+                      <li className="leading-relaxed marker:text-cyan-400">
+                        <strong className="font-semibold text-white">Clickable Forgotten Fragment Appraisal Outcomes:</strong> Added clickable <code className="font-mono text-[11px] px-1 py-0.5 rounded bg-cyan-950/70 text-cyan-300 border border-cyan-800/40">Appraises Into</code> Lost Action links with official icons inside the Item Inspector modal while keeping overview grid cards compact.
+                      </li>
+                      <li className="leading-relaxed marker:text-cyan-400">
+                        <strong className="font-semibold text-white">Live Bozjan Cluster Tracking &amp; Cleaner Headers:</strong> Mapped Bozjan Clusters to sync directly from FFXIV&apos;s Special Currency storage (updating both the Bozja currency grid and map pin tracker) and removed redundant progress bars and summary strips from Field Operations headers.
+                      </li>
+                    </ul>
+                  </div>
+
+                  {/* v1.5.5 */}
+                  <div className="space-y-2 border-t border-slate-800/80 pt-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[13px] font-bold text-slate-200 font-mono">v1.5.5</span>
+                      <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                        Previous
                       </span>
                     </div>
                     <ul className="list-disc pl-4 space-y-1.5 text-slate-300">

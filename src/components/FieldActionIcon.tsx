@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Atom,
+  ChevronsDown,
+  ChevronsUp,
   Compass,
   FlaskConical,
   Gem,
@@ -56,6 +58,13 @@ function getCategoryFallbackStyle(category: LostActionCategory | LogosActionCate
         bgClass: 'from-emerald-950/85 to-[#0B101B]',
         borderClass: 'border-emerald-500/45',
       };
+    case 'Beneficial':
+      return {
+        Icon: ChevronsUp,
+        iconClass: 'text-cyan-400',
+        bgClass: 'from-cyan-950/85 to-[#0B101B]',
+        borderClass: 'border-cyan-500/45',
+      };
     case 'Wisdom':
       return {
         Icon: Atom,
@@ -66,17 +75,24 @@ function getCategoryFallbackStyle(category: LostActionCategory | LogosActionCate
     case 'Tactical':
       return {
         Icon: Compass,
-        iconClass: 'text-violet-300',
-        bgClass: 'from-violet-950/85 to-[#0B101B]',
-        borderClass: 'border-violet-500/45',
+        iconClass: 'text-amber-300',
+        bgClass: 'from-amber-950/85 to-[#0B101B]',
+        borderClass: 'border-amber-500/45',
+      };
+    case 'Detrimental':
+      return {
+        Icon: ChevronsDown,
+        iconClass: 'text-purple-400',
+        bgClass: 'from-purple-950/85 to-[#0B101B]',
+        borderClass: 'border-purple-500/45',
       };
     case 'Item-Related':
     default:
       return {
         Icon: FlaskConical,
-        iconClass: 'text-lime-400',
-        bgClass: 'from-lime-950/80 to-[#0B101B]',
-        borderClass: 'border-lime-500/45',
+        iconClass: 'text-teal-400',
+        bgClass: 'from-teal-950/80 to-[#0B101B]',
+        borderClass: 'border-teal-500/45',
       };
   }
 }

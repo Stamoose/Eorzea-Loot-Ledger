@@ -103,10 +103,19 @@ namespace EorzeaLootLedger
         private uint cachedBozjaSuccor = 0;
         private int cachedBozjaHolsterCount = 0;
         private List<object> cachedBozjaHolsterItems = new();
+        private int cachedBozjaCacheCount = 0;
+        private List<object> cachedBozjaCacheItems = new();
+        private Dictionary<string, int> cachedBozjaCacheByActionId = new();
+        private readonly HashSet<int> cachedBozjaDiscoveredActionIds = new();
+        private readonly HashSet<int> cachedBozjaDiscoveredMycIds = new();
         private bool cachedBozjaStateObserved = false;
         private bool cachedBozjaRaysObserved = false;
         private bool cachedBozjaHolsterObserved = false;
+        private bool cachedBozjaCacheObserved = false;
         private ulong cachedBozjaHolsterChecksum = 0;
+        private ulong cachedBozjaCacheChecksum = 0;
+        private readonly HashSet<string> openBozjaCacheAddons = new(StringComparer.OrdinalIgnoreCase);
+        private readonly object bozjaAddonLock = new();
         private uint cachedEurekaLevel = 0;
         private uint cachedEurekaEffectiveLevel = 0;
         private uint cachedEurekaElementalExp = 0;
@@ -182,7 +191,9 @@ namespace EorzeaLootLedger
             AddonLifecycle.RegisterListener(AddonEvent.PostSetup, "Character", OnCharacterAddonOpened);
             AddonLifecycle.RegisterListener(AddonEvent.PostSetup, "CharacterTitle", OnCharacterAddonOpened);
             AddonLifecycle.RegisterListener(AddonEvent.PostSetup, "MYCItemBox", OnBozjaAddonOpened);
+            AddonLifecycle.RegisterListener(AddonEvent.PreFinalize, "MYCItemBox", OnBozjaCacheAddonClosed);
             AddonLifecycle.RegisterListener(AddonEvent.PostSetup, "MYCItemBagTrade", OnBozjaAddonOpened);
+            AddonLifecycle.RegisterListener(AddonEvent.PreFinalize, "MYCItemBagTrade", OnBozjaCacheAddonClosed);
             AddonLifecycle.RegisterListener(AddonEvent.PostSetup, "MYCInfo", OnBozjaAddonOpened);
             foreach (var shopAddon in ShopAddonNames)
             {
@@ -234,6 +245,7 @@ namespace EorzeaLootLedger
             AddonLifecycle.UnregisterListener(OnGlamourAddonOpened);
             AddonLifecycle.UnregisterListener(OnCharacterAddonOpened);
             AddonLifecycle.UnregisterListener(OnBozjaAddonOpened);
+            AddonLifecycle.UnregisterListener(OnBozjaCacheAddonClosed);
             AddonLifecycle.UnregisterListener(OnShopAddonOpened);
             AddonLifecycle.UnregisterListener(OnShopAddonClosed);
             AddonLifecycle.UnregisterListener(OnMarketAddonOpened);
@@ -345,7 +357,7 @@ namespace EorzeaLootLedger
                 bridge = $"127.0.0.1:{LocalBridgePort}",
                 isLoggedIn = ClientState.IsLoggedIn,
                 itemCount = lastItemCount,
-                pluginVersion = typeof(Plugin).Assembly.GetName().Version?.ToString(3) ?? "1.5.5",
+                pluginVersion = typeof(Plugin).Assembly.GetName().Version?.ToString(3) ?? "1.5.6",
                 timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
             });
         }
@@ -477,10 +489,17 @@ namespace EorzeaLootLedger
             cachedBozjaSuccor = 0;
             cachedBozjaHolsterCount = 0;
             cachedBozjaHolsterItems = new();
+            cachedBozjaCacheCount = 0;
+            cachedBozjaCacheItems = new();
+            cachedBozjaCacheByActionId = new();
+            cachedBozjaDiscoveredActionIds.Clear();
+            cachedBozjaDiscoveredMycIds.Clear();
             cachedBozjaStateObserved = false;
             cachedBozjaRaysObserved = false;
             cachedBozjaHolsterObserved = false;
+            cachedBozjaCacheObserved = false;
             cachedBozjaHolsterChecksum = 0;
+            cachedBozjaCacheChecksum = 0;
             cachedEurekaLevel = 0;
             cachedEurekaEffectiveLevel = 0;
             cachedEurekaElementalExp = 0;
@@ -677,11 +696,20 @@ namespace EorzeaLootLedger
         // Native Hook: Bozja Lost Finds Holster / Cache / MYCInfo Opened
         private void OnBozjaAddonOpened(AddonEvent type, AddonArgs args)
         {
+            if (string.Equals(args.AddonName, "MYCItemBox", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(args.AddonName, "MYCItemBagTrade", StringComparison.OrdinalIgnoreCase))
+            {
+                lock (bozjaAddonLock)
+                {
+                    openBozjaCacheAddons.Add(args.AddonName);
+                }
+            }
+
             if (!ClientState.IsLoggedIn) return;
 
             Task.Run(async () =>
             {
-                int[] delays = new[] { 350, 1000 };
+                int[] delays = new[] { 350, 1000, 1800 };
                 foreach (int d in delays)
                 {
                     await Task.Delay(d);
@@ -690,6 +718,15 @@ namespace EorzeaLootLedger
                     await PushInventorySnapshotAsync(true);
                 }
             });
+        }
+
+        private void OnBozjaCacheAddonClosed(AddonEvent type, AddonArgs args)
+        {
+            lock (bozjaAddonLock)
+            {
+                if (!string.IsNullOrWhiteSpace(args.AddonName))
+                    openBozjaCacheAddons.Remove(args.AddonName);
+            }
         }
 
         private static void MixSlotChecksum(
@@ -1046,16 +1083,31 @@ namespace EorzeaLootLedger
                         currentChecksum *= 1099511628211UL;
                     }
 
+                    try
+                    {
+                        var cmCheck = CurrencyManager.Instance();
+                        if (cmCheck != null)
+                        {
+                            currentChecksum ^= (170000UL ^ (ulong)cmCheck->GetItemCount(31135));
+                            currentChecksum *= 1099511628211UL;
+                        }
+                    }
+                    catch { }
+
                     currentChecksum ^= (160000UL
                         ^ ((ulong)cachedBozjaRank << 16)
                         ^ ((ulong)cachedBozjaHolsterCount << 8)
+                        ^ ((ulong)cachedBozjaCacheCount << 12)
+                        ^ ((ulong)cachedBozjaDiscoveredMycIds.Count << 20)
                         ^ ((ulong)cachedBozjaValor << 24)
                         ^ ((ulong)cachedBozjaFortitude << 28)
                         ^ ((ulong)cachedBozjaSuccor << 32)
                         ^ ((ulong)cachedBozjaMettle << 36)
                         ^ (cachedBozjaStateObserved ? 0x1UL : 0UL)
                         ^ (cachedBozjaRaysObserved ? 0x2UL : 0UL)
+                        ^ (cachedBozjaCacheObserved ? 0x4UL : 0UL)
                         ^ cachedBozjaHolsterChecksum
+                        ^ cachedBozjaCacheChecksum
                         ^ cachedEurekaLevel);
                     currentChecksum *= 1099511628211UL;
                 }
@@ -1580,9 +1632,15 @@ namespace EorzeaLootLedger
                 var mycSheet = DataManager.GetExcelSheet<Lumina.Excel.Sheets.MYCTemporaryItem>();
                 var agentHolsterCounts = new Dictionary<int, int>();
                 var agentCacheCounts = new Dictionary<int, int>();
+                var agentCacheDiscoveredIds = new HashSet<int>();
                 var stateHolsterCounts = new Dictionary<int, int>();
                 bool readAgentItemBox = false;
                 bool readStateHolster = false;
+                bool isCacheUiOpen;
+                lock (bozjaAddonLock)
+                {
+                    isCacheUiOpen = openBozjaCacheAddons.Count > 0;
+                }
 
                 try
                 {
@@ -1601,7 +1659,7 @@ namespace EorzeaLootLedger
                         {
                             int limit = cat.ItemCount > 0 && cat.ItemCount <= cat.Items.Length
                                 ? cat.ItemCount
-                                : cat.Items.Length;
+                                : 0;
                             for (int i = 0; i < limit; i++)
                             {
                                 var entry = cat.Items[i];
@@ -1616,11 +1674,12 @@ namespace EorzeaLootLedger
                         {
                             int limit = cat.ItemCount > 0 && cat.ItemCount <= cat.Items.Length
                                 ? cat.ItemCount
-                                : cat.Items.Length;
+                                : 0;
                             for (int i = 0; i < limit; i++)
                             {
                                 var entry = cat.Items[i];
                                 if (entry.ActionId <= 0 || entry.Count <= 0) continue;
+                                agentCacheDiscoveredIds.Add(entry.ActionId);
                                 agentCacheCounts[entry.ActionId] = agentCacheCounts.TryGetValue(entry.ActionId, out int existing)
                                     ? existing + entry.Count
                                     : entry.Count;
@@ -1644,47 +1703,61 @@ namespace EorzeaLootLedger
                     }
                 }
 
-                Dictionary<int, int>? activeCounts = null;
+                (uint ActionRowId, string ActionName) ResolveMycActionMeta(int mycId)
+                {
+                    uint actionRowId = (uint)mycId;
+                    string actionName = string.Empty;
+                    if (mycSheet != null)
+                    {
+                        try
+                        {
+                            if (mycSheet.TryGetRow((uint)mycId, out var mycRow) && mycRow.Action.IsValid)
+                            {
+                                actionRowId = mycRow.Action.RowId;
+                                actionName = mycRow.Action.Value.Name.ExtractText();
+                            }
+                        }
+                        catch { }
+                    }
+                    if (string.IsNullOrWhiteSpace(actionName))
+                        actionName = $"Lost Action #{mycId}";
+                    return (actionRowId, actionName);
+                }
+
+                bool hasFreshCacheSnapshot = agentCacheCounts.Count > 0 || (readAgentItemBox && isCacheUiOpen);
+                if (hasFreshCacheSnapshot)
+                {
+                    cachedBozjaDiscoveredMycIds.Clear();
+                    cachedBozjaDiscoveredActionIds.Clear();
+                }
+
+                // 1. Update Lost Finds Holster (never fall back to ItemCaches)
+                Dictionary<int, int>? activeHolsterCounts = null;
                 if (agentHolsterCounts.Count > 0)
                 {
-                    activeCounts = agentHolsterCounts;
+                    activeHolsterCounts = agentHolsterCounts;
                 }
                 else if (stateHolsterCounts.Count > 0)
                 {
-                    activeCounts = stateHolsterCounts;
-                }
-                else if (agentCacheCounts.Count > 0)
-                {
-                    activeCounts = agentCacheCounts;
+                    activeHolsterCounts = stateHolsterCounts;
                 }
 
-                if (activeCounts != null)
+                if (activeHolsterCounts != null)
                 {
                     var entries = new List<object>();
                     int totalUses = 0;
                     ulong holsterHash = 14695981039346656037UL;
                     int slotIdx = 0;
 
-                    foreach (var kvp in activeCounts)
+                    foreach (var kvp in activeHolsterCounts)
                     {
                         int mycId = kvp.Key;
                         int qty = kvp.Value;
                         if (mycId <= 0 || qty <= 0) continue;
 
-                        uint actionRowId = (uint)mycId;
-                        string actionName = string.Empty;
-                        if (mycSheet != null)
-                        {
-                            try
-                            {
-                                if (mycSheet.TryGetRow((uint)mycId, out var mycRow) && mycRow.Action.IsValid)
-                                {
-                                    actionRowId = mycRow.Action.RowId;
-                                    actionName = mycRow.Action.Value.Name.ExtractText();
-                                }
-                            }
-                            catch { }
-                        }
+                        var (actionRowId, actionName) = ResolveMycActionMeta(mycId);
+                        cachedBozjaDiscoveredMycIds.Add(mycId);
+                        if (actionRowId > 0) cachedBozjaDiscoveredActionIds.Add((int)actionRowId);
 
                         totalUses += qty;
                         holsterHash ^= ((ulong)(uint)mycId << 16) ^ (ulong)(uint)qty;
@@ -1695,8 +1768,9 @@ namespace EorzeaLootLedger
                             itemId = (int)actionRowId,
                             mycItemId = mycId,
                             actionId = (int)actionRowId,
-                            name = string.IsNullOrWhiteSpace(actionName) ? $"Lost Action #{mycId}" : actionName,
+                            name = actionName,
                             quantity = qty,
+                            discovered = true,
                             slot = slotIdx++
                         });
                     }
@@ -1706,15 +1780,75 @@ namespace EorzeaLootLedger
                     cachedBozjaHolsterCount = totalUses;
                     cachedBozjaHolsterChecksum = holsterHash;
                 }
-                else if (readAgentItemBox || readStateHolster)
+                else if ((readAgentItemBox && isCacheUiOpen) || readStateHolster)
                 {
                     cachedBozjaHolsterObserved = true;
                     cachedBozjaHolsterItems = new List<object>();
                     cachedBozjaHolsterCount = 0;
                     cachedBozjaHolsterChecksum = 0;
                 }
+
+                // 2. Update Lost Finds Cache snapshot & persist in memory after closing Cache window
+                if (agentCacheCounts.Count > 0)
+                {
+                    var allCacheMycIds = new SortedSet<int>(agentCacheCounts.Keys);
+
+                    var cacheEntries = new List<object>();
+                    var cacheByActionMap = new Dictionary<string, int>();
+                    int totalCacheUses = 0;
+                    ulong cacheHash = 14695981039346656037UL;
+                    int slotIdx = 0;
+
+                    foreach (int mycId in allCacheMycIds)
+                    {
+                        if (mycId <= 0) continue;
+                        int qty = agentCacheCounts.TryGetValue(mycId, out int q) ? q : 0;
+                        if (qty <= 0) continue;
+
+                        var (actionRowId, actionName) = ResolveMycActionMeta(mycId);
+                        cachedBozjaDiscoveredMycIds.Add(mycId);
+                        if (actionRowId > 0) cachedBozjaDiscoveredActionIds.Add((int)actionRowId);
+
+                        totalCacheUses += qty;
+                        cacheHash ^= ((ulong)(uint)mycId << 16) ^ (ulong)(uint)qty ^ 0x100000000UL;
+                        cacheHash *= 1099511628211UL;
+
+                        if (actionRowId > 0)
+                            cacheByActionMap[actionRowId.ToString()] = qty;
+
+                        cacheEntries.Add(new
+                        {
+                            itemId = (int)actionRowId,
+                            mycItemId = mycId,
+                            actionId = (int)actionRowId,
+                            name = actionName,
+                            quantity = qty,
+                            discovered = true,
+                            slot = slotIdx++
+                        });
+                    }
+
+                    cachedBozjaCacheObserved = true;
+                    cachedBozjaCacheItems = cacheEntries;
+                    cachedBozjaCacheByActionId = cacheByActionMap;
+                    cachedBozjaCacheCount = totalCacheUses;
+                    cachedBozjaCacheChecksum = cacheHash;
+                }
+                else if (readAgentItemBox && isCacheUiOpen)
+                {
+                    cachedBozjaCacheObserved = true;
+                    cachedBozjaCacheItems = new List<object>();
+                    cachedBozjaCacheByActionId = new Dictionary<string, int>();
+                    cachedBozjaCacheCount = 0;
+                    cachedBozjaCacheChecksum = 0;
+                }
             }
             catch { }
+
+            var discoveredActionList = new List<int>(cachedBozjaDiscoveredActionIds);
+            discoveredActionList.Sort();
+            var discoveredMycList = new List<int>(cachedBozjaDiscoveredMycIds);
+            discoveredMycList.Sort();
 
             return new
             {
@@ -1726,8 +1860,14 @@ namespace EorzeaLootLedger
                     valor = cachedBozjaRaysObserved ? (int?)cachedBozjaValor : null,
                     fortitude = cachedBozjaRaysObserved ? (int?)cachedBozjaFortitude : null,
                     succor = cachedBozjaRaysObserved ? (int?)cachedBozjaSuccor : null,
-                    lostFindsCacheCount = cachedBozjaHolsterObserved || cachedBozjaHolsterCount > 0 ? (int?)cachedBozjaHolsterCount : null,
-                    lostFindsHolster = cachedBozjaHolsterItems
+                    lostFindsHolsterCount = cachedBozjaHolsterObserved || cachedBozjaHolsterCount > 0 ? (int?)cachedBozjaHolsterCount : null,
+                    lostFindsHolster = cachedBozjaHolsterItems,
+                    lostFindsCacheCount = cachedBozjaCacheObserved || cachedBozjaCacheCount > 0 ? (int?)cachedBozjaCacheCount : null,
+                    lostFindsCacheObserved = cachedBozjaCacheObserved,
+                    lostFindsCache = cachedBozjaCacheItems,
+                    lostFindsCacheByActionId = cachedBozjaCacheByActionId,
+                    discoveredLostActionIds = discoveredActionList,
+                    discoveredMycItemIds = discoveredMycList
                 },
                 eureka = new
                 {
@@ -2391,7 +2531,7 @@ namespace EorzeaLootLedger
                     }
                 }
 
-                // Collect Currency balances (Tomestones, MGP, Wolf Marks, Trophy Crystals, Gemstones, Nuts, Scrips, Allied Society tokens)
+                // Collect Currency balances (Tomestones, MGP, Wolf Marks, Trophy Crystals, Gemstones, Nuts, Scrips, Allied Society tokens, and Bozjan Clusters)
                 var currenciesById = new Dictionary<string, int>();
                 try
                 {
@@ -2405,6 +2545,19 @@ namespace EorzeaLootLedger
                             if (cItem->Quantity < 0) continue;
                             currenciesById[cItem->ItemId.ToString()] = (int)cItem->Quantity;
                         }
+                    }
+                }
+                catch { }
+
+                // Special / Content Currencies (e.g. Bozjan Cluster #31135 lives in CurrencyManager ContentItemBucket rather than InventoryType.Currency)
+                try
+                {
+                    var currencyManager = CurrencyManager.Instance();
+                    if (currencyManager != null)
+                    {
+                        uint bozjanClusterCount = currencyManager->GetItemCount(31135);
+                        int existingCluster = currenciesById.TryGetValue("31135", out int curVal) ? curVal : 0;
+                        currenciesById["31135"] = Math.Max(existingCluster, (int)Math.Min(bozjanClusterCount, int.MaxValue));
                     }
                 }
                 catch { }
@@ -2455,7 +2608,7 @@ namespace EorzeaLootLedger
                     timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
                     source = "Dalamud_EorzeaLootLedger",
                     activeContext = activeContext,
-                    pluginVersion = typeof(Plugin).Assembly.GetName().Version?.ToString(3) ?? "1.5.5",
+                    pluginVersion = typeof(Plugin).Assembly.GetName().Version?.ToString(3) ?? "1.5.6",
                     bagSortMode = usedVisualBagSort ? "visual_odr" : "physical",
                     saddleBagSortMode = "physical",
                     retainerSortMode = "physical",

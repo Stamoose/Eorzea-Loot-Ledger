@@ -11,13 +11,17 @@ import {
   Zap,
 } from 'lucide-react';
 import { FFXIVItem, InventorySlot } from '../types/ffxiv';
+import { SyncedCharacterUnlocks } from '../types/relay';
+import { deriveFieldOperationsSyncSummary } from '../utils/fieldOperationsManager';
 import {
   LogosActionDef,
   LostActionDef,
   PhantomJobDef,
   buildFieldOpInspectableItem,
+  buildInventoryCountById,
   buildInventoryCountByName,
   buildMaterialLookupByName,
+  getLostActionSourceFragments,
   getOwnedQuantityByName,
 } from '../utils/fieldOperationsData';
 import { formatSlotLocationLabel, getItemLocations } from '../utils/locationHelper';
@@ -36,18 +40,24 @@ export type InspectedFieldActionTarget =
 interface FieldActionDetailModalProps {
   target: InspectedFieldActionTarget | null;
   inventory: InventorySlot[];
+  syncedUnlocks?: SyncedCharacterUnlocks | null;
   activeSectionTab?: AppTabId;
   onClose: () => void;
   onSelectItem: (item: FFXIVItem, slot?: InventorySlot | null) => void;
+  isTopMost?: boolean;
+  modalZIndexClass?: string;
   isDarkMode?: boolean;
 }
 
 export const FieldActionDetailModal: React.FC<FieldActionDetailModalProps> = ({
   target,
   inventory,
+  syncedUnlocks,
   activeSectionTab,
   onClose,
   onSelectItem,
+  isTopMost = true,
+  modalZIndexClass = 'z-50',
   isDarkMode = true,
 }) => {
   const [hoveredItem, setHoveredItem] = useState<{
@@ -56,23 +66,31 @@ export const FieldActionDetailModal: React.FC<FieldActionDetailModalProps> = ({
   } | null>(null);
 
   const countsByName = useMemo(() => buildInventoryCountByName(inventory), [inventory]);
+  const countsById = useMemo(() => buildInventoryCountById(inventory), [inventory]);
   const materialMap = useMemo(() => buildMaterialLookupByName(), []);
+  const fieldOpsSummary = useMemo(
+    () =>
+      deriveFieldOperationsSyncSummary({
+        inventory,
+        syncedUnlocks,
+      }),
+    [inventory, syncedUnlocks]
+  );
 
   useEffect(() => {
     setHoveredItem(null);
   }, [target]);
 
   useEffect(() => {
-    if (!target) return;
+    if (!target || !isTopMost) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (document.getElementById('item-utility-modal')) return;
         onClose();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [target, onClose]);
+  }, [target, isTopMost, onClose]);
 
   useEffect(() => {
     if (!hoveredItem) return;
@@ -87,12 +105,12 @@ export const FieldActionDetailModal: React.FC<FieldActionDetailModalProps> = ({
 
   const linkedMaterials = useMemo(() => {
     if (!target || target.kind === 'phantom') return [];
-    const names =
+    const entries: Array<{ name: string; itemId?: number }> =
       target.kind === 'lost'
-        ? [target.action.fragmentName]
-        : target.action.primaryLogograms;
+        ? getLostActionSourceFragments(target.action)
+        : target.action.primaryLogograms.map((name) => ({ name }));
 
-    return names.map((name) => {
+    return entries.map(({ name, itemId }) => {
       const def = materialMap.get(name.trim().toLowerCase());
       const inspectable = def
         ? buildFieldOpInspectableItem(def, inventory)
@@ -113,8 +131,9 @@ export const FieldActionDetailModal: React.FC<FieldActionDetailModalProps> = ({
             inventory
           );
 
-      const owned = getOwnedQuantityByName(countsByName, name);
-      const locs = getItemLocations(inventory, inspectable.item.id || -1, name);
+      const resolvedItemId = itemId || inspectable.item.id || -1;
+      const owned = getOwnedQuantityByName(countsByName, name, countsById, resolvedItemId);
+      const locs = getItemLocations(inventory, resolvedItemId, name);
       return {
         name,
         owned,
@@ -122,7 +141,7 @@ export const FieldActionDetailModal: React.FC<FieldActionDetailModalProps> = ({
         ...inspectable,
       };
     });
-  }, [target, materialMap, inventory, countsByName]);
+  }, [target, materialMap, inventory, countsByName, countsById]);
 
   if (!target || typeof document === 'undefined') return null;
 
@@ -139,7 +158,7 @@ export const FieldActionDetailModal: React.FC<FieldActionDetailModalProps> = ({
         onClick={(e) => {
           if (e.target === e.currentTarget) onClose();
         }}
-        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
+        className={`fixed inset-0 ${modalZIndexClass} flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm`}
       >
         <div className="relative w-full max-w-xl pointer-events-none">
           <div
@@ -255,6 +274,21 @@ export const FieldActionDetailModal: React.FC<FieldActionDetailModalProps> = ({
   }
 
   const isLogos = target.kind === 'logos';
+  const lostCacheCount = !isLogos
+    ? fieldOpsSummary.bozjaCacheCountByLostId[target.action.id] || 0
+    : 0;
+  const lostHolsterCount = !isLogos
+    ? fieldOpsSummary.bozjaHolsterCountByLostId[target.action.id] || 0
+    : 0;
+  const lostFragCount = !isLogos
+    ? linkedMaterials.reduce((sum, m) => sum + (m.owned || 0), 0)
+    : 0;
+  const lostDiscovered =
+    !isLogos &&
+    (fieldOpsSummary.bozjaDiscoveredLostIds.includes(target.action.id) ||
+      lostCacheCount > 0 ||
+      lostHolsterCount > 0);
+  const lostCacheObserved = fieldOpsSummary.bozjaLostFindsCacheObserved;
 
   return createPortal(
     <div
@@ -265,7 +299,7 @@ export const FieldActionDetailModal: React.FC<FieldActionDetailModalProps> = ({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
+      className={`fixed inset-0 ${modalZIndexClass} flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm`}
     >
       <div className="relative w-full max-w-2xl pointer-events-none">
         <div
@@ -297,7 +331,11 @@ export const FieldActionDetailModal: React.FC<FieldActionDetailModalProps> = ({
                   ? target.action.primaryLogograms[0]
                   : target.action.fragmentName
               }
-              cornerOwned={linkedMaterials.some((m) => m.owned > 0)}
+              cornerOwned={
+                linkedMaterials.some((m) => m.owned > 0) ||
+                lostCacheCount > 0 ||
+                lostHolsterCount > 0
+              }
               sizeClassName="w-11 h-11"
               cornerSizeClassName="w-4 h-4"
             />
@@ -319,6 +357,14 @@ export const FieldActionDetailModal: React.FC<FieldActionDetailModalProps> = ({
                 <span className={isDarkMode ? 'text-slate-300' : 'text-slate-700'}>
                   {isLogos ? target.action.roles : target.action.subType}
                 </span>
+                {!isLogos && (lostDiscovered || lostCacheObserved) && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className={lostDiscovered ? 'text-emerald-300' : 'text-slate-400'}>
+                      {lostDiscovered ? 'Discovered' : 'Undiscovered'}
+                    </span>
+                  </>
+                )}
               </div>
 
               <h2
@@ -369,6 +415,41 @@ export const FieldActionDetailModal: React.FC<FieldActionDetailModalProps> = ({
               </div>
             </div>
           </div>
+
+          {!isLogos && (
+            <div className="grid grid-cols-3 gap-2.5">
+              <div className="rounded-xl border border-slate-800/90 bg-[#070A12] px-3.5 py-2.5">
+                <div className="text-[11px] text-slate-400">Lost Finds Cache</div>
+                <div
+                  className={`text-sm font-bold font-mono tabular-nums mt-0.5 ${
+                    lostCacheCount > 0 ? 'text-cyan-300' : 'text-slate-500'
+                  }`}
+                >
+                  Cache: {lostCacheCount.toLocaleString()}
+                </div>
+              </div>
+              <div className="rounded-xl border border-slate-800/90 bg-[#070A12] px-3.5 py-2.5">
+                <div className="text-[11px] text-slate-400">Lost Finds Holster</div>
+                <div
+                  className={`text-sm font-bold font-mono tabular-nums mt-0.5 ${
+                    lostHolsterCount > 0 ? 'text-emerald-300' : 'text-slate-500'
+                  }`}
+                >
+                  Holster: {lostHolsterCount.toLocaleString()}
+                </div>
+              </div>
+              <div className="rounded-xl border border-slate-800/90 bg-[#070A12] px-3.5 py-2.5">
+                <div className="text-[11px] text-slate-400">Source Fragments</div>
+                <div
+                  className={`text-sm font-bold font-mono tabular-nums mt-0.5 ${
+                    lostFragCount > 0 ? 'text-lime-300' : 'text-slate-500'
+                  }`}
+                >
+                  Fragments: {lostFragCount.toLocaleString()}
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* Full Effect */}
           <div className="rounded-xl border border-slate-800/90 bg-[#070A12] p-4 space-y-1.5">

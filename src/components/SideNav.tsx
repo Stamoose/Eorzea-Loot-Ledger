@@ -21,6 +21,7 @@ import {
   Crown,
   Flag,
   Dices,
+  RefreshCw,
 } from 'lucide-react';
 import { FFXIVItem, InventoryLocationFilter, InventorySlot, StorageLocation } from '../types/ffxiv';
 import { RelayConnectionStatus } from '../types/relay';
@@ -50,6 +51,9 @@ interface SideNavProps {
   onQuickJumpSlot?: (slot: InventorySlot) => void;
   onSelectItem?: (item: FFXIVItem, slot: InventorySlot) => void;
   onOpenLiveRelay?: () => void;
+  onReconnectRelay?: () => void;
+  isBridgePollingPaused?: boolean;
+  isBridgeReconnecting?: boolean;
   relayStatus?: RelayConnectionStatus;
   isGameRunning?: boolean;
   isPluginOutdated?: boolean;
@@ -109,6 +113,9 @@ const SideNavComponent: React.FC<SideNavProps> = ({
   onQuickJumpSlot,
   onSelectItem,
   onOpenLiveRelay,
+  onReconnectRelay,
+  isBridgePollingPaused = false,
+  isBridgeReconnecting = false,
   relayStatus = 'disconnected',
   isGameRunning = false,
   isPluginOutdated = false,
@@ -909,66 +916,113 @@ const SideNavComponent: React.FC<SideNavProps> = ({
         {/* Sidebar Footer: Dalamud Relay Button + Storage Summary Card */}
         <div className="mt-auto px-3 pb-1 space-y-2 shrink-0">
           {onOpenLiveRelay && (
-            <button
-              id="live-relay-trigger-btn"
-              type="button"
-              onClick={() => {
-                onCloseMobile?.();
-                onOpenLiveRelay();
-              }}
-              className={`w-full group relative flex flex-col gap-1.5 px-3 py-2.5 text-xs font-semibold rounded-xl border transition-all cursor-pointer shadow-sm text-left ${
-                isRelayConnected
-                  ? 'bg-emerald-950/70 hover:bg-emerald-900/80 border-emerald-500/60 text-emerald-300 shadow-[0_0_15px_rgba(16,185,129,0.25)] ring-1 ring-emerald-500/35'
-                  : 'bg-gradient-to-r from-amber-950/75 via-[#0B101B]/95 to-amber-950/55 hover:from-amber-900/85 hover:to-amber-950/75 border-amber-400/70 hover:border-amber-300 text-amber-200 shadow-[0_0_14px_rgba(251,191,36,0.22)] ring-1 ring-amber-400/40'
-              }`}
-              title={
-                isPluginOutdated
-                  ? `Dalamud plugin v${connectedPluginVersion} is older than Eorzea Loot Ledger. Click to update your plugin.`
-                  : isRelayConnected
-                  ? 'Dalamud Live Relay: Connected & streaming live from FFXIV.'
-                  : 'Dalamud Live Relay: Game offline / waiting for FFXIV connection.'
-              }
-            >
-              <div className="w-full flex items-center justify-between gap-2">
-                <span className="flex items-center gap-2 min-w-0">
-                  <span className="relative flex h-2 w-2 shrink-0">
-                    {isRelayConnected ? (
-                      <>
-                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                        <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-400 shadow-[0_0_6px_#34d399]"></span>
-                      </>
-                    ) : (
-                      <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-400 shadow-[0_0_6px_#fbbf24]"></span>
-                    )}
+            isRelayConnected ? (
+              <button
+                id="live-relay-trigger-btn"
+                type="button"
+                onClick={() => {
+                  onCloseMobile?.();
+                  onOpenLiveRelay();
+                }}
+                className="w-full group relative flex flex-col gap-1.5 px-3 py-2.5 text-xs font-semibold rounded-xl border transition-all cursor-pointer shadow-sm text-left bg-emerald-950/70 hover:bg-emerald-900/80 border-emerald-500/60 text-emerald-300 shadow-[0_0_15px_rgba(16,185,129,0.25)] ring-1 ring-emerald-500/35"
+                title={
+                  isPluginOutdated
+                    ? `Dalamud plugin v${connectedPluginVersion} is older than Eorzea Loot Ledger. Click to update your plugin.`
+                    : 'Dalamud Live Relay: Connected & streaming live from FFXIV.'
+                }
+              >
+                <div className="w-full flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-2 min-w-0">
+                    <span className="relative flex h-2 w-2 shrink-0">
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                      <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-400 shadow-[0_0_6px_#34d399]"></span>
+                    </span>
+                    <span className="font-bold text-[11.5px] text-slate-100 group-hover:text-white transition-colors truncate">
+                      Dalamud Relay
+                    </span>
                   </span>
-                  <span className="font-bold text-[11.5px] text-slate-100 group-hover:text-white transition-colors truncate">
-                    Dalamud Relay
-                  </span>
-                </span>
 
-                <span className="flex items-center gap-1 shrink-0">
+                  <span className="flex items-center gap-1 shrink-0">
+                    <span className="text-[10px] px-1.5 py-0.5 rounded font-mono font-semibold tracking-tight whitespace-nowrap bg-emerald-500/30 text-emerald-200 border border-emerald-500/40">
+                      Connected
+                    </span>
+                    <ChevronRight className="w-3 h-3 opacity-60 group-hover:translate-x-0.5 group-hover:opacity-100 transition-all text-current shrink-0" />
+                  </span>
+                </div>
+
+                {isPluginOutdated && (
                   <span
-                    className={`text-[10px] px-1.5 py-0.5 rounded font-mono font-semibold tracking-tight whitespace-nowrap ${
-                      isRelayConnected
-                        ? 'bg-emerald-500/30 text-emerald-200 border border-emerald-500/40'
-                        : 'bg-amber-400/20 text-amber-200 border border-amber-400/60'
-                    }`}
+                    id="header-plugin-update-badge"
+                    className="w-full text-center text-[10px] px-1.5 py-0.5 rounded font-semibold bg-amber-500/25 text-amber-200 border border-amber-400/60 shadow-[0_0_8px_rgba(251,191,36,0.25)]"
                   >
-                    {isRelayConnected ? 'Connected' : 'Offline'}
+                    Plugin Update Available
                   </span>
-                  <ChevronRight className="w-3 h-3 opacity-60 group-hover:translate-x-0.5 group-hover:opacity-100 transition-all text-current shrink-0" />
-                </span>
-              </div>
+                )}
+              </button>
+            ) : (
+              <div
+                id="live-relay-trigger-card"
+                className="w-full relative flex flex-col gap-1.5 px-3 py-2.5 text-xs font-semibold rounded-xl border transition-all shadow-sm bg-gradient-to-r from-amber-950/75 via-[#0B101B]/95 to-amber-950/55 border-amber-400/70 hover:border-amber-300 text-amber-200 shadow-[0_0_14px_rgba(251,191,36,0.22)] ring-1 ring-amber-400/40"
+              >
+                <div className="w-full flex items-center justify-between gap-2">
+                  <button
+                    id="live-relay-trigger-btn"
+                    type="button"
+                    onClick={() => {
+                      onCloseMobile?.();
+                      onOpenLiveRelay();
+                    }}
+                    title="Open Dalamud Relay setup & plugin auto-sync"
+                    className="group flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer"
+                  >
+                    <span className="relative flex h-2 w-2 shrink-0">
+                      <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-400 shadow-[0_0_6px_#fbbf24]"></span>
+                    </span>
+                    <span className="font-bold text-[11.5px] text-slate-100 group-hover:text-white transition-colors truncate">
+                      Dalamud Relay
+                    </span>
+                    <ChevronRight className="w-3 h-3 opacity-60 group-hover:translate-x-0.5 group-hover:opacity-100 transition-all text-current shrink-0" />
+                  </button>
 
-              {isPluginOutdated && (
-                <span
-                  id="header-plugin-update-badge"
-                  className="w-full text-center text-[10px] px-1.5 py-0.5 rounded font-semibold bg-amber-500/25 text-amber-200 border border-amber-400/60 shadow-[0_0_8px_rgba(251,191,36,0.25)]"
-                >
-                  Plugin Update Available
-                </span>
-              )}
-            </button>
+                  <button
+                    id="live-relay-reconnect-pill"
+                    type="button"
+                    onClick={() => {
+                      onReconnectRelay?.();
+                    }}
+                    disabled={isBridgeReconnecting}
+                    title={
+                      isBridgeReconnecting
+                        ? 'Checking Dalamud plugin connection...'
+                        : isBridgePollingPaused
+                        ? 'Dalamud Relay Offline (polling paused) — Click to reconnect'
+                        : 'Dalamud Relay Offline — Click to reconnect'
+                    }
+                    aria-label="Dalamud Relay Offline — Click to reconnect"
+                    className="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded font-mono font-semibold tracking-tight whitespace-nowrap shrink-0 bg-amber-400/20 hover:bg-amber-400/35 text-amber-200 hover:text-white border border-amber-400/60 hover:border-amber-300 transition-all cursor-pointer disabled:opacity-70"
+                  >
+                    <RefreshCw
+                      className={`w-2.5 h-2.5 shrink-0 ${isBridgeReconnecting ? 'animate-spin' : ''}`}
+                    />
+                    <span>{isBridgeReconnecting ? 'Checking' : 'Offline'}</span>
+                  </button>
+                </div>
+
+                {isPluginOutdated && (
+                  <button
+                    id="header-plugin-update-badge"
+                    type="button"
+                    onClick={() => {
+                      onCloseMobile?.();
+                      onOpenLiveRelay();
+                    }}
+                    className="w-full text-center text-[10px] px-1.5 py-0.5 rounded font-semibold bg-amber-500/25 hover:bg-amber-500/35 text-amber-200 border border-amber-400/60 shadow-[0_0_8px_rgba(251,191,36,0.25)] cursor-pointer transition-colors"
+                  >
+                    Plugin Update Available
+                  </button>
+                )}
+              </div>
+            )
           )}
 
           {/* Storage Summary Footer Card */}
