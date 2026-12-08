@@ -2,6 +2,9 @@
 
 *Eorzea Loot Ledger* is a desktop companion utility for *Final Fantasy XIV* (Dawntrail 7.5+) built to take the headache out of multi-retainer inventory management, gear progression, glamour storage, currency exchanges, and completionist tracking.
 
+<img width="1346" height="860" alt="Eorzea Loot Ledger Character Screen" src="https://github.com/user-attachments/assets/c9fc9a81-024a-4ee2-adbc-f079f82a0521" />
+
+
 ## ⚠️ Prerequisites
 
 - **Windows PC with [XIVLauncher](https://goatcorp.github.io/) & Dalamud:** Live inventory, retainer, glamour dresser, and gear syncing requires running *Final Fantasy XIV* through XIVLauncher with Dalamud enabled. *(Lodestone character lookup works standalone without the plugin.)*
@@ -41,5 +44,12 @@ Because FFXIV loads storage containers on demand in client memory, here is what 
 - **Glamour Dresser & Armoire:** Open them once at an **Inn Room** or **Squadron Barracks** so FFXIV loads their contents into memory.
 
 ---
+
+<img width="1348" height="860" alt="Screenshot 2026-12-07 220040" src="https://github.com/user-attachments/assets/553d89c2-c5bd-4c44-b51a-d682dc3df3ae" />
+<img width="1345" height="859" alt="Screenshot 2026-12-07 220121" src="https://github.com/user-attachments/assets/4593f07a-5012-4c02-b6d0-418b8eb6b798" />
+<img width="1349" height="857" alt="Screenshot 2026-12-07 215813" src="https://github.com/user-attachments/assets/65858292-1b86-4aae-a290-d34a339ee4d8" />
+<img width="1347" height="859" alt="Screenshot 2026-12-07 215204" src="https://github.com/user-attachments/assets/22d07773-75cb-4166-a7c1-bd38e21e6c94" />
+
+
 
 *FINAL FANTASY is a registered trademark of Square Enix Holdings Co., Ltd. FINAL FANTASY XIV © SQUARE ENIX CO., LTD. All Rights Reserved. This application is an unofficial third-party utility and is not affiliated with Square Enix.*
