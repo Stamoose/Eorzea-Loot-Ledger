@@ -2,11 +2,16 @@ name: Build Windows Desktop App (.exe)
 
 on:
   push:
-    tags:
-      - 'v*'
-    branches:
-      - main
+    branches: [main]
+    paths-ignore:
+      - 'public/icons/**'
+      - '.aetherbrush/**'
+      - '**.md'
   workflow_dispatch:
+
+concurrency:
+  group: build-exe-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: write
