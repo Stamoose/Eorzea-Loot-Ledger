@@ -363,11 +363,13 @@ function blendOver(bg, fg) {
 }
 
 // -----------------------------------------------------------------------------
-// Load Master Custom Emblem Artwork (public/icons/logo.png)
+// Load Master Custom Emblem Artwork (public/logo.png)
 // -----------------------------------------------------------------------------
-const masterLogoPath = path.join(publicDir, 'icons', 'logo.png');
+const primaryLogoPath = path.join(publicDir, 'logo.png');
+const legacyLogoPath = path.join(publicDir, 'icons', 'logo.png');
+const masterLogoPath = fs.existsSync(primaryLogoPath) ? primaryLogoPath : legacyLogoPath;
 if (!fs.existsSync(masterLogoPath)) {
-  throw new Error(`Master logo artwork not found at ${masterLogoPath}`);
+  throw new Error(`Master logo artwork not found at ${primaryLogoPath}`);
 }
 
 console.log(`Loading master emblem artwork from ${masterLogoPath}...`);
@@ -571,4 +573,4 @@ const nsisScript = `
 `;
 
 fs.writeFileSync(path.join(buildDir, 'installer.nsh'), nsisScript.trim());
-console.log('✅ All installer, uninstaller, desktop, web, and Dalamud plugin assets generated from public/icons/logo.png!');
+console.log('✅ All installer, uninstaller, desktop, web, and Dalamud plugin assets generated from public/logo.png!');

@@ -2227,7 +2227,7 @@ export function loadBrandLogoImage(): Promise<CanvasImageSource | null> {
   cachedBrandLogoPromise = (async () => {
     // 1. Load custom logo artwork and apply 1.35x center-crop + #0D1721 tone-match
     try {
-      const logoUrl = new URL('./icons/logo.png?v=2', window.location.href).href;
+      const logoUrl = new URL('./logo.png?v=2', window.location.href).href;
       const res = await fetchWithTimeout(logoUrl, { credentials: 'same-origin' }, 2500);
       if (res.ok) {
         const blob = await res.blob();

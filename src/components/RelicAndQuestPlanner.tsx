@@ -71,19 +71,19 @@ const AllaganBannerCorners: React.FC<{ isDarkMode: boolean }> = ({ isDarkMode })
       <g transform={transform}>
         <path
           d="M 1 22 L 1 8 L 8 8 L 8 1 L 22 1"
-          stroke="rgba(251, 191, 36, 0.65)"
+          stroke="rgba(245, 158, 11, 0.7)"
           strokeWidth="1.4"
           strokeLinejoin="miter"
           strokeLinecap="square"
         />
         <path
           d="M 4 22 L 4 11 L 11 11 L 11 4 L 22 4"
-          stroke="rgba(56, 189, 248, 0.35)"
+          stroke="rgba(34, 211, 238, 0.42)"
           strokeWidth="0.9"
           strokeLinejoin="miter"
           strokeLinecap="square"
         />
-        <rect x="2.5" y="2.5" width="2.5" height="2.5" fill="rgba(251, 191, 36, 0.8)" />
+        <rect x="2.5" y="2.5" width="2.5" height="2.5" fill="rgba(251, 191, 36, 0.85)" />
       </g>
     </svg>
   );
@@ -105,27 +105,27 @@ const AllaganCardTicks: React.FC<{ isDarkMode: boolean; tone?: 'gold' | 'emerald
   if (!isDarkMode) return null;
   const borderColor =
     tone === 'emerald'
-      ? 'border-emerald-400/45'
+      ? 'border-emerald-400/55'
       : tone === 'cyan'
-      ? 'border-sky-400/45'
-      : 'border-amber-400/40';
+      ? 'border-cyan-400/50'
+      : 'border-amber-400/50';
   return (
     <>
       <span
         aria-hidden="true"
-        className={`pointer-events-none absolute top-1 left-1 w-2 h-2 border-t border-l ${borderColor}`}
+        className={`pointer-events-none absolute top-1.5 left-1.5 w-2 h-2 border-t border-l ${borderColor}`}
       />
       <span
         aria-hidden="true"
-        className={`pointer-events-none absolute top-1 right-1 w-2 h-2 border-t border-r ${borderColor}`}
+        className={`pointer-events-none absolute top-1.5 right-1.5 w-2 h-2 border-t border-r ${borderColor}`}
       />
       <span
         aria-hidden="true"
-        className={`pointer-events-none absolute bottom-1 left-1 w-2 h-2 border-b border-l ${borderColor}`}
+        className={`pointer-events-none absolute bottom-1.5 left-1.5 w-2 h-2 border-b border-l ${borderColor}`}
       />
       <span
         aria-hidden="true"
-        className={`pointer-events-none absolute bottom-1 right-1 w-2 h-2 border-b border-r ${borderColor}`}
+        className={`pointer-events-none absolute bottom-1.5 right-1.5 w-2 h-2 border-b border-r ${borderColor}`}
       />
     </>
   );
@@ -143,15 +143,15 @@ function getRelicLocationBadgeClass(
     return 'bg-slate-100 text-slate-700 border-slate-200';
   }
   if (location === 'armory_chest') {
-    return 'bg-emerald-500/10 border-emerald-400/25 text-emerald-200/90';
+    return 'bg-[#070b12]/95 border-emerald-400/35 text-emerald-200 shadow-[inset_0_1px_2px_rgba(0,0,0,0.55)]';
   }
   if (location === 'retainer_equipped' || isRetainer) {
-    return 'bg-sky-500/10 border-sky-400/25 text-sky-200/90';
+    return 'bg-[#070b12]/95 border-cyan-400/35 text-cyan-200 shadow-[inset_0_1px_2px_rgba(0,0,0,0.55)]';
   }
   if (location === 'saddlebag' || location === 'equipped' || location === 'glamour_dresser' || location === 'armoire') {
-    return 'bg-amber-500/10 border-amber-400/25 text-amber-200/90';
+    return 'bg-[#070b12]/95 border-amber-400/35 text-amber-200 shadow-[inset_0_1px_2px_rgba(0,0,0,0.55)]';
   }
-  return 'bg-[#0A121A] border-sky-400/25 text-sky-200/90';
+  return 'bg-[#070b12]/95 border-amber-500/25 text-slate-200 shadow-[inset_0_1px_2px_rgba(0,0,0,0.55)]';
 }
 
 const DOH_DOL_CHAIN_SERIES_MAP: Record<DohDolRelicSeriesDefinition['id'], string> = {
@@ -957,14 +957,14 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
           className={`group relative aspect-square rounded-xl border p-1 transition-all cursor-pointer flex items-center justify-center ${
             isCovered
               ? isDarkMode
-                ? 'bg-emerald-950/25 border-emerald-400/40 hover:border-emerald-400/70'
+                ? 'bg-gradient-to-b from-emerald-950/45 to-[#0a0f18] border-emerald-400/45 hover:border-amber-400/60 shadow-[inset_0_1px_0_rgba(251,191,36,0.14)]'
                 : 'bg-emerald-50/80 border-emerald-300 hover:border-emerald-400'
               : currentInBags > 0
               ? isDarkMode
-                ? 'bg-[#0D1721] border-sky-400/35 hover:border-sky-400/65'
+                ? 'bg-gradient-to-b from-[#0e1522] to-[#0a0f18] border-cyan-400/40 hover:border-cyan-300/70 shadow-[inset_0_1px_0_rgba(34,211,238,0.14)]'
                 : 'bg-sky-50/60 border-sky-300 hover:border-sky-400'
               : isDarkMode
-              ? 'bg-[#0A121A] border-amber-400/20 hover:border-amber-400/45'
+              ? 'bg-gradient-to-b from-[#0e1522] to-[#0a0f18] border-amber-500/25 hover:border-amber-400/55 shadow-[inset_0_1px_0_rgba(251,191,36,0.1)]'
               : 'bg-slate-50 border-slate-200 hover:border-amber-400'
           }`}
         >
@@ -978,10 +978,10 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
           <span
             className={`absolute top-0.5 left-0.5 px-1 rounded text-[8px] font-mono tabular-nums font-bold leading-tight pointer-events-none ${
               isCovered
-                ? 'bg-emerald-950/90 text-emerald-200 border border-emerald-500/50'
+                ? 'bg-emerald-950/90 text-emerald-200 border border-emerald-400/50'
                 : currentInBags > 0
-                ? 'bg-[#09111A]/95 text-amber-200 border border-amber-400/40'
-                : 'bg-black/80 text-slate-300'
+                ? 'bg-[#070b12]/95 text-amber-200 border border-amber-400/45'
+                : 'bg-[#070b12]/90 text-slate-300 border border-amber-500/20'
             }`}
           >
             {currentInBags.toLocaleString()}/{remainingNeeded.toLocaleString()}
@@ -989,9 +989,9 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
           <span
             className={`absolute bottom-0.5 right-0.5 w-2 h-2 rounded-full border border-black/60 pointer-events-none ${
               isCovered
-                ? 'bg-emerald-400'
+                ? 'bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.85)]'
                 : currentInBags > 0
-                ? 'bg-sky-400'
+                ? 'bg-cyan-400 shadow-[0_0_6px_rgba(34,211,238,0.85)]'
                 : 'bg-slate-600'
             }`}
           />
@@ -1005,17 +1005,17 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
     return (
       <div
         key={reqKey}
-        className={`relative p-4 rounded-xl border h-auto flex flex-col gap-3 transition-colors min-w-0 ${
+        className={`relative p-4 rounded-xl border h-auto flex flex-col gap-3 transition-all min-w-0 ${
           isCovered
             ? isDarkMode
-              ? 'bg-emerald-950/20 border-emerald-400/30 hover:border-emerald-400/55'
+              ? 'bg-gradient-to-b from-emerald-950/30 via-[#0c161b]/95 to-[#0a0f18] border-emerald-400/40 hover:border-amber-400/55 shadow-[inset_0_1px_0_rgba(251,191,36,0.14),0_6px_18px_rgba(0,0,0,0.45)]'
               : 'bg-emerald-50/40 border-emerald-200 hover:border-emerald-300'
             : currentInBags > 0
             ? isDarkMode
-              ? 'bg-[#0D1721] border-sky-400/30 hover:border-sky-400/55'
+              ? 'bg-gradient-to-b from-[#0e1522] to-[#0a0f18] border-cyan-400/35 hover:border-cyan-300/60 shadow-[inset_0_1px_0_rgba(34,211,238,0.14),0_6px_18px_rgba(0,0,0,0.45)]'
               : 'bg-sky-50/30 border-sky-200 hover:border-sky-300'
             : isDarkMode
-            ? 'bg-[#0D1721] border-amber-400/20 hover:border-amber-400/45'
+            ? 'bg-gradient-to-b from-[#0e1522] to-[#0a0f18] border-amber-500/25 hover:border-amber-400/50 shadow-[inset_0_1px_0_rgba(251,191,36,0.12),0_6px_18px_rgba(0,0,0,0.45)]'
             : 'bg-slate-50/70 border-slate-200 hover:border-slate-300'
         }`}
       >
@@ -1024,7 +1024,7 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
           tone={isCovered ? 'emerald' : currentInBags > 0 ? 'cyan' : 'gold'}
         />
 
-        {/* Structured Header: 40x40 Icon Socket + Title + Full Acquisition Pill | Single Unified Counter + Progress Bar */}
+        {/* Structured Header: 40x40 Gold-Trimmed Icon Socket + Title + Full Acquisition Pill | Unified Counter + Gradient Progress Bar */}
         <div className="flex flex-wrap sm:flex-nowrap items-start justify-between gap-3">
           <div
             onClick={() => {
@@ -1049,7 +1049,7 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
               <div
                 className={`w-10 h-10 p-0.5 rounded-lg border flex items-center justify-center overflow-hidden ${
                   isDarkMode
-                    ? 'border-amber-400/35 bg-[#09111A] shadow-[inset_0_1px_0_rgba(251,191,36,0.12)]'
+                    ? 'border-amber-400/45 bg-gradient-to-b from-[#141d2e] to-[#070b12] shadow-[inset_0_1px_0_rgba(251,191,36,0.2),0_0_12px_rgba(245,158,11,0.14)]'
                     : 'border-amber-300 bg-white'
                 }`}
               >
@@ -1065,7 +1065,7 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                 <span
                   className={`text-[9px] font-mono tabular-nums font-bold px-1.5 rounded border whitespace-nowrap ${
                     isDarkMode
-                      ? 'bg-[#09111A] text-amber-200 border-amber-400/35'
+                      ? 'bg-[#070b12] text-amber-200 border-amber-500/35'
                       : 'bg-amber-50 text-amber-800 border-amber-200'
                   }`}
                 >
@@ -1079,24 +1079,24 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                 <span
                   className={`font-semibold text-xs sm:text-[13px] leading-snug whitespace-normal break-words transition-colors ${
                     isDarkMode
-                      ? 'text-slate-100 group-hover:text-sky-300'
+                      ? 'text-amber-50 group-hover:text-cyan-300'
                       : 'text-slate-900 group-hover:text-sky-700'
                   }`}
                 >
                   {req.name}
                 </span>
-                <ExternalLink className="w-3 h-3 mt-1 text-sky-400/80 opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
+                <ExternalLink className="w-3 h-3 mt-1 text-cyan-400/80 opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
               </div>
 
               <div
                 className={`inline-flex items-start gap-1.5 max-w-full rounded-md px-2.5 py-1 text-[11px] font-medium border leading-snug ${
                   isDarkMode
-                    ? 'bg-[#0A121A] border-amber-400/20 text-amber-200/90'
+                    ? 'bg-[#070b12]/95 border-amber-500/20 text-amber-200/90 shadow-[inset_0_1px_2px_rgba(0,0,0,0.55)]'
                     : 'bg-amber-50/90 border-amber-200 text-amber-900'
                 }`}
                 title={sourceBadgeFull}
               >
-                <MapPin className={`w-3 h-3 shrink-0 mt-0.5 ${isDarkMode ? 'text-amber-300/85' : 'text-amber-700'}`} />
+                <MapPin className={`w-3 h-3 shrink-0 mt-0.5 ${isDarkMode ? 'text-amber-400' : 'text-amber-700'}`} />
                 <span className="whitespace-normal break-words">{sourceBadgeText}</span>
               </div>
             </div>
@@ -1108,14 +1108,14 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
               className={`font-mono tabular-nums text-xs font-bold leading-tight ${
                 isCovered
                   ? isDarkMode
-                    ? 'text-emerald-400'
+                    ? 'text-emerald-300'
                     : 'text-emerald-700'
                   : currentInBags > 0
                   ? isDarkMode
-                    ? 'text-sky-300'
+                    ? 'text-cyan-300'
                     : 'text-sky-700'
                   : isDarkMode
-                  ? 'text-slate-100'
+                  ? 'text-amber-50'
                   : 'text-slate-900'
               }`}
             >
@@ -1123,8 +1123,10 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
             </div>
 
             <div
-              className={`w-full h-1 rounded-full overflow-hidden ${
-                isDarkMode ? 'bg-[#0A121A]' : 'bg-slate-200'
+              className={`w-full h-1.5 rounded-full overflow-hidden border ${
+                isDarkMode
+                  ? 'bg-[#070b12] border-amber-500/20 shadow-[inset_0_1px_2px_rgba(0,0,0,0.7)]'
+                  : 'bg-slate-200 border-slate-300'
               }`}
               role="progressbar"
               aria-valuenow={Math.min(currentInBags, remainingNeeded)}
@@ -1133,7 +1135,9 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
             >
               <div
                 className={`h-full rounded-full transition-all duration-200 ${
-                  isCovered ? 'bg-emerald-400' : 'bg-sky-400'
+                  isCovered
+                    ? 'bg-gradient-to-r from-emerald-400 via-teal-300 to-amber-300 shadow-[0_0_8px_rgba(52,211,153,0.45)]'
+                    : 'bg-gradient-to-r from-amber-400 via-amber-300 to-cyan-400 shadow-[0_0_8px_rgba(34,211,238,0.35)]'
                 }`}
                 style={{ width: `${progressPct}%` }}
               />
@@ -1141,7 +1145,7 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
 
             <div className="text-[10px] font-sans tabular-nums leading-snug whitespace-normal break-words">
               {isCovered ? (
-                <span className={`font-medium ${isDarkMode ? 'text-emerald-400' : 'text-emerald-700'}`}>
+                <span className={`font-semibold ${isDarkMode ? 'text-emerald-300' : 'text-emerald-700'}`}>
                   Complete
                 </span>
               ) : (
@@ -1163,29 +1167,29 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
               className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg border text-[11px] transition-colors cursor-pointer ${
                 isBreakdownExpanded
                   ? isDarkMode
-                    ? 'border-sky-400/35 bg-sky-950/20 text-sky-100'
+                    ? 'border-amber-400/50 bg-amber-500/10 text-amber-100 shadow-[0_0_14px_rgba(251,191,36,0.12)]'
                     : 'border-sky-300 bg-sky-50 text-sky-900'
                   : isDarkMode
-                  ? 'bg-[#0A121A] border-amber-400/15 hover:border-amber-400/35 text-slate-300 hover:text-amber-100'
+                  ? 'bg-[#070b12]/95 border-amber-500/20 hover:border-amber-400/45 text-slate-300 hover:text-amber-100 shadow-[inset_0_1px_2px_rgba(0,0,0,0.55)]'
                   : 'bg-slate-50 border-slate-200 hover:border-amber-400 text-slate-700'
               }`}
             >
               <span className="font-medium tabular-nums whitespace-normal break-words text-left leading-snug">
                 {allJobsFinishedStep ? (
-                  <span className={isDarkMode ? 'text-emerald-400' : 'text-emerald-700'}>
+                  <span className={isDarkMode ? 'text-emerald-300' : 'text-emerald-700'}>
                     All {totalJobsInSeries || breakdownEntries.length} {unitPlural} complete · 0 remaining
                   </span>
                 ) : (
                   <>
-                    Used by <span className="font-mono font-semibold">{remainingBreakdown.length}</span>{' '}
+                    Used by <span className="font-mono font-semibold text-cyan-300">{remainingBreakdown.length}</span>{' '}
                     {remainingBreakdown.length === 1 ? unitSingular : unitPlural} ·{' '}
-                    <span className="font-mono font-semibold">{perWeaponCount.toLocaleString()}</span> each
+                    <span className="font-mono font-semibold text-amber-300">{perWeaponCount.toLocaleString()}</span> each
                   </>
                 )}
               </span>
               <ChevronDown
                 className={`w-3.5 h-3.5 shrink-0 transition-transform duration-150 ${
-                  isBreakdownExpanded ? 'rotate-180 text-sky-400' : 'opacity-75'
+                  isBreakdownExpanded ? 'rotate-180 text-amber-300' : 'text-amber-400/75'
                 }`}
               />
             </button>
@@ -1193,7 +1197,9 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
             {isBreakdownExpanded && (
               <div
                 className={`p-3 rounded-lg border space-y-2.5 ${
-                  isDarkMode ? 'bg-[#09111A]/85 border-amber-400/15' : 'bg-slate-50/90 border-slate-200'
+                  isDarkMode
+                    ? 'bg-[#070b12]/95 border-amber-500/20 shadow-[inset_0_2px_6px_rgba(0,0,0,0.65)]'
+                    : 'bg-slate-50/90 border-slate-200'
                 }`}
               >
                 <div
@@ -1209,10 +1215,10 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                       className={`px-2.5 py-2 rounded-md border flex items-start justify-between gap-2 text-[11px] min-w-0 ${
                         entry.isDoneForStep
                           ? isDarkMode
-                            ? 'bg-emerald-950/25 border-emerald-400/25 text-emerald-200/85'
+                            ? 'bg-emerald-950/30 border-emerald-400/30 text-emerald-200'
                             : 'bg-emerald-50 border-emerald-200 text-emerald-900'
                           : isDarkMode
-                          ? 'bg-[#0D1721] border-amber-400/20 text-slate-200'
+                          ? 'bg-gradient-to-b from-[#0e1522] to-[#0a0f18] border-amber-500/20 text-slate-200'
                           : 'bg-white border-slate-200 text-slate-800'
                       }`}
                     >
@@ -1221,7 +1227,7 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                           className={`font-mono font-bold text-[10px] shrink-0 mt-0.5 ${
                             entry.isDoneForStep
                               ? isDarkMode
-                                ? 'text-emerald-400'
+                                ? 'text-emerald-300'
                                 : 'text-emerald-700'
                               : isDarkMode
                               ? 'text-amber-300'
@@ -1241,10 +1247,10 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                         className={`font-mono tabular-nums text-[10px] font-semibold shrink-0 mt-0.5 ${
                           entry.isDoneForStep
                             ? isDarkMode
-                              ? 'text-emerald-400'
+                              ? 'text-emerald-300'
                               : 'text-emerald-700'
                             : isDarkMode
-                            ? 'text-sky-300'
+                            ? 'text-cyan-300'
                             : 'text-sky-700'
                         }`}
                       >
@@ -1264,25 +1270,27 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
           </div>
         )}
 
-        {/* Footer: Storage Locations + Details Toggle */}
+        {/* Footer: Recessed Storage Locations + Details Toggle */}
         <div
-          className={`flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t ${
-            isDarkMode ? 'border-amber-400/15' : 'border-slate-200/80'
+          className={`flex flex-wrap items-center justify-between gap-2 pt-2 border-t ${
+            isDarkMode ? 'border-amber-500/15' : 'border-slate-200/80'
           }`}
         >
           <div
-            className={`flex flex-wrap items-center gap-1 text-[10px] min-w-0 ${
+            className={`flex flex-wrap items-center gap-1.5 text-[10px] min-w-0 ${
               isDarkMode ? 'text-slate-400' : 'text-slate-600'
             }`}
           >
-            <span>Stored:</span>
+            <span className={isDarkMode ? 'text-amber-300/75 uppercase tracking-wider font-semibold text-[9px]' : ''}>
+              Stored:
+            </span>
             {locations.length === 0 ? (
               <span className="italic opacity-70">0 in bags</span>
             ) : (
               locations.map((loc, idx) => (
                 <span
                   key={idx}
-                  className={`px-1.5 py-0.5 rounded font-medium border ${getRelicLocationBadgeClass(
+                  className={`px-2 py-0.5 rounded font-medium border ${getRelicLocationBadgeClass(
                     loc.location,
                     !!loc.isRetainer,
                     isDarkMode
@@ -1300,13 +1308,13 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
               e.stopPropagation();
               toggleReqExpanded(reqKey);
             }}
-            className={`px-2 py-1 rounded-md text-[10px] font-medium border flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+            className={`px-2.5 py-1 rounded-md text-[10px] font-medium border flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
               isExpanded
                 ? isDarkMode
-                  ? 'border-sky-400/40 bg-sky-500/15 text-sky-200'
+                  ? 'border-amber-400/55 bg-amber-500/15 text-amber-100 shadow-[0_0_10px_rgba(251,191,36,0.16)]'
                   : 'bg-sky-100 border-sky-400 text-sky-900'
                 : isDarkMode
-                ? 'bg-[#0A121A] border-amber-400/20 text-slate-300 hover:border-amber-400/45 hover:text-amber-100'
+                ? 'bg-[#070b12] border-amber-500/25 text-slate-300 hover:border-amber-400/50 hover:text-amber-100'
                 : 'bg-white border-slate-300 text-slate-700 hover:border-amber-400'
             }`}
             title="Learn what this item is and all ways to obtain it"
@@ -1372,93 +1380,105 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
 
   return (
     <div className="space-y-6 animate-fade-in">
-      {/* Unified Allagan Header & Filter Container */}
+      {/* Unified Gilded Eorzean Header & Filter Container */}
       <section
-        className={`relative p-5 sm:px-6 sm:py-5 rounded-2xl border shadow-[0_6px_28px_rgba(0,0,0,0.52)] transition-colors ${
+        className={`relative p-5 sm:px-6 sm:py-5 rounded-2xl border overflow-hidden transition-colors ${
           isDarkMode
-            ? 'bg-[#0D1721]/90 border-amber-400/25'
+            ? 'bg-gradient-to-b from-[#0e1522]/95 via-[#0b111c]/95 to-[#0a0f18]/98 border-amber-500/25 shadow-[inset_0_1px_0_rgba(251,191,36,0.14),0_12px_36px_rgba(0,0,0,0.62)]'
             : 'bg-gradient-to-r from-slate-50 via-sky-50/40 to-white border-amber-300'
         }`}
       >
+        {isDarkMode && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top_left,rgba(251,191,36,0.08),transparent_48%),radial-gradient(ellipse_at_bottom_right,rgba(34,211,238,0.06),transparent_52%)]"
+          />
+        )}
         <AllaganBannerCorners isDarkMode={isDarkMode} />
 
         <div className="relative z-10 flex flex-col xl:flex-row xl:flex-wrap xl:items-center xl:justify-between gap-x-5 gap-y-4">
-          {/* Left Side: Eyebrow & Title */}
-          <div className="space-y-1 shrink-0 min-w-0">
+          {/* Left Side: Tracked Gold/Cyan Small-Caps Kicker & Display Heading */}
+          <div className="space-y-1.5 shrink-0 min-w-0">
             <div
-              className={`text-[11px] font-bold uppercase tracking-[0.14em] sm:whitespace-nowrap ${
-                isDarkMode ? 'text-amber-300/90' : 'text-amber-700'
+              className={`text-[11px] font-bold uppercase tracking-[0.16em] sm:whitespace-nowrap flex items-center gap-2 ${
+                isDarkMode ? 'text-amber-400/90' : 'text-amber-700'
               }`}
             >
-              Expansion Relic Matrix · Combat Weapons &amp; DoH/DoL Tools
+              <span>Expansion Relic Matrix</span>
+              <span aria-hidden="true" className={isDarkMode ? 'text-cyan-400/70' : 'text-slate-400'}>·</span>
+              <span className={isDarkMode ? 'text-cyan-400' : 'text-sky-700'}>
+                Combat Weapons &amp; DoH/DoL Tools
+              </span>
             </div>
             <h1
-              className={`font-display text-xl sm:text-[22px] font-bold uppercase tracking-[0.03em] leading-tight sm:whitespace-nowrap ${
-                isDarkMode ? 'text-white' : 'text-slate-900'
+              className={`font-display text-xl sm:text-2xl font-bold uppercase tracking-[0.04em] leading-tight sm:whitespace-nowrap ${
+                isDarkMode
+                  ? 'bg-gradient-to-b from-amber-50 via-slate-100 to-slate-300 bg-clip-text text-transparent'
+                  : 'text-slate-900'
               }`}
             >
               Relic Weapon &amp; Tool Planner
             </h1>
           </div>
 
-          {/* Right Side: Inset Metric Sockets */}
+          {/* Right Side: Recessed Obsidian Metric Sockets */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 font-sans tabular-nums xl:shrink-0">
             <div
-              className={`px-3.5 py-2 rounded-xl border whitespace-nowrap ${
+              className={`px-3.5 py-2.5 rounded-xl border whitespace-nowrap ${
                 isDarkMode
-                  ? 'bg-[#0A121A] border-amber-400/20 shadow-[inset_0_1px_0_rgba(251,191,36,0.06)]'
+                  ? 'bg-[#070b12]/95 border-amber-500/25 shadow-[inset_0_2px_4px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(251,191,36,0.08)]'
                   : 'bg-white border-slate-200'
               }`}
             >
-              <div className={`text-[11px] font-semibold ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
+              <div className={`text-[10px] font-bold uppercase tracking-[0.12em] ${isDarkMode ? 'text-amber-400/85' : 'text-slate-600'}`}>
                 Combat Relics
               </div>
-              <div className={`text-sm font-bold mt-0.5 tabular-nums ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
+              <div className={`text-sm font-bold mt-0.5 tabular-nums ${isDarkMode ? 'text-amber-50' : 'text-slate-900'}`}>
                 {totalRelicJobsSummary.done} / {totalRelicJobsSummary.total}{' '}
-                <span className={`text-xs font-medium ${isDarkMode ? 'text-sky-300/80' : 'text-slate-500'}`}>
+                <span className={`text-xs font-semibold ${isDarkMode ? 'text-cyan-300' : 'text-slate-500'}`}>
                   ({combatRelicPct}%)
                 </span>
               </div>
             </div>
 
             <div
-              className={`px-3.5 py-2 rounded-xl border whitespace-nowrap ${
+              className={`px-3.5 py-2.5 rounded-xl border whitespace-nowrap ${
                 isDarkMode
-                  ? 'bg-[#0A121A] border-amber-400/20 shadow-[inset_0_1px_0_rgba(251,191,36,0.06)]'
+                  ? 'bg-[#070b12]/95 border-amber-500/25 shadow-[inset_0_2px_4px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(251,191,36,0.08)]'
                   : 'bg-white border-slate-200'
               }`}
             >
-              <div className={`text-[11px] font-semibold ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
+              <div className={`text-[10px] font-bold uppercase tracking-[0.12em] ${isDarkMode ? 'text-amber-400/85' : 'text-slate-600'}`}>
                 Relic Tools
               </div>
-              <div className={`text-sm font-bold mt-0.5 tabular-nums ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
+              <div className={`text-sm font-bold mt-0.5 tabular-nums ${isDarkMode ? 'text-amber-50' : 'text-slate-900'}`}>
                 {dohDolSummary.done} / {dohDolSummary.max}{' '}
-                <span className={`text-xs font-medium ${isDarkMode ? 'text-sky-300/80' : 'text-slate-500'}`}>
+                <span className={`text-xs font-semibold ${isDarkMode ? 'text-cyan-300' : 'text-slate-500'}`}>
                   ({relicToolsPct}%)
                 </span>
               </div>
             </div>
 
             <div
-              className={`px-3.5 py-2 rounded-xl border whitespace-nowrap ${
+              className={`px-3.5 py-2.5 rounded-xl border whitespace-nowrap ${
                 isDarkMode
                   ? inProgressRelicsCount > 0
-                    ? 'bg-[#0A121A] border-sky-400/30 shadow-[inset_0_1px_0_rgba(56,189,248,0.12)]'
-                    : 'bg-[#0A121A] border-amber-400/20'
+                    ? 'bg-[#070b12]/95 border-cyan-400/40 shadow-[inset_0_2px_4px_rgba(0,0,0,0.6),0_0_16px_rgba(34,211,238,0.12)]'
+                    : 'bg-[#070b12]/95 border-amber-500/25 shadow-[inset_0_2px_4px_rgba(0,0,0,0.6)]'
                   : 'bg-white border-slate-200'
               }`}
             >
-              <div className={`text-[11px] font-semibold ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
+              <div className={`text-[10px] font-bold uppercase tracking-[0.12em] ${isDarkMode ? 'text-cyan-400' : 'text-slate-600'}`}>
                 In Progress
               </div>
               <div
                 className={`text-sm font-bold mt-0.5 tabular-nums ${
                   inProgressRelicsCount > 0
                     ? isDarkMode
-                      ? 'text-sky-300'
+                      ? 'text-cyan-300'
                       : 'text-sky-700'
                     : isDarkMode
-                    ? 'text-slate-100'
+                    ? 'text-amber-50'
                     : 'text-slate-900'
                 }`}
               >
@@ -1468,12 +1488,18 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
           </div>
         </div>
 
-        {/* Expansion Filter, Relic Type & Search */}
+        {/* Ornamental Gold Hairline Divider */}
         <div
-          className={`relative z-10 mt-4 pt-4 border-t flex flex-wrap items-center justify-between gap-2.5 ${
-            isDarkMode ? 'border-amber-400/15' : 'border-slate-200'
+          aria-hidden="true"
+          className={`relative z-10 mt-4 h-px w-full ${
+            isDarkMode
+              ? 'bg-gradient-to-r from-amber-500/45 via-cyan-400/20 to-transparent'
+              : 'bg-slate-200'
           }`}
-        >
+        />
+
+        {/* Expansion Filter, Relic Type & Search */}
+        <div className="relative z-10 mt-4 flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex flex-wrap items-center gap-2.5 min-w-0">
             <ThemedSelect
               ariaLabel="Filter by Expansion"
@@ -1482,10 +1508,10 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
               onChange={(val) => setSelectedExpansion(val as 'All' | ExpansionName)}
               triggerClassName={
                 isDarkMode
-                  ? '!bg-[#0A121A] !border-amber-400/20 hover:!border-amber-400/45 text-slate-200'
+                  ? '!bg-[#070b12] !border-amber-500/25 hover:!border-amber-400/50 text-amber-50'
                   : undefined
               }
-              menuClassName={isDarkMode ? '!bg-[#0D1721] !border-amber-400/25' : undefined}
+              menuClassName={isDarkMode ? '!bg-[#0e1522] !border-amber-500/30' : undefined}
               options={[
                 { value: 'All', label: 'All Expansions' },
                 ...EXPANSION_ORDER.map((exp) => ({ value: exp, label: exp })),
@@ -1499,10 +1525,10 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
               onChange={(val) => setSelectedRelicType(val as 'All' | 'combat' | 'tools')}
               triggerClassName={
                 isDarkMode
-                  ? '!bg-[#0A121A] !border-amber-400/20 hover:!border-amber-400/45 text-slate-200'
+                  ? '!bg-[#070b12] !border-amber-500/25 hover:!border-amber-400/50 text-amber-50'
                   : undefined
               }
-              menuClassName={isDarkMode ? '!bg-[#0D1721] !border-amber-400/25' : undefined}
+              menuClassName={isDarkMode ? '!bg-[#0e1522] !border-amber-500/30' : undefined}
               options={[
                 { value: 'All', label: 'All Relic Types' },
                 { value: 'combat', label: 'Combat Weapons' },
@@ -1520,16 +1546,16 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                 placeholder="Search weapon, job, NPC, or material..."
                 className={`w-full pl-8 pr-7 py-1.5 text-xs rounded-xl border outline-none transition-colors ${
                   isDarkMode
-                    ? 'bg-[#0A121A] border-amber-400/20 text-slate-100 placeholder-slate-500 focus:border-sky-400/60'
+                    ? 'bg-[#070b12] border-amber-500/25 text-amber-50 placeholder-slate-500 focus:border-amber-400/60 shadow-[inset_0_2px_4px_rgba(0,0,0,0.55)]'
                     : 'bg-white border-slate-300 text-slate-800 placeholder-slate-400 focus:border-sky-500'
                 }`}
               />
-              <Search className="w-3.5 h-3.5 text-sky-400/75 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-3.5 h-3.5 text-amber-400/80 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-slate-400 hover:text-slate-200"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-slate-400 hover:text-amber-200"
                 >
                   ✕
                 </button>
@@ -1549,16 +1575,16 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
       {/* Truly Safe-to-Discard Leftover Inventory Cleanup Banner */}
       {filteredLeftoverItems.length > 0 && (
         <div
-          className={`relative p-4 rounded-xl border flex flex-col gap-3 ${
+          className={`relative p-4 rounded-2xl border flex flex-col gap-3 ${
             isDarkMode
-              ? 'bg-emerald-950/35 border-emerald-400/25 shadow-[0_4px_20px_rgba(0,0,0,0.35)]'
+              ? 'bg-gradient-to-b from-emerald-950/35 via-[#0b161b]/95 to-[#0a0f18] border-emerald-400/35 shadow-[inset_0_1px_0_rgba(251,191,36,0.14),0_8px_24px_rgba(0,0,0,0.5)]'
               : 'bg-emerald-50 border-emerald-200 text-emerald-950'
           }`}
         >
           <AllaganCardTicks isDarkMode={isDarkMode} tone="emerald" />
           <div className="flex items-start gap-3">
-            <PackageCheck className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
-            <div className="space-y-1 flex-1 min-w-0">
+            <PackageCheck className="w-5 h-5 text-emerald-300 shrink-0 mt-0.5" />
+            <div className="space-y-1.5 flex-1 min-w-0">
               <div className="flex flex-wrap items-center gap-2 text-xs">
                 <strong className={isDarkMode ? 'text-emerald-200' : 'text-emerald-900'}>
                   Leftover Inventory Cleanup (Verified Safe to Discard)
@@ -1566,13 +1592,13 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                 {selectedExpansion !== 'All' && (
                   <>
                     <span aria-hidden="true">·</span>
-                    <span className={`font-semibold ${isDarkMode ? 'text-emerald-300' : 'text-emerald-800'}`}>
+                    <span className={`font-semibold ${isDarkMode ? 'text-amber-300' : 'text-emerald-800'}`}>
                       {selectedExpansion}
                     </span>
                   </>
                 )}
                 <span aria-hidden="true">·</span>
-                <span className={isDarkMode ? 'text-slate-300/80' : 'text-emerald-800'}>
+                <span className={isDarkMode ? 'text-slate-300' : 'text-emerald-800'}>
                   {filteredLeftoverItems.length} obsolete item type{filteredLeftoverItems.length > 1 ? 's' : ''}
                 </span>
               </div>
@@ -1580,7 +1606,7 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                 All jobs for these relic steps (or their one-time unlock / single-claim goals) are complete. Repeatable materials for unfinished jobs stay protected.
               </p>
 
-              <div className="flex flex-wrap items-center gap-2 pt-1.5">
+              <div className="flex flex-wrap items-center gap-2 pt-1">
                 {filteredLeftoverItems.map(({ project, req, currentCount, reason }) => {
                   const locations = getItemLocations(inventory, req.itemId, req.name);
                   const inspectable = buildInspectableRequirement(req, project, currentInBagsSafe(currentCount));
@@ -1605,7 +1631,7 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                       }}
                       className={`px-3 py-2 rounded-lg border flex flex-wrap items-center gap-2 text-xs text-left transition-colors cursor-pointer ${
                         isDarkMode
-                          ? 'bg-[#0A121A] border-emerald-400/25 hover:border-amber-400/45 text-emerald-100'
+                          ? 'bg-[#070b12]/95 border-emerald-400/30 hover:border-amber-400/55 text-emerald-100 shadow-[inset_0_1px_2px_rgba(0,0,0,0.6)]'
                           : 'bg-white border-emerald-300 hover:border-emerald-500 text-emerald-900'
                       }`}
                       title={reason}
@@ -1613,7 +1639,7 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                       <span
                         className={`p-0.5 rounded-md border shrink-0 ${
                           isDarkMode
-                            ? 'border-amber-400/35 bg-[#09111A]'
+                            ? 'border-amber-400/45 bg-gradient-to-b from-[#141d2e] to-[#070b12]'
                             : 'border-amber-300 bg-white'
                         }`}
                       >
@@ -1629,7 +1655,7 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                       <span className="font-mono tabular-nums text-amber-300 font-bold">
                         {currentCount}x
                       </span>
-                      <span className="text-[11px] opacity-80 whitespace-normal break-words">
+                      <span className="text-[11px] opacity-85 whitespace-normal break-words">
                         · {locations.map((l) => l.label).join(', ')}
                       </span>
                       {selectedExpansion === 'All' && (
@@ -1650,21 +1676,27 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
       {filteredPartialWeapons.length > 0 && (
         <div
           id="relic-incomplete-weapons-panel"
-          className={`relative p-4 rounded-2xl border space-y-3 ${
+          className={`relative p-4 rounded-2xl border space-y-3.5 ${
             isDarkMode
-              ? 'bg-[#0A121A]/90 border-amber-400/25'
+              ? 'bg-gradient-to-b from-[#0e1522]/95 via-[#0b111c]/95 to-[#0a0f18]/98 border-amber-500/25 shadow-[inset_0_1px_0_rgba(251,191,36,0.12),0_10px_28px_rgba(0,0,0,0.55)]'
               : 'bg-slate-50/80 border-amber-200'
           }`}
         >
           <AllaganCardTicks isDarkMode={isDarkMode} />
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-xs">
-              <Award className="w-4 h-4 text-amber-300 shrink-0" />
-              <strong className={isDarkMode ? 'text-amber-100' : 'text-slate-900'}>
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <Award className="w-4 h-4 text-amber-400 shrink-0" />
+              <strong className={isDarkMode ? 'text-amber-100 uppercase tracking-[0.06em]' : 'text-slate-900'}>
                 Partial Complete Relic Weapons Detected in Your Storage
               </strong>
-              <span aria-hidden="true">·</span>
-              <span className={`font-mono tabular-nums ${isDarkMode ? 'text-sky-300' : 'text-sky-700'}`}>
+              <span aria-hidden="true" className="text-amber-500/50">·</span>
+              <span
+                className={`font-mono tabular-nums px-2 py-0.5 rounded-md border text-[11px] font-semibold ${
+                  isDarkMode
+                    ? 'bg-[#070b12] border-cyan-400/30 text-cyan-300'
+                    : 'bg-sky-50 border-sky-200 text-sky-700'
+                }`}
+              >
                 {filteredPartialWeapons.length} In-Progress
               </span>
             </div>
@@ -1694,9 +1726,9 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                   onMouseLeave={() => {
                     setHoveredSlotState((prev) => (prev?.slot.id === slot.id ? null : prev));
                   }}
-                  className={`relative p-4 rounded-xl border cursor-pointer transition-colors flex flex-col justify-between gap-3 min-w-0 ${
+                  className={`relative p-4 rounded-xl border cursor-pointer transition-all flex flex-col justify-between gap-3 min-w-0 ${
                     isDarkMode
-                      ? 'bg-[#0D1721] border-amber-400/20 hover:border-amber-400/45 shadow-[inset_0_1px_0_rgba(251,191,36,0.05)]'
+                      ? 'bg-gradient-to-b from-[#0e1522] to-[#0a0f18] border-amber-500/25 hover:border-amber-400/55 shadow-[inset_0_1px_0_rgba(251,191,36,0.12),0_6px_18px_rgba(0,0,0,0.48)]'
                       : 'bg-white border-slate-200 hover:border-amber-400'
                   }`}
                 >
@@ -1708,7 +1740,7 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                       <div
                         className={`p-1 rounded-lg border shrink-0 ${
                           isDarkMode
-                            ? 'border-amber-400/35 bg-[#09111A] shadow-[inset_0_1px_0_rgba(251,191,36,0.12)]'
+                            ? 'border-amber-400/45 bg-gradient-to-b from-[#141d2e] to-[#070b12] shadow-[inset_0_1px_0_rgba(251,191,36,0.2),0_0_12px_rgba(245,158,11,0.14)]'
                             : 'border-amber-300 bg-white'
                         }`}
                       >
@@ -1723,7 +1755,7 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                       <div className="min-w-0 flex-1 pt-0.5">
                         <div
                           className={`text-xs sm:text-[13px] font-bold leading-snug whitespace-normal break-words ${
-                            isDarkMode ? 'text-slate-100' : 'text-slate-900'
+                            isDarkMode ? 'text-amber-50' : 'text-slate-900'
                           }`}
                         >
                           {slot.item.name}
@@ -1735,7 +1767,7 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                       <span
                         className={`text-[10px] font-mono tabular-nums font-bold px-2 py-0.5 rounded border whitespace-nowrap shrink-0 ${
                           isDarkMode
-                            ? 'bg-[#09111A] text-amber-200 border-amber-400/35'
+                            ? 'bg-[#070b12] text-amber-200 border-amber-500/35 shadow-[inset_0_1px_2px_rgba(0,0,0,0.55)]'
                             : 'bg-amber-50 text-amber-800 border-amber-200'
                         }`}
                       >
@@ -1744,7 +1776,7 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                     )}
                   </div>
 
-                  {/* Middle Row: Full Stage Name + Interactive Progression Pips */}
+                  {/* Middle Row: Full Stage Name + Interactive Glowing Progression Pips */}
                   <div className="space-y-2">
                     <div className="flex flex-wrap items-baseline justify-between gap-1.5 text-[11px]">
                       <span
@@ -1757,14 +1789,14 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                       </span>
                       <span
                         className={`font-mono tabular-nums text-[10px] font-bold shrink-0 ${
-                          isDarkMode ? 'text-sky-300' : 'text-sky-700'
+                          isDarkMode ? 'text-cyan-300' : 'text-sky-700'
                         }`}
                       >
                         Step {info.step}/{info.totalSteps}
                       </span>
                     </div>
 
-                    <div className="flex items-center gap-1">
+                    <div className="flex items-center gap-1.5">
                       {Array.from({ length: info.totalSteps }, (_, idx) => {
                         const stepNum = idx + 1;
                         const isReached = info.step >= stepNum;
@@ -1796,13 +1828,13 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                                 ? `Step ${stepNum}: ${stepTitle} (Click to inspect step)`
                                 : `Step ${stepNum}`
                             }
-                            className={`flex-1 py-0.5 rounded text-[10px] font-mono tabular-nums font-bold text-center border transition-colors cursor-pointer ${
+                            className={`flex-1 py-0.5 rounded text-[10px] font-mono tabular-nums font-bold text-center border transition-all cursor-pointer ${
                               isReached
                                 ? isDarkMode
-                                  ? 'bg-sky-500/20 border-sky-400/45 text-sky-200 hover:border-sky-300'
+                                  ? 'bg-gradient-to-b from-cyan-400/25 to-sky-500/15 border-cyan-400/60 text-cyan-100 shadow-[0_0_10px_rgba(34,211,238,0.28),inset_0_1px_0_rgba(165,243,252,0.25)] hover:border-cyan-300'
                                   : 'bg-sky-600 border-sky-600 text-white hover:bg-sky-700'
                                 : isDarkMode
-                                ? 'bg-[#09111A] border-amber-400/15 text-slate-500 hover:border-amber-400/40'
+                                ? 'bg-[#070b12] border-amber-500/20 text-slate-500 hover:border-amber-400/50 hover:text-amber-200'
                                 : 'bg-slate-50 border-slate-200 text-slate-500 hover:border-amber-400'
                             }`}
                           >
@@ -1816,12 +1848,12 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                   {/* Bottom Row: Full Next Requirement + Storage Location Badge */}
                   <div
                     className={`flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t ${
-                      isDarkMode ? 'border-amber-400/15' : 'border-slate-200/80'
+                      isDarkMode ? 'border-amber-500/15' : 'border-slate-200/80'
                     }`}
                   >
                     <div
                       className={`text-[11px] font-medium whitespace-normal break-words flex-1 min-w-[140px] ${
-                        isDarkMode ? 'text-sky-300' : 'text-sky-700'
+                        isDarkMode ? 'text-cyan-300' : 'text-sky-700'
                       }`}
                     >
                       Next: {info.nextStepName || 'Final Stage'}
@@ -1846,17 +1878,23 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
       {/* COMBAT RELIC SERIES START-TO-FINISH TRACKERS (SORTED BY EXPANSION) */}
       {displayedRelicSeries.length > 0 && (
         <section className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <div className={`text-[11px] font-semibold uppercase tracking-wider flex items-center gap-1.5 ${isDarkMode ? 'text-sky-300' : 'text-sky-700'}`}>
-                <Swords className="w-3.5 h-3.5" />
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            <div className="space-y-0.5">
+              <div className={`text-[11px] font-bold uppercase tracking-[0.16em] flex items-center gap-1.5 ${isDarkMode ? 'text-amber-400/90' : 'text-sky-700'}`}>
+                <Swords className={`w-3.5 h-3.5 ${isDarkMode ? 'text-cyan-400' : 'text-sky-700'}`} />
                 <span>Combat Jobs · Step-by-Step Weapon Progression</span>
               </div>
-              <h2 className={`font-sans text-base font-bold ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
+              <h2 className={`font-display text-lg font-bold tracking-[0.03em] ${isDarkMode ? 'text-amber-50' : 'text-slate-900'}`}>
                 Combat Relic Series Trackers
               </h2>
             </div>
-            <span className={`text-xs font-mono tabular-nums ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
+            <span
+              className={`text-xs font-mono tabular-nums px-2.5 py-1 rounded-lg border ${
+                isDarkMode
+                  ? 'bg-[#070b12] border-amber-500/25 text-amber-200'
+                  : 'bg-slate-50 border-slate-200 text-slate-600'
+              }`}
+            >
               {totalRelicJobsSummary.done} / {totalRelicJobsSummary.total} Jobs Finalized
             </span>
           </div>
@@ -1886,10 +1924,10 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                 className={`relative rounded-2xl border overflow-hidden transition-colors ${
                   stats.isFullyCompletedSeries
                     ? isDarkMode
-                      ? 'bg-[#0B191B] border-emerald-400/35 hover:border-emerald-400/55'
+                      ? 'bg-gradient-to-b from-emerald-950/35 via-[#0b161b]/95 to-[#0a0f18] border-emerald-400/40 hover:border-amber-400/55 shadow-[inset_0_1px_0_rgba(251,191,36,0.14),0_10px_28px_rgba(0,0,0,0.55)]'
                       : 'bg-emerald-50/30 border-emerald-300 hover:border-emerald-400'
                     : isDarkMode
-                    ? 'bg-[#0D1721] border-amber-400/20 hover:border-amber-400/45'
+                    ? 'bg-gradient-to-b from-[#0e1522]/95 via-[#0b111c]/95 to-[#0a0f18]/98 border-amber-500/25 hover:border-amber-400/50 shadow-[inset_0_1px_0_rgba(251,191,36,0.12),0_10px_28px_rgba(0,0,0,0.55)]'
                     : 'bg-white border-slate-200 hover:border-amber-400'
                 }`}
               >
@@ -1907,40 +1945,64 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                       [series.id]: !prev[series.id],
                     }))
                   }
-                  className={`w-full text-left p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 cursor-pointer transition-colors ${
-                    isDarkMode ? 'hover:bg-sky-950/20' : 'hover:bg-slate-50/80'
+                  className={`relative w-full text-left p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 cursor-pointer transition-colors ${
+                    isDarkMode ? 'hover:bg-amber-500/[0.04]' : 'hover:bg-slate-50/80'
                   } ${
                     !isCollapsed
                       ? isDarkMode
-                        ? 'border-b border-amber-400/15'
+                        ? 'border-b border-amber-500/20'
                         : 'border-b border-slate-200'
                       : ''
                   }`}
                 >
-                  <div className="space-y-1 min-w-0 flex-1">
-                    <div
-                      className={`font-readable flex flex-wrap items-center gap-2 text-[13px] tracking-[0.01em] ${
-                        isDarkMode ? 'text-slate-300' : 'text-slate-700'
-                      }`}
-                    >
-                      <span className={`font-sans text-xs tracking-normal font-semibold ${isDarkMode ? 'text-amber-300' : 'text-amber-700'}`}>
+                  <div className="space-y-2 min-w-0 flex-1">
+                    {/* Recessed Obsidian Metadata Pills */}
+                    <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                      <span
+                        className={`px-2 py-0.5 rounded-md border font-bold uppercase tracking-[0.1em] ${
+                          isDarkMode
+                            ? 'bg-[#070b12] border-amber-500/30 text-amber-300 shadow-[inset_0_1px_2px_rgba(0,0,0,0.55)]'
+                            : 'bg-amber-50 border-amber-200 text-amber-800'
+                        }`}
+                      >
                         {series.expansion}
                       </span>
-                      <span aria-hidden="true">·</span>
-                      <span>Patch {series.patchRange}</span>
-                      <span aria-hidden="true">·</span>
-                      <span>{series.ilvlRange}</span>
-                      <span aria-hidden="true">·</span>
-                      <span className="inline-flex items-center gap-1">
-                        <MapPin className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-                        {series.primaryNpc} ({series.hubLocation})
+                      <span
+                        className={`px-2 py-0.5 rounded-md border font-mono tabular-nums ${
+                          isDarkMode
+                            ? 'bg-[#070b12] border-cyan-400/25 text-cyan-200 shadow-[inset_0_1px_2px_rgba(0,0,0,0.55)]'
+                            : 'bg-sky-50 border-sky-200 text-sky-800'
+                        }`}
+                      >
+                        Patch {series.patchRange}
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 rounded-md border font-mono tabular-nums ${
+                          isDarkMode
+                            ? 'bg-[#070b12] border-amber-500/25 text-amber-200 shadow-[inset_0_1px_2px_rgba(0,0,0,0.55)]'
+                            : 'bg-slate-100 border-slate-200 text-slate-700'
+                        }`}
+                      >
+                        {series.ilvlRange}
+                      </span>
+                      <span
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border ${
+                          isDarkMode
+                            ? 'bg-[#070b12] border-amber-500/20 text-slate-200 shadow-[inset_0_1px_2px_rgba(0,0,0,0.55)]'
+                            : 'bg-slate-50 border-slate-200 text-slate-700'
+                        }`}
+                      >
+                        <MapPin className="w-3 h-3 text-cyan-400 shrink-0" />
+                        <span className="whitespace-normal break-words">
+                          {series.primaryNpc} ({series.hubLocation})
+                        </span>
                       </span>
                     </div>
 
                     <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                       <h2
-                        className={`font-sans text-lg font-bold tracking-[0.02em] ${
-                          isDarkMode ? 'text-white' : 'text-slate-900'
+                        className={`font-display text-lg sm:text-[19px] font-bold tracking-[0.03em] ${
+                          isDarkMode ? 'text-amber-50' : 'text-slate-900'
                         }`}
                       >
                         {series.title}
@@ -1951,30 +2013,38 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                     </div>
                   </div>
 
-                  {/* Series Overall Progress & Minimalist Chevron Indicator */}
+                  {/* Series Overall Progress, Emerald-Gold Finalized Pill & Chevron */}
                   <div className="flex items-center justify-between lg:justify-end gap-3.5 w-full lg:w-auto shrink-0">
-                    <div className="w-full sm:w-[300px] sm:shrink-0 text-right font-mono tabular-nums space-y-1">
-                      <div className="text-[11px] font-bold flex flex-wrap justify-end items-center gap-x-1.5 tabular-nums">
-                        <span className={stats.isFullyCompletedSeries ? 'text-emerald-400' : isDarkMode ? 'text-slate-100' : 'text-slate-900'}>
-                          <span className="tabular-nums">{stats.completedJobs} / {stats.totalJobs}</span> Jobs Finalized
+                    <div className="w-full sm:w-[310px] sm:shrink-0 text-right font-mono tabular-nums space-y-1.5">
+                      <div className="text-[11px] font-bold flex flex-wrap justify-end items-center gap-1.5 tabular-nums">
+                        {stats.isFullyCompletedSeries && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10px] uppercase tracking-[0.08em] bg-gradient-to-r from-emerald-950/80 via-emerald-900/45 to-amber-950/50 border-emerald-400/50 text-emerald-200 shadow-[inset_0_1px_0_rgba(251,191,36,0.2),0_0_12px_rgba(16,185,129,0.2)]">
+                            <Award className="w-3 h-3 text-amber-300" />
+                            <span>Finalized</span>
+                          </span>
+                        )}
+                        <span className={stats.isFullyCompletedSeries ? 'text-emerald-300' : isDarkMode ? 'text-amber-50' : 'text-slate-900'}>
+                          <span className="tabular-nums">{stats.completedJobs} / {stats.totalJobs}</span> Jobs
                         </span>
-                        <span className={`font-normal ${isDarkMode ? 'text-slate-500' : 'text-slate-400'}`}>
+                        <span className={`font-normal ${isDarkMode ? 'text-amber-500/45' : 'text-slate-400'}`}>
                           ·
                         </span>
-                        <span className={`font-normal tabular-nums ${isDarkMode ? 'text-sky-300/80' : 'text-slate-500'}`}>
+                        <span className={`font-semibold tabular-nums ${stats.isFullyCompletedSeries ? 'text-amber-300' : isDarkMode ? 'text-cyan-300' : 'text-slate-500'}`}>
                           {overallPercent}% Step Progress
                         </span>
                       </div>
                       <div
                         className={`w-full h-2 rounded-full overflow-hidden border ${
-                          isDarkMode ? 'bg-[#0A121A] border-amber-400/15' : 'bg-slate-200 border-slate-300'
+                          isDarkMode
+                            ? 'bg-[#070b12] border-amber-500/25 shadow-[inset_0_1px_2px_rgba(0,0,0,0.75)]'
+                            : 'bg-slate-200 border-slate-300'
                         }`}
                       >
                         <div
                           className={`h-full transition-all duration-200 ${
                             stats.isFullyCompletedSeries
-                              ? 'bg-emerald-400'
-                              : 'bg-gradient-to-r from-amber-400 via-sky-400 to-cyan-300'
+                              ? 'bg-gradient-to-r from-emerald-400 via-teal-300 to-amber-300 shadow-[0_0_12px_rgba(52,211,153,0.45)]'
+                              : 'bg-gradient-to-r from-amber-400 via-amber-300 to-cyan-400 shadow-[0_0_12px_rgba(34,211,238,0.3)]'
                           }`}
                           style={{ width: `${overallPercent}%` }}
                         />
@@ -1985,10 +2055,10 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                       className={`w-4 h-4 shrink-0 transition-transform duration-200 ${
                         !isCollapsed
                           ? isDarkMode
-                            ? 'rotate-180 text-sky-300'
+                            ? 'rotate-180 text-amber-300'
                             : 'rotate-180 text-sky-600'
                           : isDarkMode
-                            ? 'text-slate-400'
+                            ? 'text-amber-400/75'
                             : 'text-slate-500'
                       }`}
                     />
@@ -1996,18 +2066,18 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                 </button>
 
                 {!isCollapsed && (
-                  <div className={`divide-y ${isDarkMode ? 'divide-amber-400/15' : 'divide-slate-200'}`}>
+                  <div className={`divide-y ${isDarkMode ? 'divide-amber-500/15' : 'divide-slate-200'}`}>
                     {/* Start-to-Finish Step Pipeline Selector */}
                     <div
                       className={`p-4 space-y-3 ${
-                        isDarkMode ? 'bg-[#0A121A]/90' : 'bg-slate-50/70'
+                        isDarkMode ? 'bg-[#070b12]/70' : 'bg-slate-50/70'
                       }`}
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                        <span className={`font-semibold ${isDarkMode ? 'text-slate-200' : 'text-slate-800'}`}>
-                          Start-to-Finish Progression Steps (Click a step to inspect required materials across remaining jobs)
+                        <span className={`font-semibold uppercase tracking-[0.12em] text-[11px] ${isDarkMode ? 'text-amber-400/90' : 'text-slate-800'}`}>
+                          Start-to-Finish Progression Steps (Click a step to inspect required materials)
                         </span>
-                        <span className={`font-mono tabular-nums text-[11px] ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
+                        <span className={`font-mono tabular-nums text-[11px] ${isDarkMode ? 'text-cyan-300/85' : 'text-slate-600'}`}>
                           {series.totalSteps} Total Steps
                         </span>
                       </div>
@@ -2044,23 +2114,25 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                                   [series.id]: step.stepNumber,
                                 }))
                               }
-                              className={`p-4 rounded-xl border text-left transition-colors flex flex-col justify-between gap-2.5 cursor-pointer min-w-0 ${
+                              className={`relative p-4 rounded-xl border text-left transition-all flex flex-col justify-between gap-2.5 cursor-pointer min-w-0 ${
                                 isSelected
                                   ? isDarkMode
-                                    ? 'border-sky-400/45 bg-sky-500/15 text-sky-100 shadow-[inset_0_1px_0_rgba(56,189,248,0.16)]'
+                                    ? 'ring-1 ring-amber-400/60 bg-amber-500/10 border-amber-400/60 text-amber-50 shadow-[0_0_20px_rgba(251,191,36,0.16),inset_0_1px_0_rgba(253,230,138,0.22)]'
                                     : 'bg-sky-100 border-sky-500 text-sky-950'
                                   : allDoneForStep
                                   ? isDarkMode
-                                    ? 'bg-emerald-950/30 border-emerald-400/35 text-emerald-200 hover:border-emerald-400/60'
+                                    ? 'bg-gradient-to-b from-emerald-950/35 to-[#0a0f18] border-emerald-400/35 text-emerald-200 hover:border-amber-400/50 shadow-[inset_0_1px_0_rgba(251,191,36,0.12)]'
                                     : 'bg-emerald-50 border-emerald-300 text-emerald-900'
                                   : isDarkMode
-                                  ? 'bg-[#0D1721] border-amber-400/20 text-slate-300 hover:border-amber-400/45'
+                                  ? 'bg-gradient-to-b from-[#0e1522] to-[#0a0f18] border-amber-500/25 text-slate-200 hover:border-amber-400/50 shadow-[inset_0_1px_0_rgba(251,191,36,0.1)]'
                                   : 'bg-white border-slate-200 text-slate-800 hover:border-amber-400'
                               }`}
                             >
                               <div className="flex items-center justify-between gap-2 text-[10px] font-mono tabular-nums">
-                                <span className="font-bold">Step {step.stepNumber}</span>
-                                <span className={allDoneForStep ? 'text-emerald-400' : isDarkMode ? 'text-slate-400' : 'text-slate-500'}>
+                                <span className={`font-bold uppercase tracking-wider ${isSelected ? (isDarkMode ? 'text-amber-300' : 'text-sky-900') : ''}`}>
+                                  Step {step.stepNumber}
+                                </span>
+                                <span className={allDoneForStep ? 'text-emerald-300 font-semibold' : isDarkMode ? 'text-cyan-300/85' : 'text-slate-500'}>
                                   {completedStepJobs}/{series.jobs.length}
                                 </span>
                               </div>
@@ -2068,13 +2140,19 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                                 {step.shortTitle}
                               </div>
                               <div className="flex flex-wrap items-center justify-between gap-1.5 text-[10px]">
-                                <span className={`font-mono tabular-nums ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                                <span
+                                  className={`font-mono tabular-nums px-1.5 py-0.5 rounded border ${
+                                    isDarkMode
+                                      ? 'bg-[#070b12] border-amber-500/20 text-slate-300'
+                                      : 'bg-slate-50 border-slate-200 text-slate-600'
+                                  }`}
+                                >
                                   {step.ilvl}
                                 </span>
                                 {hasWeaponAtStep ? (
                                   <span
                                     className={`font-semibold whitespace-normal break-words leading-tight text-right ${
-                                      isDarkMode ? 'text-sky-300' : 'text-sky-700'
+                                      isDarkMode ? 'text-cyan-300' : 'text-sky-700'
                                     }`}
                                     title="You own a relic weapon at this step"
                                   >
@@ -2105,27 +2183,31 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                         })}
                       </div>
 
-                      {/* Selected Step Material Breakdown */}
+                      {/* Selected Step Material Breakdown Drawer */}
                       <div
                         className={`rounded-xl border overflow-hidden ${
-                          isDarkMode ? 'bg-[#0D1721] border-amber-400/20' : 'bg-white border-slate-200'
+                          isDarkMode
+                            ? 'bg-[#070b12]/95 border-amber-500/25 shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)]'
+                            : 'bg-white border-slate-200'
                         }`}
                       >
                         <div
                           className={`px-4 py-3 border-b flex flex-wrap items-center justify-between gap-2 ${
-                            isDarkMode ? 'border-amber-400/15 bg-[#09111A]/85' : 'border-slate-200 bg-slate-50'
+                            isDarkMode
+                              ? 'border-amber-500/20 bg-gradient-to-r from-[#0e1522] via-[#0b111c] to-[#0a0f18]'
+                              : 'border-slate-200 bg-slate-50'
                           }`}
                         >
                           <div className="space-y-0.5">
                             <div className="flex flex-wrap items-center gap-2">
-                              <h3 className={`text-xs font-bold ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
+                              <h3 className={`text-xs font-bold ${isDarkMode ? 'text-amber-100' : 'text-slate-900'}`}>
                                 {activeStep.title} ({activeStep.ilvl})
                               </h3>
                               <span className={`text-[11px] font-mono tabular-nums ${
                                 jobsNeedingActiveStep.length === 0
-                                  ? 'text-emerald-400'
+                                  ? 'text-emerald-300'
                                   : isDarkMode
-                                  ? 'text-sky-300'
+                                  ? 'text-cyan-300'
                                   : 'text-sky-700'
                               }`}>
                                 · {jobsNeedingActiveStep.length === 0
@@ -2138,8 +2220,14 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                             </p>
                           </div>
 
-                          <div className={`font-readable text-[13px] tracking-[0.01em] flex items-center gap-1.5 ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>
-                            <MapPin className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                          <div
+                            className={`font-readable text-[12px] tracking-[0.01em] flex items-center gap-1.5 px-2.5 py-1 rounded-md border ${
+                              isDarkMode
+                                ? 'bg-[#070b12] border-amber-500/20 text-amber-200/90'
+                                : 'bg-white border-slate-200 text-slate-700'
+                            }`}
+                          >
+                            <MapPin className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
                             <span>{activeStep.npc} · {activeStep.location}</span>
                           </div>
                         </div>
@@ -2209,13 +2297,13 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                     {/* One-Time Character Unlocks (if any in this series) */}
                     {series.oneTimePrereqs.length > 0 && (
                       <div
-                        className={`p-4 space-y-2.5 ${
-                          isDarkMode ? 'bg-[#09111A]/90' : 'bg-slate-50/40'
+                        className={`p-4 space-y-3 ${
+                          isDarkMode ? 'bg-[#070b12]/80' : 'bg-slate-50/40'
                         }`}
                       >
-                        <div className="flex items-center gap-2 text-xs">
+                        <div className="flex flex-wrap items-center gap-2 text-xs">
                           <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
-                          <strong className={isDarkMode ? 'text-slate-200' : 'text-slate-800'}>
+                          <strong className={`uppercase tracking-[0.1em] text-[11px] ${isDarkMode ? 'text-amber-400/90' : 'text-slate-800'}`}>
                             One-Time Account/Character Unlocks
                           </strong>
                           <span className={`font-readable text-[13px] tracking-[0.01em] ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>
@@ -2223,7 +2311,7 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                           </span>
                         </div>
 
-                        <div className="space-y-2">
+                        <div className="space-y-2.5">
                           {series.oneTimePrereqs.map((prereq) => {
                             const status = evaluateOneTimePrereqStatus(
                               series,
@@ -2255,19 +2343,19 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                             return (
                               <div
                                 key={prereq.id}
-                                className={`relative rounded-xl border p-4 space-y-3 ${
+                                className={`relative rounded-xl border p-4 space-y-3 transition-colors ${
                                   isDone
                                     ? isDarkMode
-                                      ? 'bg-emerald-950/25 border-emerald-400/30'
+                                      ? 'bg-gradient-to-b from-emerald-950/35 via-[#0b161b]/95 to-[#0a0f18] border-emerald-400/40 shadow-[inset_0_1px_0_rgba(251,191,36,0.12)]'
                                       : 'bg-emerald-50 border-emerald-200'
                                     : isDarkMode
-                                    ? 'bg-[#0D1721] border-amber-400/20'
+                                    ? 'bg-gradient-to-b from-[#0e1522] to-[#0a0f18] border-amber-500/25 shadow-[inset_0_1px_0_rgba(251,191,36,0.1)]'
                                     : 'bg-white border-slate-200'
                                 }`}
                               >
                                 <div className="flex flex-wrap items-center justify-between gap-2">
-                                  <div>
-                                    <div className={`text-xs font-bold ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
+                                  <div className="space-y-0.5">
+                                    <div className={`text-xs font-bold ${isDarkMode ? 'text-amber-50' : 'text-slate-900'}`}>
                                       <span>{prereq.title}</span>
                                     </div>
                                     <p className={`font-readable text-[13px] tracking-[0.01em] ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>
@@ -2278,16 +2366,16 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                                     className={`px-3 py-1.5 rounded-lg text-xs font-semibold border inline-flex items-center gap-1.5 whitespace-normal break-words shrink-0 select-none ${
                                       isDone
                                         ? isDarkMode
-                                          ? 'bg-emerald-500/15 border-emerald-400/45 text-emerald-300'
+                                          ? 'bg-gradient-to-r from-emerald-950/80 via-emerald-900/45 to-amber-950/50 border-emerald-400/50 text-emerald-200 shadow-[inset_0_1px_0_rgba(251,191,36,0.2)]'
                                           : 'bg-emerald-100 border-emerald-300 text-emerald-800'
                                         : isDarkMode
-                                        ? 'bg-[#0A121A] border-amber-400/20 text-slate-400'
+                                        ? 'bg-[#070b12] border-amber-500/20 text-slate-400 shadow-[inset_0_1px_2px_rgba(0,0,0,0.55)]'
                                         : 'bg-slate-100 border-slate-300 text-slate-600'
                                     }`}
                                   >
                                     <CheckCircle2
                                       className={`w-3.5 h-3.5 shrink-0 ${
-                                        isDone ? 'text-emerald-400' : 'text-slate-500'
+                                        isDone ? 'text-amber-300' : 'text-slate-500'
                                       }`}
                                     />
                                     <span>
@@ -2333,17 +2421,23 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                     )}
 
                     {/* Per-Job Start-to-Finish Checklist Grid */}
-                    <div className="p-4 space-y-3">
+                    <div className={`p-4 space-y-3 ${isDarkMode ? 'bg-[#070b12]/55' : ''}`}>
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                        <div className="flex items-center gap-2">
-                          <strong className={isDarkMode ? 'text-slate-100' : 'text-slate-900'}>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <strong className={`uppercase tracking-[0.12em] text-[11px] ${isDarkMode ? 'text-amber-400/90' : 'text-slate-900'}`}>
                             Per-Job Relic Progress ({series.jobs.length} Jobs)
                           </strong>
                           <span className={`text-[11px] ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
                             · Auto-detected from weapons and tools in your storage
                           </span>
                         </div>
-                        <span className={`text-[11px] font-mono tabular-nums ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
+                        <span
+                          className={`text-[11px] font-mono tabular-nums px-2.5 py-0.5 rounded-md border ${
+                            isDarkMode
+                              ? 'bg-[#070b12] border-amber-500/20 text-slate-300 shadow-[inset_0_1px_2px_rgba(0,0,0,0.55)]'
+                              : 'bg-slate-50 border-slate-200 text-slate-600'
+                          }`}
+                        >
                           {stats.completedJobs} Complete · {stats.inProgressJobs} Partial · {series.jobs.length - stats.completedJobs - stats.inProgressJobs} Not Started
                         </span>
                       </div>
@@ -2362,49 +2456,59 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                           return (
                             <div
                               key={job.code}
-                              className={`relative p-4 gap-3 rounded-xl border flex flex-col justify-between transition-colors min-w-0 ${
+                              className={`relative p-4 gap-3 rounded-xl border flex flex-col justify-between transition-all min-w-0 ${
                                 isJobFinished
                                   ? isDarkMode
-                                    ? 'bg-emerald-950/25 border-emerald-400/35'
+                                    ? 'bg-gradient-to-b from-emerald-950/35 via-[#0b161b]/95 to-[#0a0f18] border-emerald-400/40 hover:border-amber-400/55 shadow-[inset_0_1px_0_rgba(251,191,36,0.14),0_6px_18px_rgba(0,0,0,0.48)]'
                                     : 'bg-emerald-50/70 border-emerald-300'
                                   : effectiveStep > 0
                                   ? isDarkMode
-                                    ? 'bg-[#0D1721] border-amber-400/30 hover:border-amber-400/50'
+                                    ? 'bg-gradient-to-b from-[#0e1522] to-[#0a0f18] border-amber-500/30 hover:border-amber-400/55 shadow-[inset_0_1px_0_rgba(251,191,36,0.12),0_6px_18px_rgba(0,0,0,0.48)]'
                                     : 'bg-sky-50/40 border-sky-200'
                                   : isDarkMode
-                                  ? 'bg-[#0A121A] border-amber-400/15'
+                                  ? 'bg-[#070b12]/90 border-amber-500/20 hover:border-amber-400/45 shadow-[inset_0_1px_2px_rgba(0,0,0,0.5)]'
                                   : 'bg-slate-50/60 border-slate-200'
                               }`}
                             >
                               <div className="flex items-start justify-between gap-2">
-                                <div className="min-w-0 flex-1">
-                                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
+                                <div className="min-w-0 flex-1 space-y-1.5">
+                                  <div className="flex flex-wrap items-center gap-1.5 text-xs">
                                     <span
-                                      className={`font-mono font-bold ${
+                                      className={`px-1.5 py-0.5 rounded border font-mono text-[10px] font-bold tracking-wider ${
                                         isJobFinished
-                                          ? 'text-emerald-400'
+                                          ? isDarkMode
+                                            ? 'bg-[#070b12] border-emerald-400/45 text-emerald-300'
+                                            : 'bg-emerald-100 border-emerald-300 text-emerald-800'
                                           : effectiveStep > 0
                                           ? isDarkMode
-                                            ? 'text-sky-300'
-                                            : 'text-sky-700'
+                                            ? 'bg-[#070b12] border-cyan-400/40 text-cyan-300'
+                                            : 'bg-sky-100 border-sky-300 text-sky-800'
                                           : isDarkMode
-                                          ? 'text-slate-300'
-                                          : 'text-slate-800'
+                                          ? 'bg-[#070b12] border-amber-500/20 text-slate-300'
+                                          : 'bg-white border-slate-200 text-slate-800'
                                       }`}
                                     >
                                       {job.code}
                                     </span>
-                                    <span className={`font-semibold whitespace-normal break-words ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
+                                    <span className={`font-semibold whitespace-normal break-words ${isDarkMode ? 'text-amber-50' : 'text-slate-900'}`}>
                                       {job.name}
                                     </span>
+                                    {isJobFinished && (
+                                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[9px] uppercase tracking-[0.08em] font-bold bg-gradient-to-r from-emerald-950/80 via-emerald-900/45 to-amber-950/50 border-emerald-400/50 text-emerald-200 shadow-[inset_0_1px_0_rgba(251,191,36,0.2)]">
+                                        <Award className="w-2.5 h-2.5 text-amber-300" />
+                                        <span>Finalized</span>
+                                      </span>
+                                    )}
                                   </div>
-                                  <div className={`text-[11px] whitespace-normal break-words leading-snug mt-1 ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                                  <div className={`text-[11px] whitespace-normal break-words leading-snug ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
                                     {primaryDetected ? (
                                       <button
                                         type="button"
                                         onClick={() => onSelectItem(primaryDetected.slot.item, primaryDetected.slot)}
-                                        className={`hover:underline text-left whitespace-normal break-words max-w-full cursor-pointer ${
-                                          isDarkMode ? 'text-sky-300/90 hover:text-sky-200' : 'text-sky-700'
+                                        className={`inline-block text-left whitespace-normal break-words max-w-full cursor-pointer px-2 py-1 rounded-md border transition-colors ${
+                                          isDarkMode
+                                            ? 'bg-[#070b12] border-cyan-400/25 text-cyan-200 hover:border-amber-400/50 hover:text-amber-100'
+                                            : 'bg-white border-sky-200 text-sky-700 hover:underline'
                                         }`}
                                       >
                                         Detected: {primaryDetected.slot.item.name} ({primaryDetected.locationLabel})
@@ -2419,16 +2523,18 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
 
                                 <div className="flex items-center gap-1.5 shrink-0 font-mono tabular-nums text-[11px]">
                                   <span
-                                    className={`font-bold ${
+                                    className={`px-2 py-0.5 rounded border font-bold ${
                                       isJobFinished
-                                        ? 'text-emerald-400'
+                                        ? isDarkMode
+                                          ? 'bg-[#070b12] border-emerald-400/40 text-emerald-300'
+                                          : 'text-emerald-600 border-emerald-200 bg-emerald-50'
                                         : effectiveStep > 0
                                         ? isDarkMode
-                                          ? 'text-sky-300'
-                                          : 'text-sky-700'
+                                          ? 'bg-[#070b12] border-cyan-400/35 text-cyan-300'
+                                          : 'text-sky-700 border-sky-200 bg-sky-50'
                                         : isDarkMode
-                                        ? 'text-slate-500'
-                                        : 'text-slate-400'
+                                        ? 'bg-[#070b12] border-amber-500/20 text-slate-500'
+                                        : 'text-slate-400 border-slate-200 bg-white'
                                     }`}
                                   >
                                     {effectiveStep}/{series.totalSteps}
@@ -2452,17 +2558,17 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                                         }))
                                       }
                                       title={`${job.name} Step ${s.stepNumber}: ${s.shortTitle}${isAutoLocked ? ' (Detected in storage)' : ''} — Click to inspect step`}
-                                      className={`flex-1 py-1 rounded text-[10px] font-mono tabular-nums font-bold text-center border transition-colors cursor-pointer ${
+                                      className={`flex-1 py-1 rounded text-[10px] font-mono tabular-nums font-bold text-center border transition-all cursor-pointer ${
                                         isJobFinished && isReached
                                           ? isDarkMode
-                                            ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-200 hover:border-emerald-300'
+                                            ? 'bg-gradient-to-b from-emerald-400/25 to-amber-500/15 border-emerald-400/55 text-emerald-100 shadow-[0_0_10px_rgba(52,211,153,0.25),inset_0_1px_0_rgba(251,191,36,0.22)] hover:border-amber-300'
                                             : 'bg-emerald-600 border-emerald-600 text-white hover:bg-emerald-700'
                                           : isReached
                                           ? isDarkMode
-                                            ? 'bg-sky-500/20 border-sky-400/45 text-sky-200 hover:border-sky-300'
+                                            ? 'bg-gradient-to-b from-cyan-400/25 to-sky-500/15 border-cyan-400/60 text-cyan-100 shadow-[0_0_10px_rgba(34,211,238,0.28),inset_0_1px_0_rgba(165,243,252,0.25)] hover:border-cyan-300'
                                             : 'bg-sky-600 border-sky-600 text-white hover:bg-sky-700'
                                           : isDarkMode
-                                          ? 'bg-[#09111A] border-amber-400/15 text-slate-500 hover:border-amber-400/40'
+                                          ? 'bg-[#070b12] border-amber-500/20 text-slate-500 hover:border-amber-400/50 hover:text-amber-200'
                                           : 'bg-white border-slate-200 text-slate-500 hover:border-amber-400'
                                       }`}
                                     >
@@ -2487,17 +2593,23 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
       {/* CRAFTER & GATHERER RELIC SERIES TRACKERS (11 DoH/DoL JOBS) */}
       {displayedDohDolSeries.length > 0 && (
         <section className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <div className={`text-[11px] font-semibold uppercase tracking-wider flex items-center gap-1.5 ${isDarkMode ? 'text-sky-300' : 'text-sky-700'}`}>
-                <Hammer className="w-3.5 h-3.5" />
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            <div className="space-y-0.5">
+              <div className={`text-[11px] font-bold uppercase tracking-[0.16em] flex items-center gap-1.5 ${isDarkMode ? 'text-amber-400/90' : 'text-sky-700'}`}>
+                <Hammer className={`w-3.5 h-3.5 ${isDarkMode ? 'text-cyan-400' : 'text-sky-700'}`} />
                 <span>11 Crafter &amp; Gatherer Jobs · Step-by-Step Progression</span>
               </div>
-              <h2 className={`font-sans text-base font-bold ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
+              <h2 className={`font-display text-lg font-bold tracking-[0.03em] ${isDarkMode ? 'text-amber-50' : 'text-slate-900'}`}>
                 Crafter &amp; Gatherer Relic Series Trackers
               </h2>
             </div>
-            <span className={`text-xs font-mono tabular-nums ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
+            <span
+              className={`text-xs font-mono tabular-nums px-2.5 py-1 rounded-lg border ${
+                isDarkMode
+                  ? 'bg-[#070b12] border-amber-500/25 text-amber-200'
+                  : 'bg-slate-50 border-slate-200 text-slate-600'
+              }`}
+            >
               {dohDolSummary.done} / {dohDolSummary.max} Tools Finalized
             </span>
           </div>
@@ -2507,7 +2619,7 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
               id="relic-incomplete-tools-panel"
               className={`relative rounded-2xl border overflow-hidden ${
                 isDarkMode
-                  ? 'bg-[#0A121A]/90 border-amber-400/25'
+                  ? 'bg-gradient-to-b from-[#0e1522]/95 via-[#0b111c]/95 to-[#0a0f18]/98 border-amber-500/25 shadow-[inset_0_1px_0_rgba(251,191,36,0.12),0_10px_28px_rgba(0,0,0,0.55)]'
                   : 'bg-slate-50/80 border-amber-200'
               }`}
             >
@@ -2517,16 +2629,20 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                 aria-expanded={showPartialToolsPanel}
                 onClick={() => setShowPartialToolsPanel((prev) => !prev)}
                 className={`w-full px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-left cursor-pointer transition-colors ${
-                  isDarkMode ? 'hover:bg-sky-950/20' : 'hover:bg-slate-100/70'
+                  isDarkMode ? 'hover:bg-amber-500/[0.04]' : 'hover:bg-slate-100/70'
                 }`}
               >
-                <div className="flex items-center gap-2 text-xs">
+                <div className="flex flex-wrap items-center gap-2 text-xs">
                   <Hammer className="w-4 h-4 text-amber-300 shrink-0" />
                   <strong className={isDarkMode ? 'text-amber-100' : 'text-slate-900'}>
                     Partial Complete Relic Tools Detected in Your Storage
                   </strong>
-                  <span aria-hidden="true">·</span>
-                  <span className={`font-mono tabular-nums ${isDarkMode ? 'text-sky-300' : 'text-sky-700'}`}>
+                  <span aria-hidden="true" className="text-amber-500/45">·</span>
+                  <span className={`font-mono tabular-nums px-2 py-0.5 rounded border text-[11px] ${
+                    isDarkMode
+                      ? 'bg-[#070b12] border-cyan-400/25 text-cyan-300'
+                      : 'bg-sky-50 border-sky-200 text-sky-700'
+                  }`}>
                     {filteredPartialTools.length} In-Progress
                   </span>
                 </div>
@@ -2540,10 +2656,10 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                     className={`w-4 h-4 shrink-0 transition-transform duration-200 ${
                       showPartialToolsPanel
                         ? isDarkMode
-                          ? 'rotate-180 text-sky-300'
+                          ? 'rotate-180 text-amber-300'
                           : 'rotate-180 text-sky-600'
                         : isDarkMode
-                        ? 'text-slate-400'
+                        ? 'text-amber-400/75'
                         : 'text-slate-500'
                     }`}
                   />
@@ -2553,7 +2669,7 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
               {showPartialToolsPanel && (
                 <div
                   className={`p-4 border-t grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 ${
-                    isDarkMode ? 'border-amber-400/15' : 'border-slate-200'
+                    isDarkMode ? 'border-amber-500/20 bg-[#070b12]/60' : 'border-slate-200'
                   }`}
                 >
                   {filteredPartialTools.map(({ slot, info, locationLabel }) => {
@@ -2576,9 +2692,9 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                         onMouseLeave={() => {
                           setHoveredSlotState((prev) => (prev?.slot.id === slot.id ? null : prev));
                         }}
-                        className={`relative p-4 rounded-xl border cursor-pointer transition-colors flex flex-col justify-between gap-3 min-w-0 ${
+                        className={`relative p-4 rounded-xl border cursor-pointer transition-all flex flex-col justify-between gap-3 min-w-0 ${
                           isDarkMode
-                            ? 'bg-[#0D1721] border-amber-400/20 hover:border-amber-400/45 shadow-[inset_0_1px_0_rgba(251,191,36,0.05)]'
+                            ? 'bg-gradient-to-b from-[#0e1522] to-[#0a0f18] border-amber-500/25 hover:border-amber-400/55 shadow-[inset_0_1px_0_rgba(251,191,36,0.12),0_6px_18px_rgba(0,0,0,0.48)]'
                             : 'bg-white border-slate-200 hover:border-amber-400'
                         }`}
                       >
@@ -2590,7 +2706,7 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                             <div
                               className={`p-1 rounded-lg border shrink-0 ${
                                 isDarkMode
-                                  ? 'border-amber-400/35 bg-[#09111A] shadow-[inset_0_1px_0_rgba(251,191,36,0.12)]'
+                                  ? 'border-amber-400/45 bg-gradient-to-b from-[#141d2e] to-[#070b12] shadow-[inset_0_1px_0_rgba(251,191,36,0.2),0_0_12px_rgba(245,158,11,0.14)]'
                                   : 'border-amber-300 bg-white'
                               }`}
                             >
@@ -2605,7 +2721,7 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                             <div className="min-w-0 flex-1 pt-0.5">
                               <div
                                 className={`text-xs sm:text-[13px] font-bold leading-snug whitespace-normal break-words ${
-                                  isDarkMode ? 'text-slate-100' : 'text-slate-900'
+                                  isDarkMode ? 'text-amber-50' : 'text-slate-900'
                                 }`}
                               >
                                 {slot.item.name}
@@ -2617,7 +2733,7 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                             <span
                               className={`text-[10px] font-mono tabular-nums font-bold px-2 py-0.5 rounded border whitespace-nowrap shrink-0 ${
                                 isDarkMode
-                                  ? 'bg-[#09111A] text-amber-200 border-amber-400/35'
+                                  ? 'bg-[#070b12] text-amber-200 border-amber-500/35 shadow-[inset_0_1px_2px_rgba(0,0,0,0.55)]'
                                   : 'bg-amber-50 text-amber-800 border-amber-200'
                               }`}
                             >
@@ -2626,7 +2742,7 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                           )}
                         </div>
 
-                        {/* Middle Row: Full Stage Name + Interactive Progression Pips */}
+                        {/* Middle Row: Full Stage Name + Interactive Glowing Progression Pips */}
                         <div className="space-y-2">
                           <div className="flex flex-wrap items-baseline justify-between gap-1.5 text-[11px]">
                             <span
@@ -2639,14 +2755,14 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                             </span>
                             <span
                               className={`font-mono tabular-nums text-[10px] font-bold shrink-0 ${
-                                isDarkMode ? 'text-sky-300' : 'text-sky-700'
+                                isDarkMode ? 'text-cyan-300' : 'text-sky-700'
                               }`}
                             >
                               Step {info.step}/{info.totalSteps}
                             </span>
                           </div>
 
-                          <div className="flex items-center gap-1">
+                          <div className="flex items-center gap-1.5">
                             {Array.from({ length: info.totalSteps }, (_, idx) => {
                               const stepNum = idx + 1;
                               const isReached = info.step >= stepNum;
@@ -2674,13 +2790,13 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                                       ? `Step ${stepNum}: ${stepTitle} (Click to inspect step)`
                                       : `Step ${stepNum}`
                                   }
-                                  className={`flex-1 py-0.5 rounded text-[10px] font-mono tabular-nums font-bold text-center border transition-colors cursor-pointer ${
+                                  className={`flex-1 py-0.5 rounded text-[10px] font-mono tabular-nums font-bold text-center border transition-all cursor-pointer ${
                                     isReached
                                       ? isDarkMode
-                                        ? 'bg-sky-500/20 border-sky-400/45 text-sky-200 hover:border-sky-300'
+                                        ? 'bg-gradient-to-b from-cyan-400/25 to-sky-500/15 border-cyan-400/60 text-cyan-100 shadow-[0_0_10px_rgba(34,211,238,0.28),inset_0_1px_0_rgba(165,243,252,0.25)] hover:border-cyan-300'
                                         : 'bg-sky-600 border-sky-600 text-white hover:bg-sky-700'
                                       : isDarkMode
-                                      ? 'bg-[#09111A] border-amber-400/15 text-slate-500 hover:border-amber-400/40'
+                                      ? 'bg-[#070b12] border-amber-500/20 text-slate-500 hover:border-amber-400/50 hover:text-amber-200'
                                       : 'bg-slate-50 border-slate-200 text-slate-500 hover:border-amber-400'
                                   }`}
                                 >
@@ -2694,12 +2810,12 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                         {/* Bottom Row: Full Next Requirement + Storage Location Badge */}
                         <div
                           className={`flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t ${
-                            isDarkMode ? 'border-amber-400/15' : 'border-slate-200/80'
+                            isDarkMode ? 'border-amber-500/15' : 'border-slate-200/80'
                           }`}
                         >
                           <div
                             className={`text-[11px] font-medium whitespace-normal break-words flex-1 min-w-[140px] ${
-                              isDarkMode ? 'text-sky-300' : 'text-sky-700'
+                              isDarkMode ? 'text-cyan-300' : 'text-sky-700'
                             }`}
                           >
                             Next: {info.nextStepName || 'Final Stage'}
@@ -2763,10 +2879,10 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                     className={`relative rounded-2xl border overflow-hidden transition-colors ${
                       isSeriesComplete
                         ? isDarkMode
-                          ? 'bg-[#0B191B] border-emerald-400/35 hover:border-emerald-400/55'
+                          ? 'bg-gradient-to-b from-emerald-950/35 via-[#0b161b]/95 to-[#0a0f18] border-emerald-400/40 hover:border-amber-400/55 shadow-[inset_0_1px_0_rgba(251,191,36,0.14),0_10px_28px_rgba(0,0,0,0.55)]'
                           : 'bg-emerald-50/30 border-emerald-300 hover:border-emerald-400'
                         : isDarkMode
-                        ? 'bg-[#0D1721] border-amber-400/20 hover:border-amber-400/45'
+                        ? 'bg-gradient-to-b from-[#0e1522]/95 via-[#0b111c]/95 to-[#0a0f18]/98 border-amber-500/25 hover:border-amber-400/50 shadow-[inset_0_1px_0_rgba(251,191,36,0.12),0_10px_28px_rgba(0,0,0,0.55)]'
                         : 'bg-white border-slate-200 hover:border-amber-400'
                     }`}
                   >
@@ -2783,33 +2899,62 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                           [series.id]: !prev[series.id],
                         }))
                       }
-                      className={`w-full text-left p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 cursor-pointer transition-colors ${
-                        isDarkMode ? 'hover:bg-sky-950/20' : 'hover:bg-slate-50/80'
+                      className={`relative w-full text-left p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 cursor-pointer transition-colors ${
+                        isDarkMode ? 'hover:bg-amber-500/[0.04]' : 'hover:bg-slate-50/80'
                       } ${
                         !isCollapsed
                           ? isDarkMode
-                            ? 'border-b border-amber-400/15'
+                            ? 'border-b border-amber-500/20'
                             : 'border-b border-slate-200'
                           : ''
                       }`}
                     >
-                      <div className="space-y-1 min-w-0 flex-1">
-                        <div className={`font-readable flex flex-wrap items-center gap-2 text-[13px] tracking-[0.01em] ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>
-                          <span className={`font-sans text-xs tracking-normal font-semibold ${isDarkMode ? 'text-amber-300' : 'text-amber-700'}`}>
+                      <div className="space-y-2 min-w-0 flex-1">
+                        {/* Recessed Obsidian Metadata Pills */}
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                          <span
+                            className={`px-2 py-0.5 rounded-md border font-bold uppercase tracking-[0.1em] ${
+                              isDarkMode
+                                ? 'bg-[#070b12] border-amber-500/30 text-amber-300 shadow-[inset_0_1px_2px_rgba(0,0,0,0.55)]'
+                                : 'bg-amber-50 border-amber-200 text-amber-800'
+                            }`}
+                          >
                             {series.expansion}
                           </span>
-                          <span aria-hidden="true">·</span>
-                          <span>Patch {series.patchRange}</span>
-                          <span aria-hidden="true">·</span>
-                          <span>{series.ilvlRange}</span>
-                          <span aria-hidden="true">·</span>
-                          <span className="inline-flex items-center gap-1">
-                            <MapPin className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-                            {series.primaryNpc} ({series.hubLocation})
+                          <span
+                            className={`px-2 py-0.5 rounded-md border font-mono tabular-nums ${
+                              isDarkMode
+                                ? 'bg-[#070b12] border-cyan-400/25 text-cyan-200 shadow-[inset_0_1px_2px_rgba(0,0,0,0.55)]'
+                                : 'bg-sky-50 border-sky-200 text-sky-800'
+                            }`}
+                          >
+                            Patch {series.patchRange}
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 rounded-md border font-mono tabular-nums ${
+                              isDarkMode
+                                ? 'bg-[#070b12] border-amber-500/25 text-amber-200 shadow-[inset_0_1px_2px_rgba(0,0,0,0.55)]'
+                                : 'bg-slate-100 border-slate-200 text-slate-700'
+                            }`}
+                          >
+                            {series.ilvlRange}
+                          </span>
+                          <span
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border ${
+                              isDarkMode
+                                ? 'bg-[#070b12] border-amber-500/20 text-slate-200 shadow-[inset_0_1px_2px_rgba(0,0,0,0.55)]'
+                                : 'bg-slate-50 border-slate-200 text-slate-700'
+                            }`}
+                          >
+                            <MapPin className="w-3 h-3 text-cyan-400 shrink-0" />
+                            <span className="whitespace-normal break-words">
+                              {series.primaryNpc} ({series.hubLocation})
+                            </span>
                           </span>
                         </div>
+
                         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                          <h3 className={`font-sans text-lg font-bold tracking-[0.02em] ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
+                          <h3 className={`font-display text-lg sm:text-[19px] font-bold tracking-[0.03em] ${isDarkMode ? 'text-amber-50' : 'text-slate-900'}`}>
                             {series.title}
                           </h3>
                           <span className={`font-readable text-[13px] tracking-[0.01em] break-words ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>
@@ -2819,24 +2964,36 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                       </div>
 
                       <div className="flex items-center justify-between lg:justify-end gap-3.5 w-full lg:w-auto shrink-0">
-                        <div className="w-full sm:w-[300px] sm:shrink-0 text-right font-mono tabular-nums space-y-1">
-                          <div className="text-[11px] font-bold flex flex-wrap justify-end items-center gap-x-1.5 tabular-nums">
-                            <span className={isSeriesComplete ? 'text-emerald-400' : isDarkMode ? 'text-slate-100' : 'text-slate-900'}>
-                              <span className="tabular-nums">{completedJobs} / {DOH_DOL_JOBS.length}</span> Tools Finalized
+                        <div className="w-full sm:w-[310px] sm:shrink-0 text-right font-mono tabular-nums space-y-1.5">
+                          <div className="text-[11px] font-bold flex flex-wrap justify-end items-center gap-1.5 tabular-nums">
+                            {isSeriesComplete && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10px] uppercase tracking-[0.08em] bg-gradient-to-r from-emerald-950/80 via-emerald-900/45 to-amber-950/50 border-emerald-400/50 text-emerald-200 shadow-[inset_0_1px_0_rgba(251,191,36,0.2),0_0_12px_rgba(16,185,129,0.2)]">
+                                <Award className="w-3 h-3 text-amber-300" />
+                                <span>Finalized</span>
+                              </span>
+                            )}
+                            <span className={isSeriesComplete ? 'text-emerald-300' : isDarkMode ? 'text-amber-50' : 'text-slate-900'}>
+                              <span className="tabular-nums">{completedJobs} / {DOH_DOL_JOBS.length}</span> Tools
                             </span>
-                            <span className={`font-normal ${isDarkMode ? 'text-slate-500' : 'text-slate-400'}`}>
+                            <span className={`font-normal ${isDarkMode ? 'text-amber-500/45' : 'text-slate-400'}`}>
                               ·
                             </span>
-                            <span className={`font-normal tabular-nums ${isDarkMode ? 'text-sky-300/80' : 'text-slate-500'}`}>
+                            <span className={`font-semibold tabular-nums ${isSeriesComplete ? 'text-amber-300' : isDarkMode ? 'text-cyan-300' : 'text-slate-500'}`}>
                               {overallPercent}% Step Progress
                             </span>
                           </div>
-                          <div className={`w-full h-2 rounded-full overflow-hidden border ${isDarkMode ? 'bg-[#0A121A] border-amber-400/15' : 'bg-slate-200 border-slate-300'}`}>
+                          <div
+                            className={`w-full h-2 rounded-full overflow-hidden border ${
+                              isDarkMode
+                                ? 'bg-[#070b12] border-amber-500/25 shadow-[inset_0_1px_2px_rgba(0,0,0,0.75)]'
+                                : 'bg-slate-200 border-slate-300'
+                            }`}
+                          >
                             <div
                               className={`h-full transition-all duration-200 ${
                                 isSeriesComplete
-                                  ? 'bg-emerald-400'
-                                  : 'bg-gradient-to-r from-amber-400 via-sky-400 to-cyan-300'
+                                  ? 'bg-gradient-to-r from-emerald-400 via-teal-300 to-amber-300 shadow-[0_0_12px_rgba(52,211,153,0.45)]'
+                                  : 'bg-gradient-to-r from-amber-400 via-amber-300 to-cyan-400 shadow-[0_0_12px_rgba(34,211,238,0.3)]'
                               }`}
                               style={{ width: `${overallPercent}%` }}
                             />
@@ -2847,10 +3004,10 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                           className={`w-4 h-4 shrink-0 transition-transform duration-200 ${
                             !isCollapsed
                               ? isDarkMode
-                                ? 'rotate-180 text-sky-300'
+                                ? 'rotate-180 text-amber-300'
                                 : 'rotate-180 text-sky-600'
                               : isDarkMode
-                                ? 'text-slate-400'
+                                ? 'text-amber-400/75'
                                 : 'text-slate-500'
                           }`}
                         />
@@ -2858,14 +3015,14 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                     </button>
 
                     {!isCollapsed && (
-                      <div className={`divide-y ${isDarkMode ? 'divide-amber-400/15' : 'divide-slate-200'}`}>
+                      <div className={`divide-y ${isDarkMode ? 'divide-amber-500/15' : 'divide-slate-200'}`}>
                         {/* Step Selector Pipeline */}
-                        <div className={`p-4 space-y-3 ${isDarkMode ? 'bg-[#0A121A]/90' : 'bg-slate-50/70'}`}>
+                        <div className={`p-4 space-y-3 ${isDarkMode ? 'bg-[#070b12]/70' : 'bg-slate-50/70'}`}>
                           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                            <span className={`font-semibold ${isDarkMode ? 'text-slate-200' : 'text-slate-800'}`}>
+                            <span className={`font-semibold uppercase tracking-[0.12em] text-[11px] ${isDarkMode ? 'text-amber-400/90' : 'text-slate-800'}`}>
                               Tool Progression Steps (Click a step to inspect required components &amp; remaining jobs)
                             </span>
-                            <span className={`font-mono tabular-nums text-[11px] ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
+                            <span className={`font-mono tabular-nums text-[11px] ${isDarkMode ? 'text-cyan-300/85' : 'text-slate-600'}`}>
                               {series.totalSteps} Total Steps
                             </span>
                           </div>
@@ -2910,23 +3067,25 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                                       [series.id]: step.stepNumber,
                                     }))
                                   }
-                                  className={`p-4 rounded-xl border text-left transition-colors flex flex-col justify-between gap-2.5 cursor-pointer min-w-0 ${
+                                  className={`relative p-4 rounded-xl border text-left transition-all flex flex-col justify-between gap-2.5 cursor-pointer min-w-0 ${
                                     isSelected
                                       ? isDarkMode
-                                        ? 'border-sky-400/45 bg-sky-500/15 text-sky-100 shadow-[inset_0_1px_0_rgba(56,189,248,0.16)]'
+                                        ? 'ring-1 ring-amber-400/60 bg-amber-500/10 border-amber-400/60 text-amber-50 shadow-[0_0_20px_rgba(251,191,36,0.16),inset_0_1px_0_rgba(253,230,138,0.22)]'
                                         : 'bg-sky-100 border-sky-500 text-sky-950'
                                       : allDoneStep
                                       ? isDarkMode
-                                        ? 'bg-emerald-950/30 border-emerald-400/35 text-emerald-200 hover:border-emerald-400/60'
+                                        ? 'bg-gradient-to-b from-emerald-950/35 to-[#0a0f18] border-emerald-400/35 text-emerald-200 hover:border-amber-400/50 shadow-[inset_0_1px_0_rgba(251,191,36,0.12)]'
                                         : 'bg-emerald-50 border-emerald-300 text-emerald-900'
                                       : isDarkMode
-                                      ? 'bg-[#0D1721] border-amber-400/20 text-slate-300 hover:border-amber-400/45'
+                                      ? 'bg-gradient-to-b from-[#0e1522] to-[#0a0f18] border-amber-500/25 text-slate-200 hover:border-amber-400/50 shadow-[inset_0_1px_0_rgba(251,191,36,0.1)]'
                                       : 'bg-white border-slate-200 text-slate-800 hover:border-amber-400'
                                   }`}
                                 >
                                   <div className="flex items-center justify-between gap-2 text-[10px] font-mono tabular-nums">
-                                    <span className="font-bold">Step {step.stepNumber}</span>
-                                    <span className={allDoneStep ? 'text-emerald-400' : isDarkMode ? 'text-slate-400' : 'text-slate-500'}>
+                                    <span className={`font-bold uppercase tracking-wider ${isSelected ? (isDarkMode ? 'text-amber-300' : 'text-sky-900') : ''}`}>
+                                      Step {step.stepNumber}
+                                    </span>
+                                    <span className={allDoneStep ? 'text-emerald-300 font-semibold' : isDarkMode ? 'text-cyan-300/85' : 'text-slate-500'}>
                                       {doneCount}/{DOH_DOL_JOBS.length}
                                     </span>
                                   </div>
@@ -2934,13 +3093,19 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                                     {step.shortTitle}
                                   </div>
                                   <div className="flex flex-wrap items-center justify-between gap-1.5 text-[10px]">
-                                    <span className={`font-mono tabular-nums ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                                    <span
+                                      className={`font-mono tabular-nums px-1.5 py-0.5 rounded border ${
+                                        isDarkMode
+                                          ? 'bg-[#070b12] border-amber-500/20 text-slate-300'
+                                          : 'bg-slate-50 border-slate-200 text-slate-600'
+                                      }`}
+                                    >
                                       {step.ilvl}
                                     </span>
                                     {hasToolAtStep ? (
                                       <span
                                         className={`font-semibold whitespace-normal break-words leading-tight text-right ${
-                                          isDarkMode ? 'text-sky-300' : 'text-sky-700'
+                                          isDarkMode ? 'text-cyan-300' : 'text-sky-700'
                                         }`}
                                         title="You own a relic tool at this step"
                                       >
@@ -2972,18 +3137,30 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                           </div>
 
                           {/* Active Step Material Details */}
-                          <div className={`rounded-xl border overflow-hidden ${isDarkMode ? 'bg-[#0D1721] border-amber-400/20' : 'bg-white border-slate-200'}`}>
-                            <div className={`px-4 py-3 border-b flex flex-wrap items-center justify-between gap-2 ${isDarkMode ? 'border-amber-400/15 bg-[#09111A]/85' : 'border-slate-200 bg-slate-50'}`}>
+                          <div
+                            className={`rounded-xl border overflow-hidden ${
+                              isDarkMode
+                                ? 'bg-[#070b12]/95 border-amber-500/25 shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)]'
+                                : 'bg-white border-slate-200'
+                            }`}
+                          >
+                            <div
+                              className={`px-4 py-3 border-b flex flex-wrap items-center justify-between gap-2 ${
+                                isDarkMode
+                                  ? 'border-amber-500/20 bg-gradient-to-r from-[#0e1522] via-[#0b111c] to-[#0a0f18]'
+                                  : 'border-slate-200 bg-slate-50'
+                              }`}
+                            >
                               <div className="space-y-0.5">
                                 <div className="flex flex-wrap items-center gap-2">
-                                  <h4 className={`text-xs font-bold ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
+                                  <h4 className={`text-xs font-bold ${isDarkMode ? 'text-amber-100' : 'text-slate-900'}`}>
                                     {activeStep.title} ({activeStep.ilvl})
                                   </h4>
                                   <span className={`text-[11px] font-mono tabular-nums ${
                                     jobsNeedingStep.length === 0
-                                      ? 'text-emerald-400'
+                                      ? 'text-emerald-300'
                                       : isDarkMode
-                                      ? 'text-sky-300'
+                                      ? 'text-cyan-300'
                                       : 'text-sky-700'
                                   }`}>
                                     · {jobsNeedingStep.length === 0
@@ -2995,8 +3172,14 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                                   {activeStep.description}
                                 </p>
                               </div>
-                              <div className={`font-readable text-[13px] tracking-[0.01em] flex items-center gap-1.5 ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>
-                                <MapPin className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                              <div
+                                className={`font-readable text-[12px] tracking-[0.01em] flex items-center gap-1.5 px-2.5 py-1 rounded-md border ${
+                                  isDarkMode
+                                    ? 'bg-[#070b12] border-amber-500/20 text-amber-200/90'
+                                    : 'bg-white border-slate-200 text-slate-700'
+                                }`}
+                              >
+                                <MapPin className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
                                 <span>{activeStep.npc} · {activeStep.location}</span>
                               </div>
                             </div>
@@ -3080,17 +3263,23 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                         </div>
 
                         {/* 11-Job DoH/DoL Tile Grid */}
-                        <div className="p-4 space-y-3">
+                        <div className={`p-4 space-y-3 ${isDarkMode ? 'bg-[#070b12]/55' : ''}`}>
                           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                            <div className="flex items-center gap-2">
-                              <strong className={isDarkMode ? 'text-slate-100' : 'text-slate-900'}>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <strong className={`uppercase tracking-[0.12em] text-[11px] ${isDarkMode ? 'text-amber-400/90' : 'text-slate-900'}`}>
                                 Per-Job Tool Progress ({DOH_DOL_JOBS.length} DoH/DoL Jobs)
                               </strong>
                               <span className={`text-[11px] ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
                                 · Auto-detected from weapons and tools in your storage
                               </span>
                             </div>
-                            <span className={`text-[11px] font-mono tabular-nums ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
+                            <span
+                              className={`text-[11px] font-mono tabular-nums px-2.5 py-0.5 rounded-md border ${
+                                isDarkMode
+                                  ? 'bg-[#070b12] border-amber-500/20 text-slate-300 shadow-[inset_0_1px_2px_rgba(0,0,0,0.55)]'
+                                  : 'bg-slate-50 border-slate-200 text-slate-600'
+                              }`}
+                            >
                               {completedJobs} Complete · {inProgressJobs} Partial · {DOH_DOL_JOBS.length - completedJobs - inProgressJobs} Not Started
                             </span>
                           </div>
@@ -3109,54 +3298,64 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                               return (
                                 <div
                                   key={job.code}
-                                  className={`relative p-4 gap-3 rounded-xl border flex flex-col justify-between transition-colors min-w-0 ${
+                                  className={`relative p-4 gap-3 rounded-xl border flex flex-col justify-between transition-all min-w-0 ${
                                     isJobFinished
                                       ? isDarkMode
-                                        ? 'bg-emerald-950/25 border-emerald-400/35'
+                                        ? 'bg-gradient-to-b from-emerald-950/35 via-[#0b161b]/95 to-[#0a0f18] border-emerald-400/40 hover:border-amber-400/55 shadow-[inset_0_1px_0_rgba(251,191,36,0.14),0_6px_18px_rgba(0,0,0,0.48)]'
                                         : 'bg-emerald-50/70 border-emerald-300'
                                       : effectiveStep > 0
                                       ? isDarkMode
-                                        ? 'bg-[#0D1721] border-amber-400/30 hover:border-amber-400/50'
+                                        ? 'bg-gradient-to-b from-[#0e1522] to-[#0a0f18] border-amber-500/30 hover:border-amber-400/55 shadow-[inset_0_1px_0_rgba(251,191,36,0.12),0_6px_18px_rgba(0,0,0,0.48)]'
                                         : 'bg-sky-50/40 border-sky-200'
                                       : isDarkMode
-                                      ? 'bg-[#0A121A] border-amber-400/15'
+                                      ? 'bg-[#070b12]/90 border-amber-500/20 hover:border-amber-400/45 shadow-[inset_0_1px_2px_rgba(0,0,0,0.5)]'
                                       : 'bg-slate-50/60 border-slate-200'
                                   }`}
                                 >
                                   <div className="flex items-start justify-between gap-2">
-                                    <div className="min-w-0 flex-1">
-                                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
+                                    <div className="min-w-0 flex-1 space-y-1.5">
+                                      <div className="flex flex-wrap items-center gap-1.5 text-xs">
                                         <span
-                                          className={`font-mono font-bold ${
+                                          className={`px-1.5 py-0.5 rounded border font-mono text-[10px] font-bold tracking-wider ${
                                             isJobFinished
-                                              ? 'text-emerald-400'
+                                              ? isDarkMode
+                                                ? 'bg-[#070b12] border-emerald-400/45 text-emerald-300'
+                                                : 'bg-emerald-100 border-emerald-300 text-emerald-800'
                                               : effectiveStep > 0
                                               ? isDarkMode
-                                                ? 'text-sky-300'
-                                                : 'text-sky-700'
+                                                ? 'bg-[#070b12] border-cyan-400/40 text-cyan-300'
+                                                : 'bg-sky-100 border-sky-300 text-sky-800'
                                               : isDarkMode
-                                              ? 'text-slate-300'
-                                              : 'text-slate-800'
+                                              ? 'bg-[#070b12] border-amber-500/20 text-slate-300'
+                                              : 'bg-white border-slate-200 text-slate-800'
                                           }`}
                                         >
                                           {job.code}
                                         </span>
-                                        <span className={`font-semibold whitespace-normal break-words ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
+                                        <span className={`font-semibold whitespace-normal break-words ${isDarkMode ? 'text-amber-50' : 'text-slate-900'}`}>
                                           {job.name}
                                         </span>
                                         <span className={`text-[10px] ${isDarkMode ? 'text-slate-500' : 'text-slate-500'}`}>
                                           ({job.role})
                                         </span>
+                                        {isJobFinished && (
+                                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[9px] uppercase tracking-[0.08em] font-bold bg-gradient-to-r from-emerald-950/80 via-emerald-900/45 to-amber-950/50 border-emerald-400/50 text-emerald-200 shadow-[inset_0_1px_0_rgba(251,191,36,0.2)]">
+                                            <Award className="w-2.5 h-2.5 text-amber-300" />
+                                            <span>Finalized</span>
+                                          </span>
+                                        )}
                                       </div>
-                                      <div className={`text-[11px] whitespace-normal break-words leading-snug mt-1 ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                                      <div className={`text-[11px] whitespace-normal break-words leading-snug ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
                                         {primaryDetected ? (
                                           <button
                                             type="button"
                                             onClick={() =>
                                               onSelectItem(primaryDetected.slot.item, primaryDetected.slot)
                                             }
-                                            className={`hover:underline text-left whitespace-normal break-words max-w-full cursor-pointer ${
-                                              isDarkMode ? 'text-sky-300/90 hover:text-sky-200' : 'text-sky-700'
+                                            className={`inline-block text-left whitespace-normal break-words max-w-full cursor-pointer px-2 py-1 rounded-md border transition-colors ${
+                                              isDarkMode
+                                                ? 'bg-[#070b12] border-cyan-400/25 text-cyan-200 hover:border-amber-400/50 hover:text-amber-100'
+                                                : 'bg-white border-sky-200 text-sky-700 hover:underline'
                                             }`}
                                           >
                                             Detected: {primaryDetected.slot.item.name} ({primaryDetected.locationLabel})
@@ -3169,16 +3368,18 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
 
                                     <div className="font-mono tabular-nums text-[11px] shrink-0">
                                       <span
-                                        className={`font-bold ${
+                                        className={`px-2 py-0.5 rounded border font-bold ${
                                           isJobFinished
-                                            ? 'text-emerald-400'
+                                            ? isDarkMode
+                                              ? 'bg-[#070b12] border-emerald-400/40 text-emerald-300'
+                                              : 'text-emerald-600 border-emerald-200 bg-emerald-50'
                                             : effectiveStep > 0
                                             ? isDarkMode
-                                              ? 'text-sky-300'
-                                              : 'text-sky-700'
+                                              ? 'bg-[#070b12] border-cyan-400/35 text-cyan-300'
+                                              : 'text-sky-700 border-sky-200 bg-sky-50'
                                             : isDarkMode
-                                            ? 'text-slate-500'
-                                            : 'text-slate-400'
+                                            ? 'bg-[#070b12] border-amber-500/20 text-slate-500'
+                                            : 'text-slate-400 border-slate-200 bg-white'
                                         }`}
                                       >
                                         {effectiveStep}/{series.totalSteps}
@@ -3201,17 +3402,17 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                                             }))
                                           }
                                           title={`${job.name} Step ${s.stepNumber}: ${s.shortTitle}${isAutoLocked ? ' (Detected in storage)' : ''} — Click to inspect step`}
-                                          className={`flex-1 py-1 rounded text-[10px] font-mono tabular-nums font-bold text-center border transition-colors cursor-pointer ${
+                                          className={`flex-1 py-1 rounded text-[10px] font-mono tabular-nums font-bold text-center border transition-all cursor-pointer ${
                                             isJobFinished && isReached
                                               ? isDarkMode
-                                                ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-200 hover:border-emerald-300'
+                                                ? 'bg-gradient-to-b from-emerald-400/25 to-amber-500/15 border-emerald-400/55 text-emerald-100 shadow-[0_0_10px_rgba(52,211,153,0.25),inset_0_1px_0_rgba(251,191,36,0.22)] hover:border-amber-300'
                                                 : 'bg-emerald-600 border-emerald-600 text-white hover:bg-emerald-700'
                                               : isReached
                                               ? isDarkMode
-                                                ? 'bg-sky-500/20 border-sky-400/45 text-sky-200 hover:border-sky-300'
+                                                ? 'bg-gradient-to-b from-cyan-400/25 to-sky-500/15 border-cyan-400/60 text-cyan-100 shadow-[0_0_10px_rgba(34,211,238,0.28),inset_0_1px_0_rgba(165,243,252,0.25)] hover:border-cyan-300'
                                                 : 'bg-sky-600 border-sky-600 text-white hover:bg-sky-700'
                                               : isDarkMode
-                                              ? 'bg-[#09111A] border-amber-400/15 text-slate-500 hover:border-amber-400/40'
+                                              ? 'bg-[#070b12] border-amber-500/20 text-slate-500 hover:border-amber-400/50 hover:text-amber-200'
                                               : 'bg-white border-slate-200 text-slate-500 hover:border-amber-400'
                                           }`}
                                         >
@@ -3240,13 +3441,13 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
           <div
             className={`relative p-12 text-center rounded-2xl border space-y-2 ${
               isDarkMode
-                ? 'bg-[#0D1721]/90 border-amber-400/20 text-slate-400'
+                ? 'bg-gradient-to-b from-[#0e1522]/95 via-[#0b111c]/95 to-[#0a0f18]/98 border-amber-500/25 text-slate-400 shadow-[inset_0_1px_0_rgba(251,191,36,0.12),0_10px_28px_rgba(0,0,0,0.55)]'
                 : 'bg-slate-50 border-slate-200 text-slate-600'
             }`}
           >
             <AllaganCardTicks isDarkMode={isDarkMode} />
-            <Info className="w-8 h-8 mx-auto text-sky-400/60" />
-            <h3 className={`font-bold text-sm ${isDarkMode ? 'text-slate-200' : 'text-slate-900'}`}>
+            <Info className="w-8 h-8 mx-auto text-amber-400/75" />
+            <h3 className={`font-display font-bold text-base tracking-[0.03em] ${isDarkMode ? 'text-amber-50' : 'text-slate-900'}`}>
               No Trackers Match This Filter
             </h3>
             <p className="text-xs max-w-md mx-auto">

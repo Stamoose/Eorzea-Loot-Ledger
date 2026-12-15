@@ -356,7 +356,7 @@ export const Header: React.FC<HeaderProps> = ({
             className="relative w-[72px] h-[72px] rounded-lg overflow-hidden border border-amber-400/25 bg-[#0D1721] flex items-center justify-center shrink-0"
           >
             <img
-              src="./icons/logo.png?v=2"
+              src="./logo.png?v=2"
               alt="Eorzea Loot Ledger"
               className="w-full h-full object-cover block scale-[1.35] brightness-[0.82] contrast-[1.18]"
               referrerPolicy="no-referrer"

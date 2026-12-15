@@ -253,7 +253,7 @@ export const InstallerWizard: React.FC = () => {
         <div className="flex items-center gap-3 min-w-0">
           <div className="relative w-9 h-9 rounded-lg overflow-hidden border border-amber-400/25 bg-[#0D1721] flex items-center justify-center flex-shrink-0">
             <img
-              src="./icons/logo.png?v=2"
+              src="./logo.png?v=2"
               alt="Eorzea Loot Ledger"
               className="w-full h-full object-cover block scale-[1.35] brightness-[0.82] contrast-[1.18]"
               onError={(e) => {
