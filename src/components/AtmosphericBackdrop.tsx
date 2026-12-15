@@ -81,9 +81,9 @@ export const AtmosphericBackdrop: React.FC<AtmosphericBackdropProps> = ({
         {activeTab === 'analytics' && <AstrologianObservatoryArt />}
 
         {/* Atmospheric Soft Depth Vignette (centered on main content pane) */}
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_42%,transparent_18%,rgba(6,8,14,0.45)_68%,#06080E_100%)]" />
-        <div className="absolute inset-0 bg-gradient-to-r from-[#06080E]/55 via-transparent to-[#06080E]/55" />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#06080E] via-transparent to-[#06080E]/60" />
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_42%,transparent_28%,rgba(18,32,46,0.38)_74%,rgba(18,32,46,0.68)_100%)]" />
+        <div className="absolute inset-0 bg-gradient-to-r from-[#12202E]/45 via-transparent to-[#12202E]/45" />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#12202E]/75 via-transparent to-[#12202E]/40" />
       </div>
     </div>
   );

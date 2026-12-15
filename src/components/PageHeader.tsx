@@ -53,7 +53,7 @@ const ACCENT_THEMES: Record<
 > = {
   purple: {
     darkSection:
-      'bg-[#0d1018] bg-gradient-to-r from-purple-950/45 via-[#111520] to-[#0d1018] border-purple-500/35',
+      'bg-[#172838] bg-gradient-to-r from-purple-950/30 via-[#172838] to-[#12202E] border-purple-400/30',
     lightSection: 'bg-gradient-to-r from-slate-50 via-purple-50/40 to-white border-slate-200',
     darkEyebrow: 'text-purple-400',
     lightEyebrow: 'text-purple-700',
@@ -62,7 +62,7 @@ const ACCENT_THEMES: Record<
   },
   indigo: {
     darkSection:
-      'bg-[#0d1018] bg-gradient-to-r from-indigo-950/45 via-[#111520] to-[#0d1018] border-indigo-500/35',
+      'bg-[#172838] bg-gradient-to-r from-indigo-950/30 via-[#172838] to-[#12202E] border-indigo-400/30',
     lightSection: 'bg-gradient-to-r from-slate-50 via-indigo-50/40 to-white border-slate-200',
     darkEyebrow: 'text-indigo-400',
     lightEyebrow: 'text-indigo-700',
@@ -71,7 +71,7 @@ const ACCENT_THEMES: Record<
   },
   amber: {
     darkSection:
-      'bg-[#0d1018] bg-gradient-to-r from-amber-950/45 via-[#111520] to-[#0d1018] border-amber-500/35',
+      'bg-[#172838] bg-gradient-to-r from-amber-950/30 via-[#172838] to-[#12202E] border-amber-400/30',
     lightSection: 'bg-gradient-to-r from-amber-50 via-yellow-50 to-white border-amber-200',
     darkEyebrow: 'text-amber-400',
     lightEyebrow: 'text-amber-700',
@@ -80,7 +80,7 @@ const ACCENT_THEMES: Record<
   },
   cyan: {
     darkSection:
-      'bg-[#0d1018] bg-gradient-to-r from-cyan-950/45 via-[#111520] to-[#0d1018] border-cyan-500/35',
+      'bg-[#172838] bg-gradient-to-r from-cyan-950/35 via-[#172838] to-[#12202E] border-cyan-400/30',
     lightSection: 'bg-gradient-to-r from-slate-50 via-cyan-50/40 to-white border-slate-200',
     darkEyebrow: 'text-cyan-400',
     lightEyebrow: 'text-cyan-700',
@@ -89,7 +89,7 @@ const ACCENT_THEMES: Record<
   },
   lime: {
     darkSection:
-      'bg-[#0d1018] bg-gradient-to-r from-lime-950/45 via-[#111520] to-[#0d1018] border-lime-500/35',
+      'bg-[#172838] bg-gradient-to-r from-lime-950/30 via-[#172838] to-[#12202E] border-lime-400/30',
     lightSection: 'bg-gradient-to-r from-slate-50 via-lime-50/40 to-white border-slate-200',
     darkEyebrow: 'text-lime-400',
     lightEyebrow: 'text-lime-700',
@@ -98,7 +98,7 @@ const ACCENT_THEMES: Record<
   },
   fuchsia: {
     darkSection:
-      'bg-[#0d1018] bg-gradient-to-r from-fuchsia-950/45 via-[#111520] to-[#0d1018] border-fuchsia-500/35',
+      'bg-[#172838] bg-gradient-to-r from-fuchsia-950/30 via-[#172838] to-[#12202E] border-fuchsia-400/30',
     lightSection: 'bg-gradient-to-r from-slate-50 via-fuchsia-50/40 to-white border-slate-200',
     darkEyebrow: 'text-fuchsia-400',
     lightEyebrow: 'text-fuchsia-700',
@@ -107,7 +107,7 @@ const ACCENT_THEMES: Record<
   },
   sky: {
     darkSection:
-      'bg-[#0d1018] bg-gradient-to-r from-sky-950/45 via-[#111520] to-[#0d1018] border-sky-500/35',
+      'bg-[#172838] bg-gradient-to-r from-[#193044] via-[#172838] to-[#12202E] border-[rgba(148,197,233,0.22)]',
     lightSection: 'bg-gradient-to-r from-slate-50 via-sky-50/40 to-white border-slate-200',
     darkEyebrow: 'text-sky-400',
     lightEyebrow: 'text-sky-700',
@@ -116,7 +116,7 @@ const ACCENT_THEMES: Record<
   },
   rose: {
     darkSection:
-      'bg-[#0d1018] bg-gradient-to-r from-rose-950/45 via-[#111520] to-[#0d1018] border-rose-500/35',
+      'bg-[#172838] bg-gradient-to-r from-rose-950/30 via-[#172838] to-[#12202E] border-rose-400/30',
     lightSection: 'bg-white border-slate-200',
     darkEyebrow: 'text-rose-400',
     lightEyebrow: 'text-rose-700',
@@ -125,7 +125,7 @@ const ACCENT_THEMES: Record<
   },
   orange: {
     darkSection:
-      'bg-[#0d1018] bg-gradient-to-r from-orange-950/45 via-[#111520] to-[#0d1018] border-orange-500/35',
+      'bg-[#172838] bg-gradient-to-r from-orange-950/30 via-[#172838] to-[#12202E] border-orange-400/30',
     lightSection: 'bg-gradient-to-r from-slate-50 via-orange-50/40 to-white border-slate-200',
     darkEyebrow: 'text-orange-400',
     lightEyebrow: 'text-orange-700',
@@ -134,7 +134,7 @@ const ACCENT_THEMES: Record<
   },
   emerald: {
     darkSection:
-      'bg-[#0d1018] bg-gradient-to-r from-emerald-950/45 via-[#111520] to-[#0d1018] border-emerald-500/35',
+      'bg-[#172838] bg-gradient-to-r from-emerald-950/30 via-[#172838] to-[#12202E] border-emerald-400/30',
     lightSection: 'bg-white border-slate-200',
     darkEyebrow: 'text-emerald-400',
     lightEyebrow: 'text-emerald-700',
@@ -192,7 +192,7 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
           <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center xl:justify-end gap-4 sm:gap-5 max-w-full xl:shrink-0">
             {hasStats && stats && (
               <div
-                className={`grid grid-cols-2 gap-x-6 gap-y-3 xl:flex xl:items-center xl:divide-x font-mono tabular-nums ${
+                className={`grid grid-cols-2 gap-x-6 gap-y-3 xl:flex xl:items-center xl:divide-x font-sans tabular-nums ${
                   isDarkMode ? 'xl:divide-white/10' : 'xl:divide-slate-200'
                 } ${statsClassName || ''}`}
               >
@@ -272,7 +272,7 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
       {children && (
         <div
           className={`mt-4 pt-4 border-t ${
-            isDarkMode ? 'border-slate-800/80' : 'border-slate-200'
+            isDarkMode ? 'border-[rgba(148,197,233,0.16)]' : 'border-slate-200'
           }`}
         >
           {children}

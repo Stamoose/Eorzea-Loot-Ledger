@@ -200,7 +200,7 @@ export const FieldActionDetailModal: React.FC<FieldActionDetailModalProps> = ({
 
                 <h2
                   id="field-action-modal-title"
-                  className="font-display text-lg sm:text-xl font-bold tracking-[0.02em] text-white"
+                  className="font-sans text-lg sm:text-xl font-bold tracking-[0.02em] text-white"
                 >
                   {job.name}
                 </h2>
@@ -369,7 +369,7 @@ export const FieldActionDetailModal: React.FC<FieldActionDetailModalProps> = ({
 
               <h2
                 id="field-action-modal-title"
-                className="font-display text-lg sm:text-xl font-bold tracking-[0.02em] text-white"
+                className="font-sans text-lg sm:text-xl font-bold tracking-[0.02em] text-white"
               >
                 {target.action.name}
               </h2>

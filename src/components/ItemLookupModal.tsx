@@ -171,7 +171,7 @@ export const ItemLookupModal: React.FC<ItemLookupModalProps> = ({
               <Search className="w-4 h-4 text-cyan-400" />
             </div>
             <div className="min-w-0">
-              <h2 className="font-display text-base font-bold text-slate-100 leading-tight">
+              <h2 className="font-sans text-base font-bold text-slate-100 leading-tight">
                 Item Lookup
               </h2>
               <p className="text-[11px] text-slate-400 truncate">

@@ -171,6 +171,7 @@ interface ItemUsageIndicatorProps {
   classification: FFXIVClassification;
   isDarkMode: boolean;
   variant?: 'card' | 'tooltip' | 'modal';
+  accentTone?: 'emerald' | 'cyan' | 'prestige' | 'gold' | 'slate';
   className?: string;
 }
 
@@ -185,6 +186,7 @@ export const ItemUsageIndicator: React.FC<ItemUsageIndicatorProps> = React.memo(
   classification,
   isDarkMode,
   variant = 'card',
+  accentTone,
   className = '',
 }) => {
   const safeName = itemName || '';
@@ -224,6 +226,47 @@ export const ItemUsageIndicator: React.FC<ItemUsageIndicatorProps> = React.memo(
     variant === 'card' ? formatCompactActionLabel(safeActionLabel) : safeActionLabel;
   const actionTooltipTitle =
     displayActionLabel !== safeActionLabel ? safeActionLabel : undefined;
+
+  const cardArrowColorClass =
+    accentTone === 'emerald'
+      ? isDarkMode
+        ? 'text-emerald-400'
+        : 'text-emerald-600'
+      : accentTone === 'cyan'
+      ? isDarkMode
+        ? 'text-sky-400'
+        : 'text-sky-600'
+      : accentTone === 'prestige'
+      ? isDarkMode
+        ? 'text-purple-400'
+        : 'text-purple-700'
+      : accentTone === 'gold'
+      ? isDarkMode
+        ? 'text-amber-400'
+        : 'text-amber-700'
+      : classification.authenticCategory === 'Food & Tincture'
+      ? isDarkMode
+        ? 'text-emerald-400'
+        : 'text-emerald-600'
+      : isDarkMode
+      ? 'text-slate-400'
+      : 'text-slate-500';
+
+  const cardTextColorClass = isDarkMode ? 'text-slate-200' : 'text-slate-700';
+
+  const isGenericFillerLabel = (label: string): boolean => {
+    const normalized = (label || '').trim().toLowerCase();
+    return (
+      !normalized ||
+      normalized === 'inventory asset' ||
+      normalized === 'in-game inventory asset' ||
+      normalized === 'inspect item utility' ||
+      normalized === 'catalyst' ||
+      normalized === 'use in combat' ||
+      normalized === 'use in combat / gathering' ||
+      normalized === 'use / sell on market board'
+    );
+  };
 
   // ============================================================================
   // CASE 1: VALID MELDABLE MATERIA — Crystalline Socket & Exact Stat Bonus
@@ -280,20 +323,21 @@ export const ItemUsageIndicator: React.FC<ItemUsageIndicatorProps> = React.memo(
     if (variant === 'tooltip') {
       return (
         <div
-          className={`text-xs inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 max-w-full ${className}`}
+          className={`text-[13px] font-medium leading-snug inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5 max-w-full ${className}`}
         >
-          <Gem className={`w-3.5 h-3.5 flex-shrink-0 ${isDarkMode ? 'text-cyan-400' : 'text-cyan-700'}`} />
-          <span className={`font-semibold leading-snug ${isDarkMode ? 'text-cyan-200' : 'text-cyan-900'}`}>
+          <span className={`font-bold shrink-0 select-none ${isDarkMode ? 'text-cyan-400' : 'text-cyan-700'}`} aria-hidden="true">
+            →
+          </span>
+          <span className={`font-semibold ${isDarkMode ? 'text-cyan-200' : 'text-cyan-900'}`}>
             Meld to Gear
           </span>
-          <span className={isDarkMode ? 'text-slate-600' : 'text-slate-400'} aria-hidden="true">
+          <span className={isDarkMode ? 'text-slate-500' : 'text-slate-400'} aria-hidden="true">
             ·
           </span>
           <span
-            className={`text-xs font-mono font-bold flex-shrink-0 ${
+            className={`text-[13px] font-bold flex-shrink-0 tabular-nums ${
               isDarkMode ? 'text-emerald-400' : 'text-emerald-700'
             }`}
-            style={{ fontVariantNumeric: 'tabular-nums' }}
           >
             {materiaDetails.formattedBonus}
           </span>
@@ -301,31 +345,22 @@ export const ItemUsageIndicator: React.FC<ItemUsageIndicatorProps> = React.memo(
       );
     }
 
-    // Card variant for Valid Meldable Materia (single unified action + emerald stat badge)
+    // Card variant for Valid Meldable Materia (clean inline arrow action text)
     return (
       <div
-        className={`px-2.5 py-1 rounded-lg border text-xs inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 max-w-full transition-colors ${
-          isDarkMode
-            ? 'bg-gradient-to-r from-cyan-950/70 via-[#0E192D] to-emerald-950/50 border-cyan-500/45 text-cyan-100'
-            : 'bg-cyan-50/90 border-cyan-300 text-cyan-950'
-        } ${className}`}
+        className={`text-[13px] font-medium leading-snug flex items-center gap-1.5 min-w-0 max-w-full overflow-hidden whitespace-nowrap ${className}`}
       >
-        <Gem
-          className={`w-3.5 h-3.5 flex-shrink-0 ${
-            isDarkMode ? 'text-cyan-400' : 'text-cyan-700'
-          }`}
-        />
-        <span className={`font-bold leading-snug ${isDarkMode ? 'text-cyan-200' : 'text-cyan-900'}`}>
-          Meld to Gear
+        <span className={`font-bold shrink-0 select-none ${cardArrowColorClass}`} aria-hidden="true">
+          →
         </span>
-        <span className={isDarkMode ? 'text-slate-500' : 'text-slate-400'} aria-hidden="true">
+        <span className={`font-medium truncate min-w-0 ${cardTextColorClass}`}>Meld to Gear</span>
+        <span className={`shrink-0 ${isDarkMode ? 'text-slate-500' : 'text-slate-400'}`} aria-hidden="true">
           ·
         </span>
         <span
-          className={`font-mono font-bold flex-shrink-0 ${
+          className={`font-semibold shrink-0 tabular-nums whitespace-nowrap ${
             isDarkMode ? 'text-emerald-400' : 'text-emerald-700'
           }`}
-          style={{ fontVariantNumeric: 'tabular-nums' }}
         >
           {materiaDetails.formattedBonus}
         </span>
@@ -352,15 +387,17 @@ export const ItemUsageIndicator: React.FC<ItemUsageIndicatorProps> = React.memo(
   if (isCatalystOrDemimateria) {
     if (variant === 'tooltip') {
       return (
-        <div className={`text-[11px] flex flex-wrap items-center justify-between gap-x-2.5 gap-y-1 max-w-full ${className}`}>
+        <div className={`text-[13px] font-medium leading-snug flex items-center justify-between gap-2 max-w-full ${className}`}>
           <div className="flex items-center gap-1.5 min-w-0 flex-1">
-            <Layers className="w-3.5 h-3.5 flex-shrink-0 text-indigo-400" />
-            <span className={`font-semibold break-words leading-snug ${isDarkMode ? 'text-indigo-200' : 'text-indigo-900'}`}>
+            <span className={`font-bold shrink-0 select-none ${isDarkMode ? 'text-indigo-400' : 'text-indigo-700'}`} aria-hidden="true">
+              →
+            </span>
+            <span className={`font-semibold truncate ${isDarkMode ? 'text-indigo-200' : 'text-indigo-900'}`}>
               {safeActionLabel}
             </span>
           </div>
           <span
-            className={`text-[10px] font-mono font-semibold flex-shrink-0 ${
+            className={`text-[11px] font-medium flex-shrink-0 ${
               isDarkMode ? 'text-slate-400' : 'text-slate-500'
             }`}
             title="Catalysts and Demimateria cannot be melded into equipment sockets"
@@ -371,28 +408,20 @@ export const ItemUsageIndicator: React.FC<ItemUsageIndicatorProps> = React.memo(
       );
     }
 
+    if (isGenericFillerLabel(displayActionLabel)) {
+      return null;
+    }
+
     return (
       <div
-        className={`px-2.5 py-1 rounded-lg border text-xs inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 max-w-full transition-colors ${
-          isDarkMode
-            ? 'bg-[#121626]/90 border-indigo-500/40 text-slate-200'
-            : 'bg-indigo-50/70 border-indigo-200 text-slate-800'
-        } ${className}`}
+        title={actionTooltipTitle || displayActionLabel}
+        className={`text-[13px] font-medium leading-snug flex items-center gap-1.5 min-w-0 max-w-full overflow-hidden whitespace-nowrap ${className}`}
       >
-        <Layers className="w-3.5 h-3.5 flex-shrink-0 text-indigo-400" />
-        <span className={`font-semibold break-words leading-snug ${isDarkMode ? 'text-indigo-200' : 'text-indigo-900'}`}>
-          {safeActionLabel}
+        <span className={`font-bold shrink-0 select-none ${cardArrowColorClass}`} aria-hidden="true">
+          →
         </span>
-        <span className={isDarkMode ? 'text-slate-600' : 'text-slate-400'} aria-hidden="true">
-          ·
-        </span>
-        <span
-          className={`text-[10.5px] font-mono font-semibold flex-shrink-0 ${
-            isDarkMode ? 'text-slate-400' : 'text-slate-600'
-          }`}
-          title="Catalysts and Demimateria cannot be melded into equipment sockets"
-        >
-          Catalyst
+        <span className={`font-medium truncate min-w-0 ${cardTextColorClass}`}>
+          {displayActionLabel}
         </span>
       </div>
     );
@@ -420,22 +449,18 @@ export const ItemUsageIndicator: React.FC<ItemUsageIndicatorProps> = React.memo(
 
     if (variant === 'tooltip') {
       return (
-        <div className={`text-[11px] flex flex-wrap items-center justify-between gap-x-2.5 gap-y-1 max-w-full ${className}`}>
+        <div className={`text-[13px] font-medium leading-snug flex items-center justify-between gap-2 max-w-full ${className}`}>
           <div className="flex items-center gap-1.5 min-w-0 flex-1">
-            {isOrchestrionCopy ? (
-              <Music className="w-3.5 h-3.5 flex-shrink-0 text-amber-400" />
-            ) : isReagentOrAsh ? (
-              <Flame className="w-3.5 h-3.5 flex-shrink-0 text-orange-400" />
-            ) : (
-              <Hammer className="w-3.5 h-3.5 flex-shrink-0 text-amber-400" />
-            )}
-            <span className={`font-semibold break-words leading-snug ${isDarkMode ? 'text-amber-200' : 'text-amber-900'}`}>
+            <span className={`font-bold shrink-0 select-none ${isDarkMode ? 'text-amber-400' : 'text-amber-700'}`} aria-hidden="true">
+              →
+            </span>
+            <span className={`font-semibold truncate ${isDarkMode ? 'text-amber-200' : 'text-amber-900'}`}>
               {safeActionLabel}
             </span>
           </div>
           {tagLabel && (
             <span
-              className={`text-[10px] font-mono font-bold flex-shrink-0 ${
+              className={`text-[11px] font-semibold flex-shrink-0 ${
                 isDarkMode ? 'text-amber-300/90' : 'text-amber-800'
               }`}
             >
@@ -446,39 +471,21 @@ export const ItemUsageIndicator: React.FC<ItemUsageIndicatorProps> = React.memo(
       );
     }
 
+    if (isGenericFillerLabel(displayActionLabel)) {
+      return null;
+    }
+
     return (
       <div
-        title={actionTooltipTitle}
-        className={`px-2.5 py-1 rounded-lg border text-xs inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 max-w-full transition-colors ${
-          isDarkMode
-            ? 'bg-amber-950/25 border-amber-500/35 text-slate-200'
-            : 'bg-amber-50/80 border-amber-200 text-slate-800'
-        } ${className}`}
+        title={actionTooltipTitle || displayActionLabel}
+        className={`text-[13px] font-medium leading-snug flex items-center gap-1.5 min-w-0 max-w-full overflow-hidden whitespace-nowrap ${className}`}
       >
-        {isOrchestrionCopy ? (
-          <Music className="w-3.5 h-3.5 flex-shrink-0 text-amber-400" />
-        ) : isReagentOrAsh ? (
-          <Flame className="w-3.5 h-3.5 flex-shrink-0 text-orange-400" />
-        ) : (
-          <Hammer className="w-3.5 h-3.5 flex-shrink-0 text-amber-400" />
-        )}
-        <span className={`font-semibold break-words leading-snug ${isDarkMode ? 'text-amber-200' : 'text-amber-900'}`}>
+        <span className={`font-bold shrink-0 select-none ${cardArrowColorClass}`} aria-hidden="true">
+          →
+        </span>
+        <span className={`font-medium truncate min-w-0 ${cardTextColorClass}`}>
           {displayActionLabel}
         </span>
-        {tagLabel && (
-          <>
-            <span className={isDarkMode ? 'text-amber-500/50' : 'text-amber-400'} aria-hidden="true">
-              ·
-            </span>
-            <span
-              className={`text-[10.5px] font-mono font-bold flex-shrink-0 ${
-                isDarkMode ? 'text-amber-300' : 'text-amber-800'
-              }`}
-            >
-              {tagLabel}
-            </span>
-          </>
-        )}
       </div>
     );
   }
@@ -501,20 +508,18 @@ export const ItemUsageIndicator: React.FC<ItemUsageIndicatorProps> = React.memo(
 
     if (variant === 'tooltip') {
       return (
-        <div className={`text-[11px] flex flex-wrap items-center justify-between gap-x-2.5 gap-y-1 max-w-full ${className}`}>
+        <div className={`text-[13px] font-medium leading-snug flex items-center justify-between gap-2 max-w-full ${className}`}>
           <div className="flex items-center gap-1.5 min-w-0 flex-1">
-            {isMedicineOrPotion ? (
-              <FlaskConical className="w-3.5 h-3.5 flex-shrink-0 text-emerald-400" />
-            ) : (
-              <Utensils className="w-3.5 h-3.5 flex-shrink-0 text-emerald-400" />
-            )}
-            <span className={`font-semibold break-words leading-snug ${isDarkMode ? 'text-emerald-200' : 'text-emerald-900'}`}>
+            <span className={`font-bold shrink-0 select-none ${isDarkMode ? 'text-emerald-400' : 'text-emerald-700'}`} aria-hidden="true">
+              →
+            </span>
+            <span className={`font-semibold truncate ${isDarkMode ? 'text-emerald-200' : 'text-emerald-900'}`}>
               {safeActionLabel}
             </span>
           </div>
           {tagLabel && (
             <span
-              className={`text-[10px] font-mono font-bold flex-shrink-0 ${
+              className={`text-[11px] font-semibold flex-shrink-0 ${
                 isDarkMode ? 'text-emerald-300/90' : 'text-emerald-800'
               }`}
             >
@@ -525,36 +530,27 @@ export const ItemUsageIndicator: React.FC<ItemUsageIndicatorProps> = React.memo(
       );
     }
 
+    const inlineConsumableText = !isMedicineOrPotion
+      ? '30m +3% EXP'
+      : isGenericFillerLabel(displayActionLabel)
+      ? ''
+      : displayActionLabel;
+
+    if (!inlineConsumableText) {
+      return null;
+    }
+
     return (
       <div
-        className={`px-2.5 py-1 rounded-lg border text-xs inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 max-w-full transition-colors ${
-          isDarkMode
-            ? 'bg-emerald-950/25 border-emerald-500/35 text-slate-200'
-            : 'bg-emerald-50/80 border-emerald-200 text-slate-800'
-        } ${className}`}
+        title={actionTooltipTitle || safeActionLabel}
+        className={`text-[13px] font-medium leading-snug flex items-center gap-1.5 min-w-0 max-w-full overflow-hidden whitespace-nowrap ${className}`}
       >
-        {isMedicineOrPotion ? (
-          <FlaskConical className="w-3.5 h-3.5 flex-shrink-0 text-emerald-400" />
-        ) : (
-          <Utensils className="w-3.5 h-3.5 flex-shrink-0 text-emerald-400" />
-        )}
-        <span className={`font-semibold break-words leading-snug ${isDarkMode ? 'text-emerald-200' : 'text-emerald-900'}`}>
-          {safeActionLabel}
+        <span className={`font-bold shrink-0 select-none ${cardArrowColorClass}`} aria-hidden="true">
+          →
         </span>
-        {tagLabel && (
-          <>
-            <span className={isDarkMode ? 'text-emerald-500/50' : 'text-emerald-400'} aria-hidden="true">
-              ·
-            </span>
-            <span
-              className={`text-[10.5px] font-mono font-bold flex-shrink-0 ${
-                isDarkMode ? 'text-emerald-300' : 'text-emerald-800'
-              }`}
-            >
-              {tagLabel}
-            </span>
-          </>
-        )}
+        <span className={`font-medium truncate min-w-0 ${cardTextColorClass}`}>
+          {inlineConsumableText}
+        </span>
       </div>
     );
   }
@@ -630,48 +626,40 @@ export const ItemUsageIndicator: React.FC<ItemUsageIndicatorProps> = React.memo(
 
   if (variant === 'tooltip') {
     return (
-      <div className={`text-[11px] flex flex-wrap items-center justify-between gap-x-2.5 gap-y-1 max-w-full ${className}`}>
-        <div className="flex items-center gap-1.5 min-w-0 flex-1">
-          {renderDispositionIcon()}
-          <span
-            className={`font-semibold break-words leading-snug ${
-              classification.sourceCategory === 'music'
-                ? (isDarkMode ? 'text-violet-200' : 'text-violet-800')
-                : classification.sourceCategory === 'housing'
-                ? (isDarkMode ? 'text-rose-200' : 'text-rose-800')
-                : (isDarkMode ? 'text-amber-200' : 'text-amber-800')
-            }`}
-          >
-            {safeActionLabel}
-          </span>
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div
-      title={actionTooltipTitle}
-      className={`px-2.5 py-1.5 rounded-xl border text-xs flex flex-wrap items-center justify-between gap-x-2.5 gap-y-1 max-w-full transition-colors ${
-        isDarkMode
-          ? 'bg-[#0E1524]/80 border-cyan-950/90 text-slate-300'
-          : 'bg-slate-50 border-slate-200 text-slate-700'
-      } ${className}`}
-    >
-      <div className="flex items-center gap-1.5 min-w-0 flex-1">
-        {renderDispositionIcon()}
+      <div className={`text-[13px] font-medium leading-snug flex items-center gap-1.5 min-w-0 max-w-full ${className}`}>
+        <span className={`font-bold shrink-0 select-none ${cardArrowColorClass}`} aria-hidden="true">
+          →
+        </span>
         <span
-          className={`font-semibold break-words leading-snug ${
+          className={`font-semibold truncate ${
             classification.sourceCategory === 'music'
               ? (isDarkMode ? 'text-violet-200' : 'text-violet-800')
               : classification.sourceCategory === 'housing'
               ? (isDarkMode ? 'text-rose-200' : 'text-rose-800')
-              : (isDarkMode ? 'text-amber-200' : 'text-amber-800')
+              : (isDarkMode ? 'text-slate-100' : 'text-slate-800')
           }`}
         >
-          {displayActionLabel}
+          {safeActionLabel}
         </span>
       </div>
+    );
+  }
+
+  if (isGenericFillerLabel(displayActionLabel)) {
+    return null;
+  }
+
+  return (
+    <div
+      title={actionTooltipTitle || displayActionLabel}
+      className={`text-[13px] font-medium leading-snug flex items-center gap-1.5 min-w-0 max-w-full overflow-hidden whitespace-nowrap ${className}`}
+    >
+      <span className={`font-bold shrink-0 select-none ${cardArrowColorClass}`} aria-hidden="true">
+        →
+      </span>
+      <span className={`font-medium truncate min-w-0 ${cardTextColorClass}`}>
+        {displayActionLabel}
+      </span>
     </div>
   );
 });

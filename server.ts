@@ -4488,6 +4488,74 @@ function extractAllInventoryItems(payload: any): any[] {
     });
   });
 
+  // CORS-Safe Lodestone Character Avatar Proxy (allows untainted HTML5 Canvas rendering)
+  app.get('/api/character/avatar-proxy', async (req, res) => {
+    const rawUrl = typeof req.query.url === 'string' ? req.query.url.trim() : '';
+    if (!rawUrl) {
+      res.status(400).json({ error: 'Avatar URL is required' });
+      return;
+    }
+
+    let parsed: URL;
+    try {
+      parsed = new URL(rawUrl);
+    } catch {
+      res.status(400).json({ error: 'Invalid avatar URL' });
+      return;
+    }
+
+    const allowedHosts = new Set([
+      'img2.finalfantasyxiv.com',
+      'lds-img.finalfantasyxiv.com',
+      'img.finalfantasyxiv.com',
+      'xivapi.com',
+      'v2.xivapi.com',
+    ]);
+    if (parsed.protocol !== 'https:' || !allowedHosts.has(parsed.hostname.toLowerCase())) {
+      res.status(403).json({ error: 'Avatar host not permitted' });
+      return;
+    }
+
+    try {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 5000);
+      const upstream = await fetch(parsed.toString(), {
+        headers: {
+          'User-Agent':
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
+          Accept: 'image/avif,image/webp,image/png,image/jpeg,image/*;q=0.8',
+          Referer: 'https://na.finalfantasyxiv.com/',
+        },
+        signal: controller.signal,
+      });
+      clearTimeout(timeout);
+
+      if (!upstream.ok) {
+        res.status(upstream.status).json({ error: 'Failed to fetch avatar image' });
+        return;
+      }
+
+      const contentType = (upstream.headers.get('content-type') || '').toLowerCase();
+      if (!contentType.startsWith('image/')) {
+        res.status(415).json({ error: 'Upstream response is not an image' });
+        return;
+      }
+
+      const buf = Buffer.from(await upstream.arrayBuffer());
+      if (buf.length === 0) {
+        res.status(404).json({ error: 'Empty avatar response' });
+        return;
+      }
+
+      res.setHeader('Content-Type', contentType);
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      res.send(buf);
+    } catch {
+      res.status(502).json({ error: 'Unable to proxy Lodestone avatar' });
+    }
+  });
+
   // Lodestone Character Search (Direct Lodestone Scraper + XIVAPI + Real Avatar & Portrait Photos)
   app.get('/api/character/search', async (req, res) => {
     const { name, server } = req.query;
@@ -6534,6 +6602,28 @@ function extractAllInventoryItems(payload: any): any[] {
         htmlUrl: htmlUrlFallback,
       });
     }
+  });
+
+  // Local remastered item icons: serve from public/icons or dist/icons if present, else return crisp 404 (never SPA HTML)
+  app.get('/icons/:filename', (req, res) => {
+    const iconFile = path.basename(req.params.filename || '');
+    if (!iconFile || !/^[a-zA-Z0-9._-]+$/.test(iconFile)) {
+      res.status(404).end();
+      return;
+    }
+    const candidateDirs = [
+      path.join(process.cwd(), 'public', 'icons'),
+      path.join(process.cwd(), 'dist', 'icons'),
+    ];
+    for (const dir of candidateDirs) {
+      const fullPath = path.join(dir, iconFile);
+      if (fullPath.startsWith(dir + path.sep) && fs.existsSync(fullPath) && fs.statSync(fullPath).isFile()) {
+        res.setHeader('Cache-Control', 'public, max-age=604800');
+        res.sendFile(fullPath);
+        return;
+      }
+    }
+    res.status(404).end();
   });
 
   // Vite middleware in dev, static files in production

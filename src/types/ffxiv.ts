@@ -331,6 +331,8 @@ export interface LodestoneCharacter {
   };
   title?: string;
   activeTitleId?: number;
+  titleIsPrefix?: boolean;
+  titleTop?: boolean;
   freeCompany?: string;
   companyTag?: string;
   grandCompany?: string;

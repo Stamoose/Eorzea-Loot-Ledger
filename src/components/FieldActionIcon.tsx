@@ -20,9 +20,10 @@ import {
   buildXivIconUrlChain,
   getFieldMaterialMetaByName,
 } from '../utils/fieldActionIcons';
+import { buildIconLoadOrder, failedItemIconUrls } from '../utils/iconUrlResolver';
 import { getCachedItemIconAndIdByName } from '../services/ffxivApiService';
 
-const permanentlyFailedActionUrls = new Set<string>();
+const permanentlyFailedActionUrls = failedItemIconUrls;
 
 interface FieldActionIconProps {
   actionId: string;
@@ -117,7 +118,11 @@ export const FieldActionIcon: React.FC<FieldActionIconProps> = React.memo(
       if (!cornerMaterialName) return [];
       const urls: string[] = [];
       const dbCached = getCachedItemIconAndIdByName(cornerMaterialName);
-      if (dbCached?.iconUrl) urls.push(dbCached.iconUrl);
+      if (dbCached?.iconUrl) {
+        for (const u of buildIconLoadOrder(dbCached.iconUrl)) {
+          if (!urls.includes(u)) urls.push(u);
+        }
+      }
       const meta = getFieldMaterialMetaByName(cornerMaterialName);
       if (meta) {
         for (const u of buildXivIconUrlChain(meta.iconId)) {

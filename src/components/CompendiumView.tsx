@@ -2221,7 +2221,7 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
                             {totalDutiesInExp} {totalDutiesInExp === 1 ? 'Duty' : 'Duties'}
                           </span>
                         </div>
-                        <h2 className="font-display text-lg font-bold tracking-[0.02em] text-white">
+                        <h2 className="font-sans text-lg font-bold tracking-[0.02em] text-white">
                           {expansion}
                         </h2>
                       </div>

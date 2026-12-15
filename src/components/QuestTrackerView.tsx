@@ -725,7 +725,7 @@ export const QuestTrackerView: React.FC<QuestTrackerViewProps> = ({
                     />
                     <div className="min-w-0 space-y-0.5">
                       <h2
-                        className={`font-display text-lg font-bold tracking-wider uppercase leading-tight ${
+                        className={`font-sans text-lg font-bold tracking-wider uppercase leading-tight ${
                           isDarkMode ? 'text-white' : 'text-slate-900'
                         }`}
                       >

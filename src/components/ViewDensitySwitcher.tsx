@@ -4,7 +4,7 @@ import { useViewDensity, ViewDensityMode } from '../contexts/ViewDensityContext'
 
 interface ViewDensitySwitcherProps {
   isDarkMode?: boolean;
-  accent?: 'orange' | 'cyan' | 'rose' | 'indigo' | 'purple';
+  accent?: 'orange' | 'cyan' | 'rose' | 'indigo' | 'purple' | 'allagan';
   className?: string;
   modes?: ViewDensityMode[];
   value?: ViewDensityMode;
@@ -61,6 +61,8 @@ function getActiveClasses(accent: NonNullable<ViewDensitySwitcherProps['accent']
       return 'bg-purple-500/20 text-purple-200 border-purple-400/50 shadow-[0_0_8px_rgba(168,85,247,0.2)]';
     case 'orange':
       return 'bg-orange-500/20 text-orange-200 border-orange-400/50 shadow-[0_0_8px_rgba(249,115,22,0.2)]';
+    case 'allagan':
+      return 'border-sky-400/40 bg-sky-500/15 text-sky-200 shadow-[inset_0_1px_0_rgba(56,189,248,0.18)]';
     default:
       return 'bg-cyan-500/20 text-cyan-200 border-cyan-400/50 shadow-[0_0_8px_rgba(6,182,212,0.2)]';
   }
@@ -88,7 +90,9 @@ export const ViewDensitySwitcher: React.FC<ViewDensitySwitcherProps> = ({
       aria-label="View density and layout mode"
       className={`inline-flex items-center h-9 p-0.5 rounded-xl border text-[11px] font-semibold shrink-0 ${
         isDarkMode
-          ? 'bg-[#07090E] border-slate-800/90'
+          ? accent === 'allagan'
+            ? 'bg-[#0A121A] border-amber-400/20'
+            : 'bg-[#101C28] border-[rgba(148,197,233,0.22)]'
           : 'bg-slate-100 border-slate-200'
       } ${className}`}
     >

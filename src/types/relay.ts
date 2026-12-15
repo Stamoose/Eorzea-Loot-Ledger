@@ -93,6 +93,8 @@ export interface SyncedCharacterUnlocks {
   unlockedItemIds: number[];
   unlockedItemNames: string[];
   unlockedMountIds?: number[];
+  unlockedMinionIds?: number[];
+  unlockedOrchestrionIds?: number[];
   unlockedTitleIds?: number[];
   unlockedAchievementIds?: number[];
   unlockedCardIds?: number[];

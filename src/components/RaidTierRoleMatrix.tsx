@@ -114,19 +114,28 @@ export const RaidTierRoleMatrix: React.FC<RaidTierRoleMatrixProps> = ({
     return { item: baseItem, slot: inspectSlot };
   };
 
-  const accentBorder = isDarkMode ? 'border-indigo-900/50' : 'border-indigo-200';
-  const accentText = isDarkMode ? 'text-indigo-300' : 'text-indigo-700';
+  const isDawntrailTier = tier.expansion === 'Dawntrail';
+  const accentBorder = isDarkMode
+    ? isDawntrailTier
+      ? 'border-[#D4AF37]/25'
+      : 'border-teal-400/20'
+    : 'border-slate-200';
+  const accentText = isDarkMode
+    ? isDawntrailTier
+      ? 'text-amber-300'
+      : 'text-sky-400'
+    : 'text-sky-700';
 
   return (
     <div
       className={`border-b ${accentBorder} ${
-        isDarkMode ? 'bg-[#070A12]/80' : 'bg-slate-50/70'
+        isDarkMode ? 'bg-[#0E1824]/75' : 'bg-slate-50/70'
       }`}
     >
       {/* Direct Section Header & Normal / Savage Controls (No Nested Accordion) */}
       <div
-        className={`px-4 pt-3 pb-2.5 space-y-2.5 ${
-          isDarkMode ? 'bg-[#080C18]/75' : 'bg-slate-50/90'
+        className={`px-5 pt-3.5 pb-3 space-y-2.5 ${
+          isDarkMode ? 'bg-[#132232]/75 border-b border-teal-400/15' : 'bg-slate-50/90'
         }`}
       >
         <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
@@ -134,33 +143,36 @@ export const RaidTierRoleMatrix: React.FC<RaidTierRoleMatrixProps> = ({
             <div
               className={`p-1.5 rounded-lg border shrink-0 mt-0.5 ${
                 isDarkMode
-                  ? 'bg-indigo-950/70 border-indigo-500/35 text-indigo-300'
-                  : 'bg-indigo-50 border-indigo-200 text-indigo-700'
+                  ? isDawntrailTier
+                    ? 'bg-amber-500/15 border-[#D4AF37]/45 text-amber-300'
+                    : 'bg-teal-500/15 border-teal-400/35 text-teal-300'
+                  : 'bg-sky-50 border-sky-200 text-sky-700'
               }`}
             >
               <Swords className="w-3.5 h-3.5" />
             </div>
             <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2 text-xs">
+              <div className="flex flex-wrap items-center gap-2 text-[13px]">
                 <span className={`font-bold ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
                   7-Role Gear Set Completion
                 </span>
-                <span className={`font-mono tabular-nums text-[11px] font-semibold ${accentText}`}>
+                <span aria-hidden="true" className="text-slate-500">·</span>
+                <span className={`tabular-nums text-[13px] font-semibold ${accentText}`}>
                   {matrix.setName} · ilvl {matrix.ilvl}
                 </span>
               </div>
-              <div className={`text-[11px] break-words mt-0.5 ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
+              <div className={`text-xs break-words mt-0.5 ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
                 {tier.vendorNpc} · {tier.vendorLocation} · Shared Slaying &amp; Aiming accessories deduplicated
               </div>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2 min-w-0 font-mono tabular-nums text-xs">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 min-w-0 tabular-nums text-[13px]">
             {/* Savage vs Normal Segmented Toggle */}
             <div
               className={`flex items-center gap-0.5 p-0.5 rounded-lg border ${
                 isDarkMode
-                  ? 'bg-[#050810] border-slate-800'
+                  ? 'bg-[#0E1824] border-teal-400/25'
                   : 'bg-slate-200/75 border-slate-300'
               }`}
               role="group"
@@ -176,14 +188,14 @@ export const RaidTierRoleMatrix: React.FC<RaidTierRoleMatrixProps> = ({
                   type="button"
                   key={opt.id}
                   onClick={() => setMatrixMode(opt.id)}
-                  className={`px-2.5 py-1 rounded-md text-[11px] font-sans font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     matrixMode === opt.id
                       ? opt.id === 'savage'
-                        ? 'bg-indigo-600 text-white'
-                        : 'bg-sky-600 text-white'
+                        ? 'bg-[#D4AF37]/25 text-amber-200 border border-[#D4AF37]/50'
+                        : 'bg-teal-500/25 text-teal-100 border border-teal-400/45'
                       : isDarkMode
-                      ? 'text-slate-400 hover:text-slate-200'
-                      : 'text-slate-700 hover:text-slate-900'
+                      ? 'text-slate-400 hover:text-slate-200 border border-transparent'
+                      : 'text-slate-700 hover:text-slate-900 border border-transparent'
                   }`}
                 >
                   {opt.label}
@@ -191,16 +203,14 @@ export const RaidTierRoleMatrix: React.FC<RaidTierRoleMatrixProps> = ({
               ))}
             </div>
 
-            {/* Deduplicated Tier Total */}
+            {/* Deduplicated Tier Total (Unboxed Inline) */}
             <span
-              className={`px-2 py-0.5 rounded-md border text-[11px] font-bold whitespace-nowrap ${
+              className={`text-[13px] font-bold whitespace-nowrap ${
                 matrix.totalUniqueOwned >= matrix.totalUniqueMax
-                  ? isDarkMode
-                    ? 'bg-emerald-950/60 border-emerald-500/45 text-emerald-300'
-                    : 'bg-emerald-100 border-emerald-300 text-emerald-800'
+                  ? 'text-emerald-400'
                   : isDarkMode
-                  ? 'bg-[#0B101B] border-slate-800 text-slate-200'
-                  : 'bg-white border-slate-300 text-slate-800'
+                  ? 'text-sky-400'
+                  : 'text-slate-800'
               }`}
             >
               {matrix.totalUniqueOwned} / {matrix.totalUniqueMax} Unique
@@ -208,31 +218,34 @@ export const RaidTierRoleMatrix: React.FC<RaidTierRoleMatrixProps> = ({
           </div>
         </div>
 
-        {/* Currency Wallet vs Remaining Needed Chips */}
-        <div className="flex flex-wrap items-center gap-1.5 min-w-0 max-w-full font-mono tabular-nums text-xs">
-          {matrix.currencyBuckets.map((bucket) => (
-            <span
-              key={bucket.key}
-              title={`${bucket.currency.name}: ${bucket.ownedInStorage} in storage / ${bucket.neededDeduplicated} needed (${bucket.netNeeded} net)`}
-              className={`px-1.5 py-0.5 rounded border text-[10.5px] break-words ${
-                bucket.netNeeded === 0
-                  ? isDarkMode
-                    ? 'bg-emerald-950/50 border-emerald-500/40 text-emerald-300'
-                    : 'bg-emerald-50 border-emerald-300 text-emerald-800'
-                  : isDarkMode
-                  ? 'bg-[#0B101B] border-slate-800 text-slate-300'
-                  : 'bg-white border-slate-300 text-slate-800'
-              }`}
-            >
-              {bucket.chipLabel}: <strong>{bucket.netNeeded}</strong> net (
-              {bucket.ownedInStorage}/{bucket.neededDeduplicated})
-            </span>
+        {/* Currency Wallet vs Remaining Needed Inline Readout */}
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 min-w-0 max-w-full tabular-nums text-xs">
+          {matrix.currencyBuckets.map((bucket, bIdx) => (
+            <React.Fragment key={bucket.key}>
+              {bIdx > 0 && (
+                <span aria-hidden="true" className="text-slate-500">·</span>
+              )}
+              <span
+                title={`${bucket.currency.name}: ${bucket.ownedInStorage} in storage / ${bucket.neededDeduplicated} needed (${bucket.netNeeded} net)`}
+                className={
+                  bucket.netNeeded === 0
+                    ? isDarkMode
+                      ? 'text-emerald-400 font-medium'
+                      : 'text-emerald-700 font-medium'
+                    : isDarkMode
+                    ? 'text-slate-300'
+                    : 'text-slate-700'
+                }
+              >
+                {bucket.chipLabel}: <strong className={bucket.netNeeded === 0 ? 'text-emerald-300' : 'text-sky-300'}>{bucket.netNeeded}</strong> net ({bucket.ownedInStorage}/{bucket.neededDeduplicated})
+              </span>
+            </React.Fragment>
           ))}
         </div>
       </div>
 
       {/* 7-Role Slot Grid */}
-      <div className="px-4 pb-4 pt-2 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-2.5">
+      <div className="px-5 pb-5 pt-3.5 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
           {matrix.roles.map((roleProg) => {
             const isRoleComplete = roleProg.ownedCount >= roleProg.totalSlots;
             const pct =
@@ -245,19 +258,21 @@ export const RaidTierRoleMatrix: React.FC<RaidTierRoleMatrixProps> = ({
             return (
               <div
                 key={roleProg.role.id}
-                className={`p-3 rounded-xl border flex flex-col justify-between gap-2 min-w-0 transition-colors ${
-                  isRoleHighlighted ? 'ring-1 ring-indigo-400/75' : ''
+                className={`p-3.5 rounded-xl border flex flex-col justify-between gap-2.5 min-w-0 transition-colors ${
+                  isRoleHighlighted ? 'ring-1 ring-teal-400/75' : ''
                 } ${
                   isRoleComplete
                     ? isDarkMode
-                      ? 'bg-emerald-950/20 border-emerald-500/45'
+                      ? 'bg-[#132232] border-emerald-400/45'
                       : 'bg-emerald-50/70 border-emerald-300'
                     : roleProg.ownedCount > 0
                     ? isDarkMode
-                      ? 'bg-[#0B101E] border-indigo-500/40'
-                      : 'bg-white border-indigo-300'
+                      ? isDawntrailTier
+                        ? 'bg-[#132232] border-[#D4AF37]/40'
+                        : 'bg-[#132232] border-teal-400/35'
+                      : 'bg-white border-sky-300'
                     : isDarkMode
-                    ? 'bg-[#090D16] border-slate-800/90'
+                    ? 'bg-[#132232]/85 border-teal-400/20'
                     : 'bg-white border-slate-200'
                 }`}
               >
@@ -265,23 +280,23 @@ export const RaidTierRoleMatrix: React.FC<RaidTierRoleMatrixProps> = ({
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0 flex-1">
                       <div
-                        className={`text-xs font-bold break-words ${
+                        className={`text-[13px] font-bold break-words ${
                           isRoleComplete ? 'text-emerald-400' : roleProg.role.accentClass
                         }`}
                       >
                         {roleProg.role.name}
                       </div>
                       <div
-                        className={`text-[10px] break-words ${
+                        className={`text-[11px] break-words ${
                           isDarkMode ? 'text-slate-400' : 'text-slate-600'
                         }`}
                       >
                         {roleProg.role.jobs}
                       </div>
                     </div>
-                    <div className="text-right font-mono tabular-nums shrink-0">
+                    <div className="text-right tabular-nums shrink-0">
                       <div
-                        className={`text-xs font-bold ${
+                        className={`text-[13px] font-bold ${
                           isRoleComplete
                             ? 'text-emerald-400'
                             : isDarkMode
@@ -296,7 +311,7 @@ export const RaidTierRoleMatrix: React.FC<RaidTierRoleMatrixProps> = ({
 
                   <div
                     className={`w-full h-1.5 rounded-full overflow-hidden ${
-                      isDarkMode ? 'bg-slate-900' : 'bg-slate-200'
+                      isDarkMode ? 'bg-[#0E1824]' : 'bg-slate-200'
                     }`}
                   >
                     <div
@@ -304,8 +319,8 @@ export const RaidTierRoleMatrix: React.FC<RaidTierRoleMatrixProps> = ({
                         isRoleComplete
                           ? 'bg-emerald-500'
                           : matrixMode === 'savage'
-                          ? 'bg-indigo-500'
-                          : 'bg-sky-500'
+                          ? 'bg-[#D4AF37]'
+                          : 'bg-teal-400'
                       }`}
                       style={{ width: `${pct}%` }}
                     />
@@ -313,7 +328,7 @@ export const RaidTierRoleMatrix: React.FC<RaidTierRoleMatrixProps> = ({
 
                   {/* Per-Role Currency Cost Breakdown */}
                   <div
-                    className={`text-[10px] font-mono tabular-nums leading-tight ${
+                    className={`text-[11px] tabular-nums leading-tight ${
                       isRoleComplete
                         ? 'text-emerald-400 font-semibold'
                         : isDarkMode
@@ -372,9 +387,9 @@ export const RaidTierRoleMatrix: React.FC<RaidTierRoleMatrixProps> = ({
                             onLeaveSlot?.(inspectable.slot.id);
                           }}
                           aria-label={`${entry.piece.name} (${locSummary || 'Owned'})`}
-                          className={`px-1.5 py-1 rounded text-[10px] font-mono border text-center transition-colors truncate cursor-pointer ${
+                          className={`px-1.5 py-1 rounded text-[11px] border text-center transition-colors truncate cursor-pointer ${
                             isDarkMode
-                              ? 'bg-emerald-600/30 border-emerald-500/60 text-emerald-200 font-bold hover:border-emerald-400'
+                              ? 'bg-emerald-500/20 border-emerald-400/55 text-emerald-200 font-bold hover:border-emerald-300'
                               : 'bg-emerald-600 border-emerald-600 text-white font-bold hover:bg-emerald-700'
                           }`}
                         >
@@ -391,9 +406,9 @@ export const RaidTierRoleMatrix: React.FC<RaidTierRoleMatrixProps> = ({
                             ? `Missing: ${entry.piece.name} (${entry.cost}x ${entry.currency.name})`
                             : `Missing: ${slotSpec.label}`
                         }
-                        className={`px-1.5 py-1 rounded text-[10px] font-mono border text-center truncate ${
+                        className={`px-1.5 py-1 rounded text-[11px] border text-center truncate ${
                           isDarkMode
-                            ? 'bg-slate-900/90 border-slate-800 text-slate-400'
+                            ? 'bg-[#0E1824] border-teal-400/20 text-slate-400'
                             : 'bg-slate-50 border-slate-200 text-slate-600'
                         }`}
                       >

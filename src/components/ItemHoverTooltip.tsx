@@ -1,13 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  Hammer,
-  Award,
-  Shield,
-  Coins,
-  Compass,
-  Layers,
-  TrendingUp,
   Store,
   BookOpen,
   CheckCircle2,
@@ -17,6 +10,12 @@ import {
 } from 'lucide-react';
 import { InventorySlot, CraftingUtility, ItemRarity } from '../types/ffxiv';
 import { FFXIVItemIcon } from './FFXIVItemIcon';
+import {
+  BeveledCardTone,
+  BeveledIconSocket,
+  CornerBracketCap,
+  resolveItemBeveledTone,
+} from './BeveledItemCard';
 import { STORAGE_LOCATION_NAMES } from '../utils/locationHelper';
 import { classifyFFXIVItem, FFXIVClassification, getNpcSellPrice, getQuestUnlockInfo, isExplicitlyNonUniqueItem, isVendorUnsellableItem, shouldShowItemLevel } from '../utils/itemClassificationHelper';
 import { checkItemSafeToDiscard } from '../utils/relicProgressManager';
@@ -41,6 +40,54 @@ interface ItemHoverTooltipProps {
   anchorRect: DOMRect | null;
   isDarkMode: boolean;
 }
+
+const STEPPED_CORNER_CLIP_PATH =
+  'polygon(7px 0, calc(100% - 7px) 0, calc(100% - 7px) 7px, 100% 7px, 100% calc(100% - 7px), calc(100% - 7px) calc(100% - 7px), calc(100% - 7px) 100%, 7px 100%, 7px calc(100% - 7px), 0 calc(100% - 7px), 0 7px, 7px 7px)';
+
+const TOOLTIP_FRAME_PALETTES: Record<
+  BeveledCardTone,
+  {
+    outerColor: string;
+    innerColor: string;
+    dropShadowDark: string;
+    dropShadowLight: string;
+  }
+> = {
+  cyan: {
+    outerColor: '#38BDF8',
+    innerColor: 'rgba(56, 189, 248, 0.45)',
+    dropShadowDark:
+      'drop-shadow(0 18px 36px rgba(4, 10, 18, 0.8)) drop-shadow(0 0 18px rgba(56, 189, 248, 0.18))',
+    dropShadowLight: 'drop-shadow(0 12px 28px rgba(15, 23, 42, 0.18))',
+  },
+  gold: {
+    outerColor: '#D4AF37',
+    innerColor: 'rgba(212, 175, 55, 0.45)',
+    dropShadowDark:
+      'drop-shadow(0 18px 36px rgba(4, 10, 18, 0.8)) drop-shadow(0 0 18px rgba(212, 175, 55, 0.18))',
+    dropShadowLight: 'drop-shadow(0 12px 28px rgba(15, 23, 42, 0.18))',
+  },
+  prestige: {
+    outerColor: '#A855F7',
+    innerColor: 'rgba(168, 85, 247, 0.45)',
+    dropShadowDark:
+      'drop-shadow(0 18px 36px rgba(4, 10, 18, 0.8)) drop-shadow(0 0 20px rgba(168, 85, 247, 0.22))',
+    dropShadowLight: 'drop-shadow(0 12px 28px rgba(15, 23, 42, 0.18))',
+  },
+  emerald: {
+    outerColor: '#10B981',
+    innerColor: 'rgba(16, 185, 129, 0.45)',
+    dropShadowDark:
+      'drop-shadow(0 18px 36px rgba(4, 10, 18, 0.8)) drop-shadow(0 0 18px rgba(16, 185, 129, 0.16))',
+    dropShadowLight: 'drop-shadow(0 12px 28px rgba(15, 23, 42, 0.18))',
+  },
+  slate: {
+    outerColor: '#64748B',
+    innerColor: 'rgba(100, 116, 139, 0.40)',
+    dropShadowDark: 'drop-shadow(0 18px 36px rgba(4, 10, 18, 0.78))',
+    dropShadowLight: 'drop-shadow(0 12px 28px rgba(15, 23, 42, 0.16))',
+  },
+};
 
 interface DerivedRarityInfo {
   tier: ItemRarity;
@@ -578,9 +625,85 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
         : STORAGE_LOCATION_NAMES[slot.location] || ''
       : '';
 
-  const dividerClass = isDarkMode ? 'border-white/10' : 'border-slate-200';
+  const beveledTone = resolveItemBeveledTone(
+    enrichedItemForProfile,
+    Boolean(slot.isHQ),
+    classification,
+    rarityInfo.tier
+  );
+  const framePalette = TOOLTIP_FRAME_PALETTES[beveledTone];
+  const dividerClass = isDarkMode ? 'border-teal-400/15' : 'border-slate-200';
+  const showIlvl = shouldShowItemLevel(
+    item.itemLevel,
+    classification.authenticCategory,
+    item.name,
+    item.equipLevel,
+    item.description
+  );
+
+  const renderSteppedFrameOverlay = (outerColor: string, innerColor: string) => (
+    <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-20">
+      <div
+        className="absolute top-0 left-[20px] right-[20px] h-[1.5px]"
+        style={{ backgroundColor: outerColor }}
+      />
+      <div
+        className="absolute top-[3.25px] left-[20px] right-[20px] h-[1px]"
+        style={{ backgroundColor: innerColor }}
+      />
+      <div
+        className="absolute bottom-0 left-[20px] right-[20px] h-[1.5px]"
+        style={{ backgroundColor: outerColor }}
+      />
+      <div
+        className="absolute bottom-[3.25px] left-[20px] right-[20px] h-[1px]"
+        style={{ backgroundColor: innerColor }}
+      />
+      <div
+        className="absolute left-0 top-[20px] bottom-[20px] w-[1.5px]"
+        style={{ backgroundColor: outerColor }}
+      />
+      <div
+        className="absolute left-[3.25px] top-[20px] bottom-[20px] w-[1px]"
+        style={{ backgroundColor: innerColor }}
+      />
+      <div
+        className="absolute right-0 top-[20px] bottom-[20px] w-[1.5px]"
+        style={{ backgroundColor: outerColor }}
+      />
+      <div
+        className="absolute right-[3.25px] top-[20px] bottom-[20px] w-[1px]"
+        style={{ backgroundColor: innerColor }}
+      />
+      <CornerBracketCap
+        className="top-0 left-0"
+        outerColor={outerColor}
+        innerColor={innerColor}
+        cutoutColor="transparent"
+      />
+      <CornerBracketCap
+        className="top-0 right-0 scale-x-[-1]"
+        outerColor={outerColor}
+        innerColor={innerColor}
+        cutoutColor="transparent"
+      />
+      <CornerBracketCap
+        className="bottom-0 left-0 scale-y-[-1]"
+        outerColor={outerColor}
+        innerColor={innerColor}
+        cutoutColor="transparent"
+      />
+      <CornerBracketCap
+        className="bottom-0 right-0 scale-[-1]"
+        outerColor={outerColor}
+        innerColor={innerColor}
+        cutoutColor="transparent"
+      />
+    </div>
+  );
 
   if (questUnlockInfo) {
+    const cyanPalette = TOOLTIP_FRAME_PALETTES.cyan;
     const unlockTooltip = (
       <div
         ref={tooltipRef}
@@ -589,78 +712,148 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
           top: `${coords.top}px`,
           left: `${coords.left}px`,
           opacity: coords.ready ? 1 : 0,
+          filter: isDarkMode ? cyanPalette.dropShadowDark : cyanPalette.dropShadowLight,
         }}
-        className={`fixed z-[120] w-[340px] max-w-[calc(100vw-24px)] pointer-events-none rounded-xl border transition-opacity duration-150 overflow-hidden ${
-          isDarkMode
-            ? 'bg-[#080C15]/98 text-slate-100 border-sky-500/45 shadow-[0_16px_48px_rgba(0,0,0,0.85)] backdrop-blur-2xl'
-            : 'bg-white/98 text-slate-900 border-sky-300 shadow-2xl backdrop-blur-xl'
-        }`}
+        className="fixed z-[120] w-[360px] max-w-[calc(100vw-24px)] pointer-events-none transition-opacity duration-150"
       >
         <div
-          className={`px-3.5 py-2 border-b flex items-center justify-between gap-2 ${
-            isDarkMode ? 'bg-[#05080F] border-sky-500/30' : 'bg-sky-50/70 border-sky-200'
+          className={`relative overflow-hidden p-[3px] ${
+            isDarkMode ? 'bg-[#0E1824] text-slate-100' : 'bg-white text-slate-900'
           }`}
+          style={{ clipPath: STEPPED_CORNER_CLIP_PATH }}
         >
-          <span
-            className={`text-[9px] font-bold uppercase px-1.5 py-0.5 rounded border ${
-              isDarkMode
-                ? 'bg-sky-950/80 text-sky-300 border-sky-500/40'
-                : 'bg-sky-100 text-sky-900 border-sky-300'
+          {renderSteppedFrameOverlay(cyanPalette.outerColor, cyanPalette.innerColor)}
+
+          <div
+            className={`px-3.5 py-2 border-b flex items-center justify-between gap-2 text-[11px] ${
+              isDarkMode ? 'bg-[#132232]/85 border-teal-400/15' : 'bg-sky-50/70 border-sky-200'
             }`}
           >
-            Quest Unlock
-          </span>
-          <span className={`text-[10px] font-medium ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-            {questUnlockInfo.unlockType}
-          </span>
-        </div>
-
-        <div className="p-3.5 space-y-3">
-          <div className="flex items-start gap-3">
-            <FFXIVItemIcon
-              icon={effectiveIcon}
-              name={item.name}
-              itemId={0}
-              sizeClassName="w-11 h-11 flex-shrink-0"
-            />
-            <div className="min-w-0 flex-1">
-              <h4 className={`font-bold text-sm leading-snug ${isDarkMode ? 'text-sky-200' : 'text-sky-900'}`}>
-                {questUnlockInfo.title}
-              </h4>
-              <p className={`text-[11px] mt-1 leading-relaxed ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>
-                {questUnlockInfo.summary}
-              </p>
-            </div>
+            <span className={`font-bold uppercase tracking-wider ${isDarkMode ? 'text-sky-400' : 'text-sky-700'}`}>
+              Quest Unlock
+            </span>
+            <span className={`font-medium ${isDarkMode ? 'text-slate-300/80' : 'text-slate-500'}`}>
+              {questUnlockInfo.unlockType}
+            </span>
           </div>
 
-          {questUnlockInfo.details.length > 0 && (
-            <div
-              className={`pt-2.5 border-t text-[11px] leading-relaxed ${dividerClass} ${
-                isDarkMode ? 'text-slate-300' : 'text-slate-700'
-              }`}
-            >
-              {questUnlockInfo.details[0]}
+          <div className="p-3.5 space-y-3">
+            <div className="flex items-start gap-3.5">
+              <BeveledIconSocket tone="cyan" isDarkMode={isDarkMode} sizeClassName="w-14 h-14">
+                <FFXIVItemIcon
+                  flush
+                  icon={effectiveIcon}
+                  name={item.name}
+                  itemId={0}
+                  sizeClassName="w-full h-full"
+                  roundedClassName="rounded-none"
+                  showHQBadge={false}
+                />
+              </BeveledIconSocket>
+              <div className="min-w-0 flex-1">
+                <h4 className={`font-bold text-[15px] leading-snug ${isDarkMode ? 'text-sky-200' : 'text-sky-900'}`}>
+                  {questUnlockInfo.title}
+                </h4>
+                <p className={`text-xs mt-1 leading-relaxed ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>
+                  {questUnlockInfo.summary}
+                </p>
+              </div>
             </div>
-          )}
-        </div>
 
-        <div
-          className={`px-3.5 py-2 border-t flex items-center justify-between gap-2 text-[11px] ${dividerClass} ${
-            isDarkMode ? 'bg-transparent' : 'bg-slate-50/70'
-          }`}
-        >
-          <span className={isDarkMode ? 'text-slate-400' : 'text-slate-600'}>
-            {questUnlockInfo.badgeLabel}
-          </span>
-          <span className={`text-[10px] font-medium ${isDarkMode ? 'text-cyan-400/80' : 'text-sky-600'}`}>
-            Click for Unlock Details &rarr;
-          </span>
+            {questUnlockInfo.details.length > 0 && (
+              <div
+                className={`pt-2.5 border-t text-xs leading-relaxed ${dividerClass} ${
+                  isDarkMode ? 'text-slate-300' : 'text-slate-700'
+                }`}
+              >
+                {questUnlockInfo.details[0]}
+              </div>
+            )}
+          </div>
+
+          <div
+            className={`px-3.5 py-2 border-t flex items-center justify-between gap-2 text-[11.5px] ${dividerClass} ${
+              isDarkMode ? 'bg-[#132232]/80' : 'bg-slate-50/70'
+            }`}
+          >
+            <span className={isDarkMode ? 'text-slate-300' : 'text-slate-600'}>
+              {questUnlockInfo.badgeLabel}
+            </span>
+            <span className={`font-semibold ${isDarkMode ? 'text-sky-400' : 'text-sky-600'}`}>
+              Click for Unlock Details &rarr;
+            </span>
+          </div>
         </div>
       </div>
     );
 
     return createPortal(unlockTooltip, document.body);
   }
+
+  const restrictionTags: Array<{ label: string; className: string }> = [];
+  if (isUniqueItem) {
+    restrictionTags.push({
+      label: 'Unique',
+      className: isDarkMode ? 'text-amber-400' : 'text-amber-700',
+    });
+  }
+  if (isCollectableItem) {
+    restrictionTags.push({
+      label: 'Collectable',
+      className: isDarkMode ? 'text-cyan-400' : 'text-cyan-700',
+    });
+  }
+  if (isDesynthableItem) {
+    restrictionTags.push({
+      label: 'Desynthable',
+      className: isDarkMode ? 'text-indigo-400' : 'text-indigo-700',
+    });
+  }
+  if (classification.isUntradable) {
+    restrictionTags.push({
+      label: 'Untradable',
+      className: isDarkMode ? 'text-rose-400' : 'text-rose-700',
+    });
+  } else {
+    restrictionTags.push({
+      label: 'Marketable',
+      className: isDarkMode ? 'text-emerald-400' : 'text-emerald-700',
+    });
+  }
+
+  const expansionPatchLabel = (() => {
+    const isArrFallbackWithoutPatch =
+      !item.utility?.patchVersion &&
+      Boolean(item.utility?.expansion && item.utility.expansion !== 'A Realm Reborn') &&
+      classification.expansion === 'A Realm Reborn';
+    const displayExpansion = isArrFallbackWithoutPatch
+      ? item.utility?.expansion || 'FFXIV'
+      : classification.expansion || item.utility?.expansion || 'FFXIV';
+    const displayPatch = isArrFallbackWithoutPatch
+      ? undefined
+      : classification.patchVersion || item.utility?.patchVersion;
+    return `${displayExpansion}${displayPatch ? ` · ${displayPatch}` : ''}`;
+  })();
+
+  const formattedLocationLabel = storageLocationLabel
+    ? `${storageLocationLabel}${
+        slot.location !== 'retainer_equipped' && typeof slot.slotIndex === 'number'
+          ? ` · #${String(slot.slotIndex + 1).padStart(3, '0')}`
+          : ''
+      }${slot.location === 'retainer_equipped' && slot.armorySlot ? ` · ${slot.armorySlot}` : ''}`
+    : '';
+
+  const showUsageIndicator = !(
+    consumableProfile?.buffType === 'Field Recovery' &&
+    consumableProfile.effects.some((eff) => {
+      const normAction = (classification.actionLabel || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+      const normEffect = (eff.value || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+      if (!normAction || !normEffect) return false;
+      const actionWords = normAction.split(' ').filter((w) => w.length > 2);
+      const matchedWords = actionWords.filter((w) => normEffect.includes(w.replace(/s$/, '')));
+      return actionWords.length > 0 && matchedWords.length >= Math.min(3, actionWords.length);
+    })
+  );
 
   const tooltipContent = (
     <div
@@ -670,433 +863,327 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
         top: `${coords.top}px`,
         left: `${coords.left}px`,
         opacity: coords.ready ? 1 : 0,
+        filter: isDarkMode ? framePalette.dropShadowDark : framePalette.dropShadowLight,
       }}
-      className={`fixed z-[120] w-[360px] max-w-[calc(100vw-24px)] pointer-events-none rounded-xl border transition-opacity duration-150 overflow-hidden ${
-        isDarkMode
-          ? 'bg-[#080C15]/98 text-slate-100 backdrop-blur-2xl'
-          : 'bg-white/98 text-slate-900 backdrop-blur-xl'
-      } ${rarityInfo.accentGlowClass}`}
+      className="fixed z-[120] w-[388px] max-w-[calc(100vw-24px)] pointer-events-none transition-opacity duration-150"
     >
-      {/* Top Rarity & Expansion Banner */}
       <div
-        className={`px-3.5 py-2 border-b flex items-center justify-between gap-2 ${
-          isDarkMode ? 'bg-[#05080F]' : 'bg-slate-50'
-        } ${rarityInfo.headerBorderClass}`}
+        className={`relative overflow-hidden p-[3px] ${
+          isDarkMode ? 'bg-[#0E1824] text-slate-100' : 'bg-white text-slate-900'
+        }`}
+        style={{ clipPath: STEPPED_CORNER_CLIP_PATH }}
       >
-        <div className="flex items-center gap-2 whitespace-nowrap min-w-0 overflow-hidden">
-          {isUniqueItem && (
-            <span
-              className={`text-[9.5px] font-bold uppercase tracking-wide ${
-                isDarkMode ? 'text-amber-400' : 'text-amber-700'
-              }`}
-            >
-              Unique
-            </span>
-          )}
-          {isCollectableItem && (
-            <span
-              className={`text-[9.5px] font-bold uppercase tracking-wide ${
-                isDarkMode ? 'text-cyan-400' : 'text-cyan-700'
-              }`}
-            >
-              Collectable
-            </span>
-          )}
-          {isDesynthableItem && (
-            <span
-              className={`text-[9.5px] font-bold uppercase tracking-wide ${
-                isDarkMode ? 'text-indigo-400' : 'text-indigo-700'
-              }`}
-            >
-              Desynthable
-            </span>
-          )}
-          {classification.isUntradable ? (
-            <span
-              className={`text-[9.5px] font-bold uppercase tracking-wide ${
-                isDarkMode ? 'text-rose-400' : 'text-rose-700'
-              }`}
-            >
-              Untradable
-            </span>
-          ) : (
-            <span
-              className={`text-[9.5px] font-bold uppercase tracking-wide ${
-                isDarkMode ? 'text-emerald-400' : 'text-emerald-700'
-              }`}
-            >
-              Marketable
-            </span>
-          )}
-        </div>
+        {/* Stepped-Corner Double-Line Rarity Border */}
+        {renderSteppedFrameOverlay(framePalette.outerColor, framePalette.innerColor)}
 
-        <span
-          className={`text-[10px] font-mono font-semibold flex-shrink-0 whitespace-nowrap ${
-            isDarkMode ? 'text-slate-400' : 'text-slate-500'
+        {/* Top Restriction & Expansion Bar (Unboxed Inline Text) */}
+        <div
+          className={`px-3.5 py-2 border-b flex items-center justify-between gap-2 ${
+            isDarkMode ? 'bg-[#132232]/80 border-teal-400/15' : 'bg-slate-50 border-slate-200'
           }`}
         >
-          {(() => {
-            const isArrFallbackWithoutPatch =
-              !item.utility?.patchVersion &&
-              Boolean(item.utility?.expansion && item.utility.expansion !== 'A Realm Reborn') &&
-              classification.expansion === 'A Realm Reborn';
-            const displayExpansion = isArrFallbackWithoutPatch
-              ? item.utility?.expansion || 'FFXIV'
-              : classification.expansion || item.utility?.expansion || 'FFXIV';
-            const displayPatch = isArrFallbackWithoutPatch
-              ? undefined
-              : classification.patchVersion || item.utility?.patchVersion;
-            return (
-              <>
-                {displayExpansion}
-                {displayPatch ? ` · ${displayPatch}` : ''}
-              </>
-            );
-          })()}
-        </span>
-      </div>
-
-      {/* Item Identity Header & Flattened Hairline Sections */}
-      <div className="p-3.5 space-y-3">
-        <div className="flex items-start gap-3">
-          <div className="flex flex-col items-center gap-1 flex-shrink-0">
-            <FFXIVItemIcon
-              icon={effectiveIcon}
-              name={item.name}
-              itemId={effectiveItemId}
-              category={classification.authenticCategory}
-              gearSlot={slot.armorySlot}
-              isHQ={slot.isHQ}
-              showHQBadge={true}
-              sizeClassName="w-12 h-12 flex-shrink-0"
-            />
-            {shouldShowItemLevel(item.itemLevel, classification.authenticCategory, item.name, item.equipLevel, item.description) && (
-              <span
-                className={`text-[10.5px] font-mono font-semibold whitespace-nowrap ${
-                  isDarkMode ? 'text-cyan-400' : 'text-cyan-700'
-                }`}
-              >
-                ilvl {item.itemLevel}
-              </span>
-            )}
+          <div className="flex items-center gap-1.5 whitespace-nowrap min-w-0 overflow-hidden text-[10px] font-bold uppercase tracking-wider">
+            {restrictionTags.map((tag, idx) => (
+              <React.Fragment key={tag.label}>
+                {idx > 0 && (
+                  <span aria-hidden="true" className={isDarkMode ? 'text-slate-500' : 'text-slate-400'}>
+                    ·
+                  </span>
+                )}
+                <span className={tag.className}>{tag.label}</span>
+              </React.Fragment>
+            ))}
           </div>
-          <div className="min-w-0 flex-1">
-            <div className="flex items-start gap-1.5">
-              <h4 className={`font-bold text-sm leading-snug line-clamp-2 ${rarityInfo.textClass}`}>
+
+          <span
+            className={`text-[11px] font-medium flex-shrink-0 whitespace-nowrap ${
+              isDarkMode ? 'text-slate-300/80' : 'text-slate-500'
+            }`}
+          >
+            {expansionPatchLabel}
+          </span>
+        </div>
+
+        {/* Main Tooltip Content */}
+        <div className="p-3.5 space-y-3">
+          {/* 72x72px Edge-to-Edge Icon Socket + Tight 3-Row Identity Header */}
+          <div className="flex items-start gap-3.5">
+            <BeveledIconSocket
+              tone={beveledTone}
+              isDarkMode={isDarkMode}
+              isHQ={Boolean(slot.isHQ)}
+              sizeClassName="w-[72px] h-[72px]"
+            >
+              <FFXIVItemIcon
+                flush
+                icon={effectiveIcon}
+                name={item.name}
+                itemId={effectiveItemId}
+                category={classification.authenticCategory}
+                gearSlot={slot.armorySlot}
+                isHQ={slot.isHQ}
+                showHQBadge={false}
+                sizeClassName="w-full h-full"
+                roundedClassName="rounded-none"
+              />
+            </BeveledIconSocket>
+
+            <div className="min-w-0 flex-1 min-h-[72px] flex flex-col justify-between py-0.5">
+              <h4 className={`font-bold text-[15px] leading-snug line-clamp-2 ${rarityInfo.textClass}`}>
                 {item.name}
               </h4>
+
+              <div className="flex items-center gap-1.5 flex-wrap text-xs leading-snug">
+                {showIlvl && (
+                  <>
+                    <span className={`font-semibold tabular-nums ${isDarkMode ? 'text-sky-400' : 'text-sky-700'}`}>
+                      iLvl {item.itemLevel}
+                    </span>
+                    <span aria-hidden="true" className={isDarkMode ? 'text-slate-500' : 'text-slate-400'}>
+                      ·
+                    </span>
+                  </>
+                )}
+                <span className={`font-medium ${isDarkMode ? 'text-slate-300' : 'text-slate-600'}`}>
+                  {classification.authenticCategory}
+                </span>
+              </div>
+
+              {formattedLocationLabel && (
+                <div
+                  className={`flex items-center gap-1.5 text-xs font-medium ${
+                    cleanRetainerName
+                      ? isDarkMode
+                        ? 'text-amber-400'
+                        : 'text-amber-700'
+                      : isDarkMode
+                      ? 'text-emerald-400'
+                      : 'text-emerald-700'
+                  }`}
+                >
+                  {slot.location === 'equipped' ? (
+                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                  ) : (
+                    <MapPin className="w-3.5 h-3.5 shrink-0" />
+                  )}
+                  <span className="truncate">{formattedLocationLabel}</span>
+                </div>
+              )}
             </div>
-            <div className="flex items-center gap-1.5 mt-1 flex-wrap text-[11px]">
-              <span className={`font-semibold ${isDarkMode ? 'text-cyan-300' : 'text-sky-700'}`}>
-                {classification.authenticCategory}
-              </span>
-              <span className={isDarkMode ? 'text-slate-500' : 'text-slate-400'}>•</span>
-              <span className={`font-medium ${isDarkMode ? 'text-slate-300' : 'text-slate-600'}`}>
-                {classification.sourceBadge}
-              </span>
-            </div>
-            {storageLocationLabel && (
+          </div>
+
+          {/* Custom Utility Note (if assigned, sanitized & deduplicated) */}
+          {(() => {
+            if (!slot.purposeNote) return null;
+            const rawSegments = slot.purposeNote
+              .split('•')
+              .map((seg) =>
+                seg
+                  .replace(/(?:\s*\/\s*|\s+or\s+)Market Board\b/gi, '')
+                  .replace(/~?\s*[\d,]+(?:\s*[–-]\s*[\d,]+)?\s*Gil\b/gi, '')
+                  .replace(/\bMarket\s*Board\s*(?:Value|Price|Estimate)\s*:?\s*/gi, '')
+                  .replace(/\s{2,}/g, ' ')
+                  .trim()
+              )
+              .filter(Boolean);
+
+            const hasMasterCrafted = rawSegments.some((s) => s.toLowerCase() === 'master crafted');
+            const cleanSegments: string[] = [];
+            const seenSegments = new Set<string>();
+            for (const seg of rawSegments) {
+              if (hasMasterCrafted && /^crafted\s*\//i.test(seg)) {
+                continue;
+              }
+              const subParts = seg.split('/').map((p) => p.trim()).filter(Boolean);
+              const dedupedSubParts: string[] = [];
+              const seenSub = new Set<string>();
+              for (const sub of subParts) {
+                const subKey = sub.toLowerCase();
+                if (seenSub.has(subKey)) continue;
+                seenSub.add(subKey);
+                dedupedSubParts.push(sub);
+              }
+              const normalizedSeg = dedupedSubParts.join(' / ');
+              const segKey = normalizedSeg.toLowerCase();
+              if (!normalizedSeg || seenSegments.has(segKey)) continue;
+              seenSegments.add(segKey);
+              cleanSegments.push(normalizedSeg);
+            }
+
+            const cleanNote = cleanSegments.join(' · ');
+            if (!cleanNote) return null;
+            return (
               <div
-                className={`flex items-center gap-1.5 mt-1 text-[11px] font-medium ${
-                  isDarkMode ? 'text-emerald-400' : 'text-emerald-700'
+                className={`text-xs flex items-start gap-1.5 px-2.5 py-1.5 rounded-lg border ${
+                  isDarkMode
+                    ? 'bg-[#132232]/70 border-teal-400/15 text-cyan-200'
+                    : 'bg-sky-50 border-sky-200 text-sky-900'
                 }`}
               >
-                {slot.location === 'equipped' ? (
-                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                ) : (
-                  <MapPin className="w-3.5 h-3.5 shrink-0" />
-                )}
-                <span className="truncate">
-                  {storageLocationLabel}
-                  {slot.location !== 'retainer_equipped' && typeof slot.slotIndex === 'number'
-                    ? ` · #${String(slot.slotIndex + 1).padStart(3, '0')}`
-                    : ''}
-                  {slot.location === 'retainer_equipped' && slot.armorySlot
-                    ? ` · ${slot.armorySlot}`
-                    : ''}
-                </span>
+                <Tag className={`w-3.5 h-3.5 shrink-0 mt-0.5 ${isDarkMode ? 'text-cyan-400' : 'text-sky-600'}`} />
+                <span className="break-words leading-snug">{cleanNote}</span>
               </div>
-            )}
-          </div>
-        </div>
+            );
+          })()}
 
-        {/* Core Item Statistics Matrix (Tabular Numerals) */}
-        <div
-          className={`grid grid-cols-3 gap-2 pt-3 border-t font-mono ${dividerClass}`}
-          style={{ fontVariantNumeric: 'tabular-nums' }}
-        >
-          {/* Stat 1: Equip Level / Category Scope */}
-          <div>
-            <span className={`text-[9px] font-sans uppercase tracking-wider block ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-              Equip Level
-            </span>
-            <div className={`text-xs font-bold mt-0.5 ${isDarkMode ? 'text-indigo-300' : 'text-indigo-700'}`}>
-              {(item.equipLevel ?? 0) > 0
-                ? `Lv ${item.equipLevel}`
-                : classification.authenticCategory === 'Gear & Glamour'
-                ? 'Lv 1'
-                : 'Any Level'}
-            </div>
-          </div>
-
-          {/* Stat 2: Rarity Tier & ID */}
-          <div>
-            <span className={`text-[9px] font-sans uppercase tracking-wider block ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-              Rarity Tier
-            </span>
-            <div className={`text-xs font-bold capitalize mt-0.5 ${rarityInfo.textClass}`}>
-              {rarityInfo.tier}
-            </div>
-          </div>
-
-          {/* Stat 3: Stack & Quantity */}
-          <div className="text-right">
-            <span className={`text-[9px] font-sans uppercase tracking-wider block ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-              Stack Qty
-            </span>
-            <div className={`text-xs font-bold mt-0.5 ${isDarkMode ? 'text-amber-300' : 'text-amber-700'}`}>
-              {effectiveQuantity.toLocaleString()}
-              {effectiveStackSize > 1 && (
-                <span className={`text-[10px] font-normal ${isDarkMode ? 'text-slate-500' : 'text-slate-400'}`}>
-                  /{effectiveStackSize}
-                </span>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* Custom Utility Note (if assigned, sanitized & deduplicated) */}
-        {(() => {
-          if (!slot.purposeNote) return null;
-          const rawSegments = slot.purposeNote
-            .split('•')
-            .map((seg) =>
-              seg
-                .replace(/(?:\s*\/\s*|\s+or\s+)Market Board\b/gi, '')
-                .replace(/~?\s*[\d,]+(?:\s*[–-]\s*[\d,]+)?\s*Gil\b/gi, '')
-                .replace(/\bMarket\s*Board\s*(?:Value|Price|Estimate)\s*:?\s*/gi, '')
-                .replace(/\s{2,}/g, ' ')
-                .trim()
-            )
-            .filter(Boolean);
-
-          const hasMasterCrafted = rawSegments.some((s) => s.toLowerCase() === 'master crafted');
-          const cleanSegments: string[] = [];
-          const seenSegments = new Set<string>();
-          for (const seg of rawSegments) {
-            if (hasMasterCrafted && /^crafted\s*\//i.test(seg)) {
-              continue;
-            }
-            const subParts = seg.split('/').map((p) => p.trim()).filter(Boolean);
-            const dedupedSubParts: string[] = [];
-            const seenSub = new Set<string>();
-            for (const sub of subParts) {
-              const subKey = sub.toLowerCase();
-              if (seenSub.has(subKey)) continue;
-              seenSub.add(subKey);
-              dedupedSubParts.push(sub);
-            }
-            const normalizedSeg = dedupedSubParts.join(' / ');
-            const segKey = normalizedSeg.toLowerCase();
-            if (!normalizedSeg || seenSegments.has(segKey)) continue;
-            seenSegments.add(segKey);
-            cleanSegments.push(normalizedSeg);
-          }
-
-          const cleanNote = cleanSegments.join(' • ');
-          if (!cleanNote) return null;
-          return (
+          {/* 1. MATERIA STAT ENHANCEMENT & MELDING PANEL */}
+          {materiaProfile && (
             <div
-              className={`pt-2.5 border-t text-[11px] flex items-start gap-1.5 ${dividerClass} ${
-                isDarkMode ? 'text-cyan-200' : 'text-sky-900'
+              className={`rounded-xl border p-3 space-y-2 ${
+                isDarkMode ? 'bg-[#132232] border-teal-400/15' : 'bg-slate-50 border-slate-200'
               }`}
+              style={{ fontVariantNumeric: 'tabular-nums' }}
             >
-              <Tag className={`w-3.5 h-3.5 shrink-0 mt-0.5 ${isDarkMode ? 'text-cyan-400' : 'text-sky-600'}`} />
-              <span className="break-words leading-snug">{cleanNote}</span>
-            </div>
-          );
-        })()}
-
-        {/* Visual Usage & Materia vs Item Distinction (suppressed when Field Recovery already displays the identical action) */}
-        {!(
-          consumableProfile?.buffType === 'Field Recovery' &&
-          consumableProfile.effects.some((eff) => {
-            const normAction = (classification.actionLabel || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-            const normEffect = (eff.value || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-            if (!normAction || !normEffect) return false;
-            const actionWords = normAction.split(' ').filter((w) => w.length > 2);
-            const matchedWords = actionWords.filter((w) => normEffect.includes(w.replace(/s$/, '')));
-            return actionWords.length > 0 && matchedWords.length >= Math.min(3, actionWords.length);
-          })
-        ) && (
-          <div className={`pt-2.5 border-t ${dividerClass}`}>
-            <ItemUsageIndicator
-              itemName={item.name}
-              classification={classification}
-              isDarkMode={isDarkMode}
-              variant="tooltip"
-            />
-          </div>
-        )}
-
-        {/* 1. MATERIA STAT ENHANCEMENT & MELDING MATRIX */}
-        {materiaProfile && (
-          <div
-            className={`pt-3 border-t space-y-2.5 ${dividerClass}`}
-            style={{ fontVariantNumeric: 'tabular-nums' }}
-          >
-            <div className="flex items-center justify-between">
-              <span className={`text-[10px] font-bold uppercase tracking-wider ${isDarkMode ? 'text-cyan-300' : 'text-cyan-800'}`}>
-                Materia Attribute Bonus
-              </span>
-              <span className={`font-mono text-xs font-bold ${isDarkMode ? 'text-emerald-300' : 'text-emerald-700'}`}>
-                {materiaProfile.formattedBonus}
-              </span>
-            </div>
-            <div className={`grid grid-cols-2 gap-2 text-[11px] pt-2.5 border-t font-mono ${dividerClass}`}>
-              <div>
-                <span className={`text-[9px] font-sans uppercase block ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                  Req. Gear Level
+              <div className="flex items-center justify-between">
+                <span className={`text-[11px] font-bold uppercase tracking-wider ${isDarkMode ? 'text-cyan-300' : 'text-cyan-800'}`}>
+                  Materia Attribute Bonus
                 </span>
-                <span className={isDarkMode ? 'text-slate-200 font-semibold' : 'text-slate-800 font-semibold'}>
-                  ilvl {materiaProfile.minEquipIlvl}+
+                <span className={`text-xs font-bold tabular-nums ${isDarkMode ? 'text-emerald-400' : 'text-emerald-700'}`}>
+                  {materiaProfile.formattedBonus}
                 </span>
               </div>
-              <div className="text-right">
-                <span className={`text-[9px] font-sans uppercase block ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                  Retrieval Rate
-                </span>
-                <span className={isDarkMode ? 'text-cyan-300 font-semibold' : 'text-cyan-700 font-semibold'}>
-                  {materiaProfile.retrievalRateText}
-                </span>
+              <div className={`grid grid-cols-2 gap-2 text-xs pt-2 border-t tabular-nums ${dividerClass}`}>
+                <div>
+                  <span className={`text-[10px] uppercase block ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                    Req. Gear Level
+                  </span>
+                  <span className={isDarkMode ? 'text-slate-100 font-semibold' : 'text-slate-800 font-semibold'}>
+                    ilvl {materiaProfile.minEquipIlvl}+
+                  </span>
+                </div>
+                <div className="text-right">
+                  <span className={`text-[10px] uppercase block ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                    Retrieval Rate
+                  </span>
+                  <span className={isDarkMode ? 'text-sky-300 font-semibold' : 'text-sky-700 font-semibold'}>
+                    {materiaProfile.retrievalRateText}
+                  </span>
+                </div>
+              </div>
+              <div className={`text-[11px] pt-2 border-t ${dividerClass} ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>
+                <strong className={isDarkMode ? 'text-cyan-300' : 'text-cyan-800'}>Overmelding: </strong>
+                {materiaProfile.overmeldRuleText}
               </div>
             </div>
-            <div className={`text-[10px] pt-2.5 border-t ${dividerClass} ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>
-              <strong className={isDarkMode ? 'text-cyan-300' : 'text-cyan-800'}>Overmelding: </strong>
-              {materiaProfile.overmeldRuleText}
-            </div>
-          </div>
-        )}
+          )}
 
-        {/* 2. EQUIPMENT COMBAT / CRAFTING ATTRIBUTES & DEFENSE MATRIX */}
-        {gearProfile && (
-          <div
-            className={`pt-3 border-t space-y-2.5 ${dividerClass}`}
-            style={{ fontVariantNumeric: 'tabular-nums' }}
-          >
-            {/* Slot, Role & Equippable Classes */}
-            <div className="flex items-center justify-between gap-2">
-              <span className={`text-[10px] font-bold uppercase tracking-wider ${isDarkMode ? 'text-indigo-300' : 'text-indigo-900'}`}>
-                {gearProfile.isSoulCrystal
-                  ? `${gearProfile.slotLabel} · ${gearProfile.roleLabel}`
-                  : `${gearProfile.slotLabel} · Lv ${gearProfile.equipLevel}`}
-              </span>
-              <span className={`text-[10px] font-mono font-semibold truncate ${isDarkMode ? 'text-amber-300' : 'text-amber-800'}`}>
-                {gearProfile.classJobAbbrs}
-              </span>
-            </div>
+          {/* 2. EQUIPMENT COMBAT / CRAFTING ATTRIBUTES & DEFENSE PANEL */}
+          {gearProfile && (
+            <div
+              className={`rounded-xl border p-3 space-y-2.5 ${
+                isDarkMode ? 'bg-[#132232] border-teal-400/15' : 'bg-slate-50 border-slate-200'
+              }`}
+              style={{ fontVariantNumeric: 'tabular-nums' }}
+            >
+              {/* Slot · Lv + Equippable Classes */}
+              <div className="flex items-center justify-between gap-2">
+                <span className={`text-[11px] font-bold uppercase tracking-wider shrink-0 ${isDarkMode ? 'text-sky-300' : 'text-sky-900'}`}>
+                  {gearProfile.isSoulCrystal
+                    ? `${gearProfile.slotLabel} · ${gearProfile.roleLabel}`
+                    : `${gearProfile.slotLabel} · Lv ${gearProfile.equipLevel}`}
+                </span>
+                <span className={`text-[11px] font-semibold truncate ${isDarkMode ? 'text-amber-300' : 'text-amber-800'}`}>
+                  {gearProfile.classJobAbbrs}
+                </span>
+              </div>
 
-            {/* Defense / Magic Defense OR Weapon Damage / Delay (hidden for Soul Crystals or statless gear) */}
-            {!gearProfile.isSoulCrystal &&
-              ((gearProfile.isWeapon && (gearProfile.physicalDamage || gearProfile.magicDamage)) ||
-                (gearProfile.isShield && gearProfile.blockStrength) ||
-                (!gearProfile.isWeapon &&
-                  !gearProfile.isShield &&
-                  ((gearProfile.defense ?? 0) > 0 || (gearProfile.magicDefense ?? 0) > 0))) && (
-                <div className={`pt-2.5 border-t grid grid-cols-2 gap-2 font-mono text-xs ${dividerClass}`}>
-                  {gearProfile.isWeapon ? (
-                    <>
-                      <div>
-                        <span className={`text-[9px] font-sans uppercase block ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                          Physical / Magic Dmg
-                        </span>
-                        <span className={`text-sm font-bold ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
-                          {gearProfile.physicalDamage ?? gearProfile.magicDamage}
-                        </span>
-                      </div>
-                      <div className="text-right">
-                        <span className={`text-[9px] font-sans uppercase block ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                          Auto-Attack · Delay
-                        </span>
-                        <span className={`text-sm font-bold ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
-                          {gearProfile.autoAttack ?? '—'} · {gearProfile.delaySeconds ?? '—'}s
-                        </span>
-                      </div>
-                    </>
-                  ) : gearProfile.isShield ? (
-                    <>
-                      <div>
-                        <span className={`text-[9px] font-sans uppercase block ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                          Block Strength / Rate
-                        </span>
-                        <span className={`text-sm font-bold ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
-                          {gearProfile.blockStrength} / {gearProfile.blockRate}
-                        </span>
-                      </div>
-                      {(gearProfile.defense ?? 0) > 0 || (gearProfile.magicDefense ?? 0) > 0 ? (
-                        <div className="text-right">
-                          <span className={`text-[9px] font-sans uppercase block ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                            Def / Magic Def
+              {/* Defense / Magic Defense OR Weapon Damage / Delay */}
+              {!gearProfile.isSoulCrystal &&
+                ((gearProfile.isWeapon && (gearProfile.physicalDamage || gearProfile.magicDamage)) ||
+                  (gearProfile.isShield && gearProfile.blockStrength) ||
+                  (!gearProfile.isWeapon &&
+                    !gearProfile.isShield &&
+                    ((gearProfile.defense ?? 0) > 0 || (gearProfile.magicDefense ?? 0) > 0))) && (
+                  <div className={`pt-2 border-t grid grid-cols-2 gap-2 text-xs tabular-nums ${dividerClass}`}>
+                    {gearProfile.isWeapon ? (
+                      <>
+                        <div>
+                          <span className={`text-[10px] uppercase block ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                            Physical / Magic Dmg
                           </span>
                           <span className={`text-sm font-bold ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
-                            {gearProfile.defense ?? 0} / {gearProfile.magicDefense ?? 0}
+                            {gearProfile.physicalDamage ?? gearProfile.magicDamage}
                           </span>
                         </div>
-                      ) : null}
-                    </>
-                  ) : (
-                    <>
-                      <div>
-                        <span className={`text-[9px] font-sans uppercase block ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                          Defense
-                        </span>
-                        <span className={`text-sm font-bold ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
-                          {gearProfile.defense ?? 0}
-                        </span>
-                      </div>
-                      <div className="text-right">
-                        <span className={`text-[9px] font-sans uppercase block ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                          Magic Defense
-                        </span>
-                        <span className={`text-sm font-bold ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
-                          {gearProfile.magicDefense ?? 0}
-                        </span>
-                      </div>
-                    </>
-                  )}
-                </div>
-              )}
+                        <div className="text-right">
+                          <span className={`text-[10px] uppercase block ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                            Auto-Attack · Delay
+                          </span>
+                          <span className={`text-sm font-bold ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
+                            {gearProfile.autoAttack ?? '—'} · {gearProfile.delaySeconds ?? '—'}s
+                          </span>
+                        </div>
+                      </>
+                    ) : gearProfile.isShield ? (
+                      <>
+                        <div>
+                          <span className={`text-[10px] uppercase block ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                            Block Strength / Rate
+                          </span>
+                          <span className={`text-sm font-bold ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
+                            {gearProfile.blockStrength} / {gearProfile.blockRate}
+                          </span>
+                        </div>
+                        {(gearProfile.defense ?? 0) > 0 || (gearProfile.magicDefense ?? 0) > 0 ? (
+                          <div className="text-right">
+                            <span className={`text-[10px] uppercase block ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                              Def / Magic Def
+                            </span>
+                            <span className={`text-sm font-bold ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
+                              {gearProfile.defense ?? 0} / {gearProfile.magicDefense ?? 0}
+                            </span>
+                          </div>
+                        ) : null}
+                      </>
+                    ) : (
+                      <>
+                        <div>
+                          <span className={`text-[10px] uppercase block ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                            Defense
+                          </span>
+                          <span className={`text-sm font-bold ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
+                            {gearProfile.defense ?? 0}
+                          </span>
+                        </div>
+                        <div className="text-right">
+                          <span className={`text-[10px] uppercase block ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                            Magic Defense
+                          </span>
+                          <span className={`text-sm font-bold ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
+                            {gearProfile.magicDefense ?? 0}
+                          </span>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                )}
 
-            {/* Primary & Secondary Attribute Bonuses */}
-            {(gearProfile.primaryStats.length > 0 || gearProfile.secondaryStats.length > 0) && (() => {
-              const allBonusStats = [...(gearProfile.primaryStats || []), ...(gearProfile.secondaryStats || [])];
-              const leftColStats = allBonusStats.filter((_, idx) => idx % 2 === 0);
-              const rightColStats = allBonusStats.filter((_, idx) => idx % 2 === 1);
-              const renderStatRow = (st: (typeof allBonusStats)[number]) => (
-                <div key={st.name} className="flex items-center justify-between gap-2 min-w-0">
-                  <span className={`font-sans truncate ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>
-                    {st.name}
-                  </span>
-                  <span
-                    className={`font-bold shrink-0 ${
-                      st.isPrimary
-                        ? isDarkMode ? 'text-cyan-300' : 'text-indigo-700'
-                        : isDarkMode ? 'text-emerald-300' : 'text-emerald-700'
-                    }`}
-                  >
-                    +{st.value}
-                  </span>
-                </div>
-              );
+              {/* Primary & Secondary Attribute Bonuses */}
+              {(gearProfile.primaryStats.length > 0 || gearProfile.secondaryStats.length > 0) && (() => {
+                const allBonusStats = [...(gearProfile.primaryStats || []), ...(gearProfile.secondaryStats || [])];
+                const leftColStats = allBonusStats.filter((_, idx) => idx % 2 === 0);
+                const rightColStats = allBonusStats.filter((_, idx) => idx % 2 === 1);
+                const renderStatRow = (st: (typeof allBonusStats)[number]) => (
+                  <div key={st.name} className="flex items-center justify-between gap-2 min-w-0">
+                    <span className={`truncate ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>
+                      {st.name}
+                    </span>
+                    <span
+                      className={`font-bold shrink-0 tabular-nums ${
+                        st.isPrimary
+                          ? isDarkMode ? 'text-sky-400' : 'text-sky-700'
+                          : isDarkMode ? 'text-emerald-400' : 'text-emerald-700'
+                      }`}
+                    >
+                      +{st.value}
+                    </span>
+                  </div>
+                );
 
-              return (
-                <div className={`pt-2.5 border-t space-y-1.5 ${dividerClass}`}>
-                  <span className={`text-[9px] font-bold uppercase tracking-wider block ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                    Bonuses
-                  </span>
+                return (
                   <div
-                    className={`grid grid-cols-2 divide-x text-[11px] font-mono ${
-                      isDarkMode ? 'divide-white/10' : 'divide-slate-200'
+                    className={`pt-2 border-t grid grid-cols-2 divide-x text-xs ${dividerClass} ${
+                      isDarkMode ? 'divide-teal-400/15' : 'divide-slate-200'
                     }`}
                   >
                     <div className="pr-3 space-y-1 min-w-0">
@@ -1106,240 +1193,219 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
                       {rightColStats.map(renderStatRow)}
                     </div>
                   </div>
-                </div>
-              );
-            })()}
+                );
+              })()}
 
-            {/* Materia Sockets Row */}
-            {gearProfile.materiaSlots > 0 && (
-              <div className={`pt-2.5 border-t flex items-center justify-between text-[10px] ${dividerClass}`}>
-                <div className="flex items-center gap-1.5">
-                  <div className="flex items-center gap-1">
-                    {Array.from({ length: gearProfile.materiaSlots }).map((_, i) => (
-                      <span
-                        key={i}
-                        className="w-2.5 h-2.5 rounded-full border border-emerald-400 bg-emerald-500/20 inline-block"
-                      />
-                    ))}
+              {/* Materia Sockets Row */}
+              {gearProfile.materiaSlots > 0 && (
+                <div className={`pt-2 border-t flex items-center justify-between text-[11px] ${dividerClass}`}>
+                  <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1">
+                      {Array.from({ length: gearProfile.materiaSlots }).map((_, i) => (
+                        <span
+                          key={i}
+                          className="w-2.5 h-2.5 rounded-full border border-emerald-400 bg-emerald-500/20 inline-block"
+                        />
+                      ))}
+                    </div>
+                    <span className={isDarkMode ? 'text-slate-200 font-medium' : 'text-slate-700 font-medium'}>
+                      {gearProfile.materiaSlots} Materia {gearProfile.materiaSlots === 1 ? 'Socket' : 'Sockets'}
+                    </span>
                   </div>
-                  <span className={isDarkMode ? 'text-slate-300 font-medium' : 'text-slate-700 font-medium'}>
-                    {gearProfile.materiaSlots} Materia {gearProfile.materiaSlots === 1 ? 'Socket' : 'Sockets'}
+                  <span className={gearProfile.canPentameld ? 'text-emerald-400 font-medium' : 'text-slate-400'}>
+                    {gearProfile.canPentameld ? 'Pentameldable (5 Max)' : 'Adv. Melding Restricted'}
                   </span>
                 </div>
-                <span className={`font-mono ${gearProfile.canPentameld ? 'text-emerald-400' : 'text-slate-400'}`}>
-                  {gearProfile.canPentameld ? 'Pentameldable (5 Max)' : 'Adv. Melding Restricted'}
+              )}
+            </div>
+          )}
+
+          {/* 3. CONSUMABLE MEAL / POTION / MANUAL STAT BONUSES */}
+          {consumableProfile && (
+            <div
+              className={`rounded-xl border p-3 space-y-2 ${
+                isDarkMode ? 'bg-[#132232] border-teal-400/15' : 'bg-slate-50 border-slate-200'
+              }`}
+              style={{ fontVariantNumeric: 'tabular-nums' }}
+            >
+              <div className="flex items-center justify-between text-[11px]">
+                <span className={`font-bold uppercase tracking-wider ${isDarkMode ? 'text-emerald-400' : 'text-emerald-800'}`}>
+                  {consumableProfile.buffType}
+                </span>
+                <span className={`font-semibold ${isDarkMode ? 'text-amber-300' : 'text-amber-800'}`}>
+                  {consumableProfile.duration}
                 </span>
               </div>
-            )}
-          </div>
-        )}
-
-        {/* 3. CONSUMABLE MEAL / POTION / MANUAL STAT BONUSES */}
-        {consumableProfile && (
-          <div
-            className={`pt-3 border-t space-y-2 ${dividerClass}`}
-            style={{ fontVariantNumeric: 'tabular-nums' }}
-          >
-            <div className="flex items-center justify-between text-[10px]">
-              <span className={`font-bold uppercase tracking-wider ${isDarkMode ? 'text-emerald-300' : 'text-emerald-800'}`}>
-                {consumableProfile.buffType}
-              </span>
-              <span className={`font-mono font-semibold ${isDarkMode ? 'text-amber-300' : 'text-amber-800'}`}>
-                {consumableProfile.duration}
-              </span>
-            </div>
-            <div className={`space-y-1 pt-2 border-t text-[11px] font-mono ${dividerClass}`}>
-              {consumableProfile.effects.map((eff, idx) => (
-                <div key={idx} className="flex items-center justify-between gap-3">
-                  <span className={`font-sans shrink-0 ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>{eff.label}</span>
-                  <span className={`font-bold text-right ${isDarkMode ? 'text-emerald-300' : 'text-emerald-700'}`}>{eff.value}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Crafting Sources, Recipes & Acquisition Section */}
-        <div className={`pt-3 border-t space-y-2 ${dividerClass}`}>
-          <div className="flex flex-wrap items-center justify-between gap-1.5">
-            <div className="flex items-center gap-1.5">
-              <Hammer className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
-              <span className={`text-[10px] font-bold uppercase tracking-wider whitespace-nowrap ${isDarkMode ? 'text-amber-300' : 'text-amber-800'}`}>
-                Crafting & Acquisition Sources
-              </span>
-            </div>
-            <span
-              className={`text-[9px] font-mono font-semibold whitespace-nowrap flex-shrink-0 ${
-                isDarkMode ? 'text-amber-200/90' : 'text-amber-800'
-              }`}
-            >
-              {craftingSources.craftingDiscipline}
-            </span>
-          </div>
-
-          {/* Primary Origin / Acquisition Line */}
-          <div className="text-[11px] leading-snug flex items-start gap-1.5">
-            <Compass className="w-3.5 h-3.5 text-cyan-400 flex-shrink-0 mt-0.5" />
-            <div>
-              <span className={`font-semibold ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>Origin: </span>
-              <span className={isDarkMode ? 'text-slate-200' : 'text-slate-800'}>
-                {craftingSources.acquisitionMethod}
-              </span>
-            </div>
-          </div>
-
-          {/* Crafting Recipes List (Explicit or Synthesized) */}
-          {craftingSources.recipes.length > 0 && (
-            <div className={`space-y-1.5 pt-2 border-t ${dividerClass}`}>
-              <span className={`text-[9px] font-bold uppercase tracking-wider block ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                Crafting Recipes ({craftingSources.recipes.length})
-              </span>
-              <div className={`divide-y ${isDarkMode ? 'divide-white/10' : 'divide-slate-200'}`}>
-                {craftingSources.recipes.slice(0, 3).map((recipe, idx) => (
-                  <div
-                    key={idx}
-                    className="py-1.5 first:pt-0 last:pb-0 text-[11px] flex items-center justify-between gap-2"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5">
-                        <span
-                          className={`text-[10px] font-mono font-bold px-1.5 py-0.2 rounded ${
-                            isDarkMode ? 'bg-amber-500/20 text-amber-300' : 'bg-amber-100 text-amber-800'
-                          }`}
-                        >
-                          {recipe.job} Lv{recipe.level}
-                          {recipe.stars ? ` ${'★'.repeat(recipe.stars)}` : ''}
-                        </span>
-                        {recipe.isMasterRecipe && (
-                          <span className="text-[9px] px-1 py-0.2 rounded bg-purple-500/20 text-purple-300 font-semibold">
-                            Master Tome
-                          </span>
-                        )}
-                      </div>
-                      <p className={`font-semibold truncate mt-0.5 ${isDarkMode ? 'text-slate-200' : 'text-slate-800'}`}>
-                        {recipe.recipeName}
-                      </p>
-                    </div>
-                    <span
-                      className={`font-mono font-bold text-xs flex-shrink-0 ${
-                        isDarkMode ? 'text-amber-300' : 'text-amber-700'
-                      }`}
-                      style={{ fontVariantNumeric: 'tabular-nums' }}
-                    >
-                      {recipe.countNeeded}x
-                    </span>
+              <div className={`space-y-1 pt-2 border-t text-xs ${dividerClass}`}>
+                {consumableProfile.effects.map((eff, idx) => (
+                  <div key={idx} className="flex items-center justify-between gap-3">
+                    <span className={`shrink-0 ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>{eff.label}</span>
+                    <span className={`font-bold text-right ${isDarkMode ? 'text-emerald-400' : 'text-emerald-700'}`}>{eff.value}</span>
                   </div>
                 ))}
               </div>
             </div>
           )}
 
-          {/* Desynthesis Info if applicable */}
-          {craftingSources.desynthInfo && (
-            <div className="text-[10px] flex items-center gap-1.5 pt-0.5">
-              <Wrench className="w-3 h-3 text-teal-400 flex-shrink-0" />
-              <span className={isDarkMode ? 'text-teal-300/90' : 'text-teal-700'}>
-                {craftingSources.desynthInfo}
-              </span>
+          {/* Single-Line Recommended Action */}
+          {showUsageIndicator && (
+            <div className="px-0.5">
+              <ItemUsageIndicator
+                itemName={item.name}
+                classification={classification}
+                isDarkMode={isDarkMode}
+                variant="tooltip"
+                accentTone={beveledTone}
+              />
             </div>
           )}
 
-          {/* Vendor Trade-Ins or Relic Quest Usage if present */}
-          {item.utility?.tradeIns && item.utility.tradeIns.length > 0 && (
-            <div className={`text-[11px] flex items-start gap-1.5 pt-2 border-t ${dividerClass}`}>
-              <Store className="w-3.5 h-3.5 text-sky-400 flex-shrink-0 mt-0.5" />
-              <div className="min-w-0 flex-1">
-                <span className="font-semibold text-sky-400">Barter Exchange: </span>
-                <span className={isDarkMode ? 'text-slate-200' : 'text-slate-700'}>
-                  {item.utility.tradeIns[0].costsCount.toLocaleString()}
-                  {item.utility.tradeIns[0].costCurrency ? ` ${item.utility.tradeIns[0].costCurrency}` : 'x'} →{' '}
-                  {item.utility.tradeIns[0].rewardItem} ({item.utility.tradeIns[0].npc}, {item.utility.tradeIns[0].location})
-                </span>
-              </div>
+          {/* Optional Compact Secondary Details (Recipes, Desynth, Barter, Quests) */}
+          {(craftingSources.recipes.length > 0 ||
+            Boolean(craftingSources.desynthInfo) ||
+            Boolean(item.utility?.tradeIns && item.utility.tradeIns.length > 0) ||
+            Boolean(item.utility?.quests && item.utility.quests.length > 0)) && (
+            <div className={`pt-2.5 border-t space-y-2 ${dividerClass}`}>
+              {craftingSources.recipes.length > 0 && (
+                <div className="space-y-1.5">
+                  <span className={`text-[10px] font-bold uppercase tracking-wider block ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                    Crafting Recipes ({craftingSources.recipes.length})
+                  </span>
+                  <div className={`divide-y ${isDarkMode ? 'divide-teal-400/15' : 'divide-slate-200'}`}>
+                    {craftingSources.recipes.slice(0, 3).map((recipe, idx) => (
+                      <div
+                        key={idx}
+                        className="py-1 first:pt-0 last:pb-0 text-xs flex items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0 flex-1 flex items-center gap-2">
+                          <span className={`text-[11px] font-semibold shrink-0 ${isDarkMode ? 'text-amber-300' : 'text-amber-800'}`}>
+                            {recipe.job} Lv{recipe.level}
+                            {recipe.stars ? ` ${'★'.repeat(recipe.stars)}` : ''}
+                          </span>
+                          <span className={`font-medium truncate ${isDarkMode ? 'text-slate-200' : 'text-slate-800'}`}>
+                            {recipe.recipeName}
+                          </span>
+                        </div>
+                        <span
+                          className={`font-bold text-xs flex-shrink-0 tabular-nums ${
+                            isDarkMode ? 'text-amber-300' : 'text-amber-700'
+                          }`}
+                        >
+                          {recipe.countNeeded}x
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {craftingSources.desynthInfo && (
+                <div className="text-[11px] flex items-center gap-1.5">
+                  <Wrench className="w-3 h-3 text-teal-400 flex-shrink-0" />
+                  <span className={isDarkMode ? 'text-teal-300/90' : 'text-teal-700'}>
+                    {craftingSources.desynthInfo}
+                  </span>
+                </div>
+              )}
+
+              {item.utility?.tradeIns && item.utility.tradeIns.length > 0 && (
+                <div className="text-[11px] flex items-start gap-1.5">
+                  <Store className="w-3.5 h-3.5 text-sky-400 flex-shrink-0 mt-0.5" />
+                  <div className="min-w-0 flex-1">
+                    <span className="font-semibold text-sky-400">Barter: </span>
+                    <span className={isDarkMode ? 'text-slate-200' : 'text-slate-700'}>
+                      {item.utility.tradeIns[0].costsCount.toLocaleString()}
+                      {item.utility.tradeIns[0].costCurrency ? ` ${item.utility.tradeIns[0].costCurrency}` : 'x'} →{' '}
+                      {item.utility.tradeIns[0].rewardItem} ({item.utility.tradeIns[0].npc}, {item.utility.tradeIns[0].location})
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              {item.utility?.quests && item.utility.quests.length > 0 && (
+                <div className="text-[11px] flex items-start gap-1.5">
+                  <BookOpen className="w-3.5 h-3.5 text-purple-400 flex-shrink-0 mt-0.5" />
+                  <div className="min-w-0 flex-1">
+                    <span className="font-semibold text-purple-400">Quest: </span>
+                    <span className={isDarkMode ? 'text-slate-200' : 'text-slate-700'}>
+                      {item.utility.quests[0].questName}
+                      {item.utility.quests[0].countNeeded ? ` (${item.utility.quests[0].countNeeded} needed)` : ''}
+                    </span>
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
-          {item.utility?.quests && item.utility.quests.length > 0 && (
-            <div className={`text-[11px] flex items-start gap-1.5 pt-2 border-t ${dividerClass}`}>
-              <BookOpen className="w-3.5 h-3.5 text-purple-400 flex-shrink-0 mt-0.5" />
-              <div className="min-w-0 flex-1">
-                <span className="font-semibold text-purple-400">Quest / Relic: </span>
-                <span className={isDarkMode ? 'text-slate-200' : 'text-slate-700'}>
-                  {item.utility.quests[0].questName}
-                  {item.utility.quests[0].countNeeded ? ` (${item.utility.quests[0].countNeeded} needed)` : ''}
-                </span>
-              </div>
+          {/* Safe to Discard Milestone Callout */}
+          {safeDiscard.isSafe && (
+            <div
+              className={`pt-2 border-t text-xs flex items-center gap-1.5 ${dividerClass} ${
+                isDarkMode ? 'text-emerald-400' : 'text-emerald-800'
+              }`}
+            >
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 flex-shrink-0" />
+              <span className="truncate font-medium">{safeDiscard.reason}</span>
             </div>
           )}
         </div>
 
-        {/* Safe to Discard Milestone Callout */}
-        {safeDiscard.isSafe && (
-          <div
-            className={`pt-2.5 border-t text-[11px] flex items-center gap-1.5 ${dividerClass} ${
-              isDarkMode ? 'text-emerald-300' : 'text-emerald-800'
-            }`}
-          >
-            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 flex-shrink-0" />
-            <span className="truncate font-medium">{safeDiscard.reason}</span>
-          </div>
-        )}
-      </div>
+        {/* Crisp Footer: Origin · NPC Valuation · Full Inspector */}
+        <div
+          className={`px-3.5 py-2.5 border-t flex items-center justify-between gap-2 text-[11.5px] ${dividerClass} ${
+            isDarkMode ? 'bg-[#132232]/80' : 'bg-slate-50/70'
+          }`}
+          style={{ fontVariantNumeric: 'tabular-nums' }}
+        >
+          <div className="flex items-center gap-1.5 min-w-0 flex-1 truncate">
+            <span
+              className={`truncate ${isDarkMode ? 'text-slate-300' : 'text-slate-600'}`}
+              title={craftingSources.acquisitionMethod}
+            >
+              Origin: {craftingSources.acquisitionMethod}
+            </span>
 
-      {/* Footer Valuation & Inspector Hint */}
-      <div
-        className={`px-3.5 py-2.5 border-t flex items-center justify-between gap-2 text-[11px] ${dividerClass} ${
-          isDarkMode ? 'bg-transparent' : 'bg-slate-50/70'
-        }`}
-        style={{ fontVariantNumeric: 'tabular-nums' }}
-      >
-        <div className="flex items-center gap-1.5 font-mono min-w-0 whitespace-nowrap">
-          {isItemTradable ? (
-            <>
-              <TrendingUp className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-              <span className={`whitespace-nowrap shrink-0 ${isDarkMode ? 'text-emerald-300 font-semibold' : 'text-emerald-700 font-bold'}`}>
-                Market Tradable
-              </span>
-              {rawVendorSellPrice > 0 && (
+            {rawVendorSellPrice > 0 ? (
+              <>
+                <span aria-hidden="true" className={isDarkMode ? 'text-slate-500' : 'text-slate-400'}>
+                  ·
+                </span>
                 <span
-                  className={`text-[10px] whitespace-nowrap shrink-0 ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}
+                  className={`whitespace-nowrap shrink-0 font-medium ${isDarkMode ? 'text-slate-200' : 'text-slate-700'}`}
                   title={
                     effectiveQuantity > 1
                       ? `NPC Vendor: ${rawVendorSellPrice.toLocaleString()} Gil each (${totalNpcGil.toLocaleString()} Gil for stack of ${effectiveQuantity})`
                       : `NPC Vendor: ${rawVendorSellPrice.toLocaleString()} Gil`
                   }
                 >
-                  • NPC: {rawVendorSellPrice.toLocaleString()}g{effectiveQuantity > 1 ? ' ea' : ''}
+                  NPC: {rawVendorSellPrice.toLocaleString()} Gil{effectiveQuantity > 1 ? ' ea' : ''}
                 </span>
-              )}
-            </>
-          ) : (
-            <>
-              <Coins className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-              <span
-                className={`whitespace-nowrap shrink-0 ${isDarkMode ? 'text-slate-300' : 'text-slate-600'}`}
-                title={
-                  rawVendorSellPrice > 0 && effectiveQuantity > 1
-                    ? `NPC Vendor: ${rawVendorSellPrice.toLocaleString()} Gil each (${totalNpcGil.toLocaleString()} Gil for stack of ${effectiveQuantity})`
-                    : undefined
-                }
-              >
-                {rawVendorSellPrice > 0
-                  ? `Vendor: ${rawVendorSellPrice.toLocaleString()} Gil${effectiveQuantity > 1 ? ' ea' : ''}`
-                  : 'Market Prohibited'}
-              </span>
-              {item.utility?.grandCompany?.sealValue && (
-                <span className="text-emerald-400 font-semibold ml-1 whitespace-nowrap shrink-0">
-                  • {item.utility.grandCompany.sealValue.toLocaleString()} Seals
+              </>
+            ) : isItemTradable ? (
+              <>
+                <span aria-hidden="true" className={isDarkMode ? 'text-slate-500' : 'text-slate-400'}>
+                  ·
                 </span>
-              )}
-            </>
-          )}
-        </div>
+                <span className={`whitespace-nowrap shrink-0 font-medium ${isDarkMode ? 'text-emerald-400' : 'text-emerald-700'}`}>
+                  Marketable
+                </span>
+              </>
+            ) : item.utility?.grandCompany?.sealValue ? (
+              <>
+                <span aria-hidden="true" className={isDarkMode ? 'text-slate-500' : 'text-slate-400'}>
+                  ·
+                </span>
+                <span className="text-emerald-400 font-medium whitespace-nowrap shrink-0">
+                  {item.utility.grandCompany.sealValue.toLocaleString()} Seals
+                </span>
+              </>
+            ) : null}
+          </div>
 
-        <span className={`text-[10px] font-medium ml-auto shrink-0 whitespace-nowrap ${isDarkMode ? 'text-cyan-400/80' : 'text-sky-600'}`}>
-          Full Inspector &rarr;
-        </span>
+          <span className={`text-[11px] font-semibold shrink-0 whitespace-nowrap ${isDarkMode ? 'text-sky-400' : 'text-sky-600'}`}>
+            Full Inspector &rarr;
+          </span>
+        </div>
       </div>
     </div>
   );

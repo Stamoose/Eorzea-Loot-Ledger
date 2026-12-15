@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { Lock } from 'lucide-react';
 import { InventoryLocationFilter, InventorySlot } from '../types/ffxiv';
 import { FFXIVItemIcon } from './FFXIVItemIcon';
+import { getBeveledIconSocketStyle, resolveSlotBeveledTone } from './BeveledItemCard';
 import { deriveAuthenticRarity } from './ItemHoverTooltip';
 import { classifyFFXIVItem, isExplicitlyNonUniqueItem, shouldShowItemLevel } from '../utils/itemClassificationHelper';
 import { checkItemSafeToDiscard } from '../utils/relicProgressManager';
@@ -141,24 +142,7 @@ const InventoryGridTile: React.FC<GridTileProps> = React.memo(
     const isSafeDiscard = safeDiscard.isSafe;
     const isHighValue = isTradable && liveGil >= 10000;
     const isNewActive = isNewLootActive(slot);
-
-    let tileStatusClasses = isDarkMode
-      ? 'bg-[#090E1A]/95 border-slate-800/90 hover:border-cyan-400/70 hover:bg-[#10182B]'
-      : 'bg-white border-slate-200 hover:border-sky-400 hover:bg-sky-50/40';
-
-    if (isSafeDiscard) {
-      tileStatusClasses = isDarkMode
-        ? 'bg-emerald-950/25 border-emerald-500/45 hover:border-emerald-400 hover:bg-emerald-950/40'
-        : 'bg-emerald-50/50 border-emerald-300 hover:border-emerald-500';
-    } else if (isRelic) {
-      tileStatusClasses = isDarkMode
-        ? 'bg-purple-950/25 border-purple-500/45 hover:border-purple-400 hover:bg-purple-950/40'
-        : 'bg-purple-50/50 border-purple-300 hover:border-purple-500';
-    } else if (isHighValue) {
-      tileStatusClasses = isDarkMode
-        ? 'bg-amber-950/20 border-amber-500/45 hover:border-amber-400 hover:bg-amber-950/35'
-        : 'bg-amber-50/40 border-amber-300 hover:border-amber-500';
-    }
+    const beveledTone = resolveSlotBeveledTone(slot, classification, rarityInfo.tier);
 
     const slotTag =
       typeof slot.slotIndex === 'number'
@@ -175,37 +159,51 @@ const InventoryGridTile: React.FC<GridTileProps> = React.memo(
         onFocus={(e) => onHoverShow(slot, e.currentTarget.getBoundingClientRect())}
         onBlur={() => onHoverHide(slot.id)}
         onClick={() => onInspectSlot(slot)}
-        className={`group relative aspect-square rounded-xl border p-1.5 flex items-center justify-center transition-all cursor-pointer select-none ${tileStatusClasses} ${
+        style={getBeveledIconSocketStyle(beveledTone, isDarkMode)}
+        className={`group relative w-24 h-24 shrink-0 rounded-xl p-0 flex items-center justify-center transition-transform duration-150 hover:scale-[1.03] cursor-pointer select-none ${
           isNewActive ? 'new-loot-rgb-glow' : ''
-        } ${isHighlighted ? 'ring-2 ring-cyan-400 border-cyan-400' : ''}`}
+        } ${isHighlighted ? 'ring-2 ring-cyan-400' : ''}`}
       >
-        <FFXIVItemIcon
-          icon={slot.item.icon}
-          name={slot.item.name}
-          itemId={slot.itemId || slot.item.id}
-          category={classification.authenticCategory}
-          isHQ={slot.isHQ}
-          showHQBadge={false}
-          sizeClassName="w-10 h-10"
-          borderClassName={rarityInfo.iconBorderClass}
-        />
+        <div className="w-full h-full overflow-hidden rounded-[9.5px]">
+          <FFXIVItemIcon
+            icon={slot.item.icon}
+            name={slot.item.name}
+            itemId={slot.itemId || slot.item.id}
+            category={classification.authenticCategory}
+            isHQ={slot.isHQ}
+            showHQBadge={false}
+            flush
+            sizeClassName="w-full h-full"
+            roundedClassName="rounded-none"
+          />
+        </div>
 
-        {/* Top-left: Gold HQ badge & New indicator */}
+        {/* Top-left: HQ pill & New indicator */}
         {(slot.isHQ || isNewActive) && (
-          <div className="absolute top-1 left-1 flex items-center gap-1 pointer-events-none z-20">
+          <div className="absolute -top-1 -left-1 flex items-center gap-1 pointer-events-none z-20">
             {slot.isHQ && (
-              <span className="px-1 py-0 bg-[#C9A227] text-[#0A0A0C] font-black text-[8px] leading-tight rounded-full border border-[#F3E298] shadow">
+              <span
+                className={`px-1.5 py-[1px] font-black text-[9px] leading-tight rounded-full shadow-[0_2px_6px_rgba(0,0,0,0.8)] ${
+                  beveledTone === 'prestige'
+                    ? 'bg-[#3B0764] text-purple-100 border border-purple-300/85'
+                    : beveledTone === 'gold'
+                    ? 'bg-[#78350F] text-amber-100 border border-amber-300/85'
+                    : beveledTone === 'cyan'
+                    ? 'bg-[#0C4A6E] text-sky-100 border border-sky-300/85'
+                    : 'bg-[#064E3B] text-emerald-100 border border-emerald-400/90'
+                }`}
+              >
                 HQ
               </span>
             )}
             {isNewActive && (
-              <span className="w-2 h-2 rounded-full new-loot-rgb-badge ring-1 ring-white/40" />
+              <span className="w-2.5 h-2.5 rounded-full new-loot-rgb-badge ring-1 ring-white/40" />
             )}
           </div>
         )}
 
         {/* Top-right: Compact status dots / untradable lock */}
-        <div className="absolute top-1 right-1 flex items-center gap-0.5 pointer-events-none">
+        <div className="absolute top-1.5 right-1.5 z-20 flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-[#0A101A]/75 pointer-events-none">
           {isSafeDiscard && (
             <span
               className="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.9)]"
@@ -228,21 +226,13 @@ const InventoryGridTile: React.FC<GridTileProps> = React.memo(
               title={isHighValue ? `High Value (${liveGil.toLocaleString()}g/ea)` : 'Marketable'}
             />
           ) : (
-            <Lock
-              className={`w-2.5 h-2.5 ${
-                isDarkMode ? 'text-slate-400/80' : 'text-slate-500/80'
-              }`}
-            />
+            <Lock className="w-2.5 h-2.5 text-slate-300/90" />
           )}
         </div>
 
         {/* Bottom-left: Subtle slot index on hover */}
         {slotTag && (
-          <span
-            className={`absolute bottom-0.5 left-1 text-[8.5px] font-mono tabular-nums opacity-0 group-hover:opacity-90 transition-opacity pointer-events-none ${
-              isDarkMode ? 'text-slate-300' : 'text-slate-700'
-            }`}
-          >
+          <span className="absolute bottom-1.5 left-1.5 z-20 px-1 rounded text-[9.5px] font-sans tabular-nums opacity-0 group-hover:opacity-95 transition-opacity pointer-events-none bg-[#0A101A]/85 text-slate-200">
             {slotTag}
           </span>
         )}
@@ -250,7 +240,7 @@ const InventoryGridTile: React.FC<GridTileProps> = React.memo(
         {/* Bottom-right: Stack count or ilvl */}
         {effectiveQty > 1 ? (
           <span
-            className={`absolute bottom-0.5 right-0.5 px-1 py-0 rounded text-[10px] font-mono font-bold tabular-nums leading-tight border pointer-events-none ${
+            className={`absolute bottom-1.5 right-1.5 z-20 px-1.5 py-0 rounded text-[11px] font-sans font-bold tabular-nums leading-tight border pointer-events-none ${
               isDarkMode
                 ? 'bg-[#05080F]/95 text-amber-300 border-slate-700/80'
                 : 'bg-white/95 text-amber-800 border-slate-300'
@@ -260,7 +250,7 @@ const InventoryGridTile: React.FC<GridTileProps> = React.memo(
           </span>
         ) : showIlvl ? (
           <span
-            className={`absolute bottom-0.5 right-0.5 px-1 py-0 rounded text-[9px] font-mono font-bold tabular-nums leading-tight border pointer-events-none ${
+            className={`absolute bottom-1.5 right-1.5 z-20 px-1.5 py-0 rounded text-[10px] font-sans font-bold tabular-nums leading-tight border pointer-events-none ${
               isDarkMode
                 ? 'bg-[#05080F]/95 text-indigo-300 border-indigo-500/40'
                 : 'bg-white/95 text-indigo-800 border-indigo-200'
@@ -445,7 +435,7 @@ export const InventoryGridSection: React.FC<InventoryGridSectionProps> = ({
         <div key={group.id} className="space-y-1.5">
           {group.title && (
             <div
-              className={`px-2.5 py-1 rounded-md text-[11px] font-mono font-semibold flex items-center justify-between ${
+              className={`px-2.5 py-1 rounded-md text-[11px] font-sans font-semibold flex items-center justify-between ${
                 isDarkMode
                   ? 'bg-[#080D18] text-slate-300 border border-slate-800/80'
                   : 'bg-slate-100 text-slate-700 border border-slate-200'
@@ -454,7 +444,7 @@ export const InventoryGridSection: React.FC<InventoryGridSectionProps> = ({
               <span>{group.title}</span>
             </div>
           )}
-          <div className="grid grid-cols-5 sm:grid-cols-7 md:grid-cols-9 lg:grid-cols-[repeat(auto-fill,minmax(58px,1fr))] gap-1.5">
+          <div className="grid grid-cols-[repeat(auto-fill,96px)] gap-2.5">
             {group.items.map((slot) => {
               const resolvedItemId = slot.itemId || slot.item.id;
               const naEntry =

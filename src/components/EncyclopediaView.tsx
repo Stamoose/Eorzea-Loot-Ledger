@@ -13,10 +13,13 @@ import {
   ChevronsUpDown,
   TrendingUp,
   RefreshCw,
+  Store,
+  Info,
 } from 'lucide-react';
 import { FFXIVItem, GearItem, InventorySlot, ItemCategory } from '../types/ffxiv';
 import { SyncedCharacterUnlocks } from '../types/relay';
 import { FFXIVItemIcon } from './FFXIVItemIcon';
+import { buildIconLoadOrder, failedItemIconUrls } from '../utils/iconUrlResolver';
 import { RoleGearSetMatrix } from './RoleGearSetMatrix';
 import { ItemHoverTooltip } from './ItemHoverTooltip';
 import { useViewDensity, ViewDensityMode } from '../contexts/ViewDensityContext';
@@ -59,9 +62,27 @@ import {
   UNIVERSALIS_NA_REGION,
   UniversalisPriceEntry,
   fetchUniversalisBatchPrices,
+  getAllFreshCachedPrices,
   getEffectiveMarketPriceInfo,
+  inferDataCenterForWorld,
   resolveValidWorldName,
 } from '../services/universalisService';
+
+type CurrencySectionMarketScope = 'home' | 'dc' | 'region';
+
+function resolveRegionForDataCenter(dcName: string): { target: string; label: string } {
+  const dcLower = dcName.trim().toLowerCase();
+  if (dcLower === 'chaos' || dcLower === 'light') {
+    return { target: 'Europe', label: 'Europe' };
+  }
+  if (dcLower === 'materia') {
+    return { target: 'Oceania', label: 'Oceania' };
+  }
+  if (dcLower === 'elemental' || dcLower === 'gaia' || dcLower === 'mana' || dcLower === 'meteor') {
+    return { target: 'Japan', label: 'Japan' };
+  }
+  return { target: UNIVERSALIS_NA_REGION, label: 'North America' };
+}
 
 interface EncyclopediaViewProps {
   inventory?: InventorySlot[];
@@ -107,22 +128,29 @@ const CurrencyIconGlyph = React.memo<{
   title?: string;
   sizeClassName?: string;
 }>(({ src, alt, title, sizeClassName = 'w-3.5 h-3.5' }) => {
-  const [hasError, setHasError] = useState(false);
+  const [urlQueue, setUrlQueue] = useState<string[]>(() =>
+    src ? buildIconLoadOrder(src, failedItemIconUrls) : []
+  );
 
   useEffect(() => {
-    setHasError(false);
+    setUrlQueue(src ? buildIconLoadOrder(src, failedItemIconUrls) : []);
   }, [src]);
 
-  if (!src || hasError) {
+  const activeUrl = urlQueue[0] || null;
+
+  if (!activeUrl) {
     return <Coins className={`${sizeClassName} text-amber-400 shrink-0`} aria-hidden="true" />;
   }
 
   return (
     <img
-      src={src}
+      src={activeUrl}
       alt={alt}
       title={title || alt}
-      onError={() => setHasError(true)}
+      onError={() => {
+        failedItemIconUrls.add(activeUrl);
+        setUrlQueue((prev) => prev.slice(1).filter((u) => !failedItemIconUrls.has(u)));
+      }}
       className={`${sizeClassName} object-contain shrink-0 select-none`}
       loading="lazy"
       decoding="async"
@@ -413,7 +441,7 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
   syncedCurrencies = {},
   syncedUnlocks,
   worldName = '',
-  marketScope = 'home',
+  datacenter = '',
   onSelectItem,
   isDarkMode,
 }) => {
@@ -432,7 +460,10 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
     Record<string, { id?: number; icon: string }>
   >({});
   const [resolvedTokenIcons, setResolvedTokenIcons] = useState<Record<number, string>>({});
-  const [marketBoardPrices, setMarketBoardPrices] = useState<Record<number, UniversalisPriceEntry>>({});
+  const [mbMarketScope, setMbMarketScope] = useState<CurrencySectionMarketScope>('home');
+  const [marketBoardPricesByScope, setMarketBoardPricesByScope] = useState<
+    Record<string, Record<number, UniversalisPriceEntry>>
+  >({});
   const [loadingMbCategories, setLoadingMbCategories] = useState<Record<string, boolean>>({});
   const mbFetchedCategoriesRef = useRef<Map<string, string>>(new Map());
   const resolvedCatalogIconsRef = useRef(resolvedCatalogIcons);
@@ -449,20 +480,63 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
     () => resolveValidWorldName(worldName) || '',
     [worldName]
   );
-  const universalisTargetScope = useMemo(
+  const resolvedDataCenter = useMemo(
     () =>
-      marketScope === 'home' && resolvedHomeWorld
-        ? resolvedHomeWorld
-        : UNIVERSALIS_NA_REGION,
-    [marketScope, resolvedHomeWorld]
+      (datacenter || '').trim() ||
+      inferDataCenterForWorld(resolvedHomeWorld) ||
+      'Primal',
+    [datacenter, resolvedHomeWorld]
   );
-  const marketScopeDisplayLabel = useMemo(
-    () =>
-      marketScope === 'home' && resolvedHomeWorld
-        ? `${resolvedHomeWorld} / North America`
-        : 'North America Region',
-    [marketScope, resolvedHomeWorld]
+  const resolvedRegion = useMemo(
+    () => resolveRegionForDataCenter(resolvedDataCenter),
+    [resolvedDataCenter]
   );
+  const universalisTargetScope = useMemo(() => {
+    if (mbMarketScope === 'home' && resolvedHomeWorld) {
+      return resolvedHomeWorld;
+    }
+    if (mbMarketScope === 'dc' && resolvedDataCenter) {
+      return resolvedDataCenter;
+    }
+    return resolvedRegion.target;
+  }, [mbMarketScope, resolvedHomeWorld, resolvedDataCenter, resolvedRegion.target]);
+
+  const isHomeWorldScopeActive = mbMarketScope === 'home' && Boolean(resolvedHomeWorld);
+
+  const mbScopeOptions = useMemo(() => {
+    const opts = [];
+    if (resolvedHomeWorld) {
+      opts.push({
+        value: 'home',
+        label: `Home World: ${resolvedHomeWorld}`,
+        subLabel: 'Sellable',
+      });
+    } else {
+      opts.push({
+        value: 'home',
+        label: 'Home World (Sync Character)',
+        subLabel: 'Unavailable',
+        disabled: true,
+      });
+    }
+    opts.push({
+      value: 'dc',
+      label: `Data Center: ${resolvedDataCenter}`,
+      subLabel: 'Reference',
+    });
+    opts.push({
+      value: 'region',
+      label: `Region: ${resolvedRegion.label}`,
+      subLabel: 'Reference',
+    });
+    return opts;
+  }, [resolvedHomeWorld, resolvedDataCenter, resolvedRegion.label]);
+
+  const marketBoardPrices = useMemo(() => {
+    const cachedForScope = getAllFreshCachedPrices(universalisTargetScope);
+    const stateForScope = marketBoardPricesByScope[universalisTargetScope] || {};
+    return { ...cachedForScope, ...stateForScope };
+  }, [marketBoardPricesByScope, universalisTargetScope]);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -731,8 +805,8 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
     return currencyOnlyCatalog.filter((cat) =>
       cat.exchanges.some(
         (ex) =>
-          getExchangeItemNature(ex) === 'collectible' &&
-          !ex.isRepeatable &&
+          ((getExchangeItemNature(ex) === 'collectible' && !ex.isRepeatable) ||
+            getExchangeItemNature(ex) === 'marketboard') &&
           (selectedVendorExpansion === 'All' || ex.expansion === selectedVendorExpansion)
       )
     );
@@ -746,8 +820,8 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
           cat.id === selectedCurrencyCat &&
           cat.exchanges.some(
             (ex) =>
-              getExchangeItemNature(ex) === 'collectible' &&
-              !ex.isRepeatable &&
+              ((getExchangeItemNature(ex) === 'collectible' && !ex.isRepeatable) ||
+                getExchangeItemNature(ex) === 'marketboard') &&
               (exp === 'All' || ex.expansion === exp)
           )
       );
@@ -893,19 +967,27 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
         )
       );
       if (mbIds.length === 0) return;
-      if (!forceRefresh && mbFetchedCategoriesRef.current.get(catId) === universalisTargetScope) {
+      const targetScope = universalisTargetScope;
+      if (!forceRefresh && mbFetchedCategoriesRef.current.get(catId) === targetScope) {
         return;
       }
-      mbFetchedCategoriesRef.current.set(catId, universalisTargetScope);
+      mbFetchedCategoriesRef.current.set(catId, targetScope);
       setLoadingMbCategories((prev) => ({ ...prev, [catId]: true }));
       try {
-        const fetched = await fetchUniversalisBatchPrices(mbIds, universalisTargetScope, {
+        const fetched = await fetchUniversalisBatchPrices(mbIds, targetScope, {
           forceRefresh,
+          listingsCount: 3,
           entriesCount: 40,
           requireSalesHistory: true,
         });
         if (!isMountedRef.current) return;
-        setMarketBoardPrices((prev) => ({ ...prev, ...fetched }));
+        setMarketBoardPricesByScope((prev) => ({
+          ...prev,
+          [targetScope]: {
+            ...(prev[targetScope] || {}),
+            ...fetched,
+          },
+        }));
       } catch {
         // Silent failure: table displays dash placeholders cleanly
       } finally {
@@ -1391,7 +1473,7 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
                             {cat.capInfo}
                           </div>
                         )}
-                        <h3 className="font-display text-base sm:text-lg font-bold tracking-[0.02em] text-white">
+                        <h3 className="font-sans text-base sm:text-lg font-bold tracking-[0.02em] text-white">
                           {cat.name}
                         </h3>
                         <p className="text-xs text-slate-400 break-words">
@@ -1402,7 +1484,7 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
 
                     {/* Buyout Summary Figures & Minimalist Chevron Indicator */}
                     <div className="flex items-center justify-between lg:justify-end gap-3.5 min-w-0 max-w-full">
-                      {totalFiniteCount > 0 && (
+                      {totalFiniteCount > 0 ? (
                         <div className="text-left lg:text-right min-w-0">
                           <div className="text-xs font-mono tabular-nums">
                             <span className={isVendorComplete ? 'text-emerald-400 font-bold' : 'text-slate-100 font-bold'}>
@@ -1424,6 +1506,12 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
                                 Vendor Buyout Complete
                               </span>
                             )}
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="text-left lg:text-right min-w-0">
+                          <div className="text-[11px] font-mono tabular-nums flex flex-wrap items-center lg:justify-end gap-x-1.5">
+                            {renderSectionHeldInline()}
                           </div>
                         </div>
                       )}
@@ -1700,6 +1788,7 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
                           );
                           const sellsFor = marketInfo.price || 0;
                           const salesCount = priceEntry?.recentSalesCount;
+                          const saleVelocity = priceEntry?.saleVelocity;
                           const affordability = evaluateCurrencyAffordability(
                             mbItem,
                             syncedCurrencies,
@@ -1722,8 +1811,11 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
                             item: mbItem,
                             targetId,
                             sellsFor,
-                            sellWorld: marketInfo.worldName,
+                            sellWorld: isHomeWorldScopeActive
+                              ? resolvedHomeWorld
+                              : marketInfo.worldName,
                             salesCount,
+                            saleVelocity,
                             heldBalance,
                             affordableQty,
                             effectiveQty,
@@ -1746,32 +1838,81 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
 
                       return (
                         <div className={visibleRows.length > 0 ? 'border-t border-slate-800/90' : ''}>
-                          <div className="px-4 py-2.5 bg-[#071110] border-b border-emerald-500/25 flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex items-center gap-2 min-w-0">
+                          <div className="px-4 py-2.5 bg-[#071110] border-b border-emerald-500/25 flex flex-wrap items-center justify-between gap-2.5">
+                            <div className="flex flex-wrap items-center gap-2 min-w-0">
                               <TrendingUp className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                               <span className="text-[11px] font-bold uppercase tracking-[0.1em] text-emerald-300">
                                 Section 2 · Eligible for Market Board Sale — Live Universalis Profit Ranking
                               </span>
+                              {isHomeWorldScopeActive ? (
+                                <span
+                                  className="inline-flex items-center gap-1 text-[10.5px] font-medium px-2 py-0.5 rounded-md bg-emerald-950/65 text-emerald-300 border border-emerald-500/30 whitespace-nowrap"
+                                  title={`Profit rankings reflect actual retainer Market Board listings on ${resolvedHomeWorld}, where your character can list items for sale.`}
+                                >
+                                  <Store className="w-3 h-3 shrink-0 text-emerald-400" />
+                                  <span>Selling on {resolvedHomeWorld}</span>
+                                </span>
+                              ) : (
+                                <span
+                                  className="inline-flex items-center gap-1 text-[10.5px] font-medium px-2 py-0.5 rounded-md bg-amber-950/55 text-amber-300 border border-amber-500/35 whitespace-nowrap cursor-help"
+                                  title={`Cross-world prices are for reference and buying only. FFXIV retainers can only list items for sale on ${resolvedHomeWorld || 'your Home World'}.`}
+                                >
+                                  <Info className="w-3 h-3 shrink-0 text-amber-400" />
+                                  <span>Cross-world reference only</span>
+                                </span>
+                              )}
                             </div>
 
-                            <div className="flex items-center gap-2.5">
-                              <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-950/60 text-emerald-300 border border-emerald-500/30 whitespace-nowrap">
-                                {marketScopeDisplayLabel}
-                              </span>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <ThemedSelect
+                                id={`mb-scope-select-${cat.id}`}
+                                ariaLabel="Market Board Price Scope"
+                                value={
+                                  isHomeWorldScopeActive
+                                    ? 'home'
+                                    : mbMarketScope === 'dc'
+                                    ? 'dc'
+                                    : 'region'
+                                }
+                                onChange={(val) =>
+                                  setMbMarketScope(val as CurrencySectionMarketScope)
+                                }
+                                options={mbScopeOptions}
+                                accentColor={isHomeWorldScopeActive ? 'emerald' : 'amber'}
+                                triggerClassName="!py-1 !px-2.5 !text-[11px] !rounded-lg !bg-[#0B1418] !border-emerald-500/35 min-w-[185px]"
+                                isDarkMode={isDarkMode}
+                              />
                               <button
                                 type="button"
                                 onClick={() =>
                                   void refreshMarketBoardCategory(cat.id, marketBoardRows, true)
                                 }
                                 disabled={isMbLoading}
-                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-[#0B1218] hover:bg-emerald-950/50 text-slate-300 hover:text-emerald-200 border border-slate-700 hover:border-emerald-500/40 transition-colors cursor-pointer disabled:opacity-50"
-                                title="Refresh live Universalis Market Board prices"
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[#0B1218] hover:bg-emerald-950/50 text-slate-300 hover:text-emerald-200 border border-slate-700 hover:border-emerald-500/40 transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                                title={`Refresh live ${universalisTargetScope} Market Board prices`}
                               >
                                 <RefreshCw className={`w-3 h-3 ${isMbLoading ? 'animate-spin text-emerald-400' : ''}`} />
                                 <span>{isMbLoading ? 'Updating...' : 'Refresh'}</span>
                               </button>
                             </div>
                           </div>
+
+                          {!isHomeWorldScopeActive && (
+                            <div className="px-4 py-1.5 bg-amber-950/20 border-b border-amber-500/20 text-[11px] text-amber-200/85 flex items-center gap-1.5">
+                              <Info className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                              <span>
+                                Showing{' '}
+                                {mbMarketScope === 'dc'
+                                  ? `${resolvedDataCenter} Data Center`
+                                  : `${resolvedRegion.label} Region`}{' '}
+                                listings for reference/buying only — retainers can only sell on{' '}
+                                <strong className="text-amber-200">
+                                  {resolvedHomeWorld || 'your Home World'}
+                                </strong>
+                                .
+                              </span>
+                            </div>
+                          )}
 
                           <div className="overflow-x-auto">
                             <table className="w-full text-left border-collapse">
@@ -1843,11 +1984,27 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
                                         </div>
                                       </td>
 
-                                      <td className="py-2.5 px-3 text-right font-mono tabular-nums whitespace-nowrap">
+                                      <td
+                                        className="py-2.5 px-3 text-right font-mono tabular-nums whitespace-nowrap"
+                                        title={
+                                          typeof row.salesCount === 'number'
+                                            ? `Recent sales on ${universalisTargetScope}: ${row.salesCount}${typeof row.saleVelocity === 'number' && row.saleVelocity > 0 ? ` (~${row.saleVelocity.toFixed(1)}/day)` : ''}`
+                                            : undefined
+                                        }
+                                      >
                                         {typeof row.salesCount === 'number' ? (
-                                          <span className="text-slate-200 font-semibold">
-                                            {row.salesCount >= 40 ? '40+' : row.salesCount}
-                                          </span>
+                                          <div>
+                                            <span className="text-slate-200 font-semibold">
+                                              {row.salesCount >= 40 ? '40+' : row.salesCount}
+                                            </span>
+                                            {typeof row.saleVelocity === 'number' && row.saleVelocity > 0 && (
+                                              <div className="text-[10px] text-slate-500">
+                                                {row.saleVelocity >= 10
+                                                  ? `${Math.round(row.saleVelocity)}/day`
+                                                  : `${row.saleVelocity.toFixed(1)}/day`}
+                                              </div>
+                                            )}
+                                          </div>
                                         ) : isMbLoading ? (
                                           <span className="text-slate-500">...</span>
                                         ) : (
@@ -1887,12 +2044,26 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
 
                                       <td className="py-2.5 px-3 text-right font-mono tabular-nums whitespace-nowrap">
                                         {row.sellsFor > 0 ? (
-                                          <div>
+                                          <div
+                                            title={
+                                              isHomeWorldScopeActive
+                                                ? `Lowest active Market Board listing on ${resolvedHomeWorld}`
+                                                : `Cross-world listing on ${row.sellWorld || universalisTargetScope} — reference/buying price only (selling requires ${resolvedHomeWorld || 'your Home World'})`
+                                            }
+                                          >
                                             <span className="text-slate-100 font-semibold">
                                               {row.sellsFor.toLocaleString()} Gil
                                             </span>
                                             {row.sellWorld && (
-                                              <div className="text-[10px] text-slate-500">
+                                              <div
+                                                className={`text-[10px] ${
+                                                  isHomeWorldScopeActive
+                                                    ? 'text-emerald-400/75'
+                                                    : row.sellWorld.toLowerCase() === resolvedHomeWorld.toLowerCase()
+                                                    ? 'text-emerald-400/75'
+                                                    : 'text-amber-300/75'
+                                                }`}
+                                              >
                                                 {row.sellWorld}
                                               </div>
                                             )}

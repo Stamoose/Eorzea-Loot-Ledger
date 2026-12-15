@@ -402,3 +402,39 @@ export function lookupRelicChainStage(itemName: string): RelicChainLookupResult 
     nextStage: index < chain.stages.length - 1 ? chain.stages[index + 1] : null,
   };
 }
+
+/**
+ * Returns the exact relic weapon or tool name(s) for a given series, job name, and step number.
+ * For Paladin (main hand + shield), combines the primary and off-hand names cleanly.
+ */
+export function getRelicStageDisplayName(
+  seriesKey: string,
+  jobName: string,
+  stepNumber: number
+): string | null {
+  const matchingChains = CHAINS.filter(
+    (c) => c.series === seriesKey && c.jobName === jobName
+  );
+  if (matchingChains.length === 0) return null;
+
+  const names = matchingChains
+    .map((chain) => {
+      const exactStages = chain.stages.filter((s) => s.stepNumber === stepNumber);
+      if (exactStages.length > 0) {
+        return exactStages[exactStages.length - 1].name;
+      }
+      // Fallback to nearest stage <= stepNumber
+      const fallback = chain.stages.filter((s) => s.stepNumber <= stepNumber);
+      return fallback.length > 0
+        ? fallback[fallback.length - 1].name
+        : chain.stages[0]?.name || '';
+    })
+    .filter(Boolean);
+
+  if (names.length === 0) return null;
+  if (names.length === 2) {
+    return `${names[0]} & ${names[1]}`;
+  }
+  return names[0];
+}
+

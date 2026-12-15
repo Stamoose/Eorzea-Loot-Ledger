@@ -1,18 +1,27 @@
 @import "tailwindcss";
 
+@font-face {
+  font-family: 'XIV AXIS';
+  src: url('/fonts/xiv-axis.woff') format('woff');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
 @theme {
-  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-sans: 'XIV AXIS', 'XIV AXIS Std ATK', 'Noto Sans', ui-sans-serif, system-ui, sans-serif;
   --font-display: "Cinzel", Georgia, serif;
+  --font-swash: "Cormorant Garamond", "Cinzel", Georgia, serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
 @layer base {
   body {
+    font-family: var(--font-sans);
     @apply font-sans transition-colors duration-200 antialiased selection:bg-[#C9A227] selection:text-[#0A0A0C];
   }
 
-  h1,
-  h2 {
+  .font-display {
     font-family: var(--font-display);
     letter-spacing: 0.02em;
   }
@@ -22,8 +31,12 @@
   }
 
   .font-readable {
-    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    font-family: var(--font-sans);
     letter-spacing: 0.01em;
+  }
+
+  .font-swash {
+    font-family: var(--font-swash);
   }
 }
 
@@ -58,18 +71,18 @@
 }
 
 .themed-select-scroll::-webkit-scrollbar-track {
-  background: rgba(7, 10, 18, 0.6);
+  background: rgba(16, 28, 40, 0.72);
   border-radius: 9999px;
 }
 
 .themed-select-scroll::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.28);
+  background: rgba(148, 197, 233, 0.28);
   border-radius: 9999px;
-  border: 1px solid rgba(15, 23, 42, 0.7);
+  border: 1px solid rgba(18, 32, 46, 0.75);
 }
 
 .themed-select-scroll::-webkit-scrollbar-thumb:hover {
-  background: rgba(148, 163, 184, 0.45);
+  background: rgba(148, 197, 233, 0.45);
 }
 
 @keyframes fadeIn {
@@ -275,16 +288,93 @@ a,
   animation: rgbSlideTransform 3.6s linear infinite;
 }
 
-/* Virtualized paint skipping & lightweight hover containment for large inventory row lists */
+/* Virtualized paint skipping & layout containment without clipping card perimeter glow */
 .inventory-row-card {
   content-visibility: auto;
-  contain-intrinsic-size: auto 76px;
-  contain: layout style paint;
+  contain-intrinsic-size: auto 92px;
+  contain: layout style;
+}
+
+@keyframes aetherCrystalGlow {
+  0%, 100% {
+    opacity: 0.25;
+    transform: scale(0.92);
+  }
+  50% {
+    opacity: 0.9;
+    transform: scale(1.12);
+  }
+}
+
+.animate-aether-crystal-glow {
+  animation: aetherCrystalGlow 3.5s ease-in-out infinite;
+  will-change: transform, opacity;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .new-loot-rgb-glow::before,
-  .new-loot-rgb-badge::before {
+  .new-loot-rgb-badge::before,
+  .animate-aether-crystal-glow {
     animation: none;
   }
 }
+
+/* Adventurer Plate / Ledger Beveled Surfaces & Metallic Framing */
+.ledger-dark-glass {
+  background: linear-gradient(180deg, rgba(23, 40, 56, 0.94) 0%, rgba(16, 28, 40, 0.96) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(165, 243, 252, 0.08),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.45),
+    0 8px 24px rgba(0, 0, 0, 0.48);
+}
+
+.ledger-slot-card {
+  background: linear-gradient(180deg, rgba(16, 26, 46, 0.92) 0%, rgba(9, 15, 28, 0.94) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    inset 0 0 0 1px rgba(34, 211, 238, 0.08),
+    0 6px 18px rgba(0, 0, 0, 0.55);
+}
+
+.ledger-slot-card-selected {
+  background: linear-gradient(180deg, rgba(16, 34, 58, 0.96) 0%, rgba(10, 22, 40, 0.97) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(165, 243, 252, 0.22),
+    inset 0 0 16px rgba(34, 211, 238, 0.14),
+    0 0 22px rgba(34, 211, 238, 0.32);
+}
+
+.ledger-icon-socket {
+  background: radial-gradient(circle at 50% 35%, rgba(20, 32, 54, 0.95) 0%, rgba(6, 10, 18, 0.98) 100%);
+  box-shadow:
+    inset 0 2px 5px rgba(0, 0, 0, 0.85),
+    inset 0 0 0 1px rgba(212, 175, 55, 0.22),
+    0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.ledger-gold-inspector {
+  background: linear-gradient(180deg, rgba(13, 21, 38, 0.95) 0%, rgba(8, 13, 23, 0.97) 100%);
+  border: 1px solid rgba(212, 175, 55, 0.52);
+  box-shadow:
+    inset 0 0 0 1px rgba(212, 175, 55, 0.14),
+    inset 0 1px 0 rgba(253, 230, 138, 0.14),
+    0 14px 38px rgba(0, 0, 0, 0.78);
+}
+
+.ledger-portrait-bezel {
+  border: 2px solid rgba(52, 211, 153, 0.72);
+  box-shadow:
+    0 0 0 1px rgba(212, 175, 55, 0.45),
+    inset 0 0 0 1px rgba(212, 175, 55, 0.55),
+    0 0 28px rgba(16, 185, 129, 0.26),
+    0 14px 38px rgba(0, 0, 0, 0.85);
+}
+
+.ledger-stat-bar-bevel {
+  background: linear-gradient(180deg, rgba(14, 23, 42, 0.94) 0%, rgba(8, 13, 24, 0.97) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(103, 232, 249, 0.16),
+    inset 0 -1px 0 rgba(34, 211, 238, 0.12),
+    0 10px 30px rgba(0, 0, 0, 0.78);
+}
+

@@ -164,6 +164,10 @@ export const LodestoneSyncModal: React.FC<LodestoneSyncModalProps> = ({
         rawTitleName && fcName && rawTitleName.trim().toLowerCase() === fcName.trim().toLowerCase()
           ? ''
           : rawTitleName;
+      const incomingTitleTop =
+        typeof char.Title?.Top === 'boolean' ? char.Title.Top : currentCharacter.titleTop;
+      const incomingTitleIsPrefix =
+        typeof char.Title?.Top === 'boolean' ? char.Title.Top : currentCharacter.titleIsPrefix;
 
       const refreshedChar: LodestoneCharacter = {
         ...currentCharacter,
@@ -174,6 +178,8 @@ export const LodestoneSyncModal: React.FC<LodestoneSyncModalProps> = ({
         avatar: char.Avatar || currentCharacter.avatar || '',
         portrait: char.Portrait || char.Avatar || currentCharacter.portrait || '',
         title: safeTitleName,
+        titleTop: incomingTitleTop,
+        titleIsPrefix: incomingTitleIsPrefix,
         freeCompany: fcName,
         companyTag: fcName,
         grandCompany: char.GrandCompanyName || currentCharacter.grandCompany || '',

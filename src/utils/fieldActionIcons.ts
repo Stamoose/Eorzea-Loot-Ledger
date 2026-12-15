@@ -1,4 +1,5 @@
 import { getApiUrl } from '../services/apiConfig';
+import { getLocalIconUrl } from './iconUrlResolver';
 
 // Authentic FFXIV XIVAPI v2 Action & Fragment/Logogram/Material Icon IDs
 // Verified against https://v2.xivapi.com/api/search?sheets=Action|Item
@@ -286,7 +287,9 @@ export function buildXivIconUrlChain(iconId: number): string[] {
   if (!iconId || iconId <= 0) return [];
   const folder = String(Math.floor(iconId / 1000) * 1000).padStart(6, '0');
   const padded = String(iconId).padStart(6, '0');
+  const localUrl = getLocalIconUrl(iconId);
   return [
+    ...(localUrl ? [localUrl] : []),
     `https://v2.xivapi.com/api/asset?path=${encodeURIComponent(`ui/icon/${folder}/${padded}_hr1.tex`)}&format=png`,
     getApiUrl(`/api/icon?id=${iconId}`),
     `https://v2.xivapi.com/api/asset?path=${encodeURIComponent(`ui/icon/${folder}/${padded}.tex`)}&format=png`,

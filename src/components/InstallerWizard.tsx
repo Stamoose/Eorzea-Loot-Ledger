@@ -251,38 +251,23 @@ export const InstallerWizard: React.FC = () => {
         style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
       >
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-[#C9A227] via-[#06B6D4] to-[#E5C358] p-[1.5px] shadow-[0_0_16px_rgba(6,182,212,0.28)] flex items-center justify-center flex-shrink-0">
-            <div className="w-full h-full bg-[#07090E] rounded-[9px] flex items-center justify-center relative overflow-hidden">
-              <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(34,211,238,0.22)_0%,transparent_72%)]" />
-              <svg viewBox="0 0 32 32" fill="none" className="w-5 h-5 relative z-10" aria-hidden="true">
-                <defs>
-                  <linearGradient id="setupGoldRing" x1="4" y1="4" x2="28" y2="28" gradientUnits="userSpaceOnUse">
-                    <stop offset="0%" stopColor="#E5C358" />
-                    <stop offset="50%" stopColor="#C9A227" />
-                    <stop offset="100%" stopColor="#FDE68A" />
-                  </linearGradient>
-                  <linearGradient id="setupAetherMain" x1="16" y1="3" x2="16" y2="29" gradientUnits="userSpaceOnUse">
-                    <stop offset="0%" stopColor="#CFFAFE" />
-                    <stop offset="45%" stopColor="#22D3EE" />
-                    <stop offset="100%" stopColor="#0891B2" />
-                  </linearGradient>
-                  <linearGradient id="setupAetherDark" x1="16" y1="6" x2="22" y2="27" gradientUnits="userSpaceOnUse">
-                    <stop offset="0%" stopColor="#06B6D4" />
-                    <stop offset="100%" stopColor="#164E63" />
-                  </linearGradient>
-                </defs>
-                <circle cx="16" cy="16" r="12.2" stroke="url(#setupGoldRing)" strokeWidth="0.9" strokeOpacity="0.7" strokeDasharray="4.5 2.5" />
-                <path d="M16 1.8 L16 4.4 M16 27.6 L16 30.2 M1.8 16 L4.4 16 M27.6 16 L30.2 16" stroke="url(#setupGoldRing)" strokeWidth="1.2" strokeLinecap="round" strokeOpacity="0.9" />
-                <path d="M6.4 12.2 L8.1 16 L6.4 19.8 L4.7 16 Z" fill="#22D3EE" fillOpacity="0.85" />
-                <path d="M25.6 12.2 L27.3 16 L25.6 19.8 L23.9 16 Z" fill="#22D3EE" fillOpacity="0.85" />
-                <polygon points="16,4.2 10.6,14.8 16,27.8" fill="url(#setupAetherMain)" />
-                <polygon points="16,4.2 21.4,14.8 16,27.8" fill="url(#setupAetherDark)" />
-                <polygon points="16,8.2 13.1,14.8 16,23.2 18.9,14.8" fill="#A5F3FC" fillOpacity="0.35" />
-                <polygon points="16,4.2 21.4,14.8 16,27.8 10.6,14.8" stroke="#A5F3FC" strokeWidth="0.85" strokeLinejoin="round" />
-                <line x1="16" y1="4.4" x2="16" y2="27.6" stroke="#ECFEFF" strokeWidth="0.7" strokeOpacity="0.75" />
-                <circle cx="16" cy="14.8" r="1.4" fill="#FDE68A" stroke="#07090E" strokeWidth="0.5" />
-              </svg>
-            </div>
+          <div className="relative w-9 h-9 rounded-lg overflow-hidden border border-amber-400/25 bg-[#0D1721] flex items-center justify-center flex-shrink-0">
+            <img
+              src="./icons/logo.png?v=2"
+              alt="Eorzea Loot Ledger"
+              className="w-full h-full object-cover block scale-[1.35] brightness-[0.82] contrast-[1.18]"
+              onError={(e) => {
+                const img = e.currentTarget;
+                if (!img.dataset.fallbackApplied) {
+                  img.dataset.fallbackApplied = '1';
+                  img.src = './icon.png?v=2';
+                }
+              }}
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 m-auto w-6 h-8 rounded-full bg-[radial-gradient(circle,rgba(125,211,252,0.85)_0%,rgba(56,189,248,0.45)_45%,transparent_75%)] blur-[3px] mix-blend-screen animate-aether-crystal-glow"
+            />
           </div>
 
           <div className="min-w-0">

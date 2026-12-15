@@ -14,6 +14,7 @@ import {
   RefreshCw,
   ChevronDown,
   ChevronRight,
+  Camera,
 } from 'lucide-react';
 import {
   InventorySlot,
@@ -45,6 +46,7 @@ interface StorageAnalyticsProps {
   onClearRecentLoot?: () => void;
   onSelectItem?: (item: FFXIVItem) => void;
   onApplyMarketPrices?: (pricesByItemId: Record<number, UniversalisPriceEntry>) => void;
+  onOpenShareCard?: () => void;
   worldName?: string;
   isDarkMode: boolean;
 }
@@ -137,6 +139,7 @@ export const StorageAnalytics: React.FC<StorageAnalyticsProps> = ({
   onClearRecentLoot,
   onSelectItem,
   onApplyMarketPrices,
+  onOpenShareCard,
   worldName = DEFAULT_UNIVERSALIS_WORLD,
   isDarkMode,
 }) => {
@@ -552,24 +555,42 @@ export const StorageAnalytics: React.FC<StorageAnalyticsProps> = ({
         isDarkMode={isDarkMode}
         rightExtra={
           <div className="flex flex-col items-start sm:items-end gap-1 shrink-0">
-            <button
-              type="button"
-              onClick={handleRefreshUniversalisPrices}
-              disabled={isRefreshingPrices || tradableItemIds.length === 0}
-              title={
-                tradableItemIds.length === 0
-                  ? 'No tradable items in storage to price'
-                  : `Fetch live Universalis Market Board prices for ${tradableItemIds.length} tradable items`
-              }
-              className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap shrink-0 ${
-                isDarkMode
-                  ? 'bg-emerald-950/70 hover:bg-emerald-900/70 text-emerald-200 border-emerald-500/40 hover:border-emerald-400/70 shadow-[0_0_14px_rgba(16,185,129,0.2)]'
-                  : 'bg-white hover:bg-emerald-50 text-emerald-800 border-emerald-300 shadow-xs'
-              }`}
-            >
-              <RefreshCw className={`w-4 h-4 text-emerald-400 shrink-0 ${isRefreshingPrices ? 'animate-spin' : ''}`} />
-              <span>{isRefreshingPrices ? 'Refreshing Prices...' : 'Refresh Universalis Prices'}</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {onOpenShareCard && (
+                <button
+                  id="analytics-share-card-btn"
+                  type="button"
+                  onClick={onOpenShareCard}
+                  title="Generate & export shareable Character Completion Summary Card (PNG / JSON)"
+                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                    isDarkMode
+                      ? 'border-cyan-500/40 bg-cyan-500/10 text-cyan-300 hover:bg-cyan-500/20 hover:border-cyan-400/60 shadow-[0_0_12px_rgba(34,211,238,0.14)]'
+                      : 'bg-cyan-50 hover:bg-cyan-100 text-cyan-800 border-cyan-300 shadow-xs'
+                  }`}
+                >
+                  <Camera className="w-4 h-4 text-cyan-300 shrink-0" />
+                  <span>Share Card</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleRefreshUniversalisPrices}
+                disabled={isRefreshingPrices || tradableItemIds.length === 0}
+                title={
+                  tradableItemIds.length === 0
+                    ? 'No tradable items in storage to price'
+                    : `Fetch live Universalis Market Board prices for ${tradableItemIds.length} tradable items`
+                }
+                className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap shrink-0 ${
+                  isDarkMode
+                    ? 'bg-emerald-950/70 hover:bg-emerald-900/70 text-emerald-200 border-emerald-500/40 hover:border-emerald-400/70 shadow-[0_0_14px_rgba(16,185,129,0.2)]'
+                    : 'bg-white hover:bg-emerald-50 text-emerald-800 border-emerald-300 shadow-xs'
+                }`}
+              >
+                <RefreshCw className={`w-4 h-4 text-emerald-400 shrink-0 ${isRefreshingPrices ? 'animate-spin' : ''}`} />
+                <span>{isRefreshingPrices ? 'Refreshing Prices...' : 'Refresh Universalis Prices'}</span>
+              </button>
+            </div>
             <span
               title={
                 lastRefreshedAt

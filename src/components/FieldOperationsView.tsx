@@ -975,7 +975,7 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
                   </div>
 
                   <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                    <h2 className="font-display text-lg font-bold tracking-[0.02em] text-white">
+                    <h2 className="font-sans text-lg font-bold tracking-[0.02em] text-white">
                       {zone.title}
                     </h2>
                     <span className="font-readable text-[13px] text-slate-300">

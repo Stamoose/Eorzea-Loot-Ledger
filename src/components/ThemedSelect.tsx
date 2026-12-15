@@ -494,10 +494,10 @@ export const ThemedSelect: React.FC<ThemedSelectProps> = ({
           }
         }}
         onKeyDown={handleKeyDown}
-        className={`w-full inline-flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl text-xs font-medium bg-[#070A12] border text-slate-200 transition-colors cursor-pointer outline-none disabled:opacity-50 disabled:cursor-not-allowed ${
+        className={`w-full inline-flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl text-xs font-medium bg-[#101C28] border text-slate-200 transition-colors cursor-pointer outline-none disabled:opacity-50 disabled:cursor-not-allowed ${
           isOpen
             ? accent.openBorder
-            : `border-slate-800 hover:border-slate-700 ${accent.focusBorder}`
+            : `border-[rgba(148,197,233,0.22)] hover:border-[rgba(148,197,233,0.42)] ${accent.focusBorder}`
         } ${triggerClassName}`}
       >
         <span className="truncate text-left">
@@ -528,7 +528,7 @@ export const ThemedSelect: React.FC<ThemedSelectProps> = ({
               minWidth: `${coords.minWidth}px`,
               maxWidth: `${coords.maxWidth}px`,
             }}
-            className={`z-[110] rounded-xl bg-[#0d1018] border border-slate-700/80 shadow-[0_18px_48px_rgba(0,0,0,0.88)] overflow-hidden ${accent.menuFocusRing} ${menuClassName}`}
+            className={`z-[110] rounded-xl bg-[#12202E] border border-[rgba(148,197,233,0.26)] shadow-[0_18px_48px_rgba(0,0,0,0.72)] overflow-hidden ${accent.menuFocusRing} ${menuClassName}`}
           >
             <div
               ref={scrollContainerRef}
@@ -553,7 +553,7 @@ export const ThemedSelect: React.FC<ThemedSelectProps> = ({
                       className={`px-3 py-1.5 text-[11px] font-bold tracking-wide flex items-center justify-between gap-2 select-none ${
                         tone
                           ? tone.row
-                          : 'bg-[#090c14] text-slate-400 border-y border-slate-800/80'
+                          : 'bg-[#101C28] text-slate-400 border-y border-[rgba(148,197,233,0.16)]'
                       }`}
                     >
                       <span className="flex items-center gap-2 min-w-0">

@@ -28,6 +28,7 @@ export const CURRENCY_WALLET_DEFINITIONS: CurrencyWalletDef[] = [
   { key: 'sacks_of_nuts', itemId: 26533, label: 'Sacks of Nuts', shortLabel: 'Nuts', cap: 4000, group: 'combat_hunt', icon: xivapiIcon('065000', '065068') },
   { key: 'centurio_seals', itemId: 10307, label: 'Centurio Seals', shortLabel: 'Centurio Seals', cap: 4000, group: 'combat_hunt', icon: xivapiIcon('065000', '065034') },
   { key: 'allied_seals', itemId: 27, label: 'Allied Seals', shortLabel: 'Allied Seals', cap: 4000, group: 'combat_hunt', icon: xivapiIcon('065000', '065024') },
+  { key: 'gc_seals', itemId: 20, label: 'Grand Company Seals', shortLabel: 'GC Seals', cap: 90000, group: 'combat_hunt', icon: xivapiIcon('065000', '065004') },
   // PvP & Gold Saucer
   { key: 'wolf_marks', itemId: 25, label: 'Wolf Marks', shortLabel: 'Wolf Marks', cap: 20000, group: 'pvp_saucer', icon: xivapiIcon('065000', '065014') },
   { key: 'trophy_crystals', itemId: 36656, label: 'Trophy Crystals', shortLabel: 'Trophy Crystals', cap: 20000, group: 'pvp_saucer', icon: xivapiIcon('065000', '065090') },
@@ -70,6 +71,7 @@ export const CATEGORY_PRIMARY_WALLET_KEYS: Record<string, string[]> = {
   tomestones_poetics: ['poetics'],
   bicolor_gemstones: ['bicolor_gemstones'],
   hunt_seals: ['sacks_of_nuts', 'centurio_seals', 'allied_seals'],
+  grand_company_seals: ['gc_seals'],
   crafter_gatherer_scrips: [
     'orange_crafter_scrips',
     'purple_crafter_scrips',
@@ -153,6 +155,22 @@ export function extractCurrenciesFromRelayPayload(payloadData: any): SyncedCurre
     if (k === 'sacksofnuts' || k === 'sacks_of_nuts' || k === 'nuts' || k.includes('sack of nuts') || k.includes('sacks of nuts')) return 'sacks_of_nuts';
     if (k === 'centurioseals' || k === 'centurio_seals' || k.includes('centurio seal')) return 'centurio_seals';
     if (k === 'alliedseals' || k === 'allied_seals' || k.includes('allied seal')) return 'allied_seals';
+    if (
+      k === '20' ||
+      k === '21' ||
+      k === '22' ||
+      k === 'gc_seals' ||
+      k === 'gcseals' ||
+      k === 'companyseal' ||
+      k === 'companyseals' ||
+      k.includes('company seal') ||
+      k.includes('gc seal') ||
+      k.includes('storm seal') ||
+      k.includes('serpent seal') ||
+      k.includes('flame seal')
+    ) {
+      return 'gc_seals';
+    }
     if (k === 'orangecrafterscrips' || k === 'orangecraftersscrips' || k === 'orange_crafter_scrips' || (k.includes('orange') && k.includes('crafter'))) return 'orange_crafter_scrips';
     if (k === 'purplecrafterscrips' || k === 'purplecraftersscrips' || k === 'purple_crafter_scrips' || (k.includes('purple') && k.includes('crafter'))) return 'purple_crafter_scrips';
     if (k === 'orangegathererscrips' || k === 'orangegatherersscrips' || k === 'orange_gatherer_scrips' || (k.includes('orange') && k.includes('gatherer'))) return 'orange_gatherer_scrips';
@@ -176,7 +194,8 @@ export function extractCurrenciesFromRelayPayload(payloadData: any): SyncedCurre
       if (isNaN(n) || n < 0) continue;
       const mapped = normalizeKey(rawKey);
       if (mapped) {
-        result[mapped] = Math.floor(n);
+        const val = Math.floor(n);
+        result[mapped] = mapped === 'gc_seals' ? Math.max(result[mapped] || 0, val) : val;
       }
     }
   };
@@ -237,7 +256,14 @@ export function buildLiveCurrencyBalanceMap(
   for (const def of CURRENCY_WALLET_DEFINITIONS) {
     const syncedVal = syncedCurrencies[def.key];
     const hasSynced = typeof syncedVal === 'number' && !isNaN(syncedVal);
-    const bagById = tokenLookup.byId.get(def.itemId) || 0;
+    const bagById =
+      def.key === 'gc_seals'
+        ? Math.max(
+            tokenLookup.byId.get(20) || 0,
+            tokenLookup.byId.get(21) || 0,
+            tokenLookup.byId.get(22) || 0
+          )
+        : tokenLookup.byId.get(def.itemId) || 0;
     const shortLower = def.shortLabel.toLowerCase();
     const labelClean = def.label.replace(/\s*\([^)]*\)/g, '').toLowerCase();
     const singularLabel = labelClean.endsWith('s') ? labelClean.slice(0, -1) : labelClean;
@@ -277,6 +303,7 @@ export function resolveWalletKeyForExchangeItem(
   if (unitLower === 'nuts' || nameLower.includes('sack of nuts') || nameLower.includes('sacks of nuts')) return 'sacks_of_nuts';
   if (unitLower === 'centurio seals' || nameLower.includes('centurio seal')) return 'centurio_seals';
   if (unitLower === 'allied seals' || nameLower.includes('allied seal')) return 'allied_seals';
+  if (unitLower === 'gc seals' || nameLower.includes('company seal') || nameLower.includes('gc seal')) return 'gc_seals';
 
   // Scrips (handle combined "Purple Crafter / Gatherer Scrip" or generic "Purple Scrip")
   if (nameLower.includes('orange') && nameLower.includes('crafter')) return 'orange_crafter_scrips';

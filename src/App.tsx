@@ -33,6 +33,8 @@ import { AtmosphericBackdrop } from './components/AtmosphericBackdrop';
 import { BottomBar } from './components/BottomBar';
 import { UpdateNotificationModal } from './components/UpdateNotificationModal';
 import { ItemLookupModal } from './components/ItemLookupModal';
+import { ShareCompletionCardModal } from './components/ShareCompletionCardModal';
+import { ViewportFiligreeFrame } from './components/ViewportFiligreeFrame';
 import { ViewDensityProvider } from './contexts/ViewDensityContext';
 import {
   checkGitHubForUpdates,
@@ -281,6 +283,11 @@ function computeSnapshotPayloadFingerprint(payloadData: any): string {
 
   const rawUnlockIds = payloadData.unlockedItemIds ?? payloadData.UnlockedItemIds;
   const rawMountIds = payloadData.unlockedMountIds ?? payloadData.unlockedMounts ?? payloadData.UnlockedMounts;
+  const rawMinionIds = payloadData.unlockedMinionIds ?? payloadData.unlockedMinions ?? payloadData.UnlockedMinions;
+  const rawOrchestrionIds =
+    payloadData.unlockedOrchestrionIds ??
+    payloadData.unlockedOrchestrion ??
+    payloadData.UnlockedOrchestrion;
   const rawTitleIds = payloadData.unlockedTitleIds ?? payloadData.UnlockedTitleIds ?? payloadData.data?.unlockedTitleIds;
   const rawAchievementIds =
     payloadData.completedAchievementIds ??
@@ -330,6 +337,8 @@ function computeSnapshotPayloadFingerprint(payloadData: any): string {
   const unlockCount =
     (Array.isArray(rawUnlockIds) ? rawUnlockIds.length : 0) +
     (Array.isArray(rawMountIds) ? rawMountIds.length : 0) +
+    (Array.isArray(rawMinionIds) ? rawMinionIds.length : 0) +
+    (Array.isArray(rawOrchestrionIds) ? rawOrchestrionIds.length : 0) +
     (Array.isArray(rawTitleIds) ? rawTitleIds.length : 0) +
     (Array.isArray(rawAchievementIds) ? rawAchievementIds.length : 0) +
     (Array.isArray(rawCardIds) ? rawCardIds.length : 0);
@@ -422,6 +431,12 @@ export default function App() {
             unlockedMountIds: Array.isArray(parsed.unlockedMountIds)
               ? parsed.unlockedMountIds.map(Number).filter((n: number) => Number.isFinite(n) && n > 0)
               : [],
+            unlockedMinionIds: Array.isArray(parsed.unlockedMinionIds)
+              ? parsed.unlockedMinionIds.map(Number).filter((n: number) => Number.isFinite(n) && n > 0)
+              : [],
+            unlockedOrchestrionIds: Array.isArray(parsed.unlockedOrchestrionIds)
+              ? parsed.unlockedOrchestrionIds.map(Number).filter((n: number) => Number.isFinite(n) && n > 0)
+              : [],
             unlockedTitleIds: Array.isArray(parsed.unlockedTitleIds)
               ? parsed.unlockedTitleIds.map(Number).filter((n: number) => Number.isFinite(n) && n > 0)
               : [],
@@ -451,6 +466,8 @@ export default function App() {
       unlockedItemIds: [],
       unlockedItemNames: [],
       unlockedMountIds: [],
+      unlockedMinionIds: [],
+      unlockedOrchestrionIds: [],
       unlockedTitleIds: [],
       unlockedAchievementIds: [],
       unlockedCardIds: [],
@@ -473,6 +490,18 @@ export default function App() {
       payloadData.UnlockedMounts ??
       payloadData.data?.unlockedMountIds ??
       payloadData.data?.unlockedMounts;
+    const rawMinionIds =
+      payloadData.unlockedMinionIds ??
+      payloadData.unlockedMinions ??
+      payloadData.UnlockedMinions ??
+      payloadData.data?.unlockedMinionIds ??
+      payloadData.data?.unlockedMinions;
+    const rawOrchestrionIds =
+      payloadData.unlockedOrchestrionIds ??
+      payloadData.unlockedOrchestrion ??
+      payloadData.UnlockedOrchestrion ??
+      payloadData.data?.unlockedOrchestrionIds ??
+      payloadData.data?.unlockedOrchestrion;
     const rawTitleIds =
       payloadData.unlockedTitleIds ??
       payloadData.UnlockedTitleIds ??
@@ -520,6 +549,8 @@ export default function App() {
       !Array.isArray(rawIds) &&
       !Array.isArray(rawNames) &&
       !Array.isArray(rawMountIds) &&
+      !Array.isArray(rawMinionIds) &&
+      !Array.isArray(rawOrchestrionIds) &&
       !Array.isArray(rawTitleIds) &&
       !hasAchievementPayload &&
       !hasCardPayload &&
@@ -539,6 +570,12 @@ export default function App() {
     const incomingMountIds = Array.isArray(rawMountIds)
       ? Array.from(new Set(rawMountIds.map((id: any) => Number(id)).filter((id: number) => Number.isFinite(id) && id > 0)))
       : [];
+    const incomingMinionIds = Array.isArray(rawMinionIds)
+      ? Array.from(new Set(rawMinionIds.map((id: any) => Number(id)).filter((id: number) => Number.isFinite(id) && id > 0)))
+      : [];
+    const incomingOrchestrionIds = Array.isArray(rawOrchestrionIds)
+      ? Array.from(new Set(rawOrchestrionIds.map((id: any) => Number(id)).filter((id: number) => Number.isFinite(id) && id > 0)))
+      : [];
     const incomingTitleIds = Array.isArray(rawTitleIds)
       ? Array.from(new Set(rawTitleIds.map((id: any) => Number(id)).filter((id: number) => Number.isFinite(id) && id > 0)))
       : [];
@@ -554,6 +591,8 @@ export default function App() {
       incomingIds.length === 0 &&
       incomingNames.length === 0 &&
       incomingMountIds.length === 0 &&
+      incomingMinionIds.length === 0 &&
+      incomingOrchestrionIds.length === 0 &&
       incomingTitleIds.length === 0 &&
       !hasAchievementPayload &&
       !hasCardPayload &&
@@ -611,6 +650,14 @@ export default function App() {
       const nextMountIds = sameChar
         ? Array.from(new Set([...prevMountIds, ...incomingMountIds])).sort((a, b) => a - b)
         : incomingMountIds.sort((a, b) => a - b);
+      const prevMinionIds = prev.unlockedMinionIds || [];
+      const nextMinionIds = sameChar
+        ? Array.from(new Set([...prevMinionIds, ...incomingMinionIds])).sort((a, b) => a - b)
+        : incomingMinionIds.sort((a, b) => a - b);
+      const prevOrchestrionIds = prev.unlockedOrchestrionIds || [];
+      const nextOrchestrionIds = sameChar
+        ? Array.from(new Set([...prevOrchestrionIds, ...incomingOrchestrionIds])).sort((a, b) => a - b)
+        : incomingOrchestrionIds.sort((a, b) => a - b);
       const prevTitleIds = prev.unlockedTitleIds || [];
       const nextTitleIds = sameChar
         ? Array.from(new Set([...prevTitleIds, ...incomingTitleIds])).sort((a, b) => a - b)
@@ -717,6 +764,8 @@ export default function App() {
         nextIds.length === prev.unlockedItemIds.length &&
         nextNames.length === prev.unlockedItemNames.length &&
         nextMountIds.length === prevMountIds.length &&
+        nextMinionIds.length === prevMinionIds.length &&
+        nextOrchestrionIds.length === prevOrchestrionIds.length &&
         nextTitleIds.length === prevTitleIds.length &&
         nextAchievementIds.length === prevAchievementIds.length &&
         nextCardIds.length === prevCardIds.length &&
@@ -726,6 +775,8 @@ export default function App() {
         (!hasQuestPayload || Boolean(prev.questSyncedAt)) &&
         nextIds.every((id, idx) => prev.unlockedItemIds[idx] === id) &&
         nextMountIds.every((id, idx) => prevMountIds[idx] === id) &&
+        nextMinionIds.every((id, idx) => prevMinionIds[idx] === id) &&
+        nextOrchestrionIds.every((id, idx) => prevOrchestrionIds[idx] === id) &&
         nextTitleIds.every((id, idx) => prevTitleIds[idx] === id) &&
         nextAchievementIds.every((id, idx) => prevAchievementIds[idx] === id) &&
         nextCardIds.every((id, idx) => prevCardIds[idx] === id)
@@ -737,6 +788,8 @@ export default function App() {
         unlockedItemIds: nextIds,
         unlockedItemNames: nextNames,
         unlockedMountIds: nextMountIds,
+        unlockedMinionIds: nextMinionIds,
+        unlockedOrchestrionIds: nextOrchestrionIds,
         unlockedTitleIds: nextTitleIds,
         unlockedAchievementIds: nextAchievementIds,
         unlockedCardIds: nextCardIds,
@@ -860,7 +913,7 @@ export default function App() {
 
   const titleProfileKey = useMemo(() => getTitleCharacterProfileKey(character), [character]);
 
-  const headerEquippedTitle = useMemo(() => {
+  const { headerEquippedTitle, headerEquippedTitleIsPrefix } = useMemo(() => {
     const userState = loadTitleUserTrackingState(titleProfileKey);
     const { matchedTitle } = resolveVerifiedEquippedTitle({
       syncedActiveTitleId: syncedUnlocks.activeTitleId,
@@ -887,15 +940,41 @@ export default function App() {
       syncedUnlocks.activeTitleId === 0 ||
       (syncedUnlocks.activeTitleId === undefined && character.activeTitleId === 0);
 
-    return (
+    const resolvedName =
       matchedTitle?.name ||
-      (!explicitNoTitle ? fallbackCandidates[0] || '' : '')
-    );
+      (!explicitNoTitle ? fallbackCandidates[0] || '' : '');
+
+    let resolvedIsPrefix: boolean | undefined = matchedTitle?.isPrefix;
+    if (resolvedIsPrefix === undefined && resolvedName && titleCatalog.length > 0) {
+      const lowerName = resolvedName.toLowerCase();
+      const catalogHit = titleCatalog.find(
+        (t) => t.name.toLowerCase() === lowerName || t.femaleName.toLowerCase() === lowerName
+      );
+      if (catalogHit) {
+        resolvedIsPrefix = catalogHit.isPrefix;
+      }
+    }
+    if (resolvedIsPrefix === undefined) {
+      if (typeof character.titleIsPrefix === 'boolean') {
+        resolvedIsPrefix = character.titleIsPrefix;
+      } else if (typeof character.titleTop === 'boolean') {
+        resolvedIsPrefix = character.titleTop;
+      } else if (resolvedName) {
+        resolvedIsPrefix = !/^(of|the|from|in|by)\b/i.test(resolvedName);
+      }
+    }
+
+    return {
+      headerEquippedTitle: resolvedName,
+      headerEquippedTitleIsPrefix: resolvedIsPrefix,
+    };
   }, [
     titleProfileKey,
     syncedUnlocks.activeTitleId,
     character.activeTitleId,
     character.title,
+    character.titleIsPrefix,
+    character.titleTop,
     character.freeCompany,
     character.companyTag,
     titleCatalog,
@@ -1003,6 +1082,7 @@ export default function App() {
   const [isLiveRelayOpen, setIsLiveRelayOpen] = useState(false);
   const [isUpdateModalOpen, setIsUpdateModalOpen] = useState(false);
   const [isItemLookupOpen, setIsItemLookupOpen] = useState(false);
+  const [isShareCardOpen, setIsShareCardOpen] = useState(false);
   const [isQuickSetupDismissed, setIsQuickSetupDismissed] = useState<boolean>(() => {
     return safeGetItem('ffxiv_quick_setup_dismissed') === '1';
   });
@@ -4388,9 +4468,12 @@ export default function App() {
     setTopInspectorModal('field_action');
   }, []);
 
-  const handleSelectInspectItem = useCallback((item: FFXIVItem, slot: InventorySlot | null = null) => {
-    openInspectItem(item, slot);
-  }, [openInspectItem]);
+  const handleSelectInspectItem = useCallback(
+    (item: FFXIVItem, slot: InventorySlot | null = null, fromItemLookup = false) => {
+      openInspectItem(item, slot, fromItemLookup);
+    },
+    [openInspectItem]
+  );
 
   const handleOpenLiveRelay = useCallback(() => {
     setIsLiveRelayOpen(true);
@@ -4555,25 +4638,35 @@ export default function App() {
   return (
     <ViewDensityProvider>
     <div
-      className={`min-h-screen relative transition-colors duration-200 ${
-        isDarkMode ? 'bg-[#06080E] text-slate-100' : 'bg-[#F8FAFC] text-slate-900'
+      className={`min-h-screen min-w-[980px] overflow-x-auto relative transition-colors duration-200 ${
+        isDarkMode ? 'bg-[#12202E] text-slate-100' : 'bg-[#F8FAFC] text-slate-900'
       }`}
     >
-      {/* Unified Static Application Header, Character Status & Window Controls */}
+      {/* Decorative Metallic Gold & Cyan Outer Viewport Filigree Frame (pointer-events-none) */}
+      {isDarkMode && <ViewportFiligreeFrame />}
+
+      {/* Unified Static Application Header, Global Search, Character Status & Window Controls */}
       <Header
         character={character}
+        inventory={inventory}
         equippedTitle={headerEquippedTitle}
         onNavigateToTitles={() => setActiveTab('titles')}
         onNavigateToGear={() => setActiveTab('gear')}
-        onOpenItemLookup={() => setIsItemLookupOpen(true)}
+        onNavigateToInventory={() => setActiveTab('inventory')}
+        onNavigateToGlamour={() => setActiveTab('glamour')}
+        onSelectLocation={setSelectedLocation}
+        onQuickJumpSlot={handleQuickJumpSlot}
+        onSelectItem={handleSelectInspectItem}
+        onOpenShareCard={() => setIsShareCardOpen(true)}
         releaseInfo={releaseInfo}
         onOpenUpdateModal={handleOpenUpdateModal}
         isMobileNavOpen={isMobileNavOpen}
         onToggleMobileNav={() => setIsMobileNavOpen((prev) => !prev)}
+        onCloseMobileNav={() => setIsMobileNavOpen(false)}
       />
 
       {/* Left Sidebar Navigation + Fluid Main Workspace */}
-      <div className="flex flex-col lg:flex-row relative z-10 min-h-[calc(100vh-3.5rem)]">
+      <div className="flex flex-col lg:flex-row relative z-10 min-h-[calc(100vh-98px)]">
         <SideNav
           inventory={inventory}
           activeTab={activeTab}
@@ -4582,14 +4675,6 @@ export default function App() {
           onSelectLocation={setSelectedLocation}
           onQuickJumpSlot={handleQuickJumpSlot}
           onSelectItem={handleSelectInspectItem}
-          onOpenLiveRelay={handleOpenLiveRelay}
-          onReconnectRelay={handleReconnectLocalBridge}
-          isBridgePollingPaused={isBridgePollingPaused}
-          isBridgeReconnecting={isBridgeReconnecting}
-          relayStatus={relayStatus}
-          isGameRunning={isGameRunning}
-          isPluginOutdated={isPluginOutdated}
-          connectedPluginVersion={connectedPluginVersion}
           isMobileOpen={isMobileNavOpen}
           onCloseMobile={() => setIsMobileNavOpen(false)}
         />
@@ -4597,8 +4682,14 @@ export default function App() {
         {/* Main Container Body (strictly right of SideNav; backgrounds center within this pane) */}
         <main
           className={`flex-1 min-w-0 relative z-10 overflow-x-clip ${
-            isDarkMode && (activeTab === 'gear' || activeTab === 'compendium')
-              ? 'bg-[#0c1118]'
+            isDarkMode
+              ? activeTab === 'gear'
+                ? 'bg-[#080D17]'
+                : activeTab === 'raid_gear'
+                ? 'bg-[#0E1824]'
+                : activeTab === 'compendium'
+                ? 'bg-[#12202E]'
+                : 'bg-[#172838]'
               : ''
           }`}
         >
@@ -4629,7 +4720,7 @@ export default function App() {
                     : 'mb-5 relative z-10'
                 }
               >
-                <div className="relative rounded-2xl border border-cyan-500/35 bg-gradient-to-r from-[#0B1220]/95 via-[#0B101D]/95 to-[#141722]/95 px-4 py-3.5 sm:px-5 sm:py-4 shadow-[0_10px_30px_rgba(0,0,0,0.45)] backdrop-blur-md">
+                <div className="relative rounded-2xl border border-[rgba(148,197,233,0.28)] bg-gradient-to-r from-[#172838]/95 via-[#12202E]/95 to-[#172838]/95 px-4 py-3.5 sm:px-5 sm:py-4 shadow-[0_10px_30px_rgba(0,0,0,0.4)] backdrop-blur-md">
                   <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3.5 pr-8 lg:pr-0">
                     <div className="flex items-start sm:items-center gap-3 min-w-0">
                       <div className="w-9 h-9 rounded-xl bg-cyan-500/15 border border-cyan-400/40 flex items-center justify-center shrink-0 text-cyan-300 shadow-[0_0_12px_rgba(34,211,238,0.2)]">
@@ -4693,6 +4784,7 @@ export default function App() {
                     character={character}
                     inventory={inventory}
                     equippedTitle={headerEquippedTitle}
+                    equippedTitleIsPrefix={headerEquippedTitleIsPrefix}
                     isDarkMode={isDarkMode}
                     isActive={activeTab === 'gear'}
                     onUpdateCharacter={setCharacter}
@@ -4700,11 +4792,16 @@ export default function App() {
                     onNavigateToTab={(tab) => setActiveTab(tab)}
                     onNavigateToTitles={() => setActiveTab('titles')}
                     onOpenLodestoneSyncModal={() => setIsSyncModalOpen(true)}
+                    onOpenShareCard={() => setIsShareCardOpen(true)}
                   />
                 </div>
 
                 {activeTab !== 'gear' && (
-                  <div className="relative z-10 w-full max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-7 py-5 pb-14">
+                  <div
+                    className={`relative z-10 w-full ${
+                      activeTab === 'raid_gear' ? 'max-w-[1720px]' : 'max-w-[1680px]'
+                    } mx-auto px-4 sm:px-6 lg:px-7 py-5 pb-16`}
+                  >
                     {quickSetupBanner}
 
                     {activeTab === 'inventory' && (
@@ -4853,6 +4950,7 @@ export default function App() {
                         }}
                         onSelectItem={(item) => setSelectedInspectItem({ item, slot: null })}
                         onApplyMarketPrices={handleApplyMarketPrices}
+                        onOpenShareCard={() => setIsShareCardOpen(true)}
                         worldName={character.server || ''}
                         isDarkMode={isDarkMode}
                       />
@@ -4889,6 +4987,19 @@ export default function App() {
         onReconnectRelay={handleReconnectLocalBridge}
         onScanWorkspace={handleScanWorkspace}
         onUploadJsonPayload={handleUploadJsonPayload}
+      />
+
+      {/* Character Completion Summary Card Modal */}
+      <ShareCompletionCardModal
+        isOpen={isShareCardOpen}
+        onClose={() => setIsShareCardOpen(false)}
+        character={character}
+        inventory={inventory}
+        syncedCurrencies={syncedCurrencies}
+        syncedUnlocks={syncedUnlocks}
+        syncedQuestState={syncedQuestState}
+        appVersion={appVersion}
+        isDarkMode={isDarkMode}
       />
 
       {/* Title & Achievement Inspection Modal */}
@@ -5062,11 +5173,19 @@ export default function App() {
         isDarkMode={isDarkMode}
       />
 
-      {/* Static Bottom Bar (Dawntrail 7.5 Badge & Version Updater aligned to bottom left) */}
+      {/* Static Bottom Bar (Dawntrail 7.5 & Version Badges left, Dalamud Relay right) */}
       <BottomBar
         releaseInfo={releaseInfo}
         appVersion={appVersion}
         onOpenUpdateModal={handleOpenUpdateModal}
+        onOpenLiveRelay={handleOpenLiveRelay}
+        onReconnectRelay={handleReconnectLocalBridge}
+        isBridgePollingPaused={isBridgePollingPaused}
+        isBridgeReconnecting={isBridgeReconnecting}
+        relayStatus={relayStatus}
+        isGameRunning={isGameRunning}
+        isPluginOutdated={isPluginOutdated}
+        connectedPluginVersion={connectedPluginVersion}
         isDarkMode={isDarkMode}
       />
     </div>
