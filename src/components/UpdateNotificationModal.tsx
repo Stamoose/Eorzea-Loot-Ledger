@@ -380,12 +380,66 @@ export function UpdateNotificationModal({
                 </div>
 
                 <div className="max-h-56 overflow-y-auto pr-2 space-y-4 text-xs text-slate-300 leading-relaxed custom-scrollbar">
-                  {/* v1.5.6 */}
+                  {/* v1.6.0 */}
                   <div className="space-y-2">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[13px] font-bold text-cyan-300 font-mono">v1.5.6</span>
+                      <div className="flex items-center gap-2">
+                        <span className="text-[13px] font-bold text-cyan-300 font-mono">v1.6.0</span>
+                        <span className="text-[11px] text-slate-400">Dec 18, 2026</span>
+                      </div>
                       <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
                         Current
+                      </span>
+                    </div>
+                    <div className="space-y-1.5">
+                      <h5 className="text-[11px] font-bold uppercase tracking-wider text-amber-300">
+                        UI &amp; Layout Overhaul
+                      </h5>
+                      <ul className="list-disc pl-4 space-y-1.5 text-slate-300">
+                        <li className="leading-relaxed marker:text-cyan-400">
+                          <strong className="font-semibold text-white">Outer Window Frame (<code className="font-mono text-[11px] px-1 py-0.5 rounded bg-cyan-950/70 text-cyan-300 border border-cyan-800/40">RpgFrame</code>):</strong> Added the double-line gunmetal-and-gold outer rim with metallic gradient bevels, corner brackets with cyan diamond cores, and top-center filigree crest.
+                        </li>
+                        <li className="leading-relaxed marker:text-cyan-400">
+                          <strong className="font-semibold text-white">Centered Footer Bar:</strong> Unified <code className="font-mono text-[11px] px-1 py-0.5 rounded bg-cyan-950/70 text-cyan-300 border border-cyan-800/40">DAWNTRAIL 7.5 | v1.6.0 | Dalamud Relay · Offline</code> and made <code className="font-mono text-[11px] px-1 py-0.5 rounded bg-cyan-950/70 text-cyan-300 border border-cyan-800/40">Offline</code> plain, non-clickable inline text.
+                        </li>
+                        <li className="leading-relaxed marker:text-cyan-400">
+                          <strong className="font-semibold text-white">Per-Page Color Themes:</strong> Applied clean dark recessed cards with distinct per-page accents — Raid Gear &amp; Tokens (indigo), Relic Weapon &amp; Tool Planner (amber), Currency Exchange (cyan/sky), and Duty Loot &amp; Collectibles (emerald/teal).
+                        </li>
+                        <li className="leading-relaxed marker:text-cyan-400">
+                          <strong className="font-semibold text-white">Raid Gear &amp; Tokens Redesign:</strong> Rebuilt tier headers into clean dark accordion cards matching Triple Triad &amp; Gold Saucer and Quest Progression, with left-aligned text and a slim bottom progress bar.
+                        </li>
+                        <li className="leading-relaxed marker:text-cyan-400">
+                          <strong className="font-semibold text-white">Relic Weapon &amp; Tool Planner:</strong> Cleaned up the 4-column <code className="font-mono text-[11px] px-1 py-0.5 rounded bg-cyan-950/70 text-cyan-300 border border-cyan-800/40">PER-JOB PROGRESS</code> grid, defaulted to Step 1 on load, removed truncated job names/unlock pills, and locked emerald green for completed pips and amber for the active step.
+                        </li>
+                        <li className="leading-relaxed marker:text-cyan-400">
+                          <strong className="font-semibold text-white">Duty Loot &amp; Collectibles:</strong> Enlarged item icons to flush 80×80 left-side cards with no inner horizontal divider.
+                        </li>
+                        <li className="leading-relaxed marker:text-cyan-400">
+                          <strong className="font-semibold text-white">Gear &amp; Upgrades:</strong> Made the bottom character stat bar non-interactive and added CORS-safe <code className="font-mono text-[11px] px-1 py-0.5 rounded bg-cyan-950/70 text-cyan-300 border border-cyan-800/40">&lt;canvas&gt;</code> border color sampling with <code className="font-mono text-[11px] px-1 py-0.5 rounded bg-cyan-950/70 text-cyan-300 border border-cyan-800/40">/api/icon</code> fallback (WIP).
+                        </li>
+                      </ul>
+                    </div>
+                    <div className="space-y-1.5 pt-1">
+                      <h5 className="text-[11px] font-bold uppercase tracking-wider text-emerald-300">
+                        Performance &amp; Sync Fixes
+                      </h5>
+                      <ul className="list-disc pl-4 space-y-1.5 text-slate-300">
+                        <li className="leading-relaxed marker:text-cyan-400">
+                          <strong className="font-semibold text-white">Fixed Preview Proxy Rate-Limiting (<code className="font-mono text-[11px] px-1 py-0.5 rounded bg-cyan-950/70 text-cyan-300 border border-cyan-800/40">429</code>):</strong> Replaced 1-second full-snapshot polling (<code className="font-mono text-[11px] px-1 py-0.5 rounded bg-cyan-950/70 text-cyan-300 border border-cyan-800/40">~7.58 MB</code>/response) with compacted summary entries, incremental <code className="font-mono text-[11px] px-1 py-0.5 rounded bg-cyan-950/70 text-cyan-300 border border-cyan-800/40">?since=</code> filtering (<code className="font-mono text-[11px] px-1 py-0.5 rounded bg-cyan-950/70 text-cyan-300 border border-cyan-800/40">~240 bytes</code>), and a 20-second SSE-backed heartbeat (60s in background tabs) with exponential backoff. Real-time loot events still push immediately over SSE.
+                        </li>
+                        <li className="leading-relaxed marker:text-cyan-400">
+                          <strong className="font-semibold text-white">Lazy-Loading:</strong> Deferred inactive tabs, modals, <code className="font-mono text-[11px] px-1 py-0.5 rounded bg-cyan-950/70 text-cyan-300 border border-cyan-800/40">Gear &amp; Upgrades</code>, setup wizards, and the 1.6 MB quest catalog.
+                        </li>
+                      </ul>
+                    </div>
+                  </div>
+
+                  {/* v1.5.6 */}
+                  <div className="space-y-2 border-t border-slate-800/80 pt-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[13px] font-bold text-slate-200 font-mono">v1.5.6</span>
+                      <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                        Previous
                       </span>
                     </div>
                     <ul className="list-disc pl-4 space-y-1.5 text-slate-300">

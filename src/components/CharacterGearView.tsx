@@ -52,6 +52,12 @@ import {
 } from '../services/ffxivApiService';
 import { safeSetItem } from '../services/storageService';
 import { PortraitAuraCanvas } from './PortraitAuraCanvas';
+import {
+  getCachedSampledIconBorderColor,
+  getFallbackToneBorderColor,
+  sampleIconBorderColor,
+  SampledIconBorderColor,
+} from '../utils/iconColorSampler';
 
 interface CharacterGearViewProps {
   character: LodestoneCharacter;
@@ -1536,7 +1542,6 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
   const [selectedSlot, setSelectedSlot] = useState<GearSlotKey | null>(null);
   const [hoveredSlot, setHoveredSlot] = useState<GearSlotKey | null>(null);
   const [isUpgradeModalOpen, setIsUpgradeModalOpen] = useState<boolean>(false);
-  const [hoveredStatKey, setHoveredStatKey] = useState<string | null>(null);
   const [resolvedUpgradeMeta, setResolvedUpgradeMeta] = useState<Record<string, ResolvedItemIconAndId>>({});
 
   // Reset UI selection, hover state, portrait fallback, and tooltips cleanly whenever active character changes
@@ -2104,7 +2109,7 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
           key: 'cp',
           label: 'CP',
           value: hud.cp ?? 615,
-          labelClass: 'text-purple-400 group-hover:text-purple-300',
+          labelClass: 'text-purple-400',
           valueClass: 'text-purple-300 drop-shadow-[0_0_6px_rgba(168,85,247,0.7)]',
           barClass: 'bg-purple-400 w-4/5 shadow-[0_0_6px_rgba(168,85,247,0.8)]',
           vizColor: '#a855f7',
@@ -2113,7 +2118,7 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
           key: 'craftsmanship',
           label: 'Craftsmanship',
           value: hud.craftsmanship ?? 5280,
-          labelClass: 'text-cyan-400 group-hover:text-cyan-300',
+          labelClass: 'text-cyan-400',
           valueClass: 'text-cyan-200 drop-shadow-[0_0_6px_rgba(34,211,238,0.7)]',
           barClass: 'bg-cyan-400 w-4/5 shadow-[0_0_6px_rgba(34,211,238,0.8)]',
           vizColor: '#22d3ee',
@@ -2122,7 +2127,7 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
           key: 'control',
           label: 'Control',
           value: hud.control ?? 4960,
-          labelClass: 'text-amber-400 group-hover:text-amber-300',
+          labelClass: 'text-amber-400',
           valueClass: 'text-amber-200 drop-shadow-[0_0_6px_rgba(245,158,11,0.6)]',
           barClass: 'bg-amber-400 w-4/5 shadow-[0_0_6px_rgba(245,158,11,0.8)]',
           vizColor: '#f59e0b',
@@ -2136,7 +2141,7 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
           key: 'gp',
           label: 'GP',
           value: hud.gp ?? 940,
-          labelClass: 'text-emerald-400 group-hover:text-emerald-300',
+          labelClass: 'text-emerald-400',
           valueClass: 'text-emerald-300 drop-shadow-[0_0_6px_rgba(52,211,153,0.7)]',
           barClass: 'bg-emerald-400 w-4/5 shadow-[0_0_6px_rgba(52,211,153,0.8)]',
           vizColor: '#34d399',
@@ -2145,7 +2150,7 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
           key: 'gathering',
           label: 'Gathering',
           value: hud.gathering ?? 4850,
-          labelClass: 'text-cyan-400 group-hover:text-cyan-300',
+          labelClass: 'text-cyan-400',
           valueClass: 'text-cyan-200 drop-shadow-[0_0_6px_rgba(34,211,238,0.7)]',
           barClass: 'bg-cyan-400 w-4/5 shadow-[0_0_6px_rgba(34,211,238,0.8)]',
           vizColor: '#22d3ee',
@@ -2154,7 +2159,7 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
           key: 'perception',
           label: 'Perception',
           value: hud.perception ?? 4720,
-          labelClass: 'text-amber-400 group-hover:text-amber-300',
+          labelClass: 'text-amber-400',
           valueClass: 'text-amber-200 drop-shadow-[0_0_6px_rgba(245,158,11,0.6)]',
           barClass: 'bg-amber-400 w-4/5 shadow-[0_0_6px_rgba(245,158,11,0.8)]',
           vizColor: '#f59e0b',
@@ -3273,10 +3278,8 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
               return (
                 <div
                   key={stat.key}
-                  onMouseEnter={() => setHoveredStatKey(stat.key)}
-                  onMouseLeave={() => setHoveredStatKey(null)}
                   title={`${stat.label}: ${numericVal.toLocaleString()} (${filledSegments}/5 vs Lv.${activeJobLevel || 100} benchmark ~${tierCap.toLocaleString()})`}
-                  className="group flex flex-col justify-between gap-2 px-2 py-1 rounded transition-colors hover:bg-cyan-500/5 cursor-default min-w-0"
+                  className="flex flex-col justify-between gap-2 px-2 py-1 rounded cursor-default min-w-0"
                 >
                   <div className="flex items-baseline justify-between gap-2 min-w-0">
                     <span className={`text-xs font-bold uppercase tracking-wider truncate ${stat.labelClass}`}>
@@ -3294,13 +3297,11 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
                       return (
                         <span
                           key={segIdx}
-                          className="h-2 rounded-xs transition-all duration-200"
+                          className="h-2 rounded-xs"
                           style={{
                             backgroundColor: isLit ? stat.vizColor : 'rgba(30, 41, 59, 0.78)',
-                            opacity: isLit ? (hoveredStatKey === stat.key ? 1 : 0.9) : 0.42,
-                            boxShadow: isLit
-                              ? `0 0 ${hoveredStatKey === stat.key ? '9px' : '6px'} ${stat.vizColor}88`
-                              : undefined,
+                            opacity: isLit ? 0.9 : 0.42,
+                            boxShadow: isLit ? `0 0 6px ${stat.vizColor}88` : undefined,
                           }}
                         />
                       );
@@ -3589,6 +3590,57 @@ const GearCalloutCard: React.FC<GearCalloutCardProps> = ({
     item.itemId ||
     (typeof item.id === 'number' ? item.id : Number(String(item.id).replace(/^[^\d]*/, '')) || undefined);
 
+  const [resolvedIconUrl, setResolvedIconUrl] = useState<string | null>(null);
+  const sampleCacheKey = `${slotKey}:${resolvedItemId || ''}:${item.icon || ''}:${item.name || ''}`;
+  const [sampledBorder, setSampledBorder] = useState<SampledIconBorderColor | null>(() =>
+    getCachedSampledIconBorderColor(`${sampleCacheKey}::${isDarkMode ? 'dark' : 'light'}`)
+  );
+
+  useEffect(() => {
+    setResolvedIconUrl(null);
+    setSampledBorder(
+      getCachedSampledIconBorderColor(`${sampleCacheKey}::${isDarkMode ? 'dark' : 'light'}`)
+    );
+  }, [sampleCacheKey, isDarkMode]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const effectiveCacheKey = resolvedIconUrl ? `${sampleCacheKey}:${resolvedIconUrl}` : sampleCacheKey;
+
+    const cached = getCachedSampledIconBorderColor(
+      `${effectiveCacheKey}::${isDarkMode ? 'dark' : 'light'}`
+    );
+    if (cached) {
+      setSampledBorder(cached);
+      return;
+    }
+
+    sampleIconBorderColor({
+      cacheKey: effectiveCacheKey,
+      resolvedIconUrl,
+      rawIcon: item.icon,
+      itemId: resolvedItemId,
+      itemName: item.name,
+      isDarkMode,
+    }).then((sampled) => {
+      if (!cancelled && sampled) {
+        setSampledBorder(sampled);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [sampleCacheKey, resolvedIconUrl, item.icon, resolvedItemId, item.name, isDarkMode]);
+
+  const activePalette = sampledBorder || getFallbackToneBorderColor(beveledTone, isDarkMode);
+  const cardBorderColor = activePalette.borderColor;
+  const cardBoxShadow = isSelected
+    ? activePalette.activeBoxShadow
+    : isHovered
+    ? activePalette.hoverBoxShadow
+    : activePalette.boxShadow;
+
   const ilvlToneClass =
     beveledTone === 'prestige'
       ? 'text-purple-300'
@@ -3610,7 +3662,10 @@ const GearCalloutCard: React.FC<GearCalloutCardProps> = ({
         isHighlighted={isSelected}
         sizeClassName="h-[88px] w-full px-3.5 py-2"
         cutoutColor={isDarkMode ? '#080D17' : '#F8FAFC'}
-        className={!isSelected && isHovered ? 'ring-1 ring-cyan-400/60' : ''}
+        style={{
+          borderColor: cardBorderColor,
+          boxShadow: cardBoxShadow,
+        }}
         onPointerEnter={(e) => onHover(e.currentTarget.getBoundingClientRect())}
         onMouseEnter={(e) => onHover(e.currentTarget.getBoundingClientRect())}
         onPointerLeave={onLeave}
@@ -3639,6 +3694,7 @@ const GearCalloutCard: React.FC<GearCalloutCardProps> = ({
               flush
               sizeClassName="w-full h-full"
               roundedClassName="rounded-none"
+              onIconResolved={setResolvedIconUrl}
             />
           </BeveledIconSocket>
 
@@ -3661,14 +3717,12 @@ const GearCalloutCard: React.FC<GearCalloutCardProps> = ({
                 >
                   <ArrowUp className="w-3 h-3 stroke-[3]" />
                 </span>
-              ) : hasEquippableUpgrade ? (
+              ) : hasEquippableUpgrade && isHovered ? (
                 <span
                   title="Equippable upgrade paths available (click slot to view)"
                   aria-label="Equippable upgrade paths available (click slot to view)"
-                  className="inline-flex items-center justify-center w-5 h-5 rounded-sm bg-emerald-500/15 border border-emerald-400/55 text-emerald-300 shadow-[0_0_6px_rgba(16,185,129,0.28)] shrink-0"
-                >
-                  <ArrowUp className="w-3 h-3 stroke-[3]" />
-                </span>
+                  className="inline-block w-1.5 h-1.5 rounded-full bg-slate-400/70 shrink-0"
+                />
               ) : null}
             </div>
 

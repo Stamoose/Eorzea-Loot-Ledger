@@ -1,4 +1,5 @@
 import React from 'react';
+import { ADVENTURER_PLATE_CLASSES, GildedTopHairline } from './AdventurerPlatePrimitives';
 
 export type PageHeaderAccent =
   | 'purple'
@@ -11,6 +12,8 @@ export type PageHeaderAccent =
   | 'rose'
   | 'orange'
   | 'emerald';
+
+export type PageHeaderVariant = 'default' | 'gilded';
 
 export interface PageHeaderStat {
   id?: string;
@@ -28,8 +31,10 @@ export interface PageHeaderStat {
 export interface PageHeaderProps {
   id?: string;
   eyebrow: string;
+  eyebrowSuffix?: React.ReactNode;
   title: string;
   accent: PageHeaderAccent;
+  variant?: PageHeaderVariant;
   isDarkMode?: boolean;
   stats?: PageHeaderStat[];
   statsClassName?: string;
@@ -146,8 +151,10 @@ const ACCENT_THEMES: Record<
 export const PageHeader: React.FC<PageHeaderProps> = ({
   id,
   eyebrow,
+  eyebrowSuffix,
   title,
   accent,
+  variant = 'default',
   isDarkMode = true,
   stats,
   statsClassName,
@@ -158,6 +165,7 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
   className = '',
 }) => {
   const theme = ACCENT_THEMES[accent];
+  const isGilded = variant === 'gilded';
   const hasStats = Boolean(stats && stats.length > 0);
   const hasRight = hasStats || Boolean(rightExtra) || Boolean(rightExtraTrailing);
 
@@ -165,22 +173,57 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
     <section
       id={id}
       className={`p-5 sm:px-6 sm:py-5 rounded-2xl border shadow-[0_4px_24px_rgba(0,0,0,0.5)] transition-colors ${
-        isDarkMode ? theme.darkSection : theme.lightSection
+        isGilded
+          ? ADVENTURER_PLATE_CLASSES.headerSection(isDarkMode)
+          : isDarkMode
+          ? theme.darkSection
+          : theme.lightSection
       } ${className}`}
     >
-      <div className="flex flex-col xl:flex-row xl:flex-wrap xl:items-center xl:justify-between gap-x-5 gap-y-4">
+      {isGilded && isDarkMode && (
+        <>
+          <GildedTopHairline />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top_left,rgba(229,193,88,0.09),transparent_50%),radial-gradient(ellipse_at_bottom_right,rgba(184,146,58,0.05),transparent_55%)]"
+          />
+        </>
+      )}
+
+      <div className="relative z-10 flex flex-col xl:flex-row xl:flex-wrap xl:items-center xl:justify-between gap-x-5 gap-y-4">
         {/* Left Side: Crisp 2-Line Tight Header */}
         <div className="space-y-1 shrink-0 min-w-0">
           <div
-            className={`text-[11px] font-bold uppercase tracking-[0.14em] sm:whitespace-nowrap ${
-              isDarkMode ? theme.darkEyebrow : theme.lightEyebrow
+            className={`text-[11px] font-bold uppercase flex flex-wrap items-center gap-2 sm:whitespace-nowrap ${
+              isGilded
+                ? `tracking-[0.16em] ${isDarkMode ? 'text-[#e5c158]' : 'text-amber-700'}`
+                : `tracking-[0.14em] ${isDarkMode ? theme.darkEyebrow : theme.lightEyebrow}`
             }`}
           >
-            {eyebrow}
+            <span>{eyebrow}</span>
+            {eyebrowSuffix && (
+              <>
+                <span
+                  aria-hidden="true"
+                  className={isDarkMode ? 'text-[rgba(184,146,58,0.55)]' : 'text-slate-400'}
+                >
+                  ·
+                </span>
+                <span className={isDarkMode ? 'text-slate-200' : 'text-sky-700'}>
+                  {eyebrowSuffix}
+                </span>
+              </>
+            )}
           </div>
           <h1
-            className={`font-display text-xl sm:text-[22px] font-bold uppercase tracking-[0.03em] leading-tight sm:whitespace-nowrap ${
-              isDarkMode ? 'text-white' : 'text-slate-900'
+            className={`font-display text-xl sm:text-[22px] font-bold uppercase tracking-[0.04em] leading-tight sm:whitespace-nowrap ${
+              isGilded
+                ? isDarkMode
+                  ? 'bg-gradient-to-b from-[#faf0d7] via-[#f1dfac] to-[#c7a652] bg-clip-text text-transparent'
+                  : 'text-slate-900'
+                : isDarkMode
+                ? 'text-white'
+                : 'text-slate-900'
             }`}
           >
             {title}
@@ -193,24 +236,42 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
             {hasStats && stats && (
               <div
                 className={`grid grid-cols-2 gap-x-6 gap-y-3 xl:flex xl:items-center xl:divide-x font-sans tabular-nums ${
-                  isDarkMode ? 'xl:divide-white/10' : 'xl:divide-slate-200'
+                  isGilded
+                    ? isDarkMode
+                      ? 'xl:divide-slate-700/60'
+                      : 'xl:divide-slate-300/70'
+                    : isDarkMode
+                    ? 'xl:divide-white/10'
+                    : 'xl:divide-slate-200'
                 } ${statsClassName || ''}`}
               >
                 {stats.map((stat, idx) => {
                   const colClass = `min-w-0 xl:px-3.5 2xl:px-6 first:xl:pl-0 last:xl:pr-0 whitespace-nowrap`;
                   const labelClass =
                     stat.labelClassName ||
-                    `text-[11px] font-sans font-semibold ${
-                      isDarkMode ? 'text-slate-400' : 'text-slate-600'
-                    }`;
+                    (isGilded
+                      ? `text-[10px] font-sans font-bold uppercase tracking-[0.12em] ${
+                          isDarkMode ? 'text-slate-400' : 'text-slate-600'
+                        }`
+                      : `text-[11px] font-sans font-semibold ${
+                          isDarkMode ? 'text-slate-400' : 'text-slate-600'
+                        }`);
                   const valueClass =
                     stat.valueClassName ||
-                    `text-sm font-bold mt-0.5 whitespace-nowrap ${
-                      isDarkMode ? 'text-slate-100' : 'text-slate-900'
+                    `text-sm font-bold mt-0.5 whitespace-nowrap tabular-nums ${
+                      isGilded
+                        ? isDarkMode
+                          ? 'text-[#faf0d7]'
+                          : 'text-slate-900'
+                        : isDarkMode
+                        ? 'text-slate-100'
+                        : 'text-slate-900'
                     }`;
                   const subValueClass =
                     stat.subValueClassName ||
-                    `text-xs font-medium ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`;
+                    (isGilded
+                      ? `text-xs font-semibold ${isDarkMode ? 'text-[#e5c158]' : 'text-slate-500'}`
+                      : `text-xs font-medium ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`);
 
                   const inner = (
                     <>
@@ -267,17 +328,30 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
         )}
       </div>
 
-      {subBar && <div className="mt-4">{subBar}</div>}
+      {subBar && <div className="relative z-10 mt-4">{subBar}</div>}
 
-      {children && (
-        <div
-          className={`mt-4 pt-4 border-t ${
-            isDarkMode ? 'border-[rgba(148,197,233,0.16)]' : 'border-slate-200'
-          }`}
-        >
-          {children}
-        </div>
-      )}
+      {children &&
+        (isGilded ? (
+          <>
+            <div
+              aria-hidden="true"
+              className={`relative z-10 mt-4 h-px w-full ${
+                isDarkMode
+                  ? 'bg-gradient-to-r from-[#e5c158]/55 via-[rgba(184,146,58,0.28)] to-transparent'
+                  : 'bg-slate-200'
+              }`}
+            />
+            <div className="relative z-10 mt-4">{children}</div>
+          </>
+        ) : (
+          <div
+            className={`mt-4 pt-4 border-t ${
+              isDarkMode ? 'border-[rgba(148,197,233,0.16)]' : 'border-slate-200'
+            }`}
+          >
+            {children}
+          </div>
+        ))}
     </section>
   );
 };

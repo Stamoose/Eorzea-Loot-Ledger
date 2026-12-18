@@ -1315,7 +1315,6 @@ async function startServer() {
         channel,
         character: latestGlobalSnapshot.character || 'Warrior of Light',
         world: latestGlobalSnapshot.world || 'Eorzea',
-        items: latestGlobalSnapshot.items || [],
         data: latestGlobalSnapshot,
         timestamp: latestGlobalSnapshot.receivedAt || latestGlobalSnapshot.timestamp || Date.now(),
         receivedAt: Date.now(),
@@ -2387,17 +2386,37 @@ function extractAllInventoryItems(payload: any): any[] {
       } catch {}
     }
 
-    // Store in global telemetry event log (keep last 100 events)
-    globalEventLog.unshift(packet);
-    if (globalEventLog.length > 100) globalEventLog.pop();
+    // Store compact telemetry entry in globalEventLog so /api/relay/events stays lightweight (KB, not multi-MB)
+    const isLargeSnapshotPacket =
+      packet.type === 'FULL_SYNC' ||
+      packet.type === 'INVENTORY_SNAPSHOT' ||
+      (Array.isArray(packet.items) && packet.items.length > 0);
+    const compactLogEntry = isLargeSnapshotPacket
+      ? {
+          id: packet.id,
+          type: 'SYNC_LOG',
+          originalType: packet.type,
+          isSummaryOnly: true,
+          channel: packet.channel,
+          character: packet.character,
+          world: packet.world,
+          itemCount: itemsCount,
+          timestamp: packet.timestamp,
+          receivedAt: packet.receivedAt,
+          summary: packet.summary,
+        }
+      : packet;
 
-    // Store in channel history (keep last 50 events)
+    globalEventLog.unshift(compactLogEntry);
+    if (globalEventLog.length > 40) globalEventLog.pop();
+
+    // Store in channel history (keep last 10 events, compacting older snapshots)
     if (!channelHistory.has(channel)) {
       channelHistory.set(channel, []);
     }
     const history = channelHistory.get(channel)!;
-    history.push(packet);
-    if (history.length > 50) history.shift();
+    history.push(compactLogEntry);
+    if (history.length > 10) history.shift();
 
     // Broadcast immediately to ALL connected SSE clients
     let recipientCount = 0;
@@ -2831,16 +2850,27 @@ function extractAllInventoryItems(payload: any): any[] {
     });
   });
 
-  // Query all recent telemetry events across all channels (polled by browser)
-  app.get('/api/relay/events', (_req, res) => {
+  // Query recent telemetry events across all channels (polled by browser; supports ?since=<ms>)
+  app.get('/api/relay/events', (req, res) => {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
     res.setHeader('Pragma', 'no-cache');
     res.setHeader('Expires', '0');
+    const sinceParam = Number(req.query.since);
+    const sinceTs = Number.isFinite(sinceParam) && sinceParam > 0 ? sinceParam : 0;
+    const filteredEvents = sinceTs > 0
+      ? globalEventLog.filter((ev) => {
+          const evTs = Number(ev?.receivedAt || ev?.timestamp || 0);
+          return evTs > sinceTs;
+        })
+      : globalEventLog;
     const snapCount = latestGlobalSnapshot?.items?.length || 0;
+    const latestEventAt = Number(globalEventLog[0]?.receivedAt || globalEventLog[0]?.timestamp || 0);
     res.json({
       success: true,
-      count: globalEventLog.length,
-      events: globalEventLog,
+      count: filteredEvents.length,
+      totalCount: globalEventLog.length,
+      latestEventAt,
+      events: filteredEvents,
       hasSnapshot: Boolean(latestGlobalSnapshot),
       needsFreshPush: !latestGlobalSnapshot,
       snapshotTimestamp: latestGlobalSnapshot?.receivedAt || latestGlobalSnapshot?.timestamp || null,

@@ -1912,7 +1912,7 @@ export function computeCharacterSummaryMetrics(params: {
       totalMarketGil: Math.round(combinedGil),
     },
     patchLabel: 'Dawntrail 7.5',
-    appVersion: appVersion || '1.5.6',
+    appVersion: appVersion || '1.6.0',
     generatedAt: new Date().toISOString(),
   };
 }

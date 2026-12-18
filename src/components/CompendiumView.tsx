@@ -567,10 +567,10 @@ const CompendiumDropRow = React.memo<CompendiumDropRowProps>(
             )
           }
           onMouseLeave={onLeaveDrop}
-          className={`group relative aspect-square rounded-xl border p-1 transition-all cursor-pointer flex items-center justify-center ${
+          className={`group relative aspect-square rounded-lg border p-1 transition-all cursor-pointer flex items-center justify-center ${
             isCollected
               ? 'bg-emerald-950/20 border-emerald-500/45 hover:border-emerald-400'
-              : 'bg-[#070A12]/90 border-slate-800/80 hover:border-cyan-400/60'
+              : 'bg-[#070A12] border-slate-800 hover:border-slate-600'
           }`}
         >
           <FFXIVItemIcon
@@ -597,7 +597,7 @@ const CompendiumDropRow = React.memo<CompendiumDropRowProps>(
               isUnlocked || (ownedLocation && !isConsumable)
                 ? 'bg-emerald-400'
                 : ownedLocation
-                ? 'bg-cyan-400'
+                ? 'bg-teal-400'
                 : 'bg-slate-600'
             }`}
           />
@@ -606,47 +606,50 @@ const CompendiumDropRow = React.memo<CompendiumDropRowProps>(
     }
 
     return (
-      <div
-        className={`group flex flex-col justify-between gap-2.5 p-3 rounded-xl border transition-colors ${
+      <button
+        type="button"
+        onClick={() => {
+          onLeaveDrop();
+          onInspect(
+            name,
+            inspectItemId,
+            expansion,
+            subtitle,
+            itemLevel,
+            collectibleCategory,
+            effectiveMeta,
+            ownedLocation,
+            patch
+          );
+        }}
+        onMouseEnter={(e) =>
+          onHoverDrop(
+            name,
+            inspectItemId,
+            expansion,
+            subtitle,
+            itemLevel,
+            collectibleCategory,
+            effectiveMeta,
+            ownedLocation,
+            isUnlocked,
+            e.currentTarget.getBoundingClientRect(),
+            gearSlot,
+            patch
+          )
+        }
+        onMouseLeave={onLeaveDrop}
+        className={`group flex items-stretch w-full text-left rounded-xl border overflow-hidden transition-colors cursor-pointer min-w-0 ${
           isCollected
-            ? 'bg-emerald-950/15 border-emerald-500/30 hover:border-emerald-400/50'
-            : 'bg-[#070A12]/90 border-slate-800/80 hover:border-cyan-500/45'
+            ? 'bg-emerald-950/15 border-emerald-500/35 hover:border-emerald-400/60'
+            : 'bg-[#0B101B] border-slate-800 hover:border-slate-600'
         }`}
       >
-        <button
-          type="button"
-          onClick={() => {
-            onLeaveDrop();
-            onInspect(
-              name,
-              inspectItemId,
-              expansion,
-              subtitle,
-              itemLevel,
-              collectibleCategory,
-              effectiveMeta,
-              ownedLocation,
-              patch
-            );
-          }}
-          onMouseEnter={(e) =>
-            onHoverDrop(
-              name,
-              inspectItemId,
-              expansion,
-              subtitle,
-              itemLevel,
-              collectibleCategory,
-              effectiveMeta,
-              ownedLocation,
-              isUnlocked,
-              e.currentTarget.getBoundingClientRect(),
-              gearSlot,
-              patch
-            )
-          }
-          onMouseLeave={onLeaveDrop}
-          className="flex items-start gap-2.5 min-w-0 text-left cursor-pointer"
+        {/* Left Flush High-Res Item Artwork */}
+        <div
+          className={`w-20 min-h-[80px] self-stretch shrink-0 overflow-hidden border-r bg-[#070A12] ${
+            isCollected ? 'border-emerald-500/30' : 'border-slate-800'
+          }`}
         >
           <FFXIVItemIcon
             icon={effectiveIcon}
@@ -656,15 +659,20 @@ const CompendiumDropRow = React.memo<CompendiumDropRowProps>(
             collectibleCategory={collectibleCategory}
             gearSlot={gearSlot}
             deferSelfLookup={isBatchResolving && !ownedLocation && !directIcon && !resolvedMeta?.icon}
-            sizeClassName="w-10 h-10"
+            flush
+            roundedClassName="rounded-none"
+            sizeClassName="w-full h-full"
           />
+        </div>
 
-          <div className="min-w-0 flex-1">
+        {/* Right Column: Title, Subtitle & Bottom Badges */}
+        <div className="min-w-0 flex-1 p-2.5 sm:p-3 flex flex-col justify-between gap-2">
+          <div className="min-w-0">
             <div
               className={`text-[13px] font-semibold leading-snug break-words transition-colors ${
                 isCollected
                   ? 'text-emerald-200 group-hover:text-emerald-100'
-                  : 'text-slate-100 group-hover:text-cyan-200'
+                  : 'text-slate-100 group-hover:text-emerald-300'
               }`}
               title={name}
             >
@@ -674,102 +682,101 @@ const CompendiumDropRow = React.memo<CompendiumDropRowProps>(
               {subtitle}
             </p>
           </div>
-        </button>
 
-        {/* Bottom Metadata & Ownership Row */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800/60">
-          <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
-            <span
-              className={`px-1.5 py-0.5 rounded-md border text-[10px] font-semibold whitespace-nowrap shrink-0 ${
-                badgeClassName || 'bg-slate-800/80 text-slate-300 border-slate-700/80'
-              }`}
-            >
-              {badgeText}
-            </span>
-            {typeof itemLevel === 'number' && itemLevel > 1 && (
-              <span className="px-1.5 py-0.5 rounded-md bg-slate-900/90 border border-slate-700/80 text-[10px] font-mono tabular-nums text-slate-300 whitespace-nowrap shrink-0">
-                ilvl {itemLevel}
-              </span>
-            )}
-            {retiredInfo && (
+          <div className="flex flex-wrap items-center justify-between gap-1.5">
+            <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
               <span
-                className="px-1.5 py-0.5 rounded-md bg-rose-950/40 border border-rose-500/35 text-[10px] font-semibold text-rose-300 whitespace-nowrap shrink-0"
-                title={retiredInfo.reason}
+                className={`px-1.5 py-0.5 rounded border text-[10px] font-semibold whitespace-nowrap shrink-0 ${
+                  badgeClassName || 'bg-[#070A12] text-slate-300 border-slate-800'
+                }`}
               >
-                Legacy
+                {badgeText}
               </span>
-            )}
-          </div>
-
-          <div className="min-w-0 max-w-full">
-            {isConsumable ? (
-              isUnlocked ? (
+              {typeof itemLevel === 'number' && itemLevel > 1 && (
+                <span className="px-1.5 py-0.5 rounded bg-[#070A12] border border-slate-800 text-[10px] font-mono tabular-nums text-slate-300 whitespace-nowrap shrink-0">
+                  ilvl {itemLevel}
+                </span>
+              )}
+              {retiredInfo && (
                 <span
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-400/60 text-emerald-200 text-[11px] font-semibold whitespace-nowrap"
+                  className="px-1.5 py-0.5 rounded bg-rose-950/40 border border-rose-500/35 text-[10px] font-semibold text-rose-300 whitespace-nowrap shrink-0"
+                  title={retiredInfo.reason}
+                >
+                  Legacy
+                </span>
+              )}
+            </div>
+
+            <div className="min-w-0 max-w-full">
+              {isConsumable ? (
+                isUnlocked ? (
+                  <span
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/60 text-emerald-200 text-[11px] font-semibold whitespace-nowrap"
+                    title={
+                      ownedLocation
+                        ? `Unlocked on character (auto-synced via Dalamud) · Also in ${ownedLocation.locationLabel}`
+                        : 'Unlocked on character (auto-synced via Dalamud)'
+                    }
+                  >
+                    <CheckCircle2 className="w-3 h-3 text-emerald-400 shrink-0" />
+                    <span>Unlocked</span>
+                  </span>
+                ) : ownedLocation ? (
+                  <span
+                    className="inline-flex flex-wrap items-center gap-1 px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[11px] font-semibold"
+                    title={`In storage (${ownedLocation.locationLabel}) — use item to unlock`}
+                  >
+                    <PackageCheck className="w-3 h-3 shrink-0" />
+                    <span>In Bag</span>
+                    <span className="text-emerald-500/70">·</span>
+                    <span className="text-emerald-200 break-words">
+                      {ownedLocation.locationLabel}
+                    </span>
+                    {ownedLocation.quantity > 1 && (
+                      <span className="font-mono tabular-nums text-[10px] text-emerald-300/90">
+                        ×{ownedLocation.quantity}
+                      </span>
+                    )}
+                  </span>
+                ) : retiredInfo ? (
+                  <span className="inline-flex items-center px-2 py-0.5 rounded bg-rose-950/30 border border-rose-500/30 text-[10.5px] font-medium text-rose-300 whitespace-nowrap">
+                    Retired
+                  </span>
+                ) : null
+              ) : ownedLocation ? (
+                <div
+                  className="inline-flex flex-wrap items-center gap-1 px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[11px] font-semibold"
                   title={
-                    ownedLocation
-                      ? `Unlocked on character (auto-synced via Dalamud) · Also in ${ownedLocation.locationLabel}`
-                      : 'Unlocked on character (auto-synced via Dalamud)'
+                    ownedLocation.matchedViaCoffer
+                      ? `Owned in ${ownedLocation.locationLabel} · Matched via ${ownedLocation.matchedViaCoffer}`
+                      : `Owned in ${ownedLocation.locationLabel}`
                   }
                 >
-                  <CheckCircle2 className="w-3 h-3 text-emerald-400 shrink-0" />
-                  <span>Unlocked</span>
-                </span>
-              ) : ownedLocation ? (
-                <span
-                  className="inline-flex flex-wrap items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[11px] font-semibold"
-                  title={`In storage (${ownedLocation.locationLabel}) — use item to unlock`}
-                >
                   <PackageCheck className="w-3 h-3 shrink-0" />
-                  <span>In Bag</span>
+                  <span>Owned</span>
                   <span className="text-emerald-500/70">·</span>
                   <span className="text-emerald-200 break-words">
                     {ownedLocation.locationLabel}
                   </span>
-                  {ownedLocation.quantity > 1 && (
+                  {!ownedLocation.matchedViaCoffer && ownedLocation.quantity > 1 && (
                     <span className="font-mono tabular-nums text-[10px] text-emerald-300/90">
                       ×{ownedLocation.quantity}
                     </span>
                   )}
-                </span>
+                </div>
               ) : retiredInfo ? (
-                <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-rose-950/30 border border-rose-500/30 text-[10.5px] font-medium text-rose-300 whitespace-nowrap">
+                <span className="inline-flex items-center px-2 py-0.5 rounded bg-rose-950/30 border border-rose-500/30 text-[10.5px] font-medium text-rose-300 whitespace-nowrap">
                   Retired
                 </span>
-              ) : null
-            ) : ownedLocation ? (
-              <div
-                className="inline-flex flex-wrap items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[11px] font-semibold"
-                title={
-                  ownedLocation.matchedViaCoffer
-                    ? `Owned in ${ownedLocation.locationLabel} · Matched via ${ownedLocation.matchedViaCoffer}`
-                    : `Owned in ${ownedLocation.locationLabel}`
-                }
-              >
-                <PackageCheck className="w-3 h-3 shrink-0" />
-                <span>Owned</span>
-                <span className="text-emerald-500/70">·</span>
-                <span className="text-emerald-200 break-words">
-                  {ownedLocation.locationLabel}
+              ) : (
+                <span className="inline-flex items-center px-2 py-0.5 rounded bg-[#070A12] border border-slate-800 text-[10.5px] font-medium text-slate-400 whitespace-nowrap">
+                  Missing
                 </span>
-                {!ownedLocation.matchedViaCoffer && ownedLocation.quantity > 1 && (
-                  <span className="font-mono tabular-nums text-[10px] text-emerald-300/90">
-                    ×{ownedLocation.quantity}
-                  </span>
-                )}
-              </div>
-            ) : retiredInfo ? (
-              <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-rose-950/30 border border-rose-500/30 text-[10.5px] font-medium text-rose-300 whitespace-nowrap">
-                Retired
-              </span>
-            ) : (
-              <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-[#0B101B] border border-slate-800 text-[10.5px] font-medium text-slate-500 whitespace-nowrap">
-                Missing
-              </span>
-            )}
+              )}
+            </div>
           </div>
         </div>
-      </div>
+      </button>
     );
   }
 );
@@ -2029,7 +2036,7 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
       <PageHeader
         eyebrow="Instance & Drop Compendium"
         title="Duty Loot & Collectibles"
-        accent="cyan"
+        accent="emerald"
         isDarkMode={isDarkMode}
         stats={[
           {
@@ -2044,17 +2051,27 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
           },
         ]}
         rightExtra={
-          <div className="inline-flex p-1 rounded-xl bg-[#070A12] border border-slate-800/90">
+          <div
+            className={`inline-flex items-center h-9 p-0.5 rounded-xl border text-xs font-semibold shrink-0 ${
+              isDarkMode
+                ? 'bg-[#101C28] border-[rgba(148,197,233,0.22)]'
+                : 'bg-slate-100 border-slate-200'
+            }`}
+          >
             <button
               type="button"
               onClick={() => {
                 setSubTab('by_duty');
                 setSelectedDutyId('');
               }}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+              className={`h-full px-3 rounded-lg border transition-all whitespace-nowrap cursor-pointer ${
                 subTab === 'by_duty'
-                  ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-400/50 shadow-[0_0_10px_rgba(34,211,238,0.2)]'
-                  : 'text-slate-400 hover:text-slate-200 border border-transparent'
+                  ? isDarkMode
+                    ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/50 shadow-[0_0_8px_rgba(16,185,129,0.2)]'
+                    : 'bg-white text-emerald-700 border-emerald-300 shadow-sm'
+                  : isDarkMode
+                  ? 'border-transparent text-slate-400 hover:text-slate-200'
+                  : 'border-transparent text-slate-600 hover:text-slate-900'
               }`}
             >
               By Duty
@@ -2062,10 +2079,14 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
             <button
               type="button"
               onClick={() => setSubTab('by_category')}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+              className={`h-full px-3 rounded-lg border transition-all whitespace-nowrap cursor-pointer ${
                 subTab === 'by_category'
-                  ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-400/50 shadow-[0_0_10px_rgba(34,211,238,0.2)]'
-                  : 'text-slate-400 hover:text-slate-200 border border-transparent'
+                  ? isDarkMode
+                    ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/50 shadow-[0_0_8px_rgba(16,185,129,0.2)]'
+                    : 'bg-white text-emerald-700 border-emerald-300 shadow-sm'
+                  : isDarkMode
+                  ? 'border-transparent text-slate-400 hover:text-slate-200'
+                  : 'border-transparent text-slate-600 hover:text-slate-900'
               }`}
             >
               Collectibles
@@ -2077,7 +2098,7 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
         <div className="flex flex-wrap items-center gap-2.5">
           {/* Search Input */}
           <div className="relative flex-1 min-w-[200px] max-w-sm">
-            <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={searchQuery}
@@ -2087,7 +2108,11 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
                   ? 'Filter duties or drop names...'
                   : 'Filter collectibles...'
               }
-              className="w-full pl-8 pr-3 py-1.5 rounded-xl text-xs bg-[#070A12] border border-slate-800 text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-cyan-400/70"
+              className={`w-full h-9 pl-9 pr-3 text-xs rounded-xl border outline-none transition-colors ${
+                isDarkMode
+                  ? 'bg-[#070A12] border-slate-800 text-slate-100 placeholder-slate-500 focus:border-emerald-400/70 focus:ring-1 focus:ring-emerald-400/25'
+                  : 'bg-white border-slate-300 text-slate-900 placeholder-slate-400 focus:border-emerald-500'
+              }`}
             />
           </div>
 
@@ -2095,6 +2120,8 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
           <ThemedSelect
             ariaLabel="Filter by Expansion"
             accentColor="teal"
+            isDarkMode={isDarkMode}
+            triggerClassName="h-9 font-semibold"
             value={selectedExpansion}
             onChange={(val) => setSelectedExpansion(val as 'All' | CompendiumExpansion)}
             options={[
@@ -2108,6 +2135,8 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
             <ThemedSelect
               ariaLabel="Filter by Duty Type"
               accentColor="teal"
+              isDarkMode={isDarkMode}
+              triggerClassName="h-9 font-semibold"
               value={selectedDutyType}
               onChange={(val) => setSelectedDutyType(val as 'All' | CompendiumDutyType)}
               options={[
@@ -2122,6 +2151,8 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
             <ThemedSelect
               ariaLabel="Filter by Collectible Category"
               accentColor="teal"
+              isDarkMode={isDarkMode}
+              triggerClassName="h-9 font-semibold"
               value={selectedCategory}
               onChange={(val) =>
                 setSelectedCategory(val as 'All' | CompendiumCollectibleCategory)
@@ -2148,16 +2179,20 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
                     });
                     setExpandedExpansions(next);
                   }}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all whitespace-nowrap shrink-0 bg-[#070A12] text-slate-300 hover:text-cyan-200 border-slate-800 hover:border-cyan-500/50 cursor-pointer"
+                  className={`h-9 inline-flex items-center gap-1.5 px-3 rounded-xl text-xs font-semibold border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    isDarkMode
+                      ? 'bg-[#070A12] text-slate-300 hover:text-emerald-200 border-slate-800 hover:border-emerald-500/45'
+                      : 'bg-white text-slate-700 hover:text-slate-900 border-slate-300'
+                  }`}
                 >
-                  <ChevronsUpDown className="w-3.5 h-3.5 text-cyan-400" />
+                  <ChevronsUpDown className="w-3.5 h-3.5 text-emerald-400" />
                   <span>{areAllExpanded ? 'Collapse All' : 'Expand All'}</span>
                 </button>
               );
             })()}
             <ViewDensitySwitcher
               isDarkMode={isDarkMode}
-              accent="cyan"
+              accent="emerald"
               modes={['grid', 'detailed']}
               value={cardGridMode}
               onChange={(mode) => setCardGridMode(mode === 'grid' ? 'grid' : 'detailed')}
@@ -2168,11 +2203,13 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
 
       {/* SUB-TAB 1: BY DUTY (3-Column Grid Always Visible + Inline col-span-full Expansion Drawer) */}
       {subTab === 'by_duty' && (
-        <div className="space-y-6">
+        <div className="space-y-5">
           {groupedDuties.length === 0 ? (
-            <div className="rounded-2xl border border-slate-800/80 bg-[#0B101B]/90 backdrop-blur-xl py-16 px-4 text-center space-y-1.5">
-              <p className="text-sm font-semibold text-slate-300">No matching duties</p>
-              <p className="text-xs text-slate-500">
+            <div className="rounded-2xl border border-slate-800/90 bg-[#0B101B]/95 py-16 px-4 text-center space-y-1.5">
+              <p className={`text-sm font-bold ${isDarkMode ? 'text-slate-100' : 'text-slate-700'}`}>
+                No matching duties
+              </p>
+              <p className="text-xs text-slate-400">
                 Adjust your expansion, duty type, or search filter.
               </p>
             </div>
@@ -2192,9 +2229,13 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
                 <section
                   key={expansion}
                   className={`rounded-2xl border overflow-hidden transition-colors ${
-                    isExpanded
-                      ? 'bg-[#0B101B] border-cyan-500/40 shadow-[0_6px_28px_rgba(0,0,0,0.45)]'
-                      : 'bg-[#0A0E1A] border-slate-800 hover:border-cyan-500/40'
+                    isDarkMode
+                      ? isExpComplete
+                        ? 'bg-[#0B101B] border-emerald-500/35'
+                        : isExpanded
+                        ? 'bg-[#0B101B] border-emerald-500/40'
+                        : 'bg-[#0B101B]/95 border-slate-800/90 hover:border-emerald-500/35'
+                      : 'bg-white border-slate-200'
                   }`}
                 >
                   <button
@@ -2206,22 +2247,24 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
                         [expansion]: !prev[expansion],
                       }))
                     }
-                    className={`w-full p-5 space-y-3 text-left transition-colors cursor-pointer hover:bg-slate-900/45 ${
-                      isExpanded ? 'border-b border-slate-800/90' : ''
+                    className={`w-full px-5 py-4 flex flex-col gap-3 text-left transition-colors cursor-pointer ${
+                      isDarkMode
+                        ? `hover:bg-[#0E1422] ${isExpanded ? 'border-b border-slate-800/80' : ''}`
+                        : `hover:bg-slate-50 ${isExpanded ? 'border-b border-slate-200' : ''}`
                     }`}
                   >
                     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-                      <div className="space-y-0.5 min-w-0">
-                        <div className="text-xs font-medium text-slate-400 flex items-center gap-2">
-                          <span className="font-semibold text-cyan-400">
+                      <div className="space-y-1.5 min-w-0">
+                        <div className="text-xs font-medium text-slate-400 flex items-center gap-2 flex-wrap">
+                          <span className="px-2 py-0.5 rounded-md bg-emerald-500/10 border border-emerald-500/30 text-[10.5px] font-semibold uppercase tracking-wider text-emerald-300">
                             {EXPANSION_PATCH_RANGE[expansion]}
                           </span>
-                          <span aria-hidden="true">·</span>
-                          <span>
+                          <span aria-hidden="true" className="text-slate-600">·</span>
+                          <span className={isDarkMode ? 'text-slate-300' : 'text-slate-600'}>
                             {totalDutiesInExp} {totalDutiesInExp === 1 ? 'Duty' : 'Duties'}
                           </span>
                         </div>
-                        <h2 className="font-sans text-lg font-bold tracking-[0.02em] text-white">
+                        <h2 className={`text-base sm:text-lg font-bold leading-snug ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
                           {expansion}
                         </h2>
                       </div>
@@ -2229,29 +2272,29 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
                       <div className="flex items-center gap-3 min-w-0">
                         {expTotalDrops > 0 && (
                           <span className="text-xs font-mono tabular-nums text-slate-300">
-                            <span className={isExpComplete ? 'text-emerald-300 font-bold' : 'text-white font-bold'}>
+                            <span className={isExpComplete ? 'text-emerald-300 font-bold' : isDarkMode ? 'text-slate-100 font-bold' : 'text-slate-900 font-bold'}>
                               {expCollectedDrops.toLocaleString()} / {expTotalDrops.toLocaleString()} Drops
                             </span>
-                            <span className="mx-1.5 text-slate-500">·</span>
-                            <span className={isExpComplete ? 'text-emerald-400 font-bold' : 'text-cyan-400 font-bold'}>
+                            <span className="mx-1.5 text-slate-600">·</span>
+                            <span className={isExpComplete ? 'text-emerald-400 font-bold' : isDarkMode ? 'text-emerald-300 font-bold' : 'text-emerald-700 font-bold'}>
                               {expPct}%
                             </span>
                           </span>
                         )}
                         {isExpanded ? (
-                          <ChevronDown className="w-4 h-4 text-cyan-300 shrink-0" />
+                          <ChevronDown className={`w-4 h-4 shrink-0 ${isDarkMode ? 'text-emerald-300' : 'text-emerald-700'}`} />
                         ) : (
-                          <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+                          <ChevronRight className={`w-4 h-4 shrink-0 ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`} />
                         )}
                       </div>
                     </div>
 
-                    <div className="w-full h-1.5 rounded-full bg-slate-900 overflow-hidden">
+                    <div className="w-full h-1.5 rounded-full bg-[#070A12] border border-slate-800 overflow-hidden">
                       <div
                         className={`h-full rounded-full transition-all duration-300 ${
                           isExpComplete
                             ? 'bg-emerald-400'
-                            : 'bg-gradient-to-r from-cyan-400 to-emerald-400'
+                            : 'bg-gradient-to-r from-teal-500 to-emerald-400'
                         }`}
                         style={{ width: `${expPct}%` }}
                       />
@@ -2277,10 +2320,10 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
 
                   return (
                     <div key={`${expansion}-${dutyType}`} className="space-y-2.5">
-                      <div className="flex items-center gap-2 text-xs font-semibold text-slate-300">
-                        <DutyIcon className="w-3.5 h-3.5 text-cyan-400" />
-                        <span>{DUTY_TYPE_LABELS[dutyType]}</span>
-                        <span className="text-[11px] font-mono tabular-nums text-slate-500">
+                      <div className="flex items-center gap-2 text-xs font-semibold text-slate-200">
+                        <DutyIcon className="w-3.5 h-3.5 text-emerald-400" />
+                        <span className="uppercase tracking-[0.08em] text-[11px]">{DUTY_TYPE_LABELS[dutyType]}</span>
+                        <span className="text-[11px] font-mono tabular-nums text-slate-400">
                           ({duties.length})
                         </span>
                       </div>
@@ -2307,35 +2350,35 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
                                 }
                                 className={`text-left p-3.5 rounded-xl border transition-all cursor-pointer group ${
                                   isSelected
-                                    ? 'bg-cyan-950/20 border-cyan-400/80 ring-1 ring-cyan-400/35 shadow-[0_0_18px_rgba(34,211,238,0.14)]'
+                                    ? 'bg-[#0E1422] border-emerald-400/70 ring-1 ring-emerald-400/25'
                                     : prog.isCompleted
-                                    ? 'bg-emerald-950/15 border-emerald-500/30 hover:border-emerald-400/55'
-                                    : 'bg-[#070A12]/85 border-slate-800/80 hover:border-cyan-400/50 hover:bg-[#0B101B]'
+                                    ? 'bg-emerald-950/15 border-emerald-500/35 hover:border-emerald-400/60'
+                                    : 'bg-[#070A12]/90 border-slate-800 hover:border-emerald-500/40 hover:bg-[#0E1422]'
                                 }`}
                               >
                                 <div className="flex items-start justify-between gap-2">
                                   <span
                                     className={`text-xs font-semibold line-clamp-2 leading-snug ${
                                       isSelected
-                                        ? 'text-cyan-200'
-                                        : 'text-slate-100 group-hover:text-cyan-200'
+                                        ? 'text-emerald-300'
+                                        : 'text-slate-100 group-hover:text-emerald-300'
                                     }`}
                                   >
                                     {duty.name}
                                   </span>
                                   {isSelected ? (
-                                    <ChevronDown className="w-4 h-4 text-cyan-300 shrink-0 mt-0.5 transition-transform" />
+                                    <ChevronDown className="w-4 h-4 text-emerald-300 shrink-0 mt-0.5 transition-transform" />
                                   ) : (
-                                    <ChevronRight className="w-4 h-4 text-slate-600 group-hover:text-cyan-300 shrink-0 mt-0.5 transition-colors" />
+                                    <ChevronRight className="w-4 h-4 text-slate-500 group-hover:text-emerald-300 shrink-0 mt-0.5 transition-colors" />
                                   )}
                                 </div>
 
                                 <div className="flex flex-wrap items-center justify-between gap-2 mt-2.5">
-                                  <span className="text-[10.5px] font-mono text-slate-500 break-words min-w-0">
+                                  <span className="text-[10.5px] font-mono text-slate-400 break-words min-w-0">
                                     Lv {duty.level} · Patch {duty.patch}
                                     {duty.itemLevel ? ` · ilvl ${duty.itemLevel}` : ''}
                                     {collectibleCount > 0 && (
-                                      <span className="text-amber-300/85">
+                                      <span className="text-teal-300/90">
                                         {' '}
                                         · {collectibleCount}{' '}
                                         {collectibleCount === 1 ? 'collectible' : 'collectibles'}
@@ -2348,7 +2391,7 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
                                         ? 'text-emerald-300'
                                         : prog.total === 0 && !loadedLootTables[duty.id]
                                         ? 'text-slate-500'
-                                        : 'text-cyan-300'
+                                        : 'text-emerald-300'
                                     }`}
                                   >
                                     {prog.total === 0 && !loadedLootTables[duty.id]
@@ -2357,12 +2400,12 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
                                   </span>
                                 </div>
 
-                                <div className="w-full h-1.5 rounded-full bg-slate-800/90 overflow-hidden mt-2">
+                                <div className="w-full h-1.5 rounded-full bg-[#06080d] border border-slate-800/80 overflow-hidden mt-2">
                                   <div
                                     className={`h-full rounded-full ${
                                       prog.total > 0 && prog.isCompleted
                                         ? 'bg-emerald-400'
-                                        : 'bg-cyan-400'
+                                        : 'bg-teal-400'
                                     }`}
                                     style={{ width: `${prog.percent}%` }}
                                   />
@@ -2371,7 +2414,7 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
 
                               {/* Inline Full-Width Drawer immediately below the clicked card's row */}
                               {activeDuty && idx === drawerInsertAfterIndex && (
-                                <div className="col-span-full rounded-2xl border border-cyan-500/40 bg-[#070B14]/95 overflow-hidden shadow-[0_10px_32px_rgba(6,182,212,0.08)]">
+                                <div className="col-span-full rounded-xl border border-slate-700/90 bg-[#070A12]/95 overflow-hidden">
                                   {/* Full-Width Clickable Collapse Header Banner & Completion Bar */}
                                   <button
                                     type="button"
@@ -2379,16 +2422,16 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
                                     aria-expanded="true"
                                     aria-label={`Collapse ${activeDuty.name} details`}
                                     title={`Click to collapse ${activeDuty.name}`}
-                                    className="w-full text-left px-5 pt-5 pb-2.5 border-b border-slate-800/80 space-y-3 cursor-pointer hover:bg-slate-900/55 transition-colors group focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400/60"
+                                    className="w-full text-left px-5 py-4 bg-[#0E1422]/85 border-b border-slate-800 space-y-3 cursor-pointer hover:bg-slate-900/75 transition-colors group focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-400/50"
                                   >
                                     <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
                                       <div className="space-y-1.5 min-w-0">
                                         <div className="flex items-center gap-2 flex-wrap text-xs">
-                                          <span className="font-semibold text-cyan-400">
+                                          <span className="px-2 py-0.5 rounded-md bg-emerald-500/10 border border-emerald-500/30 text-[10.5px] font-semibold uppercase tracking-wider text-emerald-300">
                                             {activeDuty.expansion}
                                           </span>
                                           <span className="text-slate-600" aria-hidden="true">·</span>
-                                          <span className="text-slate-400 font-mono">
+                                          <span className="text-slate-300 font-mono">
                                             {DUTY_TYPE_LABELS[activeDuty.dutyType]} · Lv{' '}
                                             {activeDuty.level} · Patch {activeDuty.patch}
                                             {activeDuty.itemLevel
@@ -2396,12 +2439,12 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
                                               : ''}
                                           </span>
                                         </div>
-                                        <h2 className="text-lg font-bold text-slate-100 group-hover:text-cyan-200 transition-colors">
+                                        <h2 className="text-lg font-bold text-white group-hover:text-emerald-300 transition-colors">
                                           {activeDuty.name}
                                         </h2>
                                         {activeDuty.unlockNote && (
                                           <p className="text-xs text-slate-400 flex items-center gap-1.5">
-                                            <MapPin className="w-3.5 h-3.5 text-cyan-400/80 shrink-0" />
+                                            <MapPin className="w-3.5 h-3.5 text-emerald-400/85 shrink-0" />
                                             <span>{activeDuty.unlockNote}</span>
                                           </p>
                                         )}
@@ -2409,13 +2452,13 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
 
                                       {activeDutyProgress && (
                                         <div className="shrink-0 sm:text-right">
-                                          <div className="text-[11px] uppercase tracking-wider text-slate-500 font-semibold">
+                                          <div className="text-[10px] uppercase tracking-[0.12em] text-slate-400 font-bold">
                                             Duty Completion
                                           </div>
                                           <div className="text-base font-mono tabular-nums font-bold text-slate-100">
                                             {activeDutyProgress.collected} /{' '}
                                             {activeDutyProgress.total}{' '}
-                                            <span className="text-xs font-normal text-slate-400">
+                                            <span className="text-xs font-semibold text-emerald-300">
                                               ({activeDutyProgress.percent}%)
                                             </span>
                                           </div>
@@ -2424,12 +2467,12 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
                                     </div>
 
                                     {activeDutyProgress && (
-                                      <div className="w-full h-2 rounded-full bg-slate-900 border border-slate-800/80 overflow-hidden">
+                                      <div className="w-full h-1.5 rounded-full bg-[#070A12] border border-slate-800 overflow-hidden">
                                         <div
                                           className={`h-full rounded-full ${
                                             activeDutyProgress.isCompleted
                                               ? 'bg-emerald-400'
-                                              : 'bg-gradient-to-r from-cyan-500 to-sky-400'
+                                              : 'bg-gradient-to-r from-teal-500 to-emerald-400'
                                           }`}
                                           style={{ width: `${activeDutyProgress.percent}%` }}
                                         />
@@ -2437,14 +2480,14 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
                                     )}
 
                                     <div className="flex justify-center pt-0.5">
-                                      <ChevronUp className="w-4 h-4 text-slate-400 group-hover:text-cyan-300 transition-colors" />
+                                      <ChevronUp className="w-4 h-4 text-slate-400 group-hover:text-emerald-300 transition-colors" />
                                     </div>
                                   </button>
 
                                   <div className="p-5">
                                     {isLoadingDutyLoot && !activeDutyLoot ? (
                                       <div className="py-12 flex items-center justify-center gap-2.5 text-xs text-slate-400">
-                                        <Loader2 className="w-4 h-4 animate-spin text-cyan-400" />
+                                        <Loader2 className="w-4 h-4 animate-spin text-emerald-400" />
                                         <span>Loading duty loot table...</span>
                                       </div>
                                     ) : !activeDutyLoot ? (
@@ -2524,13 +2567,13 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
                                         <div
                                           className={`space-y-3 ${
                                             visibleRareDrops.length > 0
-                                              ? 'pt-4 border-t border-slate-800/80'
+                                              ? 'pt-4 border-t border-slate-800'
                                               : ''
                                           }`}
                                         >
                                           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
                                             <div className="flex items-center gap-2">
-                                              <Shield className="w-4 h-4 text-cyan-300" />
+                                              <Shield className="w-4 h-4 text-emerald-400" />
                                               <h3 className="text-sm font-bold text-slate-100 uppercase tracking-wider">
                                                 Gear Drops
                                               </h3>
@@ -2543,10 +2586,10 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
                                               <button
                                                 type="button"
                                                 onClick={() => setSelectedRoleFilter('All')}
-                                                className={`px-2 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
+                                                className={`px-2 py-1 rounded-md text-[11px] font-semibold border transition-colors cursor-pointer ${
                                                   selectedRoleFilter === 'All'
-                                                    ? 'bg-cyan-500/20 text-cyan-200 border-cyan-400/50'
-                                                    : 'bg-[#0B101B] text-slate-400 border-slate-800 hover:text-slate-200'
+                                                    ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/50'
+                                                    : 'bg-[#0B101B] text-slate-400 border-slate-800 hover:text-slate-100'
                                                 }`}
                                               >
                                                 All Roles
@@ -2556,10 +2599,10 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
                                                   key={role}
                                                   type="button"
                                                   onClick={() => setSelectedRoleFilter(role)}
-                                                  className={`px-2 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
+                                                  className={`px-2 py-1 rounded-md text-[11px] font-semibold border transition-colors cursor-pointer ${
                                                     selectedRoleFilter === role
                                                       ? ROLE_ACCENT_CLASS[role]
-                                                      : 'bg-[#0B101B] text-slate-400 border-slate-800 hover:text-slate-200'
+                                                      : 'bg-[#0B101B] text-slate-400 border-slate-800 hover:text-slate-100'
                                                   }`}
                                                 >
                                                   {role}
@@ -2569,7 +2612,7 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
                                           </div>
 
                                           {visibleGearDrops.length === 0 ? (
-                                            <div className="px-4 py-5 rounded-xl border border-slate-800/70 bg-[#0B101B]/60 text-xs text-slate-500">
+                                            <div className="px-4 py-5 rounded-xl border border-slate-800 bg-[#0B101B]/70 text-xs text-slate-400">
                                               All matching role gear drops are already owned or
                                               filtered out.
                                             </div>
@@ -2662,25 +2705,35 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
           {/* EXTREME TRIAL MOUNT PITY RADAR (Moved from Relic Planner, shown for All or Mounts) */}
           {(selectedCategory === 'All' || selectedCategory === 'Mounts') &&
             (displayedExTotems.length > 0 || (selectedExpansion === 'All' && !searchQuery.trim())) && (
-              <section className="rounded-2xl border border-slate-800/80 bg-[#0B101B]/90 backdrop-blur-xl overflow-hidden">
+              <section
+                className={`rounded-2xl border overflow-hidden transition-colors ${
+                  isDarkMode
+                    ? isExRadarExpanded
+                      ? 'bg-[#0B101B] border-emerald-500/40'
+                      : 'bg-[#0B101B]/95 border-slate-800/90 hover:border-emerald-500/35'
+                    : 'bg-white border-slate-200'
+                }`}
+              >
                 <button
                   type="button"
                   aria-expanded={isExRadarExpanded}
                   onClick={() => setIsExRadarExpanded((v) => !v)}
-                  className={`w-full p-5 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer hover:bg-slate-900/40 ${
-                    isExRadarExpanded ? 'border-b border-slate-800/80' : ''
+                  className={`w-full px-5 py-4 flex items-center justify-between gap-4 text-left transition-colors cursor-pointer ${
+                    isDarkMode
+                      ? `hover:bg-[#0E1422] ${isExRadarExpanded ? 'border-b border-slate-800/80' : ''}`
+                      : `hover:bg-slate-50 ${isExRadarExpanded ? 'border-b border-slate-200' : ''}`
                   }`}
                 >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="p-2 rounded-xl bg-cyan-500/12 border border-cyan-500/30 text-cyan-300 shrink-0">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="p-2 rounded-xl bg-[#070A12] border border-slate-800 text-emerald-400 shrink-0">
                       <Footprints className="w-4 h-4" />
                     </div>
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <h2 className="text-sm font-bold text-slate-100 uppercase tracking-wider">
+                        <h2 className="text-base font-bold text-white">
                           Extreme Trial Mount Pity Radar
                         </h2>
-                        <span className="text-xs font-mono tabular-nums text-cyan-300 font-semibold">
+                        <span className="text-xs font-mono tabular-nums text-emerald-300 font-semibold">
                           {exRadarSummary.unlockedCount} / {exRadarSummary.totalTrials} Unlocked
                         </span>
                         {exRadarSummary.leftoverCount > 0 && (
@@ -2697,7 +2750,7 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
 
                   <ChevronDown
                     className={`w-4 h-4 shrink-0 transition-transform duration-200 ${
-                      isExRadarExpanded ? 'rotate-180 text-cyan-300' : 'text-slate-400'
+                      isExRadarExpanded ? 'rotate-180 text-emerald-300' : 'text-slate-400'
                     }`}
                   />
                 </button>
@@ -2717,10 +2770,10 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
                             e.stopPropagation();
                             setShowAllExTrials((v) => !v);
                           }}
-                          className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                          className={`h-8 inline-flex items-center px-3 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
                             showAllExTrials
-                              ? 'bg-cyan-500/20 border-cyan-400/55 text-cyan-200'
-                              : 'bg-[#070A12] border-slate-800 text-slate-300 hover:border-cyan-500/50'
+                              ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/50'
+                              : 'bg-[#070A12] text-slate-300 hover:text-white border-slate-800 hover:border-emerald-500/35'
                           }`}
                         >
                           {showAllExTrials
@@ -2751,12 +2804,12 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
                               key={totem.id}
                               className={`p-3.5 rounded-xl border flex flex-col justify-between gap-2.5 transition-colors ${
                                 totem.isMountObtained
-                                  ? 'bg-emerald-950/20 border-emerald-500/45'
+                                  ? 'bg-emerald-950/15 border-emerald-500/35'
                                   : isReadyForMount
-                                  ? 'bg-[#0C1518] border-cyan-400/60'
+                                  ? 'bg-teal-950/15 border-teal-500/45'
                                   : totem.ownedCount > 0
-                                  ? 'bg-[#0C111E] border-cyan-500/40'
-                                  : 'bg-[#070A12]/90 border-slate-800/80'
+                                  ? 'bg-[#0E1422] border-slate-700'
+                                  : 'bg-[#070A12]/90 border-slate-800'
                               }`}
                             >
                               <div className="flex flex-wrap items-start justify-between gap-2.5">
@@ -2779,7 +2832,7 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
                                         className={
                                           totem.isMountObtained
                                             ? 'text-emerald-400 font-semibold'
-                                            : 'text-cyan-300 font-semibold'
+                                            : 'text-teal-300 font-semibold'
                                         }
                                       >
                                         {totem.expansion}
@@ -2802,7 +2855,7 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
                                       totem.isMountObtained
                                         ? 'text-emerald-400'
                                         : totem.ownedCount >= totem.totemsNeededForMount
-                                        ? 'text-cyan-300'
+                                        ? 'text-teal-300'
                                         : totem.ownedCount > 0
                                         ? 'text-amber-300'
                                         : 'text-slate-400'
@@ -2823,8 +2876,8 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
                                       totem.isMountObtained
                                         ? 'bg-emerald-500'
                                         : totem.ownedCount >= totem.totemsNeededForMount
-                                        ? 'bg-cyan-400'
-                                        : 'bg-cyan-500'
+                                        ? 'bg-teal-400'
+                                        : 'bg-teal-500'
                                     }`}
                                     style={{ width: `${totem.isMountObtained ? 100 : pct}%` }}
                                   />
@@ -2880,21 +2933,21 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
               </section>
             )}
 
-          <section className="rounded-2xl border border-slate-800/80 bg-[#0B101B]/90 backdrop-blur-xl p-5 space-y-5">
+          <section className="rounded-2xl border border-slate-800/90 bg-[#0B101B]/95 p-5 space-y-5">
             {/* Collectibles Summary Header + Progress (category filtering handled by main filter bar dropdown) */}
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-slate-800/80">
-              <div className="flex items-center gap-2.5">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-slate-800">
+              <div className="flex items-center gap-3">
                 {(() => {
                   const ActiveCatIcon =
                     selectedCategory === 'All' ? Gem : getCategoryIcon(selectedCategory);
                   return (
-                    <div className="p-2 rounded-xl bg-amber-500/12 border border-amber-500/30 text-amber-300 shrink-0">
+                    <div className="p-2 rounded-xl bg-[#070A12] border border-slate-800 text-emerald-400 shrink-0">
                       <ActiveCatIcon className="w-4 h-4" />
                     </div>
                   );
                 })()}
                 <div>
-                  <h2 className="text-sm font-bold text-slate-100 uppercase tracking-wider">
+                  <h2 className="text-base font-bold text-white">
                     {selectedCategory === 'All' ? 'All Account Collectibles' : selectedCategory}
                   </h2>
                   <p className="text-xs text-slate-400">
@@ -2905,19 +2958,19 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
 
               <div className="flex items-center gap-3 shrink-0">
                 <div className="text-right">
-                  <div className="text-[10px] uppercase tracking-wider text-slate-500 font-semibold">
+                  <div className="text-[10px] uppercase tracking-[0.12em] text-slate-400 font-bold">
                     Collectibles Progress
                   </div>
                   <div className="text-sm font-mono tabular-nums font-bold text-slate-100">
                     {categoryStats.collected} / {categoryStats.total}{' '}
-                    <span className="text-xs text-slate-400 font-normal">
+                    <span className="text-xs text-emerald-300 font-semibold">
                       ({categoryStats.percent}%)
                     </span>
                   </div>
                 </div>
-                <div className="w-28 h-2 rounded-full bg-slate-900 border border-slate-800 overflow-hidden">
+                <div className="w-28 h-2 rounded-full bg-[#070A12] border border-slate-800 overflow-hidden">
                   <div
-                    className="h-full rounded-full bg-cyan-400 transition-all"
+                    className="h-full rounded-full bg-emerald-400 transition-all"
                     style={{ width: `${categoryStats.percent}%` }}
                   />
                 </div>
@@ -2926,7 +2979,7 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
 
             {isLoadingCategories && !categoryCollectibles ? (
               <div className="py-16 flex items-center justify-center gap-2.5 text-xs text-slate-400">
-                <Loader2 className="w-4 h-4 animate-spin text-cyan-400" />
+                <Loader2 className="w-4 h-4 animate-spin text-emerald-400" />
                 <span>Loading collectibles catalog...</span>
               </div>
             ) : filteredCategoryItems.length === 0 ? (
@@ -2962,7 +3015,7 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
                         directIcon={drop.icon}
                         subtitle={`${drop.expansion} · ${drop.dutyName} · ${drop.dropSource}`}
                         badgeText={drop.category}
-                        badgeClassName="bg-amber-500/15 text-amber-200 border-amber-500/35"
+                        badgeClassName="bg-teal-500/10 text-teal-200 border-teal-500/30"
                         collectibleCategory={drop.category}
                         expansion={drop.expansion}
                         patch={drop.patch || dutyPatchById.get(drop.dutyId)}
@@ -2982,7 +3035,7 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
                   })}
                 </div>
                 {hasMoreCollectibles && (
-                  <div className="mt-4 p-3.5 rounded-2xl border border-slate-800/80 bg-[#070A12]/90 flex flex-wrap items-center justify-center gap-3 text-xs text-slate-300">
+                  <div className="mt-4 p-3.5 rounded-xl border border-slate-800 bg-[#070A12]/90 flex flex-wrap items-center justify-center gap-3 text-xs text-slate-300">
                     <span>
                       Showing{' '}
                       <strong className="font-mono tabular-nums text-slate-100">
@@ -3002,7 +3055,7 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
                             Math.min(prev + COLLECTIBLES_BATCH_SIZE, filteredCategoryItems.length)
                           )
                         }
-                        className="px-3.5 py-1.5 rounded-xl font-semibold border transition-colors cursor-pointer bg-cyan-500/15 hover:bg-cyan-500/25 border-cyan-400/45 text-cyan-200"
+                        className="px-3 py-1.5 rounded-xl text-xs font-semibold border border-emerald-400/50 bg-emerald-500/20 text-emerald-200 hover:bg-emerald-500/30 transition-colors cursor-pointer"
                       >
                         Load More (+
                         {Math.min(
@@ -3016,7 +3069,7 @@ export const CompendiumView: React.FC<CompendiumViewProps> = ({
                         <button
                           type="button"
                           onClick={() => setVisibleCollectiblesCount(filteredCategoryItems.length)}
-                          className="px-3.5 py-1.5 rounded-xl font-semibold border transition-colors cursor-pointer bg-[#0B101B] hover:bg-slate-800 border-slate-700 text-slate-300"
+                          className="px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-800 bg-[#0E1422] text-slate-300 hover:text-white hover:border-slate-700 transition-colors cursor-pointer"
                         >
                           Show All ({filteredCategoryItems.length.toLocaleString()})
                         </button>

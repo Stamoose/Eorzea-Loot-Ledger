@@ -213,10 +213,10 @@ const CurrencyExchangeRow = React.memo<CurrencyExchangeRowProps>(({
         onMouseLeave={onLeaveItem}
         className={`min-h-[34px] px-3 py-1.5 flex items-center justify-between gap-2.5 text-xs transition-colors cursor-pointer ${
           ownership.isOwned
-            ? 'bg-emerald-950/12 hover:bg-emerald-950/22'
+            ? 'bg-emerald-950/15 hover:bg-emerald-950/25'
             : affordability.canAfford && !item.isRepeatable
-            ? 'bg-cyan-950/10 hover:bg-cyan-950/20'
-            : 'hover:bg-[#101727]/60'
+            ? 'bg-cyan-950/12 hover:bg-cyan-950/22'
+            : 'hover:bg-slate-900/60'
         }`}
       >
         <div className="flex items-center gap-2 min-w-0 flex-1">
@@ -240,7 +240,7 @@ const CurrencyExchangeRow = React.memo<CurrencyExchangeRowProps>(({
             {item.name}
           </span>
 
-          <span className="hidden sm:inline-block text-[10px] font-medium px-1.5 py-0.2 rounded bg-[#07090E] text-slate-300 border border-cyan-950/70 whitespace-nowrap shrink-0">
+          <span className="hidden sm:inline-block text-[10px] font-medium px-1.5 py-0.2 rounded bg-[#070A12] text-slate-300 border border-slate-800 whitespace-nowrap shrink-0">
             {item.slotLabel || item.category}
           </span>
 
@@ -287,7 +287,7 @@ const CurrencyExchangeRow = React.memo<CurrencyExchangeRowProps>(({
               <span>Afford</span>
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[10px] font-semibold border bg-[#07090E] text-amber-300/90 border-amber-500/35 whitespace-nowrap font-mono tabular-nums">
+            <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[10px] font-semibold border bg-[#070A12] text-amber-300/90 border-slate-800 whitespace-nowrap font-mono tabular-nums">
               -{deficitVal.toLocaleString()}
             </span>
           )}
@@ -300,10 +300,10 @@ const CurrencyExchangeRow = React.memo<CurrencyExchangeRowProps>(({
     <div
       className={`grid grid-cols-1 xl:grid-cols-[152px_minmax(0,1.5fr)_minmax(100px,auto)_minmax(150px,1fr)_96px_76px] gap-2.5 xl:gap-3 items-start xl:items-center px-4 py-2.5 transition-colors ${
         ownership.isOwned
-          ? 'bg-emerald-950/12 hover:bg-emerald-950/20'
+          ? 'bg-emerald-950/15 hover:bg-emerald-950/22'
           : affordability.canAfford && !item.isRepeatable
-          ? 'bg-cyan-950/10 hover:bg-cyan-950/20'
-          : 'hover:bg-[#101727]/60'
+          ? 'bg-cyan-950/12 hover:bg-cyan-950/22'
+          : 'hover:bg-slate-900/60'
       }`}
     >
       {/* Deterministic Status Cell: Owned (with Location/Unlocked) / Can Afford / Need X More */}
@@ -326,7 +326,7 @@ const CurrencyExchangeRow = React.memo<CurrencyExchangeRowProps>(({
             <span>Can Afford</span>
           </span>
         ) : (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold border bg-[#07090E] text-amber-300/90 border-amber-500/35 whitespace-nowrap font-mono tabular-nums">
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold border bg-[#070A12] text-amber-300/90 border-slate-800 whitespace-nowrap font-mono tabular-nums">
             <Circle className="w-3 h-3 text-slate-500 shrink-0" />
             <span>Need {deficitVal.toLocaleString()} More</span>
           </span>
@@ -371,7 +371,7 @@ const CurrencyExchangeRow = React.memo<CurrencyExchangeRowProps>(({
           </div>
 
           <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-slate-400 mt-0.5">
-            {item.roleOrTag && <span className="text-cyan-300/90">{item.roleOrTag}</span>}
+            {item.roleOrTag && <span className="text-sky-300/90">{item.roleOrTag}</span>}
             {item.roleOrTag && <span className="text-slate-600">·</span>}
             <span>{item.expansion}</span>
             {item.notes && (
@@ -388,7 +388,7 @@ const CurrencyExchangeRow = React.memo<CurrencyExchangeRowProps>(({
 
       {/* Slot / Category */}
       <div className="flex items-center min-w-0">
-        <span className="text-[11px] font-medium px-2 py-0.5 rounded bg-[#07090E] text-slate-300 border border-cyan-950/70 break-words">
+        <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-[#070A12] text-slate-300 border border-slate-800 break-words">
           {item.slotLabel || item.category}
         </span>
       </div>
@@ -396,7 +396,7 @@ const CurrencyExchangeRow = React.memo<CurrencyExchangeRowProps>(({
       {/* Vendor & Location */}
       <div className="min-w-0 text-[11px] text-slate-300">
         <div className="flex items-start gap-1 break-words" title={`${item.vendorName} — ${item.zone} (${item.coordinates})`}>
-          <MapPin className="w-3 h-3 text-cyan-400 shrink-0 mt-0.5" />
+          <MapPin className="w-3 h-3 text-cyan-400/80 shrink-0 mt-0.5" />
           <span className="font-medium text-slate-200 break-words">{item.vendorName}</span>
         </div>
         <div className="text-slate-400 pl-4 break-words">
@@ -425,7 +425,7 @@ const CurrencyExchangeRow = React.memo<CurrencyExchangeRowProps>(({
         <button
           type="button"
           onClick={() => onInspect(item, ownership)}
-          className="px-2.5 py-1 rounded-lg text-[11px] font-medium text-slate-300 hover:text-cyan-300 hover:bg-slate-800/60 border border-transparent hover:border-cyan-500/30 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          className="px-2.5 py-1 rounded-lg text-[11px] font-medium text-slate-300 hover:text-white hover:bg-slate-800/80 border border-transparent hover:border-slate-700 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
         >
           Details
         </button>
@@ -1212,7 +1212,7 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
       <PageHeader
         eyebrow="Deterministic Vendor Exchanges"
         title="Currency Exchange"
-        accent="amber"
+        accent="cyan"
         isDarkMode={isDarkMode}
         stats={[
           {
@@ -1223,11 +1223,11 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
           {
             label: 'Can Afford Now',
             value: globalCatalogStats.affordableFinite,
-            valueClassName: `text-sm font-bold mt-0.5 whitespace-nowrap ${
+            valueClassName: `text-sm font-bold mt-0.5 whitespace-nowrap tabular-nums ${
               globalCatalogStats.affordableFinite > 0
                 ? isDarkMode
-                  ? 'text-amber-300'
-                  : 'text-amber-700'
+                  ? 'text-cyan-300'
+                  : 'text-cyan-700'
                 : isDarkMode
                 ? 'text-slate-100'
                 : 'text-slate-900'
@@ -1236,24 +1236,28 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
         ]}
       >
         {/* Filter Toolbar */}
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           <div className="relative flex-1 min-w-[200px] max-w-full">
-            <Search className="w-3.5 h-3.5 text-amber-400/80 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={vendorSearchQuery}
               onChange={(e) => setVendorSearchQuery(e.target.value)}
               placeholder="Search items, vendors, zones..."
-              className="w-full pl-8 pr-3 py-1.5 rounded-xl text-xs bg-[#070A12] border border-slate-800 focus:border-amber-400/70 text-slate-200 placeholder-slate-500 outline-none"
+              className={`w-full h-9 pl-9 pr-3 text-xs rounded-xl border outline-none transition-colors ${
+                isDarkMode
+                  ? 'bg-[#070A12] border-slate-800 text-slate-100 placeholder-slate-500 focus:border-cyan-400/70 focus:ring-1 focus:ring-cyan-400/25'
+                  : 'bg-white border-slate-300 text-slate-900 placeholder-slate-400 focus:border-cyan-500'
+              }`}
             />
           </div>
 
           <ThemedSelect
             ariaLabel="Filter by Expansion"
-            accentColor="amber"
+            accentColor="blue"
             value={selectedVendorExpansion}
             onChange={(val) => handleSelectExpansionFilter(val as 'All' | CollectibleExpansion)}
-            triggerClassName="px-2.5 font-semibold"
+            triggerClassName="h-9 font-semibold"
             options={[
               { value: 'All', label: 'All Expansions' },
               ...EXPANSION_FILTER_OPTIONS.map((exp) => ({ value: exp, label: exp })),
@@ -1262,11 +1266,11 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
 
           <ThemedSelect
             ariaLabel="Filter by Currency"
-            accentColor="amber"
+            accentColor="blue"
             value={selectedCurrencyCat}
             onChange={setSelectedCurrencyCat}
             className="sm:max-w-[200px]"
-            triggerClassName="px-2.5 font-semibold"
+            triggerClassName="h-9 font-semibold"
             options={[
               { value: 'all', label: 'All Currencies' },
               ...availableCurrencyCategories.map((cat) => ({
@@ -1278,10 +1282,10 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
 
           <ThemedSelect
             ariaLabel="Filter by Role"
-            accentColor="amber"
+            accentColor="blue"
             value={selectedVendorRole}
             onChange={(val) => setSelectedVendorRole(val as CollectibleRoleFilter)}
-            triggerClassName="px-2.5 font-semibold"
+            triggerClassName="h-9 font-semibold"
             options={ROLE_FILTER_OPTIONS.map((roleOpt) => ({
               value: roleOpt,
               label: roleOpt,
@@ -1290,10 +1294,10 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
 
           <ThemedSelect
             ariaLabel="Filter by Type"
-            accentColor="amber"
+            accentColor="blue"
             value={selectedVendorCategory}
             onChange={(val) => setSelectedVendorCategory(val as 'All' | CollectibleCategory)}
-            triggerClassName="px-2.5 font-semibold"
+            triggerClassName="h-9 font-semibold"
             options={COLLECTIBLE_CATEGORY_FILTERS.map((catFilter) => ({
               value: catFilter,
               label: catFilter === 'All' ? 'All Types' : catFilter,
@@ -1303,13 +1307,17 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
           <button
             type="button"
             onClick={() => setMissingOnly((prev) => !prev)}
-            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`h-9 inline-flex items-center gap-1.5 px-3 rounded-xl text-xs font-semibold border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               missingOnly
-                ? 'bg-amber-500/20 text-amber-300 border-amber-500/50'
-                : 'bg-[#070A12] text-slate-400 hover:text-slate-200 border-slate-800'
+                ? isDarkMode
+                  ? 'bg-cyan-500/20 text-cyan-200 border-cyan-400/50'
+                  : 'bg-cyan-100 text-cyan-900 border-cyan-400'
+                : isDarkMode
+                ? 'bg-[#070A12] text-slate-300 hover:text-white border-slate-800 hover:border-cyan-500/35'
+                : 'bg-white text-slate-700 hover:text-slate-900 border-slate-300'
             }`}
           >
-            <Filter className="w-3 h-3" />
+            <Filter className={`w-3 h-3 ${missingOnly ? 'text-cyan-300' : ''}`} />
             <span>Missing Only</span>
           </button>
 
@@ -1331,15 +1339,19 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
                     setExpandedCurrencyIds(next);
                   }
                 }}
-                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition-all whitespace-nowrap shrink-0 bg-[#070A12] text-slate-300 hover:text-amber-200 border-slate-800 hover:border-amber-500/50 cursor-pointer"
+                className={`h-9 inline-flex items-center gap-1.5 px-3 rounded-xl text-xs font-semibold border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  isDarkMode
+                    ? 'bg-[#070A12] text-slate-300 hover:text-cyan-200 border-slate-800 hover:border-cyan-500/45'
+                    : 'bg-white text-slate-700 hover:text-slate-900 border-slate-300'
+                }`}
               >
-                <ChevronsUpDown className="w-3.5 h-3.5 text-amber-400" />
+                <ChevronsUpDown className="w-3.5 h-3.5 text-cyan-400" />
                 <span>{areAllExpanded ? 'Collapse All' : 'Expand All'}</span>
               </button>
             );
           })()}
 
-          <ViewDensitySwitcher isDarkMode={isDarkMode} accent="orange" />
+          <ViewDensitySwitcher isDarkMode={isDarkMode} accent="cyan" />
         </div>
       </PageHeader>
 
@@ -1439,10 +1451,14 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
             return (
               <div
                 key={cat.id}
-                className={`rounded-2xl border shadow-md overflow-hidden transition-colors ${
-                  isVendorComplete
-                    ? 'bg-[#0A1112] border-emerald-500/40 hover:border-emerald-400/60'
-                    : 'bg-[#0A0E1A] border-slate-800 hover:border-amber-500/40'
+                className={`rounded-2xl border overflow-hidden transition-colors ${
+                  isDarkMode
+                    ? isVendorComplete
+                      ? 'bg-[#0B101B] border-emerald-500/35'
+                      : isExpanded
+                      ? 'bg-[#0B101B] border-cyan-500/40'
+                      : 'bg-[#0B101B]/95 border-slate-800/90 hover:border-cyan-500/35'
+                    : 'bg-white border-slate-200'
                 }`}
               >
                 {/* Full-Row Clickable Vendor Header & Buyout Progress */}
@@ -1455,8 +1471,10 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
                       [cat.id]: !prev[cat.id],
                     }))
                   }
-                  className={`w-full text-left p-5 space-y-3 hover:bg-slate-900/45 cursor-pointer transition-colors ${
-                    isExpanded ? 'border-b border-slate-800/90' : ''
+                  className={`w-full px-5 py-4 flex flex-col gap-3 text-left transition-colors cursor-pointer ${
+                    isDarkMode
+                      ? `hover:bg-[#0E1422] ${isExpanded ? 'border-b border-slate-800/80' : ''}`
+                      : `hover:bg-slate-50 ${isExpanded ? 'border-b border-slate-200' : ''}`
                   }`}
                 >
                   <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
@@ -1469,11 +1487,11 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
                       />
                       <div className="space-y-0.5 min-w-0 flex-1">
                         {cat.capInfo && (
-                          <div className="text-xs font-medium text-amber-400/90 truncate">
+                          <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-sky-400/90 truncate">
                             {cat.capInfo}
                           </div>
                         )}
-                        <h3 className="font-sans text-base sm:text-lg font-bold tracking-[0.02em] text-white">
+                        <h3 className={`text-base font-bold leading-snug ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
                           {cat.name}
                         </h3>
                         <p className="text-xs text-slate-400 break-words">
@@ -1526,7 +1544,7 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
 
                   {/* Vendor Buyout Progress Bar */}
                   {totalFiniteCount > 0 && (
-                    <div className="w-full h-1.5 bg-[#07090E] rounded-full overflow-hidden border border-cyan-950/80">
+                    <div className="w-full h-1.5 bg-[#070A12] rounded-full overflow-hidden border border-slate-800">
                       <div
                         className={`h-full transition-all duration-300 ${
                           isVendorComplete
@@ -1570,10 +1588,10 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
 
                       return (
                         <div>
-                          <div className="px-4 py-2.5 bg-[#080C16] border-b border-cyan-950/60 flex flex-wrap items-center justify-between gap-2">
+                          <div className="px-4 py-2.5 bg-[#0E1422] border-b border-slate-800/80 flex flex-wrap items-center justify-between gap-2">
                             <div className="flex items-center gap-2">
                               <CheckCircle2 className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-                              <span className="text-[11px] font-bold uppercase tracking-[0.1em] text-cyan-300">
+                              <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-cyan-300">
                                 Section 1 · Missing Collectibles (Completionist Priority)
                               </span>
                             </div>
@@ -1587,7 +1605,7 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
 
                           {/* Desktop Table Header (Detailed mode only) */}
                           {viewDensity === 'detailed' && (
-                            <div className="hidden xl:grid xl:grid-cols-[152px_minmax(0,1.5fr)_minmax(100px,auto)_minmax(150px,1fr)_96px_76px] gap-3 px-4 py-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400 bg-[#07090E]/80 border-b border-cyan-950/60">
+                            <div className="hidden xl:grid xl:grid-cols-[152px_minmax(0,1.5fr)_minmax(100px,auto)_minmax(150px,1fr)_96px_76px] gap-3 px-4 py-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400 bg-[#070A12]/90 border-b border-slate-800/80">
                               <span>Status / Balance</span>
                               <span>Item</span>
                               <span>Slot / Type</span>
@@ -1641,12 +1659,12 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
                                       )
                                     }
                                     onMouseLeave={handleLeaveCurrencyItem}
-                                    className={`group relative aspect-square rounded-xl border p-1 transition-all cursor-pointer flex items-center justify-center ${
+                                    className={`group relative aspect-square rounded-lg border p-1 transition-all cursor-pointer flex items-center justify-center ${
                                       ownership.isOwned
                                         ? 'bg-emerald-950/20 border-emerald-500/45 hover:border-emerald-400'
                                         : affordability.canAfford && !item.isRepeatable
                                         ? 'bg-cyan-950/20 border-cyan-500/50 hover:border-cyan-400'
-                                        : 'bg-[#07090E] border-slate-800/80 hover:border-amber-400/60'
+                                        : 'bg-[#070A12] border-slate-800 hover:border-slate-600'
                                     }`}
                                   >
                                     <FFXIVItemIcon
@@ -1674,7 +1692,7 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
                               })}
                             </div>
                           ) : (
-                            <div className="divide-y divide-cyan-950/50">
+                            <div className="divide-y divide-slate-800/75">
                               {paginatedRows.map((item) => {
                                 const ownership = ownershipByItemId.get(item.id) || {
                                   isOwned: false,
@@ -1724,11 +1742,11 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
                           )}
 
                           {totalRows > rowsPerPage && (
-                            <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 bg-[#07090E]/90 border-t border-cyan-950/70 text-xs">
+                            <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 bg-[#070A12]/90 border-t border-slate-800 text-xs">
                               <span className="text-[11px] font-mono tabular-nums text-slate-400">
-                                Showing <strong className="text-slate-200">{pageStart + 1}</strong>–
-                                <strong className="text-slate-200">{pageEnd}</strong> of{' '}
-                                <strong className="text-slate-200">{totalRows}</strong>
+                                Showing <strong className="text-slate-100">{pageStart + 1}</strong>–
+                                <strong className="text-slate-100">{pageEnd}</strong> of{' '}
+                                <strong className="text-slate-100">{totalRows}</strong>
                               </span>
 
                               <div className="flex items-center gap-1.5">
@@ -1741,7 +1759,7 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
                                       [cat.id]: Math.max(1, currentPage - 1),
                                     }))
                                   }
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold border border-cyan-950/80 bg-[#0B101B] text-slate-300 hover:text-cyan-200 hover:border-cyan-500/50 disabled:opacity-40 disabled:pointer-events-none transition-colors cursor-pointer"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold border border-slate-800 bg-[#0E1422] text-slate-300 hover:text-white hover:border-slate-700 disabled:opacity-40 disabled:pointer-events-none transition-colors cursor-pointer"
                                 >
                                   <ChevronLeft className="w-3.5 h-3.5" />
                                   <span>Prev</span>
@@ -1749,7 +1767,7 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
 
                                 <span className="px-2 text-[11px] font-mono tabular-nums text-slate-300">
                                   Page <strong className="text-cyan-300">{currentPage}</strong> of{' '}
-                                  <strong className="text-slate-200">{totalPages}</strong>
+                                  <strong className="text-slate-100">{totalPages}</strong>
                                 </span>
 
                                 <button
@@ -1761,7 +1779,7 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
                                       [cat.id]: Math.min(totalPages, currentPage + 1),
                                     }))
                                   }
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold border border-cyan-950/80 bg-[#0B101B] text-slate-300 hover:text-cyan-200 hover:border-cyan-500/50 disabled:opacity-40 disabled:pointer-events-none transition-colors cursor-pointer"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold border border-slate-800 bg-[#0E1422] text-slate-300 hover:text-white hover:border-slate-700 disabled:opacity-40 disabled:pointer-events-none transition-colors cursor-pointer"
                                 >
                                   <span>Next</span>
                                   <ChevronRight className="w-3.5 h-3.5" />
@@ -1837,11 +1855,11 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
                         });
 
                       return (
-                        <div className={visibleRows.length > 0 ? 'border-t border-slate-800/90' : ''}>
-                          <div className="px-4 py-2.5 bg-[#071110] border-b border-emerald-500/25 flex flex-wrap items-center justify-between gap-2.5">
+                        <div className={visibleRows.length > 0 ? 'border-t border-slate-800/80' : ''}>
+                          <div className="px-4 py-2.5 bg-[#0c1614] border-b border-emerald-500/25 flex flex-wrap items-center justify-between gap-2.5">
                             <div className="flex flex-wrap items-center gap-2 min-w-0">
                               <TrendingUp className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                              <span className="text-[11px] font-bold uppercase tracking-[0.1em] text-emerald-300">
+                              <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-emerald-300">
                                 Section 2 · Eligible for Market Board Sale — Live Universalis Profit Ranking
                               </span>
                               {isHomeWorldScopeActive ? (
@@ -1879,7 +1897,7 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
                                 }
                                 options={mbScopeOptions}
                                 accentColor={isHomeWorldScopeActive ? 'emerald' : 'amber'}
-                                triggerClassName="!py-1 !px-2.5 !text-[11px] !rounded-lg !bg-[#0B1418] !border-emerald-500/35 min-w-[185px]"
+                                triggerClassName="!py-1 !px-2.5 !text-[11px] min-w-[185px]"
                                 isDarkMode={isDarkMode}
                               />
                               <button
@@ -1888,7 +1906,7 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
                                   void refreshMarketBoardCategory(cat.id, marketBoardRows, true)
                                 }
                                 disabled={isMbLoading}
-                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[#0B1218] hover:bg-emerald-950/50 text-slate-300 hover:text-emerald-200 border border-slate-700 hover:border-emerald-500/40 transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[#070A12] hover:bg-emerald-950/50 text-slate-300 hover:text-emerald-200 border border-slate-800 hover:border-emerald-500/45 transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
                                 title={`Refresh live ${universalisTargetScope} Market Board prices`}
                               >
                                 <RefreshCw className={`w-3 h-3 ${isMbLoading ? 'animate-spin text-emerald-400' : ''}`} />
@@ -1917,7 +1935,7 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
                           <div className="overflow-x-auto">
                             <table className="w-full text-left border-collapse">
                               <thead>
-                                <tr className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 bg-[#07090E]/85 border-b border-slate-800/80">
+                                <tr className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 bg-[#070A12]/90 border-b border-slate-800/80">
                                   <th className="py-2 px-4">Item</th>
                                   <th className="py-2 px-3 text-right whitespace-nowrap">Sales</th>
                                   <th className="py-2 px-3 text-right whitespace-nowrap">Price</th>
@@ -1926,7 +1944,7 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
                                   <th className="py-2 px-4 text-right whitespace-nowrap">Total</th>
                                 </tr>
                               </thead>
-                              <tbody className="divide-y divide-slate-800/60 text-xs">
+                              <tbody className="divide-y divide-slate-800/75 text-xs">
                                 {rankedMbRows.map((row) => {
                                   const { item } = row;
                                   const resolvedIconName =
@@ -2102,11 +2120,11 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
           })}
         </div>
       ) : (
-        <div className="p-10 rounded-2xl bg-[#0B101B]/85 border border-cyan-950/80 text-center space-y-3 shadow-md">
-          <div className="w-11 h-11 rounded-full bg-cyan-950/70 border border-cyan-500/30 flex items-center justify-center mx-auto text-cyan-400">
+        <div className="rounded-2xl border border-slate-800/90 bg-[#0B101B]/95 p-10 text-center space-y-3">
+          <div className="w-11 h-11 rounded-full bg-[#070A12] border border-slate-800 flex items-center justify-center mx-auto text-cyan-400">
             <CheckCircle2 className="w-5 h-5" />
           </div>
-          <h3 className="font-sans text-sm font-semibold tracking-normal text-slate-100">
+          <h3 className="text-sm font-bold text-slate-100">
             {missingOnly && !debouncedSearchQuery.trim()
               ? 'All Matching Collectibles Owned'
               : 'No Collectibles Match Current Filters'}
@@ -2128,7 +2146,7 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
               setMissingOnly(false);
               setSectionPages({});
             }}
-            className="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-cyan-950/80 hover:bg-cyan-900 text-cyan-300 border border-cyan-500/40 transition-colors cursor-pointer"
+            className="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-[#070A12] hover:bg-slate-900 text-cyan-300 border border-slate-800 hover:border-cyan-500/45 transition-colors cursor-pointer"
           >
             Reset Catalog Filters
           </button>

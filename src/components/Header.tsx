@@ -26,6 +26,7 @@ import { getStorageContainersMeta, loadRetainerNames } from '../services/storage
 import { searchFFXIVItemsOnline } from '../services/ffxivApiService';
 import { shouldShowItemLevel } from '../utils/itemClassificationHelper';
 import { prewarmItemInspector } from '../utils/itemInspectorPrewarm';
+import { apiFetchWithTimeout } from '../services/apiConfig';
 import { FFXIVItemIcon } from './FFXIVItemIcon';
 
 interface HeaderProps {
@@ -46,6 +47,219 @@ interface HeaderProps {
   isMobileNavOpen?: boolean;
   onToggleMobileNav?: () => void;
   onCloseMobileNav?: () => void;
+}
+
+interface ArmorBorderAccent {
+  primaryHex: string;
+  accentHex: string;
+}
+
+const DEFAULT_ARMOR_BORDER_ACCENT: ArmorBorderAccent = {
+  primaryHex: '#94743b',
+  accentHex: '#475569',
+};
+
+const PROXY_ELIGIBLE_IMAGE_HOSTS = new Set([
+  'img2.finalfantasyxiv.com',
+  'lds-img.finalfantasyxiv.com',
+  'img.finalfantasyxiv.com',
+  'xivapi.com',
+  'v2.xivapi.com',
+]);
+
+function clampColorChannel(value: number): number {
+  return Math.max(0, Math.min(255, Math.round(value)));
+}
+
+function ensureAccentVisibility(rgb: [number, number, number]): [number, number, number] {
+  const lum = 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+  if (lum >= 64) return rgb;
+  const boost = 64 / Math.max(lum, 24);
+  return [
+    clampColorChannel(rgb[0] * boost),
+    clampColorChannel(rgb[1] * boost),
+    clampColorChannel(rgb[2] * boost),
+  ];
+}
+
+function rgbToHex(rgb: [number, number, number]): string {
+  const hex = rgb
+    .map((ch) => clampColorChannel(ch).toString(16).padStart(2, '0'))
+    .join('');
+  return `#${hex}`;
+}
+
+async function loadCorsSafeImageElement(imageUrl: string): Promise<HTMLImageElement> {
+  const loadFromSrc = (src: string, withCorsAttr: boolean): Promise<HTMLImageElement> =>
+    new Promise((resolve, reject) => {
+      const img = new Image();
+      if (withCorsAttr) {
+        img.crossOrigin = 'anonymous';
+      }
+      img.referrerPolicy = 'no-referrer';
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error(`Failed to decode portrait image (${src.slice(0, 64)})`));
+      img.src = src;
+    });
+
+  if (
+    imageUrl.startsWith('data:') ||
+    imageUrl.startsWith('blob:') ||
+    imageUrl.startsWith('/') ||
+    imageUrl.startsWith('./')
+  ) {
+    return loadFromSrc(imageUrl, false);
+  }
+
+  let useProxy = false;
+  try {
+    const parsed = new URL(imageUrl);
+    useProxy = PROXY_ELIGIBLE_IMAGE_HOSTS.has(parsed.hostname.toLowerCase());
+  } catch {
+    useProxy = false;
+  }
+
+  if (useProxy) {
+    const proxyRes = await apiFetchWithTimeout(
+      `/api/character/avatar-proxy?url=${encodeURIComponent(imageUrl)}`,
+      {},
+      6000
+    );
+    if (!proxyRes.ok) {
+      throw new Error(`CORS proxy returned HTTP ${proxyRes.status}`);
+    }
+    const blob = await proxyRes.blob();
+    const objectUrl = URL.createObjectURL(blob);
+    try {
+      return await loadFromSrc(objectUrl, true);
+    } finally {
+      URL.revokeObjectURL(objectUrl);
+    }
+  }
+
+  // Non-Lodestone URL: try CORS-enabled fetch first, then anonymous img loader
+  const directRes = await fetch(imageUrl, { mode: 'cors', credentials: 'omit' });
+  if (!directRes.ok) {
+    throw new Error(`Portrait fetch returned HTTP ${directRes.status}`);
+  }
+  const blob = await directRes.blob();
+  const objectUrl = URL.createObjectURL(blob);
+  try {
+    return await loadFromSrc(objectUrl, true);
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
+async function sampleArmorAccentColors(imageUrl: string): Promise<ArmorBorderAccent> {
+  if (!imageUrl || typeof document === 'undefined') {
+    throw new Error('Missing portrait URL or document context');
+  }
+
+  const img = await loadCorsSafeImageElement(imageUrl);
+  const width = img.naturalWidth || img.width;
+  const height = img.naturalHeight || img.height;
+  if (width < 8 || height < 8) {
+    throw new Error(`Portrait dimensions too small (${width}x${height})`);
+  }
+
+  // Crop to central lower torso region, avoiding face/head (top) and outer background edges
+  const sx = Math.floor(width * 0.3);
+  const sy = Math.floor(height * 0.38);
+  const sw = Math.max(4, Math.floor(width * 0.4));
+  const sh = Math.max(4, Math.floor(height * 0.28));
+
+  const sampleSize = 40;
+  const canvas = document.createElement('canvas');
+  canvas.width = sampleSize;
+  canvas.height = sampleSize;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) {
+    throw new Error('2D canvas context unavailable');
+  }
+
+  ctx.drawImage(img, sx, sy, sw, sh, 0, 0, sampleSize, sampleSize);
+  const pixels = ctx.getImageData(0, 0, sampleSize, sampleSize).data;
+
+  const buckets = new Map<
+    string,
+    { rSum: number; gSum: number; bSum: number; weightSum: number }
+  >();
+  let validPixelCount = 0;
+
+  for (let i = 0; i < pixels.length; i += 4) {
+    const r = pixels[i];
+    const g = pixels[i + 1];
+    const b = pixels[i + 2];
+    const a = pixels[i + 3];
+    if (a < 180) continue;
+
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    const delta = max - min;
+    const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    const sat = max > 0 ? delta / max : 0;
+
+    // Filter out low-luminance/black background and neutral grayish pixels
+    if (lum < 30 || max < 40) continue;
+    if (delta < 16 || sat < 0.15) continue;
+    if (lum > 238 && sat < 0.25) continue;
+
+    validPixelCount += 1;
+    const weight = 1 + sat * 1.5;
+    const key = `${Math.floor(r / 24)}_${Math.floor(g / 24)}_${Math.floor(b / 24)}`;
+    const entry = buckets.get(key) || { rSum: 0, gSum: 0, bSum: 0, weightSum: 0 };
+    entry.rSum += r * weight;
+    entry.gSum += g * weight;
+    entry.bSum += b * weight;
+    entry.weightSum += weight;
+    buckets.set(key, entry);
+  }
+
+  if (validPixelCount < 8 || buckets.size === 0) {
+    throw new Error(`No non-black/non-gray torso armor pixels found (${validPixelCount} matched)`);
+  }
+
+  const sorted = Array.from(buckets.values())
+    .map((entry) => ({
+      rgb: [
+        entry.rSum / entry.weightSum,
+        entry.gSum / entry.weightSum,
+        entry.bSum / entry.weightSum,
+      ] as [number, number, number],
+      weight: entry.weightSum,
+    }))
+    .sort((a, b) => b.weight - a.weight);
+
+  const primaryRaw = sorted[0].rgb;
+  const primary = ensureAccentVisibility(primaryRaw);
+
+  const distinctCandidate =
+    sorted.slice(1).find((candidate) => {
+      const dr = candidate.rgb[0] - primaryRaw[0];
+      const dg = candidate.rgb[1] - primaryRaw[1];
+      const db = candidate.rgb[2] - primaryRaw[2];
+      return Math.hypot(dr, dg, db) >= 44;
+    }) ||
+    sorted.slice(1).find((candidate) => {
+      const dr = candidate.rgb[0] - primaryRaw[0];
+      const dg = candidate.rgb[1] - primaryRaw[1];
+      const db = candidate.rgb[2] - primaryRaw[2];
+      return Math.hypot(dr, dg, db) >= 22;
+    });
+
+  const accent: [number, number, number] = distinctCandidate
+    ? ensureAccentVisibility(distinctCandidate.rgb)
+    : [
+        clampColorChannel(primary[0] * 0.78 + 24),
+        clampColorChannel(primary[1] * 0.78 + 24),
+        clampColorChannel(primary[2] * 0.78 + 24),
+      ];
+
+  return {
+    primaryHex: rgbToHex(primary),
+    accentHex: rgbToHex(accent),
+  };
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -79,6 +293,33 @@ export const Header: React.FC<HeaderProps> = ({
   const searchBoxRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const prewarmTimerRef = useRef<number | null>(null);
+  const [armorBorderAccent, setArmorBorderAccent] = useState<ArmorBorderAccent | null>(null);
+
+  const portraitUrl = (character?.portrait || character?.avatar || '').trim();
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!portraitUrl) {
+      setArmorBorderAccent(null);
+      return;
+    }
+
+    sampleArmorAccentColors(portraitUrl)
+      .then((accent) => {
+        if (cancelled) return;
+        setArmorBorderAccent(accent);
+        console.log('[ArmorBorder] sampled:', accent.primaryHex, accent.accentHex);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setArmorBorderAccent(null);
+        console.warn('[ArmorBorder] sampling failed:', err instanceof Error ? err.message : String(err));
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [portraitUrl]);
 
   useEffect(() => {
     if (isElectron && (window as any).electronAPI?.isMaximized) {
@@ -328,7 +569,7 @@ export const Header: React.FC<HeaderProps> = ({
   return (
     <header
       id="app-header"
-      className="border-b sticky top-0 z-40 transition-all duration-200 bg-[#12202E]/95 border-[rgba(148,197,233,0.22)] text-slate-100 backdrop-blur-xl shadow-[0_6px_28px_rgba(0,0,0,0.48),inset_0_1px_0_rgba(148,197,233,0.08)] select-none app-drag-region"
+      className="border-b shrink-0 relative z-40 transition-all duration-200 bg-[#12202E]/95 border-[rgba(148,197,233,0.22)] text-slate-100 backdrop-blur-xl shadow-[0_6px_28px_rgba(0,0,0,0.48),inset_0_1px_0_rgba(148,197,233,0.08)] select-none app-drag-region"
       style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
     >
       {/* Top Main Navigation & Window Bar - 98px Header Bar with Safe Filigree Clearance */}
@@ -675,8 +916,8 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
 
         {/* Right Column: Character Nameplate & Window Controls (shrink-0, vertically centered inside 98px header) */}
-        <div className="flex items-center justify-end gap-2.5 shrink-0 pr-1 mt-0.5">
-          {/* Ornate Gold-Trimmed Top-Right Character Plaque */}
+        <div className="flex items-center justify-end gap-2.5 shrink-0 pr-1">
+          {/* Flush Recessed Header Character Card */}
           {(() => {
             const hasCharacter = Boolean(character?.name && character.name.trim());
             const levelNum = Number(character.activeJob?.level);
@@ -687,20 +928,7 @@ export const Header: React.FC<HeaderProps> = ({
               ? `${character.server}${character.datacenter ? ` [${character.datacenter}]` : ''}`
               : 'Lodestone Synced';
 
-            const CyanEdgeGem: React.FC<{ className: string }> = ({ className }) => (
-              <svg
-                aria-hidden="true"
-                viewBox="0 0 16 16"
-                fill="none"
-                className={`pointer-events-none absolute w-3 h-3 z-20 drop-shadow-[0_0_5px_rgba(34,211,238,0.85)] ${className}`}
-              >
-                <polygon points="8,1 15,8 8,15 1,8" fill="#12202E" stroke="#C8A96E" strokeWidth="1.2" />
-                <polygon points="8,3 8,8 3,8" fill="#CFFAFE" />
-                <polygon points="8,3 13,8 8,8" fill="#22D3EE" />
-                <polygon points="8,8 13,8 8,13" fill="#0891B2" />
-                <polygon points="8,8 8,13 3,8" fill="#06B6D4" />
-              </svg>
-            );
+            const activeColors = armorBorderAccent ?? DEFAULT_ARMOR_BORDER_ACCENT;
 
             return (
               <div
@@ -714,127 +942,122 @@ export const Header: React.FC<HeaderProps> = ({
                     onNavigateToGear();
                   }
                 } : undefined}
-                className={`app-no-drag relative h-[68px] flex items-center gap-3 px-3.5 py-2 rounded-[5px] bg-gradient-to-b from-[#152338]/95 via-[#0E182A]/95 to-[#09111E]/98 border border-[#C8A96E]/80 shadow-[0_6px_22px_rgba(0,0,0,0.68),inset_0_0_0_1px_rgba(34,211,238,0.28),inset_0_1px_0_rgba(255,255,255,0.08)] text-slate-100 shrink-0 transition-all ${
-                  onNavigateToGear ? 'hover:border-[#E6CE9A] hover:shadow-[0_6px_24px_rgba(34,211,238,0.18),inset_0_0_0_1px_rgba(34,211,238,0.42)] cursor-pointer' : ''
+                className={`app-no-drag relative p-[1px] rounded-lg shrink-0 transition-all ${
+                  onNavigateToGear ? 'cursor-pointer' : ''
                 }`}
-                style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
+                style={{
+                  WebkitAppRegion: 'no-drag',
+                  '--armor-primary': activeColors.primaryHex,
+                  '--armor-accent': activeColors.accentHex,
+                  backgroundImage:
+                    'linear-gradient(135deg, color-mix(in srgb, var(--armor-primary) 68%, transparent), color-mix(in srgb, var(--armor-accent) 55%, transparent))',
+                  boxShadow: armorBorderAccent
+                    ? '0 0 12px -4px color-mix(in srgb, var(--armor-primary) 38%, transparent)'
+                    : undefined,
+                } as React.CSSProperties}
                 title={onNavigateToGear ? 'View Gear & Upgrades' : undefined}
               >
-                {/* Stepped Brushed-Gold Corner Brackets + Inner Cyan Corner Hairlines */}
-                <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" className="pointer-events-none absolute -top-[3px] -left-[3px] w-4 h-4 z-10">
-                  <path d="M2 16V6L6 2H16" stroke="#D9BE87" strokeWidth="1.5" />
-                  <path d="M5 14V7.5L7.5 5H14" stroke="#22D3EE" strokeWidth="0.9" strokeOpacity="0.6" />
-                </svg>
-                <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" className="pointer-events-none absolute -top-[3px] -right-[3px] w-4 h-4 z-10">
-                  <path d="M18 16V6L14 2H4" stroke="#D9BE87" strokeWidth="1.5" />
-                  <path d="M15 14V7.5L12.5 5H6" stroke="#22D3EE" strokeWidth="0.9" strokeOpacity="0.6" />
-                </svg>
-                <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" className="pointer-events-none absolute -bottom-[3px] -left-[3px] w-4 h-4 z-10">
-                  <path d="M2 4V14L6 18H16" stroke="#D9BE87" strokeWidth="1.5" />
-                  <path d="M5 6V12.5L7.5 15H14" stroke="#22D3EE" strokeWidth="0.9" strokeOpacity="0.6" />
-                </svg>
-                <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" className="pointer-events-none absolute -bottom-[3px] -right-[3px] w-4 h-4 z-10">
-                  <path d="M18 4V14L14 18H4" stroke="#D9BE87" strokeWidth="1.5" />
-                  <path d="M15 6V12.5L12.5 15H6" stroke="#22D3EE" strokeWidth="0.9" strokeOpacity="0.6" />
-                </svg>
-
-                {/* 4 Cardinal Faceted Aether Cyan Diamond Gems on Plaque Edges (clear below outer window cyan rail) */}
-                <CyanEdgeGem className="-top-[6px] left-1/2 -translate-x-1/2" />
-                <CyanEdgeGem className="-bottom-[6px] left-1/2 -translate-x-1/2" />
-                <CyanEdgeGem className="-left-[6px] top-1/2 -translate-y-1/2" />
-                <CyanEdgeGem className="-right-[6px] top-1/2 -translate-y-1/2" />
-
-                {hasCharacter ? (
-                  <>
-                    {/* Square Avatar inside Clean Gold-and-Teal Frame (no inner diamonds) */}
-                    <div className="relative w-[52px] h-[52px] shrink-0 p-[2px] rounded-[3px] bg-gradient-to-br from-[#0F2A2E] via-[#0B1C24] to-[#08151B] border border-[#C8A96E]/90 shadow-[0_0_10px_rgba(45,212,191,0.2)]">
-                      <img
-                        src={character.avatar || `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(character.name)}`}
-                        alt={character.name}
-                        className="w-full h-full rounded-[2px] object-cover bg-[#07090E]"
-                        referrerPolicy="no-referrer"
-                        onError={(e) => {
-                          (e.target as HTMLImageElement).src = `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(character.name)}`;
+                <div
+                  className={`flex items-center gap-2.5 px-2.5 py-1 rounded-[7px] bg-[#0D1722]/95 text-slate-100 transition-colors ${
+                    onNavigateToGear ? 'hover:bg-[#101D2B]' : ''
+                  }`}
+                  style={{
+                    boxShadow:
+                      'inset 0 0 0 1px color-mix(in srgb, var(--armor-accent) 26%, transparent), inset 0 1px 2px rgba(0, 0, 0, 0.35)',
+                  }}
+                >
+                  {hasCharacter ? (
+                    <>
+                      {/* Compact Square Avatar */}
+                      <div
+                        className="w-9 h-9 shrink-0 rounded-md overflow-hidden border bg-[#07090E] transition-colors"
+                        style={{
+                          borderColor: 'color-mix(in srgb, var(--armor-primary) 60%, transparent)',
                         }}
-                      />
-                      {/* Clean Double-Line Gold-and-Teal Bezel Overlay */}
-                      <svg
-                        aria-hidden="true"
-                        viewBox="0 0 48 48"
-                        fill="none"
-                        className="pointer-events-none absolute -inset-[3px] w-[calc(100%+6px)] h-[calc(100%+6px)] z-10 overflow-visible"
                       >
-                        <rect x="3" y="3" width="42" height="42" rx="2.5" stroke="#C8A96E" strokeWidth="1.4" />
-                        <rect x="4.5" y="4.5" width="39" height="39" rx="1.5" stroke="#2DD4BF" strokeWidth="0.75" strokeOpacity="0.65" />
-                      </svg>
-                    </div>
+                        <img
+                          src={character.avatar || `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(character.name)}`}
+                          alt={character.name}
+                          className="w-full h-full object-cover"
+                          referrerPolicy="no-referrer"
+                          onError={(e) => {
+                            (e.target as HTMLImageElement).src = `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(character.name)}`;
+                          }}
+                        />
+                      </div>
 
-                    {/* 3-Line Stacked Character Identity */}
-                    <div className="text-left flex flex-col justify-center min-w-0 shrink-0">
-                      <div className="font-bold text-[15px] leading-tight text-white truncate max-w-[200px]">
-                        {character.name}
+                      {/* Compact 3-Line Stacked Character Identity */}
+                      <div className="text-left flex flex-col justify-center min-w-0 shrink-0">
+                        <div className="font-bold text-[13.5px] leading-tight text-white truncate max-w-[190px]">
+                          {character.name}
+                        </div>
+                        <div className="text-[11px] leading-tight font-medium text-slate-200 truncate">
+                          {jobText}
+                        </div>
+                        <div className="flex items-center gap-1.5 text-[11px] leading-tight text-slate-400 truncate">
+                          <span className="truncate">{serverText}</span>
+                          {onNavigateToTitles && equippedTitle && (
+                            <button
+                              id="header-equipped-title-badge"
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onNavigateToTitles();
+                              }}
+                              onKeyDown={(e) => {
+                                e.stopPropagation();
+                              }}
+                              title={`Equipped Title: ${equippedTitle} — Open Titles & Achievements`}
+                              className="hidden 2xl:inline-flex items-center gap-0.5 px-1.5 py-[0.5px] rounded border text-[9px] font-medium transition-colors whitespace-nowrap shrink-0 max-w-[115px] cursor-pointer bg-amber-950/35 border-amber-500/30 text-[#FDE68A] hover:bg-amber-500/20 hover:border-amber-400/50"
+                            >
+                              <Crown className="w-2.5 h-2.5 shrink-0 text-[#E6CE9A]" />
+                              <span className="truncate">{equippedTitle}</span>
+                            </button>
+                          )}
+                        </div>
                       </div>
-                      <div className="text-xs leading-snug font-medium text-slate-200 truncate">
-                        {jobText}
-                      </div>
-                      <div className="flex items-center gap-1.5 text-xs leading-snug text-slate-400 truncate">
-                        <span className="truncate">{serverText}</span>
-                        {onNavigateToTitles && equippedTitle && (
-                          <button
-                            id="header-equipped-title-badge"
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onNavigateToTitles();
-                            }}
-                            onKeyDown={(e) => {
-                              e.stopPropagation();
-                            }}
-                            title={`Equipped Title: ${equippedTitle} — Open Titles & Achievements`}
-                            className="hidden 2xl:inline-flex items-center gap-0.5 px-1.5 py-[1px] rounded border text-[9px] font-medium transition-colors whitespace-nowrap shrink-0 max-w-[115px] cursor-pointer bg-amber-950/35 border-[#C8A96E]/45 text-[#FDE68A] hover:bg-amber-500/20 hover:border-[#E6CE9A]"
-                          >
-                            <Crown className="w-2.5 h-2.5 shrink-0 text-[#E6CE9A]" />
-                            <span className="truncate">{equippedTitle}</span>
-                          </button>
-                        )}
-                      </div>
-                    </div>
 
-                    {/* Integrated Share Card Button */}
-                    {onOpenShareCard && (
-                      <button
-                        id="header-share-card-btn"
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onOpenShareCard();
+                      {/* Integrated Share Card Button */}
+                      {onOpenShareCard && (
+                        <button
+                          id="header-share-card-btn"
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onOpenShareCard();
+                          }}
+                          onKeyDown={(e) => {
+                            e.stopPropagation();
+                          }}
+                          title="Generate & export Character Completion Summary Card"
+                          className="app-no-drag inline-flex items-center justify-center ml-0.5 px-3 py-1 rounded-md border border-slate-700/70 bg-[#152232]/90 hover:bg-[#1B2C40] hover:border-cyan-400/45 text-xs font-medium text-slate-200 hover:text-cyan-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                          style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
+                        >
+                          Share Card
+                        </button>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <div
+                        className="w-9 h-9 rounded-md border bg-cyan-950/40 flex items-center justify-center shrink-0 text-cyan-300 transition-colors"
+                        style={{
+                          borderColor: 'color-mix(in srgb, var(--armor-primary) 60%, transparent)',
                         }}
-                        onKeyDown={(e) => {
-                          e.stopPropagation();
-                        }}
-                        title="Generate & export Character Completion Summary Card"
-                        className="app-no-drag inline-flex items-center justify-center ml-0.5 px-3.5 py-1.5 rounded-[5px] border border-cyan-300/35 bg-[#1B2B42]/85 hover:bg-[#233957] hover:border-cyan-300/70 text-xs font-medium text-slate-100 hover:text-cyan-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_2px_6px_rgba(0,0,0,0.45)] transition-all whitespace-nowrap shrink-0 cursor-pointer"
-                        style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
                       >
-                        Share Card
-                      </button>
-                    )}
-                  </>
-                ) : (
-                  <>
-                    <div className="w-[52px] h-[52px] rounded-[4px] border border-[#C8A96E]/60 bg-cyan-950/50 flex items-center justify-center shrink-0 text-cyan-300">
-                      <UserCheck className="w-5 h-5" />
-                    </div>
-                    <div className="text-left min-w-0 pr-1">
-                      <div className="font-bold text-[15px] text-slate-100 leading-tight">
-                        Link Character
+                        <UserCheck className="w-4 h-4" />
                       </div>
-                      <div className="text-xs leading-snug text-slate-400 truncate">
-                        Sync Lodestone or Dalamud
+                      <div className="text-left min-w-0 pr-1">
+                        <div className="font-bold text-[13.5px] text-slate-100 leading-tight">
+                          Link Character
+                        </div>
+                        <div className="text-[11px] leading-tight text-slate-400 truncate">
+                          Sync Lodestone or Dalamud
+                        </div>
                       </div>
-                    </div>
-                  </>
-                )}
+                    </>
+                  )}
+                </div>
               </div>
             );
           })()}

@@ -33,11 +33,6 @@ import {
 import { getItemLocations } from '../utils/locationHelper';
 import { RaidTierRoleMatrix } from './RaidTierRoleMatrix';
 import {
-  BeveledCardTone,
-  BeveledIconSocket,
-  CornerBracketCap,
-} from './BeveledItemCard';
-import {
   buildRaidOwnershipIndex,
   getCurrencyRedemptionStats,
   getOwnedCountForRaidCurrency,
@@ -563,7 +558,7 @@ export const RaidGearTracker: React.FC<RaidGearTrackerProps> = ({
       <PageHeader
         eyebrow="Expansion Raid Exchange Ledger"
         title="Raid Gear & Tokens"
-        accent="sky"
+        accent="indigo"
         isDarkMode={isDarkMode}
         stats={[
           {
@@ -607,11 +602,11 @@ export const RaidGearTracker: React.FC<RaidGearTrackerProps> = ({
               placeholder="Search tier, token, job, or piece..."
               className={`w-full h-9 pl-8 pr-7 text-xs rounded-xl border outline-none transition-all ${
                 isDarkMode
-                  ? 'bg-[#0E1824] border-[rgba(148,197,233,0.22)] text-slate-100 placeholder-slate-400/80 focus:border-sky-400/70 focus:ring-1 focus:ring-sky-400/30'
-                  : 'bg-white border-slate-300 text-slate-800 placeholder-slate-400 focus:border-sky-500'
+                  ? 'bg-[#070A12] border-slate-800 text-slate-100 placeholder-slate-500 focus:border-indigo-400/70 focus:ring-1 focus:ring-indigo-400/25'
+                  : 'bg-white border-slate-300 text-slate-800 placeholder-slate-400 focus:border-indigo-500'
               }`}
             />
-            <Search className="w-3.5 h-3.5 text-sky-400/80 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             {searchQuery && (
               <button
                 type="button"
@@ -627,7 +622,7 @@ export const RaidGearTracker: React.FC<RaidGearTrackerProps> = ({
           {/* Raid Type Dropdown */}
           <ThemedSelect
             ariaLabel="Filter by Raid Type"
-            accentColor="teal"
+            accentColor="indigo"
             value={viewMode}
             onChange={(val) => setViewMode(val as RaidViewMode)}
             triggerClassName="h-9 font-semibold"
@@ -646,7 +641,7 @@ export const RaidGearTracker: React.FC<RaidGearTrackerProps> = ({
           {/* Expansion Dropdown */}
           <ThemedSelect
             ariaLabel="Filter by Expansion"
-            accentColor="teal"
+            accentColor="indigo"
             value={selectedExpansion}
             onChange={(val) => setSelectedExpansion(val as 'All' | ExpansionName)}
             triggerClassName="h-9 font-semibold"
@@ -659,7 +654,7 @@ export const RaidGearTracker: React.FC<RaidGearTrackerProps> = ({
           {/* Role Dropdown */}
           <ThemedSelect
             ariaLabel="Filter by Role"
-            accentColor="teal"
+            accentColor="indigo"
             value={selectedRole}
             onChange={(val) => setSelectedRole(val as RaidRoleFilter)}
             triggerClassName="h-9 font-semibold"
@@ -680,11 +675,11 @@ export const RaidGearTracker: React.FC<RaidGearTrackerProps> = ({
                   ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/50 shadow-[0_0_8px_rgba(16,185,129,0.2)]'
                   : 'bg-emerald-100 text-emerald-900 border-emerald-300'
                 : isDarkMode
-                ? 'bg-[#0E1824] text-slate-300 hover:text-emerald-200 border-[rgba(148,197,233,0.22)] hover:border-emerald-400/50'
-                : 'bg-white text-slate-700 hover:text-slate-900 border-slate-300 hover:border-emerald-500'
+                ? 'bg-[#070A12] text-slate-300 hover:text-indigo-200 border-slate-800 hover:border-indigo-500/45'
+                : 'bg-white text-slate-700 hover:text-slate-900 border-slate-300 hover:border-indigo-400'
             }`}
           >
-            <Zap className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+            <Zap className={`w-3.5 h-3.5 shrink-0 ${showReadyOnly ? 'text-emerald-400' : 'text-indigo-400'}`} />
             <span>{showReadyOnly ? 'Showing Ready Only' : 'Show Ready Only'}</span>
           </button>
 
@@ -711,11 +706,11 @@ export const RaidGearTracker: React.FC<RaidGearTrackerProps> = ({
                 }}
                 className={`h-9 flex items-center gap-1.5 px-3 rounded-xl text-xs font-semibold border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   isDarkMode
-                    ? 'bg-[#0E1824] text-slate-300 hover:text-teal-200 border-[rgba(148,197,233,0.22)] hover:border-teal-400/50'
-                    : 'bg-white text-slate-700 hover:text-teal-700 border-slate-300 hover:border-teal-400'
+                    ? 'bg-[#070A12] text-slate-300 hover:text-indigo-200 border-slate-800 hover:border-indigo-500/45'
+                    : 'bg-white text-slate-700 hover:text-indigo-700 border-slate-300 hover:border-indigo-400'
                 }`}
               >
-                <ChevronsUpDown className="w-3.5 h-3.5 text-teal-400" />
+                <ChevronsUpDown className="w-3.5 h-3.5 text-indigo-400" />
                 <span>{shouldCollapse ? 'Collapse All' : 'Expand All'}</span>
               </button>
             );
@@ -723,7 +718,7 @@ export const RaidGearTracker: React.FC<RaidGearTrackerProps> = ({
 
           <ViewDensitySwitcher
             isDarkMode={isDarkMode}
-            accent="cyan"
+            accent="indigo"
             modes={['grid', 'detailed']}
             value={cardGridMode}
             onChange={(mode) => setCardGridMode(mode === 'grid' ? 'grid' : 'detailed')}
@@ -734,13 +729,13 @@ export const RaidGearTracker: React.FC<RaidGearTrackerProps> = ({
       {/* Collapsible Completed Leftovers Drawer (only rendered when leftover tokens exist) */}
       {leftoverCurrenciesBanner.length > 0 && (
         <div
-          className={`rounded-xl border overflow-hidden transition-colors ${
+          className={`rounded-2xl border overflow-hidden transition-colors ${
             isDarkMode
-              ? 'bg-[#132232] border-teal-400/25'
+              ? 'bg-slate-950/60 border-slate-800/90'
               : 'bg-slate-50 border-slate-200'
           }`}
         >
-          <div className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+          <div className="px-5 py-3 flex flex-wrap items-center justify-between gap-2.5">
             <div className="flex items-center gap-2 text-[13px]">
               <PackageCheck className="w-4 h-4 text-emerald-400 shrink-0" />
               <span className={isDarkMode ? 'text-slate-200 font-medium' : 'text-slate-800 font-medium'}>
@@ -761,7 +756,7 @@ export const RaidGearTracker: React.FC<RaidGearTrackerProps> = ({
                     ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-200'
                     : 'bg-emerald-100 border-emerald-400 text-emerald-900'
                   : isDarkMode
-                  ? 'bg-[#0E1824] border-teal-400/25 text-emerald-300 hover:border-emerald-400/50'
+                  ? 'bg-[#070A12] border-slate-800 text-emerald-300 hover:border-emerald-400/50'
                   : 'bg-white border-slate-300 text-emerald-800 hover:border-emerald-400'
               }`}
             >
@@ -780,9 +775,9 @@ export const RaidGearTracker: React.FC<RaidGearTrackerProps> = ({
           {/* Collapsible Completed Leftovers (Safe to Discard) Drawer */}
           {showLeftoversDrawer && leftoverCurrenciesBanner.length > 0 && (
             <div
-              className={`px-4 py-3 border-t space-y-2.5 ${
+              className={`px-5 py-3.5 border-t space-y-2.5 ${
                 isDarkMode
-                  ? 'bg-[#0E1824]/85 border-teal-400/20'
+                  ? 'bg-[#080C15] border-slate-800/80'
                   : 'bg-emerald-50/50 border-emerald-200'
               }`}
             >
@@ -808,7 +803,7 @@ export const RaidGearTracker: React.FC<RaidGearTrackerProps> = ({
                       }}
                       className={`px-2.5 py-1.5 rounded-lg border flex items-center gap-2 text-xs transition-colors cursor-pointer ${
                         isDarkMode
-                          ? 'bg-[#132232] border-emerald-400/35 hover:border-emerald-400 text-emerald-200'
+                          ? 'bg-[#0B101B] border-emerald-500/35 hover:border-emerald-400 text-emerald-200'
                           : 'bg-white border-emerald-300 hover:border-emerald-500 text-emerald-900'
                       }`}
                     >
@@ -840,30 +835,13 @@ export const RaidGearTracker: React.FC<RaidGearTrackerProps> = ({
 
       {/* RAID TIER LEDGER CARDS */}
       {displayedTiers.length > 0 ? (
-        <div className="space-y-5">
+        <div className="space-y-4">
           {displayedTiers.map((tier) => {
             const tierStats = tierStatsMap[tier.id];
             const isCollapsed = !expandedTiers[tier.id];
             const hasNormalAndSavage =
               tier.currencies.some((c) => c.mode === 'normal') &&
               tier.currencies.some((c) => c.mode === 'savage');
-
-            const isDawntrailTier = tier.expansion === 'Dawntrail';
-            const tierOuterColor = isDarkMode
-              ? isDawntrailTier
-                ? '#D4AF37'
-                : '#3898AC'
-              : isDawntrailTier
-              ? '#D97706'
-              : '#0284C7';
-            const tierInnerColor = isDarkMode
-              ? isDawntrailTier
-                ? 'rgba(212, 175, 55, 0.45)'
-                : 'rgba(56, 189, 248, 0.32)'
-              : isDawntrailTier
-              ? 'rgba(217, 119, 6, 0.35)'
-              : 'rgba(2, 132, 199, 0.3)';
-            const tierCutoutColor = isDarkMode ? '#0E1824' : '#F8FAFC';
 
             const defaultSubMode: 'all' | RaidCurrencyMode =
               viewMode === 'normal'
@@ -897,869 +875,819 @@ export const RaidGearTracker: React.FC<RaidGearTrackerProps> = ({
               <section
                 id={`raid-tier-${tier.id}`}
                 key={tier.id}
-                className={`relative transition-colors ${
+                className={`rounded-2xl border overflow-hidden transition-colors ${
                   isDarkMode
-                    ? isDawntrailTier
-                      ? 'bg-[#132232] bg-gradient-to-br from-amber-500/[0.08] via-[#132232] to-[#0E1824]'
-                      : 'bg-[#132232] bg-gradient-to-br from-teal-500/[0.06] via-[#132232] to-[#0E1824]'
-                    : 'bg-white'
+                    ? tierStats.isCompletedTier
+                      ? 'bg-slate-950/60 border-emerald-500/35 hover:border-emerald-400/50'
+                      : !isCollapsed
+                      ? 'bg-slate-950/60 border-indigo-500/45'
+                      : 'bg-slate-950/60 border-indigo-500/25 hover:border-indigo-400/50'
+                    : 'bg-white border-slate-200 hover:border-indigo-300'
                 }`}
-                style={{
-                  boxShadow: isDarkMode
-                    ? isDawntrailTier
-                      ? '0 0 22px rgba(212, 175, 55, 0.14), 0 8px 24px rgba(7, 15, 24, 0.48)'
-                      : '0 0 18px rgba(45, 212, 191, 0.09), 0 8px 24px rgba(7, 15, 24, 0.42)'
-                    : '0 2px 10px rgba(15, 23, 42, 0.08)',
-                }}
               >
-                {/* Stepped-Corner Double-Line Ornamental Frame Overlay */}
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 z-20"
+                {/* Full-Row Clickable Tier Header matching GoldSaucerView */}
+                <button
+                  type="button"
+                  aria-expanded={!isCollapsed}
+                  onClick={() =>
+                    setExpandedTiers((prev) => ({
+                      ...prev,
+                      [tier.id]: !prev[tier.id],
+                    }))
+                  }
+                  className={`w-full px-5 py-4 flex flex-col gap-3 text-left transition-colors cursor-pointer ${
+                    isDarkMode ? 'hover:bg-[#0E1422]' : 'hover:bg-slate-50'
+                  }`}
                 >
-                  <div
-                    className="absolute top-0 left-[20px] right-[20px] h-[1.5px]"
-                    style={{ backgroundColor: tierOuterColor }}
-                  />
-                  <div
-                    className="absolute top-[3.25px] left-[20px] right-[20px] h-[1px]"
-                    style={{ backgroundColor: tierInnerColor }}
-                  />
-                  <div
-                    className="absolute bottom-0 left-[20px] right-[20px] h-[1.5px]"
-                    style={{ backgroundColor: tierOuterColor }}
-                  />
-                  <div
-                    className="absolute bottom-[3.25px] left-[20px] right-[20px] h-[1px]"
-                    style={{ backgroundColor: tierInnerColor }}
-                  />
-                  <div
-                    className="absolute left-0 top-[20px] bottom-[20px] w-[1.5px]"
-                    style={{ backgroundColor: tierOuterColor }}
-                  />
-                  <div
-                    className="absolute left-[3.25px] top-[20px] bottom-[20px] w-[1px]"
-                    style={{ backgroundColor: tierInnerColor }}
-                  />
-                  <div
-                    className="absolute right-0 top-[20px] bottom-[20px] w-[1.5px]"
-                    style={{ backgroundColor: tierOuterColor }}
-                  />
-                  <div
-                    className="absolute right-[3.25px] top-[20px] bottom-[20px] w-[1px]"
-                    style={{ backgroundColor: tierInnerColor }}
-                  />
-                  <CornerBracketCap
-                    className="top-0 left-0"
-                    outerColor={tierOuterColor}
-                    innerColor={tierInnerColor}
-                    cutoutColor={tierCutoutColor}
-                  />
-                  <CornerBracketCap
-                    className="top-0 right-0 scale-x-[-1]"
-                    outerColor={tierOuterColor}
-                    innerColor={tierInnerColor}
-                    cutoutColor={tierCutoutColor}
-                  />
-                  <CornerBracketCap
-                    className="bottom-0 left-0 scale-y-[-1]"
-                    outerColor={tierOuterColor}
-                    innerColor={tierInnerColor}
-                    cutoutColor={tierCutoutColor}
-                  />
-                  <CornerBracketCap
-                    className="bottom-0 right-0 scale-[-1]"
-                    outerColor={tierOuterColor}
-                    innerColor={tierInnerColor}
-                    cutoutColor={tierCutoutColor}
-                  />
-                </div>
-
-                {/* Inner Frame Content Wrapper (clears 3.25px inner hairline) */}
-                <div className="relative z-10 p-[3px]">
-                  {/* Full-Row Clickable Tier Header */}
-                  <div
-                    role="button"
-                    tabIndex={0}
-                    aria-expanded={!isCollapsed}
-                    onClick={() =>
-                      setExpandedTiers((prev) => ({
-                        ...prev,
-                        [tier.id]: !prev[tier.id],
-                      }))
-                    }
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        setExpandedTiers((prev) => ({
-                          ...prev,
-                          [tier.id]: !prev[tier.id],
-                        }));
-                      }
-                    }}
-                    className={`w-full text-left px-6 py-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 cursor-pointer transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-400/60 ${
-                      isDarkMode ? 'hover:bg-[#172838]/75' : 'hover:bg-slate-50/80'
-                    } ${
-                      !isCollapsed
-                        ? isDarkMode
-                          ? isDawntrailTier
-                            ? 'border-b border-[#D4AF37]/25'
-                            : 'border-b border-teal-400/20'
-                          : 'border-b border-slate-200'
-                        : ''
-                    }`}
-                  >
-                    <div className="space-y-1.5 min-w-0 flex-1">
-                      <div
-                        className={`font-readable flex flex-wrap items-center gap-2 text-[13px] tracking-[0.01em] ${
-                          isDarkMode ? 'text-slate-300' : 'text-slate-700'
-                        }`}
-                      >
-                        <span
-                          className={`font-sans text-[13px] tracking-normal font-semibold ${
-                            isDarkMode
-                              ? isDawntrailTier
-                                ? 'text-amber-300'
-                                : 'text-teal-300'
-                              : isDawntrailTier
-                              ? 'text-amber-700'
-                              : 'text-teal-700'
-                          }`}
-                        >
-                          {tier.expansion}
-                        </span>
-                        <span aria-hidden="true" className="text-slate-500">·</span>
-                        <span>Patch {tier.patchRange}</span>
-                        <span aria-hidden="true" className="text-slate-500">·</span>
-                        <span>{tier.raidType}</span>
-                        <span aria-hidden="true" className="text-slate-500">·</span>
-                        <span className={isDarkMode ? 'text-sky-400 font-semibold' : 'text-sky-700 font-semibold'}>
-                          {tier.ilvlRange}
-                        </span>
-                        <span aria-hidden="true" className="text-slate-500">·</span>
-                        <span className="inline-flex items-center gap-1">
-                          <MapPin
-                            className={`w-3.5 h-3.5 shrink-0 ${
-                              isDawntrailTier ? 'text-[#D4AF37]' : 'text-teal-400'
-                            }`}
-                          />
-                          {tier.vendorNpc} ({tier.vendorLocation})
-                        </span>
-                      </div>
-
-                      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
                         <h2
-                          className={`font-sans text-xl font-bold tracking-[0.015em] ${
+                          className={`text-base font-bold ${
                             isDarkMode ? 'text-white' : 'text-slate-900'
                           }`}
                         >
                           {tier.title}
                         </h2>
                         <span
-                          className={`font-readable text-sm tracking-[0.01em] break-words ${
-                            isDarkMode ? 'text-slate-300' : 'text-slate-700'
+                          className={`font-mono tabular-nums text-xs font-semibold ${
+                            tierStats.isCompletedTier
+                              ? 'text-emerald-400'
+                              : isDarkMode
+                              ? 'text-indigo-400'
+                              : 'text-indigo-600'
                           }`}
                         >
-                          {tier.subtitle}
+                          {tierStats.ownedPieces} / {tierStats.totalPieces}{' '}
+                          {selectedRole === 'all' ? 'Pieces' : selectedRole} ({tierPercent}%)
                         </span>
-                      </div>
-                    </div>
-
-                    {/* Right Side Summary Telemetry, Progress & Minimalist Chevron */}
-                    <div className="flex flex-wrap items-center gap-x-5 gap-y-2 min-w-0 max-w-full justify-between lg:justify-end">
-                      <div className="flex items-center gap-2 text-[13px] tabular-nums whitespace-nowrap">
+                        <span aria-hidden="true" className="text-slate-500 text-xs">·</span>
                         <span
-                          className={
+                          className={`font-mono tabular-nums text-xs font-semibold ${
                             tierStats.totalOwnedTokens > 0
                               ? isDarkMode
-                                ? 'text-sky-400 font-semibold'
-                                : 'text-sky-700 font-semibold'
+                                ? 'text-indigo-300'
+                                : 'text-indigo-700'
                               : isDarkMode
-                              ? 'text-slate-400 font-medium'
-                              : 'text-slate-600 font-medium'
-                          }
+                              ? 'text-slate-400'
+                              : 'text-slate-600'
+                          }`}
                         >
                           {tierStats.totalOwnedTokens} Held
                         </span>
                         {tierStats.readyTurnInCount > 0 && (
                           <>
-                            <span aria-hidden="true" className="text-slate-500">·</span>
-                            <span
-                              className={
-                                isDarkMode
-                                  ? 'text-emerald-400 font-semibold'
-                                  : 'text-emerald-700 font-semibold'
-                              }
-                            >
+                            <span aria-hidden="true" className="text-slate-500 text-xs">·</span>
+                            <span className="font-mono tabular-nums text-xs font-semibold text-emerald-400">
                               {tierStats.readyTurnInCount} Ready
                             </span>
                           </>
                         )}
                       </div>
-
-                      <div className="w-48 shrink-0 text-right tabular-nums space-y-1.5">
-                        <div className="text-[13px] font-bold whitespace-nowrap tabular-nums">
-                          <span
-                            className={`tabular-nums ${
-                              tierStats.isCompletedTier
-                                ? 'text-emerald-400'
-                                : isDarkMode
-                                ? 'text-slate-100'
-                                : 'text-slate-900'
-                            }`}
-                          >
-                            {tierStats.ownedPieces} / {tierStats.totalPieces}{' '}
-                            {selectedRole === 'all' ? 'Pieces' : selectedRole}
-                          </span>
-                          <span
-                            className={`ml-1.5 text-xs font-medium tabular-nums ${
-                              isDarkMode ? 'text-slate-400' : 'text-slate-500'
-                            }`}
-                          >
-                            ({tierPercent}%)
-                          </span>
-                        </div>
-                        <div
-                          className={`w-full h-2 rounded-full overflow-hidden ${
-                            isDarkMode ? 'bg-[#0E1824]' : 'bg-slate-200'
-                          }`}
-                        >
-                          <div
-                            className={`h-full transition-all duration-200 ${
-                              tierStats.isCompletedTier
-                                ? 'bg-emerald-500'
-                                : isDawntrailTier
-                                ? 'bg-gradient-to-r from-[#D4AF37] to-amber-300'
-                                : 'bg-gradient-to-r from-teal-500 to-sky-400'
-                            }`}
-                            style={{ width: `${tierPercent}%` }}
-                          />
-                        </div>
-                      </div>
-
-                      <ChevronDown
-                        className={`w-4 h-4 shrink-0 transition-transform duration-200 ${
-                          !isCollapsed
-                            ? isDarkMode
-                              ? isDawntrailTier
-                                ? 'rotate-180 text-amber-300'
-                                : 'rotate-180 text-teal-300'
-                              : 'rotate-180 text-teal-600'
-                            : isDarkMode
-                            ? 'text-slate-400'
-                            : 'text-slate-500'
+                      <div
+                        className={`text-xs mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 ${
+                          isDarkMode ? 'text-slate-400' : 'text-slate-600'
                         }`}
+                      >
+                        <span className={isDarkMode ? 'text-indigo-300 font-medium' : 'text-indigo-700 font-medium'}>
+                          {tier.expansion}
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span>Patch {tier.patchRange}</span>
+                        <span aria-hidden="true">·</span>
+                        <span>{tier.raidType}</span>
+                        <span aria-hidden="true">·</span>
+                        <span className={isDarkMode ? 'text-slate-300 font-medium' : 'text-slate-700 font-medium'}>
+                          {tier.ilvlRange}
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span className="inline-flex items-center gap-1">
+                          <MapPin className="w-3 h-3 shrink-0 text-indigo-400" />
+                          <span>{tier.vendorNpc} ({tier.vendorLocation})</span>
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span className={isDarkMode ? 'text-slate-400' : 'text-slate-500'}>
+                          {tier.subtitle}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span
+                        className={`text-xs font-semibold whitespace-nowrap ${
+                          isDarkMode ? 'text-indigo-300' : 'text-indigo-700'
+                        }`}
+                      >
+                        {isCollapsed ? 'Open Tier' : 'Hide Tier'}
+                      </span>
+                      <ChevronDown
+                        className={`w-4 h-4 transition-transform duration-200 ${
+                          isDarkMode ? 'text-indigo-400' : 'text-indigo-600'
+                        } ${!isCollapsed ? 'rotate-180' : ''}`}
                       />
                     </div>
                   </div>
 
-                  {!isCollapsed && (
-                    <div className={isDarkMode ? 'divide-y divide-teal-400/15' : 'divide-y divide-slate-200'}>
-                      {tier.raidType === 'Normal & Savage' && (
-                        <RaidTierRoleMatrix
-                          tier={tier}
-                          inventory={inventory}
-                          ownershipIndex={ownershipIndex}
-                          selectedRole={selectedRole}
-                          onSelectItem={onSelectItem}
-                          onHoverSlot={(slot, rect) => setHoveredSlotState({ slot, rect })}
-                          onLeaveSlot={(slotId) =>
-                            setHoveredSlotState((prev) =>
-                              prev?.slot.id === slotId ? null : prev
-                            )
-                          }
-                          isDarkMode={isDarkMode}
-                        />
-                      )}
+                  {/* Slim Bottom Indigo Completion Progress Bar */}
+                  <div
+                    className={`w-full h-2 rounded-full border overflow-hidden ${
+                      isDarkMode
+                        ? 'bg-slate-900 border-slate-800'
+                        : 'bg-slate-200 border-slate-300'
+                    }`}
+                  >
+                    <div
+                      className={`h-full transition-all duration-300 ${
+                        tierStats.isCompletedTier
+                          ? 'bg-emerald-500'
+                          : 'bg-gradient-to-r from-indigo-600 via-indigo-500 to-indigo-400'
+                      }`}
+                      style={{ width: `${tierPercent}%` }}
+                    />
+                  </div>
+                </button>
 
-                      {/* Sub-Toolbar for Normal vs Savage inside the Tier */}
-                      <div
-                        className={`px-5 py-3 flex flex-wrap items-center justify-between gap-3 ${
-                          isDarkMode ? 'bg-[#0E1824]/85' : 'bg-slate-50/70'
-                        }`}
-                      >
-                        <div className="flex flex-wrap items-center gap-2 text-[13px] tabular-nums">
-                          <span className={isDarkMode ? 'text-slate-400' : 'text-slate-600'}>
-                            Tokens Held in Storage:{' '}
-                            <strong className={isDarkMode ? 'text-slate-100' : 'text-slate-900'}>
-                              {tierStats.totalOwnedTokens}
-                            </strong>
-                          </span>
-                          {tierStats.readyTurnInCount > 0 && (
-                            <>
-                              <span aria-hidden="true" className="text-slate-500">·</span>
-                              <span className="text-emerald-400 font-semibold">
-                                {tierStats.readyTurnInCount} turn-in{tierStats.readyTurnInCount > 1 ? 's' : ''} ready to redeem
-                              </span>
-                            </>
-                          )}
-                          <span aria-hidden="true" className="text-slate-500">·</span>
-                          <span className={`text-xs ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
-                            Click any turn-in row to expand role pieces &amp; token math
-                          </span>
-                        </div>
+                {!isCollapsed && (
+                  <div
+                    className={
+                      isDarkMode
+                        ? 'border-t border-slate-800/80 divide-y divide-slate-800/80 bg-[#080C15]'
+                        : 'border-t border-slate-200 divide-y divide-slate-200 bg-slate-50/40'
+                    }
+                  >
+                    {tier.raidType === 'Normal & Savage' && (
+                      <RaidTierRoleMatrix
+                        tier={tier}
+                        inventory={inventory}
+                        ownershipIndex={ownershipIndex}
+                        selectedRole={selectedRole}
+                        onSelectItem={onSelectItem}
+                        onHoverSlot={(slot, rect) => setHoveredSlotState({ slot, rect })}
+                        onLeaveSlot={(slotId) =>
+                          setHoveredSlotState((prev) =>
+                            prev?.slot.id === slotId ? null : prev
+                          )
+                        }
+                        isDarkMode={isDarkMode}
+                      />
+                    )}
 
-                        {hasNormalAndSavage && (
-                          <div
-                            className={`flex flex-wrap items-center gap-1 p-0.5 rounded-lg border max-w-full ${
-                              isDarkMode
-                                ? 'bg-[#132232] border-teal-400/25'
-                                : 'bg-slate-200/75 border-slate-300'
-                            }`}
-                          >
-                            {(
-                              [
-                                { id: 'all', label: 'All Currencies' },
-                                { id: 'normal', label: 'Normal Tokens' },
-                                { id: 'savage', label: 'Savage Books' },
-                              ] as const
-                            ).map((opt) => (
-                              <button
-                                type="button"
-                                key={opt.id}
-                                onClick={() =>
-                                  setTierModeOverride((prev) => ({
-                                    ...prev,
-                                    [tier.id]: opt.id,
-                                  }))
-                                }
-                                className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                                  activeSubMode === opt.id
-                                    ? opt.id === 'savage'
-                                      ? 'bg-[#D4AF37]/25 text-amber-200 border border-[#D4AF37]/50'
-                                      : 'bg-teal-500/25 text-teal-100 border border-teal-400/45'
-                                    : isDarkMode
-                                    ? 'text-slate-400 hover:text-slate-200 border border-transparent'
-                                    : 'text-slate-700 hover:text-slate-900 border border-transparent'
-                                }`}
-                              >
-                                {opt.label}
-                              </button>
-                            ))}
-                          </div>
+                    {/* Sub-Toolbar for Normal vs Savage inside the Tier */}
+                    <div
+                      className={`px-5 py-3 flex flex-wrap items-center justify-between gap-3 ${
+                        isDarkMode ? 'bg-[#0B101B]/80' : 'bg-slate-50/70'
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center gap-2 text-[13px] tabular-nums">
+                        <span className={isDarkMode ? 'text-slate-400' : 'text-slate-600'}>
+                          Tokens Held in Storage:{' '}
+                          <strong className={isDarkMode ? 'text-slate-100' : 'text-slate-900'}>
+                            {tierStats.totalOwnedTokens}
+                          </strong>
+                        </span>
+                        {tierStats.readyTurnInCount > 0 && (
+                          <>
+                            <span aria-hidden="true" className="text-slate-500">·</span>
+                            <span className="text-emerald-400 font-semibold">
+                              {tierStats.readyTurnInCount} turn-in{tierStats.readyTurnInCount > 1 ? 's' : ''} ready to redeem
+                            </span>
+                          </>
                         )}
+                        <span aria-hidden="true" className="text-slate-500">·</span>
+                        <span className={`text-xs ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
+                          Click any turn-in row to expand role pieces &amp; token math
+                        </span>
                       </div>
 
-                      {/* Flattened Raid Token Cards (2-Column Grid) */}
-                      <div
-                        className={`p-4 sm:p-5 grid grid-cols-1 xl:grid-cols-2 gap-4 items-start ${
-                          isDarkMode ? 'bg-[#0E1824]/60' : 'bg-slate-50/40'
-                        }`}
-                      >
-                        {visibleCurrencies.map((currency) => {
-                          const owned = getOwnedCountForRaidCurrency(inventory, currency);
-                          const locations = getItemLocations(inventory, currency.itemId, currency.name);
-                          const cStats = getCurrencyRedemptionStats(
-                            currency,
-                            owned,
-                            ownershipIndex,
-                            selectedRole
-                          );
-                          const inspectable = buildInspectableCurrency(tier, currency, owned);
-                          const hasAnyRedeemable = isCurrencyReadyToRedeem(currency, owned);
-                          const tokenSocketTone: BeveledCardTone = cStats.allTurnInsCompleted
-                            ? 'emerald'
-                            : currency.mode === 'savage' || isDawntrailTier
-                            ? 'gold'
-                            : 'cyan';
-
-                          return (
-                            <div
-                              key={`${tier.id}-${currency.itemId}`}
-                              className={`rounded-xl border overflow-hidden transition-colors ${
-                                cStats.allTurnInsCompleted
-                                  ? isDarkMode
-                                    ? 'bg-[#132232] border-emerald-400/45 shadow-[0_0_16px_rgba(16,185,129,0.08)]'
-                                    : 'bg-emerald-50/40 border-emerald-300'
-                                  : hasAnyRedeemable
-                                  ? isDarkMode
-                                    ? 'bg-[#132232] border-[#D4AF37]/55 shadow-[0_0_18px_rgba(212,175,55,0.1)]'
-                                    : 'bg-amber-50/35 border-amber-300'
+                      {hasNormalAndSavage && (
+                        <div
+                          className={`flex flex-wrap items-center gap-1 p-0.5 rounded-lg border max-w-full ${
+                            isDarkMode
+                              ? 'bg-[#070A12] border-slate-800'
+                              : 'bg-slate-200/75 border-slate-300'
+                          }`}
+                        >
+                          {(
+                            [
+                              { id: 'all', label: 'All Currencies' },
+                              { id: 'normal', label: 'Normal Tokens' },
+                              { id: 'savage', label: 'Savage Books' },
+                            ] as const
+                          ).map((opt) => (
+                            <button
+                              type="button"
+                              key={opt.id}
+                              onClick={() =>
+                                setTierModeOverride((prev) => ({
+                                  ...prev,
+                                  [tier.id]: opt.id,
+                                }))
+                              }
+                              className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                                activeSubMode === opt.id
+                                  ? 'bg-indigo-500/20 text-indigo-200 border border-indigo-400/50'
                                   : isDarkMode
-                                  ? 'bg-[#132232] border-teal-400/20 hover:border-teal-400/40'
-                                  : 'bg-white border-slate-200 hover:border-slate-300'
+                                  ? 'text-slate-400 hover:text-slate-200 border border-transparent'
+                                  : 'text-slate-700 hover:text-slate-900 border border-transparent'
                               }`}
                             >
-                              {/* Token Identity Header: 56x56px Edge-to-Edge Socket, Name, Floor & Unboxed Storage Locations */}
-                              <div
-                                onClick={() => {
-                                  setHoveredSlotState(null);
-                                  onSelectItem(inspectable.item, inspectable.slot);
-                                }}
-                                onMouseEnter={(e) => {
-                                  setHoveredSlotState({
-                                    slot: inspectable.slot,
-                                    rect: e.currentTarget.getBoundingClientRect(),
-                                  });
-                                }}
-                                onMouseLeave={() => {
-                                  setHoveredSlotState((prev) =>
-                                    prev?.slot.id === inspectable.slot.id ? null : prev
-                                  );
-                                }}
-                                className={`${
-                                  cardGridMode === 'detailed' ? 'px-4 py-3.5' : 'px-3.5 py-2.5'
-                                } flex flex-wrap items-center justify-between gap-x-3.5 gap-y-2 cursor-pointer group transition-colors ${
-                                  isDarkMode ? 'hover:bg-[#172838]/80' : 'hover:bg-slate-50'
-                                }`}
-                                title={`Click to inspect ${currency.name}`}
-                              >
-                                <div className="flex items-center gap-3.5 min-w-[200px] flex-1">
-                                  <BeveledIconSocket
-                                    tone={tokenSocketTone}
-                                    isDarkMode={isDarkMode}
-                                    sizeClassName={cardGridMode === 'detailed' ? 'w-14 h-14' : 'w-11 h-11'}
-                                  >
-                                    <FFXIVItemIcon
-                                      flush
-                                      icon={inspectable.item.icon}
-                                      name={currency.name}
-                                      itemId={currency.itemId}
-                                      category="Raid Totem & Token"
-                                      sizeClassName="w-full h-full"
-                                      roundedClassName="rounded-none"
-                                      showHQBadge={false}
-                                    />
-                                  </BeveledIconSocket>
-                                  <div className="min-w-0 flex-1 space-y-0.5">
-                                    <div className="flex items-center gap-1.5">
-                                      <span
-                                        className={`font-bold text-[15px] leading-snug break-words transition-colors ${
-                                          isDarkMode
-                                            ? 'text-slate-100 group-hover:text-sky-300'
-                                            : 'text-slate-900 group-hover:text-sky-700'
-                                        }`}
-                                      >
-                                        {currency.name}
-                                      </span>
-                                      <ExternalLink className="w-3.5 h-3.5 text-sky-400/75 opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
-                                    </div>
-                                    <div className="flex flex-wrap items-center gap-x-2 text-[13px] leading-snug">
-                                      <span
-                                        className={
-                                          currency.mode === 'savage'
-                                            ? isDarkMode
-                                              ? 'text-amber-300 font-medium'
-                                              : 'text-amber-700 font-medium'
-                                            : currency.mode === 'alliance'
-                                            ? isDarkMode
-                                              ? 'text-sky-400 font-medium'
-                                              : 'text-sky-700 font-medium'
-                                            : isDarkMode
-                                            ? 'text-teal-300 font-medium'
-                                            : 'text-teal-700 font-medium'
-                                        }
-                                      >
-                                        {currency.sourceFloor}
-                                      </span>
-                                    </div>
-                                  </div>
-                                </div>
+                              {opt.label}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
 
-                                {/* Unboxed Inline Storage Locations */}
-                                <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-0.5 min-w-0 max-w-full text-[13px] tabular-nums">
-                                  {locations.length === 0 ? (
-                                    <span className="text-slate-400 font-medium">
-                                      0 in bags
+                    {/* Flattened Raid Token Cards (2-Column Grid) */}
+                    <div
+                      className={`p-4 sm:p-5 grid grid-cols-1 xl:grid-cols-2 gap-4 items-start ${
+                        isDarkMode ? 'bg-[#080C15]' : 'bg-slate-50/40'
+                      }`}
+                    >
+                      {visibleCurrencies.map((currency) => {
+                        const owned = getOwnedCountForRaidCurrency(inventory, currency);
+                        const locations = getItemLocations(inventory, currency.itemId, currency.name);
+                        const cStats = getCurrencyRedemptionStats(
+                          currency,
+                          owned,
+                          ownershipIndex,
+                          selectedRole
+                        );
+                        const inspectable = buildInspectableCurrency(tier, currency, owned);
+                        const hasAnyRedeemable = isCurrencyReadyToRedeem(currency, owned);
+
+                        return (
+                          <div
+                            key={`${tier.id}-${currency.itemId}`}
+                            className={`rounded-xl border overflow-hidden transition-colors ${
+                              cStats.allTurnInsCompleted
+                                ? isDarkMode
+                                  ? 'bg-[#0B101B] border-emerald-500/40'
+                                  : 'bg-emerald-50/40 border-emerald-300'
+                                : hasAnyRedeemable
+                                ? isDarkMode
+                                  ? 'bg-[#0B101B] border-indigo-400/55'
+                                  : 'bg-indigo-50/35 border-indigo-300'
+                                : isDarkMode
+                                ? 'bg-[#0B101B] border-slate-800/90 hover:border-indigo-500/35'
+                                : 'bg-white border-slate-200 hover:border-slate-300'
+                            }`}
+                          >
+                            {/* Token Identity Header */}
+                            <div
+                              onClick={() => {
+                                setHoveredSlotState(null);
+                                onSelectItem(inspectable.item, inspectable.slot);
+                              }}
+                              onMouseEnter={(e) => {
+                                setHoveredSlotState({
+                                  slot: inspectable.slot,
+                                  rect: e.currentTarget.getBoundingClientRect(),
+                                });
+                              }}
+                              onMouseLeave={() => {
+                                setHoveredSlotState((prev) =>
+                                  prev?.slot.id === inspectable.slot.id ? null : prev
+                                );
+                              }}
+                              className={`${
+                                cardGridMode === 'detailed' ? 'px-4 py-3.5' : 'px-3.5 py-2.5'
+                              } flex flex-wrap items-center justify-between gap-x-3.5 gap-y-2 cursor-pointer group transition-colors ${
+                                isDarkMode ? 'hover:bg-[#0E1422]' : 'hover:bg-slate-50'
+                              }`}
+                              title={`Click to inspect ${currency.name}`}
+                            >
+                              <div className="flex items-center gap-3.5 min-w-[200px] flex-1">
+                                <div
+                                  className={`${
+                                    cardGridMode === 'detailed' ? 'w-12 h-12' : 'w-10 h-10'
+                                  } rounded-lg border overflow-hidden shrink-0 ${
+                                    isDarkMode
+                                      ? cStats.allTurnInsCompleted
+                                        ? 'border-emerald-500/45 bg-[#070A12]'
+                                        : hasAnyRedeemable
+                                        ? 'border-indigo-400/60 bg-[#070A12]'
+                                        : 'border-slate-700 bg-[#070A12]'
+                                      : 'border-slate-200 bg-white'
+                                  }`}
+                                >
+                                  <FFXIVItemIcon
+                                    flush
+                                    icon={inspectable.item.icon}
+                                    name={currency.name}
+                                    itemId={currency.itemId}
+                                    category="Raid Totem & Token"
+                                    sizeClassName="w-full h-full"
+                                    roundedClassName="rounded-none"
+                                    showHQBadge={false}
+                                  />
+                                </div>
+                                <div className="min-w-0 flex-1 space-y-0.5">
+                                  <div className="flex items-center gap-1.5">
+                                    <span
+                                      className={`font-bold text-[15px] leading-snug break-words transition-colors ${
+                                        isDarkMode
+                                          ? 'text-slate-100 group-hover:text-indigo-300'
+                                          : 'text-slate-900 group-hover:text-indigo-700'
+                                      }`}
+                                    >
+                                      {currency.name}
                                     </span>
-                                  ) : (
-                                    locations.map((loc, idx) => (
-                                      <React.Fragment key={idx}>
-                                        {idx > 0 && (
-                                          <span aria-hidden="true" className="text-slate-500">·</span>
-                                        )}
-                                        <span
-                                          className={`whitespace-nowrap font-medium ${
-                                            loc.isRetainer
-                                              ? isDarkMode
-                                                ? 'text-amber-400'
-                                                : 'text-amber-700'
-                                              : isDarkMode
-                                              ? 'text-sky-400'
-                                              : 'text-sky-700'
-                                          }`}
-                                        >
-                                          {loc.label}: <span className="font-semibold">{loc.quantity}x</span>
-                                        </span>
-                                      </React.Fragment>
-                                    ))
-                                  )}
+                                    <ExternalLink className="w-3.5 h-3.5 text-indigo-400/75 opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
+                                  </div>
+                                  <div className="flex flex-wrap items-center gap-x-2 text-[13px] leading-snug">
+                                    <span
+                                      className={
+                                        currency.mode === 'savage'
+                                          ? isDarkMode
+                                            ? 'text-amber-300 font-medium'
+                                            : 'text-amber-700 font-medium'
+                                          : isDarkMode
+                                          ? 'text-indigo-300 font-medium'
+                                          : 'text-indigo-700 font-medium'
+                                      }
+                                    >
+                                      {currency.sourceFloor}
+                                    </span>
+                                  </div>
                                 </div>
                               </div>
 
-                              {/* Exchange Reward Rows with Inline Role-Piece Accordion */}
-                              {currency.turnIns.map((turnIn) => {
-                                const tp = getTurnInPieceProgress(
-                                  turnIn,
-                                  owned,
-                                  ownershipIndex,
-                                  selectedRole
-                                );
-                                const isDone = tp.isComplete;
-                                const isDropOnly = turnIn.costPerTurnIn === 0;
-                                const isReady =
-                                  !isDone && !isDropOnly && tp.redeemableNow > 0;
-                                const unitLabel = getPieceUnitLabel(
-                                  turnIn,
-                                  tp.totalCount,
-                                  selectedRole
-                                );
-                                const hasInlinePieces = tp.pieces.length > 0;
-                                const turnInKey = `${tier.id}:${currency.itemId}:${turnIn.id}`;
-                                const isExpandedInline = Boolean(
-                                  expandedTurnInKeys[turnInKey]
-                                );
-
-                                return (
-                                  <div
-                                    key={turnIn.id}
-                                    className={`border-t ${
-                                      isDarkMode ? 'border-teal-400/15' : 'border-slate-200/80'
-                                    }`}
-                                  >
-                                    <div
-                                      role={hasInlinePieces ? 'button' : undefined}
-                                      tabIndex={hasInlinePieces ? 0 : undefined}
-                                      aria-expanded={
-                                        hasInlinePieces ? isExpandedInline : undefined
-                                      }
-                                      onClick={() => {
-                                        if (hasInlinePieces) {
-                                          setHoveredSlotState(null);
-                                          setExpandedTurnInKeys((prev) => ({
-                                            ...prev,
-                                            [turnInKey]: !prev[turnInKey],
-                                          }));
-                                        }
-                                      }}
-                                      onKeyDown={(e) => {
-                                        if (
-                                          hasInlinePieces &&
-                                          (e.key === 'Enter' || e.key === ' ')
-                                        ) {
-                                          e.preventDefault();
-                                          setHoveredSlotState(null);
-                                          setExpandedTurnInKeys((prev) => ({
-                                            ...prev,
-                                            [turnInKey]: !prev[turnInKey],
-                                          }));
-                                        }
-                                      }}
-                                      className={`${
-                                        cardGridMode === 'detailed' ? 'px-4 py-3' : 'px-3.5 py-2'
-                                      } flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 transition-colors ${
-                                        isExpandedInline
-                                          ? isDarkMode
-                                            ? 'bg-[#172838]'
-                                            : 'bg-sky-50/80'
-                                          : ''
-                                      } ${
-                                        hasInlinePieces
-                                          ? isDarkMode
-                                            ? 'cursor-pointer hover:bg-[#172838]/75'
-                                            : 'cursor-pointer hover:bg-slate-100/75'
-                                          : ''
-                                      }`}
-                                    >
-                                      <div className="min-w-[160px] flex-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] leading-snug">
-                                        <span
-                                          className={`text-[14px] font-semibold break-words ${
-                                            isDone
-                                              ? isDarkMode
-                                                ? 'text-emerald-300'
-                                                : 'text-emerald-800'
-                                              : isDarkMode
-                                              ? 'text-slate-100'
-                                              : 'text-slate-900'
-                                          }`}
-                                        >
-                                          {turnIn.gearName}
-                                        </span>
-                                        {turnIn.rewardIlvl > 1 && (
-                                          <>
-                                            <span aria-hidden="true" className="text-slate-500">·</span>
-                                            <span
-                                              className={`tabular-nums font-semibold whitespace-nowrap ${
-                                                isDarkMode ? 'text-sky-400' : 'text-sky-700'
-                                              }`}
-                                            >
-                                              ilvl {turnIn.rewardIlvl}
-                                            </span>
-                                          </>
-                                        )}
+                              {/* Unboxed Inline Storage Locations */}
+                              <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-0.5 min-w-0 max-w-full text-[13px] tabular-nums">
+                                {locations.length === 0 ? (
+                                  <span className="text-slate-400 font-medium">
+                                    0 in bags
+                                  </span>
+                                ) : (
+                                  locations.map((loc, idx) => (
+                                    <React.Fragment key={idx}>
+                                      {idx > 0 && (
                                         <span aria-hidden="true" className="text-slate-500">·</span>
-                                        <span
-                                          className={`tabular-nums font-medium whitespace-nowrap ${
-                                            tp.isLegacyOnly
-                                              ? isDarkMode
-                                                ? 'text-rose-400'
-                                                : 'text-rose-700'
-                                              : isDone
-                                              ? isDarkMode
-                                                ? 'text-emerald-400 font-semibold'
-                                                : 'text-emerald-700 font-semibold'
-                                              : tp.ownedCount > 0
-                                              ? isDarkMode
-                                                ? 'text-teal-300'
-                                                : 'text-teal-700'
-                                              : isDarkMode
-                                              ? 'text-slate-400'
-                                              : 'text-slate-600'
-                                          }`}
-                                        >
-                                          {tp.isLegacyOnly
-                                            ? (tp.ownedLegacyCount || 0) > 0
-                                              ? `${tp.ownedLegacyCount} owned · Legacy${
-                                                  tp.retiredPatch ? ` (${tp.retiredPatch})` : ''
-                                                }`
-                                              : `Legacy${
-                                                  tp.retiredPatch ? ` (Patch ${tp.retiredPatch})` : ''
-                                                }`
-                                            : `${tp.ownedCount} / ${tp.totalCount} ${unitLabel}`}
-                                        </span>
-                                      </div>
-
-                                      {/* Right Controls: Unboxed Colored Inline Status + Accordion Chevron */}
-                                      <div className="flex items-center gap-2 shrink-0 text-[13px]">
-                                        {tp.isLegacyOnly ? (
-                                          <span
-                                            className={`font-semibold flex items-center gap-1 whitespace-nowrap ${
-                                              (tp.ownedLegacyCount || 0) > 0
-                                                ? isDarkMode
-                                                  ? 'text-emerald-400'
-                                                  : 'text-emerald-700'
-                                                : isDarkMode
-                                                ? 'text-rose-400/90'
-                                                : 'text-rose-700'
-                                            }`}
-                                            title={
-                                              tp.retiredPatch
-                                                ? `Retired in Patch ${tp.retiredPatch} — excluded from completion total`
-                                                : 'Retired / Unobtainable — excluded from completion total'
-                                            }
-                                          >
-                                            {(tp.ownedLegacyCount || 0) > 0 && (
-                                              <Check className="w-3.5 h-3.5 shrink-0" />
-                                            )}
-                                            <span>
-                                              {(tp.ownedLegacyCount || 0) > 0 ? 'Owned · Legacy' : 'Retired'}
-                                            </span>
-                                          </span>
-                                        ) : isDone ? (
-                                          <span
-                                            className={`font-semibold flex items-center gap-1 whitespace-nowrap ${
-                                              isDarkMode ? 'text-emerald-400' : 'text-emerald-700'
-                                            }`}
-                                          >
-                                            <Check className="w-3.5 h-3.5 shrink-0" />
-                                            <span>Owned</span>
-                                          </span>
-                                        ) : isReady ? (
-                                          <span
-                                            className={`font-semibold flex items-center gap-1 whitespace-nowrap tabular-nums ${
-                                              isDarkMode ? 'text-emerald-400' : 'text-emerald-700'
-                                            }`}
-                                          >
-                                            <Zap className="w-3.5 h-3.5 shrink-0" />
-                                            <span>
-                                              {tp.totalCount > 1
-                                                ? `Ready (${tp.redeemableNow}x)`
-                                                : 'Ready to Redeem'}
-                                            </span>
-                                          </span>
-                                        ) : isDropOnly ? (
-                                          <span
-                                            className={`font-medium whitespace-nowrap ${
-                                              isDarkMode ? 'text-slate-400' : 'text-slate-600'
-                                            }`}
-                                          >
-                                            Drop Only
-                                          </span>
-                                        ) : (
-                                          <span
-                                            className={`font-medium whitespace-nowrap ${
-                                              isDarkMode ? 'text-slate-400' : 'text-slate-600'
-                                            }`}
-                                          >
-                                            Missing
-                                          </span>
-                                        )}
-
-                                        {hasInlinePieces && (
-                                          <div
-                                            className={`p-0.5 transition-colors ${
-                                              isExpandedInline
-                                                ? 'text-teal-300'
-                                                : isDarkMode
-                                                ? 'text-slate-400'
-                                                : 'text-slate-500'
-                                            }`}
-                                            title={
-                                              isExpandedInline
-                                                ? 'Collapse role gear breakdown'
-                                                : 'Expand role gear breakdown'
-                                            }
-                                          >
-                                            <ChevronDown
-                                              className={`w-4 h-4 transition-transform duration-200 ${
-                                                isExpandedInline ? 'rotate-180' : ''
-                                              }`}
-                                            />
-                                          </div>
-                                        )}
-                                      </div>
-                                    </div>
-
-                                    {/* Inline Role-Piece Accordion Tray */}
-                                    {isExpandedInline && hasInlinePieces && (
-                                      <div
-                                        className={`px-4 pb-3.5 pt-3 border-t space-y-2.5 ${
-                                          isDarkMode
-                                            ? 'bg-[#0E1824]/90 border-teal-400/15'
-                                            : 'bg-slate-50/90 border-slate-200/80'
+                                      )}
+                                      <span
+                                        className={`whitespace-nowrap font-medium ${
+                                          loc.isRetainer
+                                            ? isDarkMode
+                                              ? 'text-amber-400'
+                                              : 'text-amber-700'
+                                            : isDarkMode
+                                            ? 'text-indigo-300'
+                                            : 'text-indigo-700'
                                         }`}
                                       >
-                                        {/* Compact Token Math Strip */}
-                                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums">
-                                          <div className="flex flex-wrap items-center gap-1.5">
-                                            {isDropOnly ? (
-                                              <span
-                                                className={`font-medium ${
-                                                  isDone
-                                                    ? 'text-emerald-400'
-                                                    : isDarkMode
-                                                    ? 'text-slate-300'
-                                                    : 'text-slate-700'
-                                                }`}
-                                              >
-                                                {isDone
-                                                  ? 'Detected automatically in storage'
-                                                  : '4th Floor Savage Coffer / Direct Drop (0 books)'}
-                                              </span>
-                                            ) : tp.isLegacyOnly ? (
-                                              <span className="text-rose-400 font-medium">
-                                                Retired in Patch {tp.retiredPatch || 'Legacy'} — consolidated to Augmented Poetics gear
-                                                {(tp.ownedLegacyCount || 0) > 0
-                                                  ? ` (${tp.ownedLegacyCount} owned in storage)`
-                                                  : ''}
-                                              </span>
-                                            ) : isDone ? (
-                                              <span className="text-emerald-400 font-medium">
-                                                All {tp.totalCount} {unitLabel.toLowerCase()} owned ·{' '}
-                                                {turnIn.costPerTurnIn} token
-                                                {turnIn.costPerTurnIn === 1 ? '' : 's'} each
-                                              </span>
-                                            ) : (
-                                              <>
-                                                <span
-                                                  className={
-                                                    owned >= tp.tokensNeededForMissing
-                                                      ? 'text-emerald-400 font-semibold'
-                                                      : owned >= turnIn.costPerTurnIn
-                                                      ? 'text-amber-300 font-semibold'
-                                                      : isDarkMode
-                                                      ? 'text-slate-200'
-                                                      : 'text-slate-800'
-                                                  }
-                                                >
-                                                  {tp.missingCount} missing × {turnIn.costPerTurnIn} ={' '}
-                                                  {tp.tokensNeededForMissing} needed
-                                                </span>
-                                                <span aria-hidden="true" className="text-slate-500">
-                                                  ·
-                                                </span>
-                                                {owned >= tp.tokensNeededForMissing ? (
-                                                  <span className="text-emerald-400 font-medium">
-                                                    Covered by {owned}x owned
-                                                  </span>
-                                                ) : tp.redeemableNow > 0 ? (
-                                                  <span className="text-emerald-400 font-medium">
-                                                    {owned}x owned ({tp.redeemableNow}x ready · need{' '}
-                                                    {tp.shortfallForAll} more)
-                                                  </span>
-                                                ) : (
-                                                  <span className="text-slate-400">
-                                                    {owned}x owned · need{' '}
-                                                    {Math.max(0, turnIn.costPerTurnIn - owned)} more for 1
-                                                  </span>
-                                                )}
-                                              </>
-                                            )}
-                                          </div>
-                                          {turnIn.notes && (
-                                            <span
-                                              className={`text-[11px] ${
-                                                isDarkMode ? 'text-slate-400' : 'text-slate-600'
-                                              }`}
-                                            >
-                                              {turnIn.notes}
-                                            </span>
-                                          )}
-                                        </div>
+                                        {loc.label}: <span className="font-semibold">{loc.quantity}x</span>
+                                      </span>
+                                    </React.Fragment>
+                                  ))
+                                )}
+                              </div>
+                            </div>
 
-                                        {/* Exchangeable Pieces List / Grid */}
-                                        <div
-                                          className={
-                                            cardGridMode === 'grid'
-                                              ? 'grid grid-cols-5 sm:grid-cols-7 md:grid-cols-9 lg:grid-cols-[repeat(auto-fill,minmax(62px,1fr))] gap-2'
-                                              : 'space-y-2'
+                            {/* Exchange Reward Rows with Inline Role-Piece Accordion */}
+                            {currency.turnIns.map((turnIn) => {
+                              const tp = getTurnInPieceProgress(
+                                turnIn,
+                                owned,
+                                ownershipIndex,
+                                selectedRole
+                              );
+                              const isDone = tp.isComplete;
+                              const isDropOnly = turnIn.costPerTurnIn === 0;
+                              const isReady =
+                                !isDone && !isDropOnly && tp.redeemableNow > 0;
+                              const unitLabel = getPieceUnitLabel(
+                                turnIn,
+                                tp.totalCount,
+                                selectedRole
+                              );
+                              const hasInlinePieces = tp.pieces.length > 0;
+                              const turnInKey = `${tier.id}:${currency.itemId}:${turnIn.id}`;
+                              const isExpandedInline = Boolean(
+                                expandedTurnInKeys[turnInKey]
+                              );
+
+                              return (
+                                <div
+                                  key={turnIn.id}
+                                  className={`border-t ${
+                                    isDarkMode ? 'border-slate-800/80' : 'border-slate-200/80'
+                                  }`}
+                                >
+                                  <div
+                                    role={hasInlinePieces ? 'button' : undefined}
+                                    tabIndex={hasInlinePieces ? 0 : undefined}
+                                    aria-expanded={
+                                      hasInlinePieces ? isExpandedInline : undefined
+                                    }
+                                    onClick={() => {
+                                      if (hasInlinePieces) {
+                                        setHoveredSlotState(null);
+                                        setExpandedTurnInKeys((prev) => ({
+                                          ...prev,
+                                          [turnInKey]: !prev[turnInKey],
+                                        }));
+                                      }
+                                    }}
+                                    onKeyDown={(e) => {
+                                      if (
+                                        hasInlinePieces &&
+                                        (e.key === 'Enter' || e.key === ' ')
+                                      ) {
+                                        e.preventDefault();
+                                        setHoveredSlotState(null);
+                                        setExpandedTurnInKeys((prev) => ({
+                                          ...prev,
+                                          [turnInKey]: !prev[turnInKey],
+                                        }));
+                                      }
+                                    }}
+                                    className={`${
+                                      cardGridMode === 'detailed' ? 'px-4 py-3' : 'px-3.5 py-2'
+                                    } flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 transition-colors ${
+                                      isExpandedInline
+                                        ? isDarkMode
+                                          ? 'bg-[#0E1422]'
+                                          : 'bg-indigo-50/70'
+                                        : ''
+                                    } ${
+                                      hasInlinePieces
+                                        ? isDarkMode
+                                          ? 'cursor-pointer hover:bg-[#0E1422]'
+                                          : 'cursor-pointer hover:bg-slate-100/75'
+                                        : ''
+                                    }`}
+                                  >
+                                    <div className="min-w-[160px] flex-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] leading-snug">
+                                      <span
+                                        className={`text-[14px] font-semibold break-words ${
+                                          isDone
+                                            ? isDarkMode
+                                              ? 'text-emerald-300'
+                                              : 'text-emerald-800'
+                                            : isDarkMode
+                                            ? 'text-slate-100'
+                                            : 'text-slate-900'
+                                        }`}
+                                      >
+                                        {turnIn.gearName}
+                                      </span>
+                                      {turnIn.rewardIlvl > 1 && (
+                                        <>
+                                          <span aria-hidden="true" className="text-slate-500">·</span>
+                                          <span
+                                            className={`tabular-nums font-semibold whitespace-nowrap ${
+                                              isDarkMode ? 'text-indigo-300' : 'text-indigo-700'
+                                            }`}
+                                          >
+                                            ilvl {turnIn.rewardIlvl}
+                                          </span>
+                                        </>
+                                      )}
+                                      <span aria-hidden="true" className="text-slate-500">·</span>
+                                      <span
+                                        className={`tabular-nums font-medium whitespace-nowrap ${
+                                          tp.isLegacyOnly
+                                            ? isDarkMode
+                                              ? 'text-rose-400'
+                                              : 'text-rose-700'
+                                            : isDone
+                                            ? isDarkMode
+                                              ? 'text-emerald-400 font-semibold'
+                                              : 'text-emerald-700 font-semibold'
+                                            : tp.ownedCount > 0
+                                            ? isDarkMode
+                                              ? 'text-indigo-300'
+                                              : 'text-indigo-700'
+                                            : isDarkMode
+                                            ? 'text-slate-400'
+                                            : 'text-slate-600'
+                                        }`}
+                                      >
+                                        {tp.isLegacyOnly
+                                          ? (tp.ownedLegacyCount || 0) > 0
+                                            ? `${tp.ownedLegacyCount} owned · Legacy${
+                                                tp.retiredPatch ? ` (${tp.retiredPatch})` : ''
+                                              }`
+                                            : `Legacy${
+                                                tp.retiredPatch ? ` (Patch ${tp.retiredPatch})` : ''
+                                              }`
+                                          : `${tp.ownedCount} / ${tp.totalCount} ${unitLabel}`}
+                                      </span>
+                                    </div>
+
+                                    {/* Right Controls: Unboxed Colored Inline Status + Accordion Chevron */}
+                                    <div className="flex items-center gap-2 shrink-0 text-[13px]">
+                                      {tp.isLegacyOnly ? (
+                                        <span
+                                          className={`font-semibold flex items-center gap-1 whitespace-nowrap ${
+                                            (tp.ownedLegacyCount || 0) > 0
+                                              ? isDarkMode
+                                                ? 'text-emerald-400'
+                                                : 'text-emerald-700'
+                                              : isDarkMode
+                                              ? 'text-rose-400/90'
+                                              : 'text-rose-700'
+                                          }`}
+                                          title={
+                                            tp.retiredPatch
+                                              ? `Retired in Patch ${tp.retiredPatch} — excluded from completion total`
+                                              : 'Retired / Unobtainable — excluded from completion total'
                                           }
                                         >
-                                          {tp.pieces.map((ps) => {
-                                            const { piece, isOwned, locations: pieceLocs, isUnobtainable } = ps;
-                                            const canRedeemPiece =
-                                              !isOwned &&
-                                              !isDropOnly &&
-                                              !isUnobtainable &&
-                                              owned >= turnIn.costPerTurnIn;
-                                            const pieceInspectable = buildInspectablePiece(
-                                              tier,
-                                              currency,
-                                              turnIn,
-                                              piece,
-                                              pieceLocs
-                                            );
-                                            const pieceSocketTone: BeveledCardTone = isOwned
-                                              ? 'emerald'
-                                              : canRedeemPiece
-                                              ? 'gold'
-                                              : isDawntrailTier || currency.mode === 'savage'
-                                              ? 'gold'
-                                              : 'cyan';
+                                          {(tp.ownedLegacyCount || 0) > 0 && (
+                                            <Check className="w-3.5 h-3.5 shrink-0" />
+                                          )}
+                                          <span>
+                                            {(tp.ownedLegacyCount || 0) > 0 ? 'Owned · Legacy' : 'Retired'}
+                                          </span>
+                                        </span>
+                                      ) : isDone ? (
+                                        <span
+                                          className={`font-semibold flex items-center gap-1 whitespace-nowrap ${
+                                            isDarkMode ? 'text-emerald-400' : 'text-emerald-700'
+                                          }`}
+                                        >
+                                          <Check className="w-3.5 h-3.5 shrink-0" />
+                                          <span>Owned</span>
+                                        </span>
+                                      ) : isReady ? (
+                                        <span
+                                          className={`font-semibold flex items-center gap-1 whitespace-nowrap tabular-nums ${
+                                            isDarkMode ? 'text-emerald-400' : 'text-emerald-700'
+                                          }`}
+                                        >
+                                          <Zap className="w-3.5 h-3.5 shrink-0" />
+                                          <span>
+                                            {tp.totalCount > 1
+                                              ? `Ready (${tp.redeemableNow}x)`
+                                              : 'Ready to Redeem'}
+                                          </span>
+                                        </span>
+                                      ) : isDropOnly ? (
+                                        <span
+                                          className={`font-medium whitespace-nowrap ${
+                                            isDarkMode ? 'text-slate-400' : 'text-slate-600'
+                                          }`}
+                                        >
+                                          Drop Only
+                                        </span>
+                                      ) : (
+                                        <span
+                                          className={`font-medium whitespace-nowrap ${
+                                            isDarkMode ? 'text-slate-400' : 'text-slate-600'
+                                          }`}
+                                        >
+                                          Missing
+                                        </span>
+                                      )}
 
-                                            if (cardGridMode === 'grid') {
-                                              return (
-                                                <button
-                                                  key={`${turnIn.id}-${piece.id}`}
-                                                  type="button"
-                                                  onClick={() => {
-                                                    setHoveredSlotState(null);
-                                                    onSelectItem(
-                                                      pieceInspectable.item,
-                                                      pieceInspectable.slot
-                                                    );
-                                                  }}
-                                                  onMouseEnter={(e) => {
-                                                    setHoveredSlotState({
-                                                      slot: pieceInspectable.slot,
-                                                      rect: e.currentTarget.getBoundingClientRect(),
-                                                    });
-                                                  }}
-                                                  onMouseLeave={() => {
-                                                    setHoveredSlotState((prev) =>
-                                                      prev?.slot.id === pieceInspectable.slot.id
-                                                        ? null
-                                                        : prev
-                                                    );
-                                                  }}
-                                                  className={`group relative aspect-square rounded-xl border-2 overflow-hidden transition-all cursor-pointer flex items-center justify-center ${
+                                      {hasInlinePieces && (
+                                        <div
+                                          className={`p-0.5 transition-colors ${
+                                            isExpandedInline
+                                              ? 'text-indigo-400'
+                                              : isDarkMode
+                                              ? 'text-slate-400'
+                                              : 'text-slate-500'
+                                          }`}
+                                          title={
+                                            isExpandedInline
+                                              ? 'Collapse role gear breakdown'
+                                              : 'Expand role gear breakdown'
+                                          }
+                                        >
+                                          <ChevronDown
+                                            className={`w-4 h-4 transition-transform duration-200 ${
+                                              isExpandedInline ? 'rotate-180' : ''
+                                            }`}
+                                          />
+                                        </div>
+                                      )}
+                                    </div>
+                                  </div>
+
+                                  {/* Inline Role-Piece Accordion Tray */}
+                                  {isExpandedInline && hasInlinePieces && (
+                                    <div
+                                      className={`px-4 pb-3.5 pt-3 border-t space-y-2.5 ${
+                                        isDarkMode
+                                          ? 'bg-[#070A12]/80 border-slate-800/80'
+                                          : 'bg-slate-50/90 border-slate-200/80'
+                                      }`}
+                                    >
+                                      {/* Compact Token Math Strip */}
+                                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums">
+                                        <div className="flex flex-wrap items-center gap-1.5">
+                                          {isDropOnly ? (
+                                            <span
+                                              className={`font-medium ${
+                                                isDone
+                                                  ? 'text-emerald-400'
+                                                  : isDarkMode
+                                                  ? 'text-slate-300'
+                                                  : 'text-slate-700'
+                                              }`}
+                                            >
+                                              {isDone
+                                                ? 'Detected automatically in storage'
+                                                : '4th Floor Savage Coffer / Direct Drop (0 books)'}
+                                            </span>
+                                          ) : tp.isLegacyOnly ? (
+                                            <span className="text-rose-400 font-medium">
+                                              Retired in Patch {tp.retiredPatch || 'Legacy'} — consolidated to Augmented Poetics gear
+                                              {(tp.ownedLegacyCount || 0) > 0
+                                                ? ` (${tp.ownedLegacyCount} owned in storage)`
+                                                : ''}
+                                            </span>
+                                          ) : isDone ? (
+                                            <span className="text-emerald-400 font-medium">
+                                              All {tp.totalCount} {unitLabel.toLowerCase()} owned ·{' '}
+                                              {turnIn.costPerTurnIn} token
+                                              {turnIn.costPerTurnIn === 1 ? '' : 's'} each
+                                            </span>
+                                          ) : (
+                                            <>
+                                              <span
+                                                className={
+                                                  owned >= tp.tokensNeededForMissing
+                                                    ? 'text-emerald-400 font-semibold'
+                                                    : owned >= turnIn.costPerTurnIn
+                                                    ? 'text-amber-300 font-semibold'
+                                                    : isDarkMode
+                                                    ? 'text-slate-200'
+                                                    : 'text-slate-800'
+                                                }
+                                              >
+                                                {tp.missingCount} missing × {turnIn.costPerTurnIn} ={' '}
+                                                {tp.tokensNeededForMissing} needed
+                                              </span>
+                                              <span aria-hidden="true" className="text-slate-500">
+                                                ·
+                                              </span>
+                                              {owned >= tp.tokensNeededForMissing ? (
+                                                <span className="text-emerald-400 font-medium">
+                                                  Covered by {owned}x owned
+                                                </span>
+                                              ) : tp.redeemableNow > 0 ? (
+                                                <span className="text-emerald-400 font-medium">
+                                                  {owned}x owned ({tp.redeemableNow}x ready · need{' '}
+                                                  {tp.shortfallForAll} more)
+                                                </span>
+                                              ) : (
+                                                <span className="text-slate-400">
+                                                  {owned}x owned · need{' '}
+                                                  {Math.max(0, turnIn.costPerTurnIn - owned)} more for 1
+                                                </span>
+                                              )}
+                                            </>
+                                          )}
+                                        </div>
+                                        {turnIn.notes && (
+                                          <span
+                                            className={`text-[11px] ${
+                                              isDarkMode ? 'text-slate-400' : 'text-slate-600'
+                                            }`}
+                                          >
+                                            {turnIn.notes}
+                                          </span>
+                                        )}
+                                      </div>
+
+                                      {/* Exchangeable Pieces List / Grid */}
+                                      <div
+                                        className={
+                                          cardGridMode === 'grid'
+                                            ? 'grid grid-cols-5 sm:grid-cols-7 md:grid-cols-9 lg:grid-cols-[repeat(auto-fill,minmax(62px,1fr))] gap-2'
+                                            : 'space-y-2'
+                                        }
+                                      >
+                                        {tp.pieces.map((ps) => {
+                                          const { piece, isOwned, locations: pieceLocs, isUnobtainable } = ps;
+                                          const canRedeemPiece =
+                                            !isOwned &&
+                                            !isDropOnly &&
+                                            !isUnobtainable &&
+                                            owned >= turnIn.costPerTurnIn;
+                                          const pieceInspectable = buildInspectablePiece(
+                                            tier,
+                                            currency,
+                                            turnIn,
+                                            piece,
+                                            pieceLocs
+                                          );
+
+                                          if (cardGridMode === 'grid') {
+                                            return (
+                                              <button
+                                                key={`${turnIn.id}-${piece.id}`}
+                                                type="button"
+                                                onClick={() => {
+                                                  setHoveredSlotState(null);
+                                                  onSelectItem(
+                                                    pieceInspectable.item,
+                                                    pieceInspectable.slot
+                                                  );
+                                                }}
+                                                onMouseEnter={(e) => {
+                                                  setHoveredSlotState({
+                                                    slot: pieceInspectable.slot,
+                                                    rect: e.currentTarget.getBoundingClientRect(),
+                                                  });
+                                                }}
+                                                onMouseLeave={() => {
+                                                  setHoveredSlotState((prev) =>
+                                                    prev?.slot.id === pieceInspectable.slot.id
+                                                      ? null
+                                                      : prev
+                                                  );
+                                                }}
+                                                className={`group relative aspect-square rounded-xl border-2 overflow-hidden transition-all cursor-pointer flex items-center justify-center ${
+                                                  isOwned
+                                                    ? 'border-emerald-400/75 shadow-[0_0_10px_rgba(16,185,129,0.22)]'
+                                                    : canRedeemPiece
+                                                    ? 'border-indigo-400/75 shadow-[0_0_10px_rgba(99,102,241,0.25)]'
+                                                    : isDarkMode
+                                                    ? 'border-slate-800 hover:border-indigo-400/70'
+                                                    : 'border-slate-300 hover:border-indigo-500'
+                                                }`}
+                                              >
+                                                <FFXIVItemIcon
+                                                  flush
+                                                  icon={piece.icon}
+                                                  name={piece.name}
+                                                  itemId={piece.id}
+                                                  category={pieceInspectable.item.category}
+                                                  sizeClassName="w-full h-full"
+                                                  roundedClassName="rounded-none"
+                                                  showHQBadge={false}
+                                                />
+                                                <span className="absolute top-0.5 left-0.5 px-1 rounded text-[9px] font-bold bg-[#070A12]/90 text-slate-100 leading-tight pointer-events-none">
+                                                  {piece.job || piece.role.slice(0, 3)}
+                                                </span>
+                                                <span
+                                                  className={`absolute bottom-1 right-1 w-2.5 h-2.5 rounded-full border border-[#070A12] pointer-events-none ${
                                                     isOwned
-                                                      ? 'border-emerald-400/75 shadow-[0_0_10px_rgba(16,185,129,0.22)]'
+                                                      ? 'bg-emerald-400'
                                                       : canRedeemPiece
-                                                      ? 'border-[#D4AF37]/80 shadow-[0_0_10px_rgba(212,175,55,0.22)]'
-                                                      : isDarkMode
-                                                      ? 'border-teal-400/35 hover:border-sky-400'
-                                                      : 'border-slate-300 hover:border-sky-500'
+                                                      ? 'bg-indigo-400'
+                                                      : 'bg-slate-500'
+                                                  }`}
+                                                />
+                                              </button>
+                                            );
+                                          }
+
+                                          return (
+                                            <div
+                                              key={`${turnIn.id}-${piece.id}`}
+                                              className={`px-3 py-2.5 rounded-xl border flex flex-wrap items-center justify-between gap-x-3 gap-y-2 transition-colors ${
+                                                isOwned
+                                                  ? isDarkMode
+                                                    ? 'bg-emerald-950/15 border-emerald-500/35'
+                                                    : 'bg-emerald-50/70 border-emerald-200'
+                                                  : canRedeemPiece
+                                                  ? isDarkMode
+                                                    ? 'bg-[#0B101B] border-indigo-400/50 hover:border-indigo-400/75'
+                                                    : 'bg-indigo-50/40 border-indigo-200 hover:border-indigo-300'
+                                                  : isDarkMode
+                                                  ? 'bg-[#0B101B] border-slate-800 hover:border-indigo-500/35'
+                                                  : 'bg-white border-slate-200 hover:border-slate-300'
+                                              }`}
+                                            >
+                                              <button
+                                                type="button"
+                                                onClick={() => {
+                                                  setHoveredSlotState(null);
+                                                  onSelectItem(
+                                                    pieceInspectable.item,
+                                                    pieceInspectable.slot
+                                                  );
+                                                }}
+                                                onMouseEnter={(e) => {
+                                                  setHoveredSlotState({
+                                                    slot: pieceInspectable.slot,
+                                                    rect: e.currentTarget.getBoundingClientRect(),
+                                                  });
+                                                }}
+                                                onMouseLeave={() => {
+                                                  setHoveredSlotState((prev) =>
+                                                    prev?.slot.id === pieceInspectable.slot.id
+                                                      ? null
+                                                      : prev
+                                                  );
+                                                }}
+                                                className="flex items-center gap-3 min-w-[180px] flex-1 text-left group cursor-pointer"
+                                              >
+                                                <div
+                                                  className={`w-10 h-10 rounded-lg border overflow-hidden shrink-0 ${
+                                                    isDarkMode
+                                                      ? isOwned
+                                                        ? 'border-emerald-500/45 bg-[#070A12]'
+                                                        : canRedeemPiece
+                                                        ? 'border-indigo-400/55 bg-[#070A12]'
+                                                        : 'border-slate-700 bg-[#070A12]'
+                                                      : 'border-slate-200 bg-white'
                                                   }`}
                                                 >
                                                   <FFXIVItemIcon
@@ -1772,210 +1700,137 @@ export const RaidGearTracker: React.FC<RaidGearTrackerProps> = ({
                                                     roundedClassName="rounded-none"
                                                     showHQBadge={false}
                                                   />
-                                                  <span className="absolute top-0.5 left-0.5 px-1 rounded text-[9px] font-bold bg-[#0E1824]/85 text-slate-100 leading-tight pointer-events-none">
-                                                    {piece.job || piece.role.slice(0, 3)}
-                                                  </span>
-                                                  <span
-                                                    className={`absolute bottom-1 right-1 w-2.5 h-2.5 rounded-full border border-[#0E1824] pointer-events-none ${
+                                                </div>
+                                                <div className="min-w-0 flex-1 space-y-0.5">
+                                                  <div
+                                                    className={`text-[13px] font-semibold break-words transition-colors ${
                                                       isOwned
-                                                        ? 'bg-emerald-400'
-                                                        : canRedeemPiece
-                                                        ? 'bg-[#D4AF37]'
-                                                        : 'bg-slate-500'
+                                                        ? isDarkMode
+                                                          ? 'text-emerald-200 group-hover:text-emerald-100'
+                                                          : 'text-emerald-900'
+                                                        : isDarkMode
+                                                        ? 'text-slate-100 group-hover:text-indigo-300'
+                                                        : 'text-slate-900 group-hover:text-indigo-700'
                                                     }`}
-                                                  />
-                                                </button>
-                                              );
-                                            }
-
-                                            return (
-                                              <div
-                                                key={`${turnIn.id}-${piece.id}`}
-                                                className={`px-3 py-2.5 rounded-xl border flex flex-wrap items-center justify-between gap-x-3 gap-y-2 transition-colors ${
-                                                  isOwned
-                                                    ? isDarkMode
-                                                      ? 'bg-[#132232] border-emerald-400/40'
-                                                      : 'bg-emerald-50/70 border-emerald-200'
-                                                    : canRedeemPiece
-                                                    ? isDarkMode
-                                                      ? 'bg-[#132232] border-[#D4AF37]/45 hover:border-[#D4AF37]/75'
-                                                      : 'bg-amber-50/40 border-amber-200 hover:border-amber-300'
-                                                    : isDarkMode
-                                                    ? 'bg-[#132232] border-teal-400/20 hover:border-teal-400/40'
-                                                    : 'bg-white border-slate-200 hover:border-slate-300'
-                                                }`}
-                                              >
-                                                <button
-                                                  type="button"
-                                                  onClick={() => {
-                                                    setHoveredSlotState(null);
-                                                    onSelectItem(
-                                                      pieceInspectable.item,
-                                                      pieceInspectable.slot
-                                                    );
-                                                  }}
-                                                  onMouseEnter={(e) => {
-                                                    setHoveredSlotState({
-                                                      slot: pieceInspectable.slot,
-                                                      rect: e.currentTarget.getBoundingClientRect(),
-                                                    });
-                                                  }}
-                                                  onMouseLeave={() => {
-                                                    setHoveredSlotState((prev) =>
-                                                      prev?.slot.id === pieceInspectable.slot.id
-                                                        ? null
-                                                        : prev
-                                                    );
-                                                  }}
-                                                  className="flex items-center gap-3 min-w-[180px] flex-1 text-left group cursor-pointer"
-                                                >
-                                                  <BeveledIconSocket
-                                                    tone={pieceSocketTone}
-                                                    isDarkMode={isDarkMode}
-                                                    sizeClassName="w-10 h-10"
                                                   >
-                                                    <FFXIVItemIcon
-                                                      flush
-                                                      icon={piece.icon}
-                                                      name={piece.name}
-                                                      itemId={piece.id}
-                                                      category={pieceInspectable.item.category}
-                                                      sizeClassName="w-full h-full"
-                                                      roundedClassName="rounded-none"
-                                                      showHQBadge={false}
-                                                    />
-                                                  </BeveledIconSocket>
-                                                  <div className="min-w-0 flex-1 space-y-0.5">
-                                                    <div
-                                                      className={`text-[13px] font-semibold break-words transition-colors ${
-                                                        isOwned
-                                                          ? isDarkMode
-                                                            ? 'text-emerald-200 group-hover:text-emerald-100'
-                                                            : 'text-emerald-900'
-                                                          : isDarkMode
-                                                          ? 'text-slate-100 group-hover:text-sky-300'
-                                                          : 'text-slate-900 group-hover:text-sky-700'
+                                                    {piece.name}
+                                                  </div>
+                                                  <div className="flex flex-wrap items-center gap-x-2 text-xs">
+                                                    <span className={getRoleInlineTextClass(piece.role, isDarkMode)}>
+                                                      {piece.job
+                                                        ? `${piece.job} · ${piece.role}`
+                                                        : piece.role === 'All'
+                                                        ? piece.slot
+                                                        : `${piece.slot} · ${piece.role}`}
+                                                    </span>
+                                                    <span aria-hidden="true" className="text-slate-500">·</span>
+                                                    <span
+                                                      className={`tabular-nums ${
+                                                        isDarkMode ? 'text-slate-400' : 'text-slate-600'
                                                       }`}
                                                     >
-                                                      {piece.name}
-                                                    </div>
-                                                    <div className="flex flex-wrap items-center gap-x-2 text-xs">
-                                                      <span className={getRoleInlineTextClass(piece.role, isDarkMode)}>
-                                                        {piece.job
-                                                          ? `${piece.job} · ${piece.role}`
-                                                          : piece.role === 'All'
-                                                          ? piece.slot
-                                                          : `${piece.slot} · ${piece.role}`}
-                                                      </span>
-                                                      <span aria-hidden="true" className="text-slate-500">·</span>
-                                                      <span
-                                                        className={`tabular-nums ${
-                                                          isDarkMode ? 'text-slate-400' : 'text-slate-600'
-                                                        }`}
-                                                      >
-                                                        {turnIn.costPerTurnIn > 0
-                                                          ? `${turnIn.costPerTurnIn}x token`
-                                                          : 'Drop'}
-                                                      </span>
-                                                    </div>
+                                                      {turnIn.costPerTurnIn > 0
+                                                        ? `${turnIn.costPerTurnIn}x token`
+                                                        : 'Drop'}
+                                                    </span>
                                                   </div>
-                                                </button>
+                                                </div>
+                                              </button>
 
-                                                {/* Unboxed Live Synced Storage Locations + Status */}
-                                                <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-0.5 min-w-0 max-w-full text-xs">
-                                                  {isOwned ? (
-                                                    <>
-                                                      {pieceLocs.map((loc, lIdx) => (
-                                                        <React.Fragment key={lIdx}>
-                                                          {lIdx > 0 && (
-                                                            <span aria-hidden="true" className="text-slate-500">·</span>
-                                                          )}
-                                                          <span
-                                                            className={`whitespace-nowrap font-medium ${
-                                                              loc.isRetainer
-                                                                ? isDarkMode
-                                                                  ? 'text-amber-400'
-                                                                  : 'text-amber-700'
-                                                                : isDarkMode
-                                                                ? 'text-sky-400'
-                                                                : 'text-sky-700'
-                                                            }`}
-                                                          >
-                                                            {loc.label}
-                                                            {loc.quantity > 1
-                                                              ? ` (${loc.quantity}x)`
-                                                              : ''}
-                                                          </span>
-                                                        </React.Fragment>
-                                                      ))}
-                                                      {pieceLocs.length > 0 && (
-                                                        <span aria-hidden="true" className="text-slate-500">·</span>
-                                                      )}
-                                                      <span
-                                                        className={`font-semibold flex items-center gap-1 whitespace-nowrap ${
-                                                          isDarkMode ? 'text-emerald-400' : 'text-emerald-700'
-                                                        }`}
-                                                      >
-                                                        <Check className="w-3.5 h-3.5" />
-                                                        <span>{isUnobtainable ? 'Owned · Legacy' : 'Owned'}</span>
-                                                      </span>
-                                                    </>
-                                                  ) : canRedeemPiece ? (
+                                              {/* Unboxed Live Synced Storage Locations + Status */}
+                                              <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-0.5 min-w-0 max-w-full text-xs">
+                                                {isOwned ? (
+                                                  <>
+                                                    {pieceLocs.map((loc, lIdx) => (
+                                                      <React.Fragment key={lIdx}>
+                                                        {lIdx > 0 && (
+                                                          <span aria-hidden="true" className="text-slate-500">·</span>
+                                                        )}
+                                                        <span
+                                                          className={`whitespace-nowrap font-medium ${
+                                                            loc.isRetainer
+                                                              ? isDarkMode
+                                                                ? 'text-amber-400'
+                                                                : 'text-amber-700'
+                                                              : isDarkMode
+                                                              ? 'text-indigo-300'
+                                                              : 'text-indigo-700'
+                                                          }`}
+                                                        >
+                                                          {loc.label}
+                                                          {loc.quantity > 1
+                                                            ? ` (${loc.quantity}x)`
+                                                            : ''}
+                                                        </span>
+                                                      </React.Fragment>
+                                                    ))}
+                                                    {pieceLocs.length > 0 && (
+                                                      <span aria-hidden="true" className="text-slate-500">·</span>
+                                                    )}
                                                     <span
                                                       className={`font-semibold flex items-center gap-1 whitespace-nowrap ${
                                                         isDarkMode ? 'text-emerald-400' : 'text-emerald-700'
                                                       }`}
                                                     >
-                                                      <Zap className="w-3.5 h-3.5" />
-                                                      <span>Ready</span>
+                                                      <Check className="w-3.5 h-3.5" />
+                                                      <span>{isUnobtainable ? 'Owned · Legacy' : 'Owned'}</span>
                                                     </span>
-                                                  ) : isUnobtainable ? (
-                                                    <span
-                                                      className={`font-medium whitespace-nowrap ${
-                                                        isDarkMode ? 'text-rose-400/90' : 'text-rose-700'
-                                                      }`}
-                                                    >
-                                                      Retired
-                                                    </span>
-                                                  ) : (
-                                                    <span
-                                                      className={`font-medium whitespace-nowrap ${
-                                                        isDarkMode ? 'text-slate-400' : 'text-slate-600'
-                                                      }`}
-                                                    >
-                                                      Missing
-                                                    </span>
-                                                  )}
-                                                </div>
+                                                  </>
+                                                ) : canRedeemPiece ? (
+                                                  <span
+                                                    className={`font-semibold flex items-center gap-1 whitespace-nowrap ${
+                                                      isDarkMode ? 'text-emerald-400' : 'text-emerald-700'
+                                                    }`}
+                                                  >
+                                                    <Zap className="w-3.5 h-3.5" />
+                                                    <span>Ready</span>
+                                                  </span>
+                                                ) : isUnobtainable ? (
+                                                  <span
+                                                    className={`font-medium whitespace-nowrap ${
+                                                      isDarkMode ? 'text-rose-400/90' : 'text-rose-700'
+                                                    }`}
+                                                  >
+                                                    Retired
+                                                  </span>
+                                                ) : (
+                                                  <span
+                                                    className={`font-medium whitespace-nowrap ${
+                                                      isDarkMode ? 'text-slate-400' : 'text-slate-600'
+                                                    }`}
+                                                  >
+                                                    Missing
+                                                  </span>
+                                                )}
                                               </div>
-                                            );
-                                          })}
-                                        </div>
+                                            </div>
+                                          );
+                                        })}
                                       </div>
-                                    )}
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          );
-                        })}
-                      </div>
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        );
+                      })}
                     </div>
-                  )}
-                </div>
+                  </div>
+                )}
               </section>
             );
           })}
         </div>
       ) : (
         <div
-          className={`p-12 text-center rounded-xl border space-y-2 ${
+          className={`p-12 text-center rounded-2xl border space-y-2 ${
             isDarkMode
-              ? 'bg-[#132232] border-teal-400/25 text-slate-400'
+              ? 'bg-slate-950/60 border-slate-800/90 text-slate-400'
               : 'bg-slate-50 border-slate-200 text-slate-600'
           }`}
         >
-          <Info className="w-8 h-8 mx-auto text-teal-400 opacity-75" />
+          <Info className="w-8 h-8 mx-auto text-indigo-400 opacity-75" />
           <h3 className={`font-bold text-sm ${isDarkMode ? 'text-slate-200' : 'text-slate-900'}`}>
             No Raid Currencies Match This Filter
           </h3>

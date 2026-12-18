@@ -69,6 +69,7 @@ interface FFXIVItemIconProps {
   roundedClassName?: string;
   showHQBadge?: boolean;
   flush?: boolean;
+  onIconResolved?: (url: string) => void;
 }
 
 export const FFXIVItemIcon: React.FC<FFXIVItemIconProps> = React.memo(({
@@ -86,6 +87,7 @@ export const FFXIVItemIcon: React.FC<FFXIVItemIconProps> = React.memo(({
   roundedClassName = 'rounded-xl',
   showHQBadge = true,
   flush = false,
+  onIconResolved,
 }) => {
   // 1. Check if item exists in curated database - prioritize exact itemId match, then normalized name match (stripping trailing (HQ) / (BiS))
   const cleanLookupName = normalizeLookupItemName(name);
@@ -331,6 +333,12 @@ export const FFXIVItemIcon: React.FC<FFXIVItemIconProps> = React.memo(({
   const currentIconUrl = (activeUrl && !failedItemIconUrls.has(activeUrl)) ? activeUrl : (dynamicIcon && !failedItemIconUrls.has(dynamicIcon) ? dynamicIcon : null);
   const isFailed = !currentIconUrl || (failedUrl && failedUrl === currentIconUrl);
   const hasValidIcon = !!currentIconUrl && !isFailed;
+
+  useEffect(() => {
+    if (hasValidIcon && currentIconUrl && onIconResolved) {
+      onIconResolved(currentIconUrl);
+    }
+  }, [hasValidIcon, currentIconUrl, onIconResolved]);
 
   // Helper to determine accurate slot-specific visual fallback
   const getSlotFallback = () => {

@@ -1,5 +1,20 @@
 # Changelog
 
+## 🔴v1.6.0
+*Release Date: Dec 18, 2026*
+### UI & Layout Overhaul
+- **Outer Window Frame (`RpgFrame`):** Added the double-line gunmetal-and-gold outer rim with metallic gradient bevels, corner brackets with cyan diamond cores, and top-center filigree crest.
+- **Centered Footer Bar:** Unified `DAWNTRAIL 7.5 | v1.6.0 | Dalamud Relay · Offline` and made `Offline` plain, non-clickable inline text.
+- **Per-Page Color Themes:** Applied clean dark recessed cards with distinct per-page accents — Raid Gear & Tokens (indigo), Relic Weapon & Tool Planner (amber), Currency Exchange (cyan/sky), and Duty Loot & Collectibles (emerald/teal).
+- **Raid Gear & Tokens Redesign:** Rebuilt tier headers into clean dark accordion cards matching Triple Triad & Gold Saucer and Quest Progression, with left-aligned text and a slim bottom progress bar.
+- **Relic Weapon & Tool Planner:** Cleaned up the 4-column `PER-JOB PROGRESS` grid, defaulted to Step 1 on load, removed truncated job names/unlock pills, and locked emerald green for completed pips and amber for the active step.
+- **Duty Loot & Collectibles:** Enlarged item icons to flush 80×80 left-side cards with no inner horizontal divider.
+- **Gear & Upgrades:** Made the bottom character stat bar non-interactive and added CORS-safe `<canvas>` border color sampling with `/api/icon` fallback (WIP).
+
+### Performance & Sync Fixes
+- **Fixed Preview Proxy Rate-Limiting (`429`):** Replaced 1-second full-snapshot polling (`~7.58 MB`/response) with compacted summary entries, incremental `?since=` filtering (`~240 bytes`), and a 20-second SSE-backed heartbeat (60s in background tabs) with exponential backoff. Real-time loot events still push immediately over SSE.
+- **Lazy-Loading:** Deferred inactive tabs, modals, `Gear & Upgrades`, setup wizards, and the 1.6 MB quest catalog.
+
 ## 🔴v1.5.6
 ### Bozja Lost Finds Cache Sync, 7-Category Codex & Field Operations Overhaul
 - **Live Bozja & Zadnor Lost Finds Cache Sync:** Added live scanning and persistent in-memory caching of your Bozja & Zadnor Lost Finds Cache inventory and unlocked/discovered progress via the C# Dalamud plugin.

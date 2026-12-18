@@ -280,15 +280,15 @@ const SideNavComponent: React.FC<SideNavProps> = ({
         />
       )}
 
-      {/* Left Sidebar Navigation (fixed drawer < lg when open, sticky sidebar >= lg) */}
+      {/* Left Sidebar Navigation (fixed drawer < lg when open, anchored independently scrollable sidebar >= lg) */}
       <aside
         id="app-side-nav"
         aria-label="Primary Navigation"
         className={`${
           isMobileOpen
             ? 'flex flex-col fixed top-[98px] left-0 bottom-0 z-40 shadow-[12px_0_40px_rgba(0,0,0,0.85)]'
-            : 'hidden lg:flex lg:flex-col sticky top-[98px] z-30'
-        } w-[268px] xl:w-[278px] shrink-0 lg:h-[calc(100vh-98px)] pb-[58px] px-2.5 pt-2.5 bg-[#12202E]/95 select-none`}
+            : 'hidden lg:flex lg:flex-col relative z-30'
+        } w-[268px] xl:w-[278px] shrink-0 lg:h-full overflow-y-auto pb-2.5 px-2.5 pt-2.5 bg-[#12202E]/95 select-none`}
       >
         {/* In-Game FFXIV Double-Line Aether Cyan Beveled Frame */}
         <div className="relative flex-1 min-h-0 flex flex-col bg-[#172838]/95 shadow-[0_14px_38px_rgba(0,0,0,0.48),0_0_24px_rgba(34,211,238,0.08)] overflow-visible">

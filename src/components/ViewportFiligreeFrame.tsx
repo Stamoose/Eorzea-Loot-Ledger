@@ -32,20 +32,13 @@ export const ViewportFiligreeFrame: React.FC = React.memo(() => {
           strokeWidth="1.65"
           strokeLinejoin="miter"
         />
-        {/* Outer diagonal chamfer finial & accent notch */}
+        {/* Outer diagonal chamfer finial */}
         <path
           d="M2.5 34 V16 L16 2.5 H34"
           stroke={`url(#${goldGradId})`}
           strokeWidth="1.2"
           strokeOpacity="0.88"
         />
-        <polygon
-          points="10,10 15,6.5 19,10 15,13.5"
-          fill="#12202E"
-          stroke="#C8A96E"
-          strokeWidth="1"
-        />
-        <polygon points="15,7.8 17.2,10 15,12.2 12.8,10" fill="#22D3EE" fillOpacity="0.9" />
 
         {/* Inner Aether Cyan hairline bevel */}
         <path
@@ -156,11 +149,7 @@ export const ViewportFiligreeFrame: React.FC = React.memo(() => {
         transform="translate(84,84) scale(-1,-1)"
       />
 
-      {/* 4 Cardinal Edge Glowing Cyan Diamond Medallions */}
-      <EdgeMedallion
-        className="absolute -top-[8px] left-1/2 -translate-x-1/2 w-[30px] h-[30px]"
-        rotate={90}
-      />
+      {/* Cardinal Edge Glowing Cyan Diamond Medallions (bottom & sides only; top header border kept clean) */}
       <EdgeMedallion
         className="absolute -bottom-[8px] left-1/2 -translate-x-1/2 w-[30px] h-[30px]"
         rotate={270}

@@ -1,41 +1,47 @@
-import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo, lazy, Suspense } from 'react';
 import { Radio, UserCheck, Zap, X } from 'lucide-react';
 import { Header } from './components/Header';
 import { SideNav, AppTabId } from './components/SideNav';
 import { InventoryView } from './components/InventoryView';
-import { LodestoneSyncModal } from './components/LodestoneSyncModal';
-import { ItemUtilityModal } from './components/ItemUtilityModal';
-import { RelicAndQuestPlanner } from './components/RelicAndQuestPlanner';
-import { RaidGearTracker } from './components/RaidGearTracker';
-import { EncyclopediaView } from './components/EncyclopediaView';
-import { CompendiumView } from './components/CompendiumView';
-import { FieldOperationsView } from './components/FieldOperationsView';
-import { GoldSaucerView } from './components/GoldSaucerView';
-import {
-  FieldActionDetailModal,
-  InspectedFieldActionTarget,
-} from './components/FieldActionDetailModal';
-import { ExpansionName } from './data/relicSeriesData';
-import { QuestTrackerView } from './components/QuestTrackerView';
-import { QuestDetailsModal } from './components/QuestDetailsModal';
-import { StorageAnalytics } from './components/StorageAnalytics';
-import { GlamourView } from './components/GlamourView';
-import { TitlesAndAchievementsView } from './components/TitlesAndAchievementsView';
-import {
-  TitleAchievementDetailModal,
-  InspectedHonorTarget,
-  normalizeQuestLookupName,
-} from './components/TitleAchievementDetailModal';
-import { CharacterGearView } from './components/CharacterGearView';
-import { LiveRelayModal } from './components/LiveRelayModal';
+import type { InspectedFieldActionTarget } from './components/FieldActionDetailModal';
+import type { ExpansionName } from './data/relicSeriesData';
+import type { InspectedHonorTarget } from './components/TitleAchievementDetailModal';
 import { LootToastContainer } from './components/LootToastContainer';
 import { AtmosphericBackdrop } from './components/AtmosphericBackdrop';
 import { BottomBar } from './components/BottomBar';
-import { UpdateNotificationModal } from './components/UpdateNotificationModal';
-import { ItemLookupModal } from './components/ItemLookupModal';
-import { ShareCompletionCardModal } from './components/ShareCompletionCardModal';
-import { ViewportFiligreeFrame } from './components/ViewportFiligreeFrame';
+import { RpgFrame } from './components/RpgFrame';
 import { ViewDensityProvider } from './contexts/ViewDensityContext';
+
+const CharacterGearView = lazy(() => import('./components/CharacterGearView').then((m) => ({ default: m.CharacterGearView })));
+
+const LodestoneSyncModal = lazy(() => import('./components/LodestoneSyncModal').then((m) => ({ default: m.LodestoneSyncModal })));
+const ItemUtilityModal = lazy(() => import('./components/ItemUtilityModal').then((m) => ({ default: m.ItemUtilityModal })));
+const RelicAndQuestPlanner = lazy(() => import('./components/RelicAndQuestPlanner').then((m) => ({ default: m.RelicAndQuestPlanner })));
+const RaidGearTracker = lazy(() => import('./components/RaidGearTracker').then((m) => ({ default: m.RaidGearTracker })));
+const EncyclopediaView = lazy(() => import('./components/EncyclopediaView').then((m) => ({ default: m.EncyclopediaView })));
+const CompendiumView = lazy(() => import('./components/CompendiumView').then((m) => ({ default: m.CompendiumView })));
+const FieldOperationsView = lazy(() => import('./components/FieldOperationsView').then((m) => ({ default: m.FieldOperationsView })));
+const GoldSaucerView = lazy(() => import('./components/GoldSaucerView').then((m) => ({ default: m.GoldSaucerView })));
+const FieldActionDetailModal = lazy(() => import('./components/FieldActionDetailModal').then((m) => ({ default: m.FieldActionDetailModal })));
+const QuestTrackerView = lazy(() => import('./components/QuestTrackerView').then((m) => ({ default: m.QuestTrackerView })));
+const QuestDetailsModal = lazy(() => import('./components/QuestDetailsModal').then((m) => ({ default: m.QuestDetailsModal })));
+const StorageAnalytics = lazy(() => import('./components/StorageAnalytics').then((m) => ({ default: m.StorageAnalytics })));
+const GlamourView = lazy(() => import('./components/GlamourView').then((m) => ({ default: m.GlamourView })));
+const TitlesAndAchievementsView = lazy(() => import('./components/TitlesAndAchievementsView').then((m) => ({ default: m.TitlesAndAchievementsView })));
+const TitleAchievementDetailModal = lazy(() => import('./components/TitleAchievementDetailModal').then((m) => ({ default: m.TitleAchievementDetailModal })));
+const LiveRelayModal = lazy(() => import('./components/LiveRelayModal').then((m) => ({ default: m.LiveRelayModal })));
+const UpdateNotificationModal = lazy(() => import('./components/UpdateNotificationModal').then((m) => ({ default: m.UpdateNotificationModal })));
+const ItemLookupModal = lazy(() => import('./components/ItemLookupModal').then((m) => ({ default: m.ItemLookupModal })));
+const ShareCompletionCardModal = lazy(() => import('./components/ShareCompletionCardModal').then((m) => ({ default: m.ShareCompletionCardModal })));
+
+function normalizeQuestLookupName(raw: string): string {
+  return (raw || '')
+    .replace(/[\uE000-\uF8FF]/g, '')
+    .replace(/[“”"「」『』]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
 import {
   checkGitHubForUpdates,
   compareSemVer,
@@ -127,7 +133,7 @@ import {
   loadSyncedQuestState,
   saveSyncedQuestState,
 } from './utils/completionistProgressManager';
-import { QUEST_CATALOG, QuestCatalogEntry } from './data/questCatalogData';
+import type { QuestCatalogEntry } from './data/questCatalogData';
 import {
   FFXIVTitle,
   fetchMasterTitleCatalog,
@@ -1258,7 +1264,16 @@ export default function App() {
   const wsRef = useRef<WebSocket | null>(null);
   const localWsRef = useRef<WebSocket | null>(null);
   const sseRef = useRef<EventSource | null>(null);
+  const sseConnectedRef = useRef<boolean>(false);
+  const sseErrorCountRef = useRef<number>(0);
+  const sseReconnectTimerRef = useRef<number | null>(null);
   const pollTimerRef = useRef<number | null>(null);
+  const isRelayUnmountedRef = useRef<boolean>(false);
+  const lastEventTimestampRef = useRef<number>(0);
+  const lastSnapshotFetchAtRef = useRef<number>(0);
+  const lastPollAtRef = useRef<number>(0);
+  const pollBackoffMsRef = useRef<number>(0);
+  const rateLimitedUntilRef = useRef<number>(0);
   const bridgeTimerRef = useRef<number | null>(null);
   const consecutiveBridgeFailuresRef = useRef<number>(0);
   const isBridgePausedRef = useRef<boolean>(false);
@@ -1319,15 +1334,32 @@ export default function App() {
 
   // Selected quest for Quest Details Modal (mounted at App root level)
   const [selectedQuestDetails, setSelectedQuestDetails] = useState<QuestCatalogEntry | null>(null);
+  const [inspectedHonor, setInspectedHonor] = useState<InspectedHonorTarget | null>(null);
+  const [questCatalogList, setQuestCatalogList] = useState<QuestCatalogEntry[]>([]);
+
+  useEffect(() => {
+    if ((!inspectedHonor && !selectedQuestDetails) || questCatalogList.length > 0) return;
+    let active = true;
+    import('./data/questCatalogData')
+      .then((mod) => {
+        if (active && Array.isArray(mod.QUEST_CATALOG)) {
+          setQuestCatalogList(mod.QUEST_CATALOG);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [inspectedHonor, selectedQuestDetails, questCatalogList.length]);
 
   const questByIdMap = useMemo(
-    () => new Map<number, QuestCatalogEntry>(QUEST_CATALOG.map((q) => [q.id, q])),
-    []
+    () => new Map<number, QuestCatalogEntry>(questCatalogList.map((q) => [q.id, q])),
+    [questCatalogList]
   );
 
   const questByNormalizedNameMap = useMemo(() => {
     const map = new Map<string, QuestCatalogEntry[]>();
-    for (const q of QUEST_CATALOG) {
+    for (const q of questCatalogList) {
       const key = normalizeQuestLookupName(q.name);
       if (!key) continue;
       const existing = map.get(key);
@@ -1338,9 +1370,7 @@ export default function App() {
       }
     }
     return map;
-  }, []);
-
-  const [inspectedHonor, setInspectedHonor] = useState<InspectedHonorTarget | null>(null);
+  }, [questCatalogList]);
   const [honorStarSyncNonce, setHonorStarSyncNonce] = useState<number>(0);
   const [externalTitleJumpRequest, setExternalTitleJumpRequest] = useState<{
     query: string;
@@ -3125,10 +3155,19 @@ export default function App() {
   // Helper to fetch latest snapshot directly from server
   const fetchLatestServerSnapshotImpl = async (force: boolean = false): Promise<{ success: boolean; count: number; character?: string; world?: string }> => {
     try {
+      lastSnapshotFetchAtRef.current = Date.now();
       const res = await apiFetch(`/api/relay/latest?t=${Date.now()}`, {
         cache: 'no-store',
         headers: { 'Cache-Control': 'no-cache' }
       });
+      if (res.status === 429 || res.status === 503) {
+        const retryAfterSec = Number(res.headers.get('Retry-After'));
+        const retryMs = Number.isFinite(retryAfterSec) && retryAfterSec > 0
+          ? Math.min(120000, Math.max(10000, retryAfterSec * 1000))
+          : 30000;
+        rateLimitedUntilRef.current = Math.max(rateLimitedUntilRef.current, Date.now() + retryMs);
+        return { success: false, count: 0 };
+      }
       if (res.ok) {
         const data = await res.json();
         applyIncomingCurrencySnapshot(data);
@@ -3260,22 +3299,46 @@ export default function App() {
     }
   };
 
-  // Poll server for new telemetry events & snapshot changes
-  const pollServerTelemetry = async () => {
-    if (isPollingTelemetryRef.current) return;
+  // Poll server for new telemetry events & snapshot changes (adaptive interval + 429 backoff)
+  const pollServerTelemetry = async (): Promise<'ok' | 'rate_limited' | 'error'> => {
+    if (isPollingTelemetryRef.current) return 'ok';
+    if (Date.now() < rateLimitedUntilRef.current) return 'rate_limited';
     isPollingTelemetryRef.current = true;
+    lastPollAtRef.current = Date.now();
     try {
-      const res = await apiFetch(`/api/relay/events?t=${Date.now()}`, {
+      const sinceQs = lastEventTimestampRef.current > 0 ? `&since=${lastEventTimestampRef.current}` : '';
+      const res = await apiFetch(`/api/relay/events?t=${Date.now()}${sinceQs}`, {
         cache: 'no-store',
         headers: { 'Cache-Control': 'no-cache' }
       });
-      if (!res.ok) return;
+      if (res.status === 429 || res.status === 503) {
+        const retryAfterSec = Number(res.headers.get('Retry-After'));
+        const nextBackoff = Number.isFinite(retryAfterSec) && retryAfterSec > 0
+          ? Math.min(120000, Math.max(15000, retryAfterSec * 1000))
+          : Math.min(120000, Math.max(15000, (pollBackoffMsRef.current || 15000) * 2));
+        pollBackoffMsRef.current = nextBackoff;
+        rateLimitedUntilRef.current = Date.now() + nextBackoff;
+        return 'rate_limited';
+      }
+      if (!res.ok) {
+        pollBackoffMsRef.current = Math.min(60000, Math.max(10000, (pollBackoffMsRef.current || 5000) * 2));
+        return 'error';
+      }
+      pollBackoffMsRef.current = 0;
       const data = await res.json();
 
-      if (Array.isArray(data.events)) {
+      if (typeof data.latestEventAt === 'number' && data.latestEventAt > lastEventTimestampRef.current) {
+        lastEventTimestampRef.current = data.latestEventAt;
+      }
+
+      if (Array.isArray(data.events) && data.events.length > 0) {
         // Reverse so oldest new events are processed first
         const eventsReversed = [...data.events].reverse();
         for (const ev of eventsReversed) {
+          const evTs = Number(ev?.receivedAt || ev?.timestamp || 0);
+          if (evTs > lastEventTimestampRef.current) {
+            lastEventTimestampRef.current = evTs;
+          }
           const evId = ev.id || `${ev.type}-${ev.receivedAt || ev.timestamp}`;
           if (!seenEventIdsRef.current.has(evId)) {
             seenEventIdsRef.current.add(evId);
@@ -3292,7 +3355,7 @@ export default function App() {
         }
       } else if (data.needsFreshPush && !isBridgePausedRef.current && !isProbingBridgeRef.current) {
         const now = Date.now();
-        if (now - lastForcePushRef.current > 10000) {
+        if (now - lastForcePushRef.current > 15000) {
           lastForcePushRef.current = now;
           void runBridgeProbeCycleRef.current?.(true);
         }
@@ -3305,8 +3368,10 @@ export default function App() {
       } else {
         updateConnectionTelemetry('waiting_for_game', false);
       }
-    } catch (e) {
-      // transient network poll error
+      return 'ok';
+    } catch {
+      pollBackoffMsRef.current = Math.min(60000, Math.max(10000, (pollBackoffMsRef.current || 5000) * 2));
+      return 'error';
     } finally {
       isPollingTelemetryRef.current = false;
     }
@@ -3317,6 +3382,9 @@ export default function App() {
 
     const packetType = (packet.type || packet.Type || '').toUpperCase();
     const payloadData = packet.data || packet;
+    if (packetType === 'SYNC_LOG' || payloadData?.isSummaryOnly) {
+      return;
+    }
     const packetTime = Math.max(
       Number(payloadData.timestamp || packet.timestamp || 0),
       Number(payloadData.receivedAt || packet.receivedAt || 0)
@@ -3391,36 +3459,57 @@ export default function App() {
     }
   };
 
-  // WebSocket & Cloud Live Connection
-  const connectLiveWebSocket = () => {
-    if (wsRef.current) {
-      wsRef.current.close();
-      wsRef.current = null;
+  const clearTelemetryPollTimer = () => {
+    if (pollTimerRef.current !== null) {
+      clearTimeout(pollTimerRef.current);
+      pollTimerRef.current = null;
+    }
+  };
+
+  const scheduleNextTelemetryPoll = (overrideDelayMs?: number) => {
+    clearTelemetryPollTimer();
+    if (isRelayUnmountedRef.current) return;
+
+    const now = Date.now();
+    const rateLimitDelay = rateLimitedUntilRef.current > now ? rateLimitedUntilRef.current - now : 0;
+    const isHidden = typeof document !== 'undefined' && document.hidden;
+    const baseDelay = isHidden
+      ? 60000
+      : sseConnectedRef.current
+      ? 20000
+      : 5000;
+    const delayMs = Math.max(
+      overrideDelayMs ?? baseDelay,
+      pollBackoffMsRef.current,
+      rateLimitDelay
+    );
+
+    pollTimerRef.current = window.setTimeout(async () => {
+      if (isRelayUnmountedRef.current) return;
+      await pollServerTelemetry();
+      scheduleNextTelemetryPoll();
+    }, delayMs);
+  };
+
+  const openSseStream = () => {
+    if (isRelayUnmountedRef.current) return;
+    if (sseReconnectTimerRef.current !== null) {
+      clearTimeout(sseReconnectTimerRef.current);
+      sseReconnectTimerRef.current = null;
     }
     if (sseRef.current) {
       sseRef.current.close();
       sseRef.current = null;
     }
-    if (pollTimerRef.current) {
-      clearInterval(pollTimerRef.current);
-      pollTimerRef.current = null;
-    }
 
-    setRelayStatusSafe('waiting_for_game');
-
-    // Cloud Live Stream (SSE)
     const streamUrl = getApiUrl(`/api/relay/stream?channel=${encodeURIComponent(syncChannel)}`);
-    addRelayLog({
-      type: 'PING',
-      summary: `Connecting to Cloud Live Stream for Channel [${syncChannel}]...`,
-      status: 'info',
-    });
-
     try {
       const sse = new EventSource(streamUrl);
       sseRef.current = sse;
 
       sse.onopen = () => {
+        sseConnectedRef.current = true;
+        sseErrorCountRef.current = 0;
         if (lastInGameActivityTimeRef.current === 0) {
           setRelayStatusSafe('waiting_for_game');
         }
@@ -3429,14 +3518,21 @@ export default function App() {
           summary: `✅ Web server stream connected. Polling standby: waiting for in-game automatic sync...`,
           status: 'info',
         });
-        // Check for any snapshot already waiting on server (without forcing duplicate re-apply)
-        fetchLatestServerSnapshot(false);
+        // Avoid redundant duplicate /api/relay/latest request if we already fetched within the last 4s
+        if (Date.now() - lastSnapshotFetchAtRef.current > 4000) {
+          void fetchLatestServerSnapshot(false);
+        }
+        scheduleNextTelemetryPoll(20000);
       };
 
       sse.onmessage = (e) => {
         try {
           const data = JSON.parse(e.data);
           if (data.type === 'HANDSHAKE') return;
+          const evTs = Number(data?.receivedAt || data?.timestamp || 0);
+          if (evTs > lastEventTimestampRef.current) {
+            lastEventTimestampRef.current = evTs;
+          }
           const evId = data.id || `${data.type}-${data.receivedAt || data.timestamp}`;
           if (!seenEventIdsRef.current.has(evId)) {
             seenEventIdsRef.current.add(evId);
@@ -3448,12 +3544,28 @@ export default function App() {
       };
 
       sse.onerror = () => {
-        // EventSource automatically reconnects
+        sseConnectedRef.current = false;
+        sseErrorCountRef.current += 1;
         if (lastInGameActivityTimeRef.current === 0) {
           setRelayStatusSafe('connecting');
         }
+        // Prevent EventSource auto-reconnect storms when proxy returns 429 or drops repeatedly
+        if (sseErrorCountRef.current >= 2) {
+          if (sseRef.current) {
+            sseRef.current.close();
+            sseRef.current = null;
+          }
+          const backoffMs = Math.min(120000, 15000 * Math.pow(2, Math.min(3, sseErrorCountRef.current - 2)));
+          sseReconnectTimerRef.current = window.setTimeout(() => {
+            if (!isRelayUnmountedRef.current) {
+              openSseStream();
+            }
+          }, backoffMs);
+        }
+        scheduleNextTelemetryPoll(5000);
       };
     } catch (err: any) {
+      sseConnectedRef.current = false;
       setRelayStatusSafe('error');
       addRelayLog({
         type: 'PONG',
@@ -3461,11 +3573,35 @@ export default function App() {
         status: 'error',
       });
     }
+  };
 
-    // Continuous 1.0s background polling ensures 100% sync reliability
-    pollTimerRef.current = window.setInterval(() => {
-      pollServerTelemetry();
-    }, 1000);
+  // WebSocket & Cloud Live Connection
+  const connectLiveWebSocket = () => {
+    if (wsRef.current) {
+      wsRef.current.close();
+      wsRef.current = null;
+    }
+    if (sseReconnectTimerRef.current !== null) {
+      clearTimeout(sseReconnectTimerRef.current);
+      sseReconnectTimerRef.current = null;
+    }
+    if (sseRef.current) {
+      sseRef.current.close();
+      sseRef.current = null;
+    }
+    clearTelemetryPollTimer();
+    sseConnectedRef.current = false;
+    sseErrorCountRef.current = 0;
+
+    setRelayStatusSafe('waiting_for_game');
+    addRelayLog({
+      type: 'PING',
+      summary: `Connecting to Cloud Live Stream for Channel [${syncChannel}]...`,
+      status: 'info',
+    });
+
+    openSseStream();
+    scheduleNextTelemetryPoll(10000);
   };
 
   // Direct Local Bridge WebSocket (disabled by default since HTTP relay on localhost:3000 is active)
@@ -3482,19 +3618,22 @@ export default function App() {
       localWsRef.current.close();
       localWsRef.current = null;
     }
+    if (sseReconnectTimerRef.current !== null) {
+      clearTimeout(sseReconnectTimerRef.current);
+      sseReconnectTimerRef.current = null;
+    }
     if (sseRef.current) {
       sseRef.current.close();
       sseRef.current = null;
     }
-    if (pollTimerRef.current) {
-      clearInterval(pollTimerRef.current);
-      pollTimerRef.current = null;
-    }
+    sseConnectedRef.current = false;
+    clearTelemetryPollTimer();
     setRelayStatusSafe('disconnected');
   };
 
   // Auto-connect to Cloud Live Stream and Direct Local Bridge on mount
   useEffect(() => {
+    isRelayUnmountedRef.current = false;
     fetchLatestServerSnapshot(false);
     // Hydrate saved wallet balances from server cache (or seed server cache from localStorage if empty)
     apiFetch(`/api/relay/currencies?t=${Date.now()}`, { cache: 'no-store' })
@@ -3518,7 +3657,19 @@ export default function App() {
       .catch(() => {});
     connectLiveWebSocket();
     connectDirectLocalBridge();
+
+    const handleVisibilityPoll = () => {
+      if (document.visibilityState === 'visible' && !isRelayUnmountedRef.current) {
+        if (Date.now() - lastPollAtRef.current > 3000 && Date.now() >= rateLimitedUntilRef.current) {
+          scheduleNextTelemetryPoll(250);
+        }
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityPoll);
+
     return () => {
+      isRelayUnmountedRef.current = true;
+      document.removeEventListener('visibilitychange', handleVisibilityPoll);
       disconnectLiveWebSocket();
     };
   }, [syncChannel, relayEndpoint]);
@@ -4638,12 +4789,15 @@ export default function App() {
   return (
     <ViewDensityProvider>
     <div
-      className={`min-h-screen min-w-[980px] overflow-x-auto relative transition-colors duration-200 ${
-        isDarkMode ? 'bg-[#12202E] text-slate-100' : 'bg-[#F8FAFC] text-slate-900'
+      className={`h-screen overflow-hidden flex flex-col p-2.5 relative transition-colors duration-200 ${
+        isDarkMode ? 'bg-[#070c12] text-slate-100' : 'bg-[#F8FAFC] text-slate-900'
       }`}
     >
-      {/* Decorative Metallic Gold & Cyan Outer Viewport Filigree Frame (pointer-events-none) */}
-      {isDarkMode && <ViewportFiligreeFrame />}
+      <RpgFrame
+        id="app-shell-frame"
+        isDarkMode={isDarkMode}
+        className="flex-1 min-h-0 flex flex-col"
+      >
 
       {/* Unified Static Application Header, Global Search, Character Status & Window Controls */}
       <Header
@@ -4666,7 +4820,7 @@ export default function App() {
       />
 
       {/* Left Sidebar Navigation + Fluid Main Workspace */}
-      <div className="flex flex-col lg:flex-row relative z-10 min-h-[calc(100vh-98px)]">
+      <div className="flex flex-1 min-h-0 flex-col lg:flex-row relative z-10 overflow-hidden">
         <SideNav
           inventory={inventory}
           activeTab={activeTab}
@@ -4679,9 +4833,9 @@ export default function App() {
           onCloseMobile={() => setIsMobileNavOpen(false)}
         />
 
-        {/* Main Container Body (strictly right of SideNav; backgrounds center within this pane) */}
+        {/* Main Container Body (strictly right of SideNav; primary vertical scroll container) */}
         <main
-          className={`flex-1 min-w-0 relative z-10 overflow-x-clip ${
+          className={`flex-1 min-w-0 min-h-0 h-full relative z-10 overflow-y-auto overflow-x-clip ${
             isDarkMode
               ? activeTab === 'gear'
                 ? 'bg-[#080D17]'
@@ -4779,22 +4933,32 @@ export default function App() {
               <>
                 {activeTab === 'gear' && quickSetupBanner}
 
-                <div className={activeTab === 'gear' ? 'block relative z-10' : 'hidden'}>
-                  <CharacterGearView
-                    character={character}
-                    inventory={inventory}
-                    equippedTitle={headerEquippedTitle}
-                    equippedTitleIsPrefix={headerEquippedTitleIsPrefix}
-                    isDarkMode={isDarkMode}
-                    isActive={activeTab === 'gear'}
-                    onUpdateCharacter={setCharacter}
-                    onSelectItem={handleSelectInspectItem}
-                    onNavigateToTab={(tab) => setActiveTab(tab)}
-                    onNavigateToTitles={() => setActiveTab('titles')}
-                    onOpenLodestoneSyncModal={() => setIsSyncModalOpen(true)}
-                    onOpenShareCard={() => setIsShareCardOpen(true)}
-                  />
-                </div>
+                {activeTab === 'gear' && (
+                  <div className="block relative z-10">
+                    <Suspense
+                      fallback={
+                        <div className="flex items-center justify-center py-20 text-xs uppercase tracking-widest text-slate-400">
+                          Loading Character Gear...
+                        </div>
+                      }
+                    >
+                      <CharacterGearView
+                        character={character}
+                        inventory={inventory}
+                        equippedTitle={headerEquippedTitle}
+                        equippedTitleIsPrefix={headerEquippedTitleIsPrefix}
+                        isDarkMode={isDarkMode}
+                        isActive={activeTab === 'gear'}
+                        onUpdateCharacter={setCharacter}
+                        onSelectItem={handleSelectInspectItem}
+                        onNavigateToTab={(tab) => setActiveTab(tab)}
+                        onNavigateToTitles={() => setActiveTab('titles')}
+                        onOpenLodestoneSyncModal={() => setIsSyncModalOpen(true)}
+                        onOpenShareCard={() => setIsShareCardOpen(true)}
+                      />
+                    </Suspense>
+                  </div>
+                )}
 
                 {activeTab !== 'gear' && (
                   <div
@@ -4830,131 +4994,139 @@ export default function App() {
                       />
                     )}
 
-                    {activeTab === 'relic_planner' && (
-                      <RelicAndQuestPlanner
-                        inventory={inventory}
-                        syncedQuestState={syncedQuestState}
-                        onSelectItem={(item, slot) => setSelectedInspectItem({ item, slot: slot || null })}
-                        externalTargetSeriesRequest={externalRelicJumpRequest}
-                        isDarkMode={isDarkMode}
-                      />
-                    )}
+                    <Suspense
+                      fallback={
+                        <div className="flex items-center justify-center py-20 text-xs uppercase tracking-widest text-slate-400">
+                          Loading section...
+                        </div>
+                      }
+                    >
+                      {activeTab === 'relic_planner' && (
+                        <RelicAndQuestPlanner
+                          inventory={inventory}
+                          syncedQuestState={syncedQuestState}
+                          onSelectItem={(item, slot) => setSelectedInspectItem({ item, slot: slot || null })}
+                          externalTargetSeriesRequest={externalRelicJumpRequest}
+                          isDarkMode={isDarkMode}
+                        />
+                      )}
 
-                    {activeTab === 'raid_gear' && (
-                      <RaidGearTracker
-                        inventory={inventory}
-                        equippedItems={Object.values(character.equippedGear || {})}
-                        onSelectItem={(item, slot) => setSelectedInspectItem({ item, slot: slot || null })}
-                        isDarkMode={isDarkMode}
-                      />
-                    )}
+                      {activeTab === 'raid_gear' && (
+                        <RaidGearTracker
+                          inventory={inventory}
+                          equippedItems={Object.values(character.equippedGear || {})}
+                          onSelectItem={(item, slot) => setSelectedInspectItem({ item, slot: slot || null })}
+                          isDarkMode={isDarkMode}
+                        />
+                      )}
 
-                    {activeTab === 'encyclopedia' && (
-                      <EncyclopediaView
-                        inventory={inventory}
-                        equippedItems={Object.values(character.equippedGear || {})}
-                        syncedCurrencies={syncedCurrencies}
-                        syncedUnlocks={syncedUnlocks}
-                        worldName={character.server || ''}
-                        datacenter={character.datacenter || ''}
-                        marketScope={marketScope}
-                        onSelectItem={(item, slot) => setSelectedInspectItem({ item, slot: slot || null })}
-                        isDarkMode={isDarkMode}
-                      />
-                    )}
+                      {activeTab === 'encyclopedia' && (
+                        <EncyclopediaView
+                          inventory={inventory}
+                          equippedItems={Object.values(character.equippedGear || {})}
+                          syncedCurrencies={syncedCurrencies}
+                          syncedUnlocks={syncedUnlocks}
+                          worldName={character.server || ''}
+                          datacenter={character.datacenter || ''}
+                          marketScope={marketScope}
+                          onSelectItem={(item, slot) => setSelectedInspectItem({ item, slot: slot || null })}
+                          isDarkMode={isDarkMode}
+                        />
+                      )}
 
-                    {activeTab === 'compendium' && (
-                      <CompendiumView
-                        inventory={inventory}
-                        character={character}
-                        syncedUnlocks={syncedUnlocks}
-                        onSelectItem={(item, slot) => setSelectedInspectItem({ item, slot: slot || null })}
-                        isDarkMode={isDarkMode}
-                      />
-                    )}
+                      {activeTab === 'compendium' && (
+                        <CompendiumView
+                          inventory={inventory}
+                          character={character}
+                          syncedUnlocks={syncedUnlocks}
+                          onSelectItem={(item, slot) => setSelectedInspectItem({ item, slot: slot || null })}
+                          isDarkMode={isDarkMode}
+                        />
+                      )}
 
-                    {activeTab === 'field_ops' && (
-                      <FieldOperationsView
-                        inventory={inventory}
-                        character={character}
-                        syncedUnlocks={syncedUnlocks}
-                        syncedQuestState={syncedQuestState}
-                        syncedCurrencies={syncedCurrencies}
-                        onSelectItem={(item, slot) => openInspectItem(item, slot || null)}
-                        onInspectAction={(target) => openInspectFieldAction(target)}
-                        onJumpToRelicSeries={(seriesId, expansion) => {
-                          setExternalRelicJumpRequest({ seriesId, expansion, nonce: Date.now() });
-                          setActiveTab('relic_planner');
-                        }}
-                        isDarkMode={isDarkMode}
-                      />
-                    )}
+                      {activeTab === 'field_ops' && (
+                        <FieldOperationsView
+                          inventory={inventory}
+                          character={character}
+                          syncedUnlocks={syncedUnlocks}
+                          syncedQuestState={syncedQuestState}
+                          syncedCurrencies={syncedCurrencies}
+                          onSelectItem={(item, slot) => openInspectItem(item, slot || null)}
+                          onInspectAction={(target) => openInspectFieldAction(target)}
+                          onJumpToRelicSeries={(seriesId, expansion) => {
+                            setExternalRelicJumpRequest({ seriesId, expansion, nonce: Date.now() });
+                            setActiveTab('relic_planner');
+                          }}
+                          isDarkMode={isDarkMode}
+                        />
+                      )}
 
-                    {activeTab === 'gold_saucer' && (
-                      <GoldSaucerView
-                        inventory={inventory}
-                        character={character}
-                        syncedUnlocks={syncedUnlocks}
-                        syncedQuestState={syncedQuestState}
-                        syncedCurrencies={syncedCurrencies}
-                        onSelectItem={(item, slot) => setSelectedInspectItem({ item, slot: slot || null })}
-                        isDarkMode={isDarkMode}
-                      />
-                    )}
+                      {activeTab === 'gold_saucer' && (
+                        <GoldSaucerView
+                          inventory={inventory}
+                          character={character}
+                          syncedUnlocks={syncedUnlocks}
+                          syncedQuestState={syncedQuestState}
+                          syncedCurrencies={syncedCurrencies}
+                          onSelectItem={(item, slot) => setSelectedInspectItem({ item, slot: slot || null })}
+                          isDarkMode={isDarkMode}
+                        />
+                      )}
 
-                    {activeTab === 'quests' && (
-                      <QuestTrackerView
-                        inventory={inventory}
-                        syncedQuestState={syncedQuestState}
-                        onSelectItem={(item, slot) => setSelectedInspectItem({ item, slot: slot || null })}
-                        onSelectQuest={(quest) => setSelectedQuestDetails(quest)}
-                        onToggleQuestCompleted={handleToggleQuestCompleted}
-                        isDarkMode={isDarkMode}
-                      />
-                    )}
+                      {activeTab === 'quests' && (
+                        <QuestTrackerView
+                          inventory={inventory}
+                          syncedQuestState={syncedQuestState}
+                          onSelectItem={(item, slot) => setSelectedInspectItem({ item, slot: slot || null })}
+                          onSelectQuest={(quest) => setSelectedQuestDetails(quest)}
+                          onToggleQuestCompleted={handleToggleQuestCompleted}
+                          isDarkMode={isDarkMode}
+                        />
+                      )}
 
-                    {activeTab === 'glamour' && (
-                      <GlamourView
-                        inventory={inventory}
-                        onSelectItem={(item, slot) => setSelectedInspectItem({ item, slot })}
-                        onUpdateInventorySlot={handleUpdateInventorySlot}
-                        onUploadJsonPayload={handleUploadJsonPayload}
-                        isDarkMode={isDarkMode}
-                      />
-                    )}
+                      {activeTab === 'glamour' && (
+                        <GlamourView
+                          inventory={inventory}
+                          onSelectItem={(item, slot) => setSelectedInspectItem({ item, slot })}
+                          onUpdateInventorySlot={handleUpdateInventorySlot}
+                          onUploadJsonPayload={handleUploadJsonPayload}
+                          isDarkMode={isDarkMode}
+                        />
+                      )}
 
-                    {activeTab === 'titles' && (
-                      <TitlesAndAchievementsView
-                        inventory={inventory}
-                        character={character}
-                        syncedUnlocks={syncedUnlocks}
-                        onSelectItem={(item, slot) => setSelectedInspectItem({ item, slot: slot || null })}
-                        onInspectTitle={(title) => setInspectedHonor({ kind: 'title', title })}
-                        onInspectAchievement={(achievement) =>
-                          setInspectedHonor({ kind: 'achievement', achievement })
-                        }
-                        externalJumpToTitleRequest={externalTitleJumpRequest}
-                        starSyncNonce={honorStarSyncNonce}
-                        onStarChanged={() => setHonorStarSyncNonce((n) => n + 1)}
-                        isDarkMode={isDarkMode}
-                      />
-                    )}
+                      {activeTab === 'titles' && (
+                        <TitlesAndAchievementsView
+                          inventory={inventory}
+                          character={character}
+                          syncedUnlocks={syncedUnlocks}
+                          onSelectItem={(item, slot) => setSelectedInspectItem({ item, slot: slot || null })}
+                          onInspectTitle={(title) => setInspectedHonor({ kind: 'title', title })}
+                          onInspectAchievement={(achievement) =>
+                            setInspectedHonor({ kind: 'achievement', achievement })
+                          }
+                          externalJumpToTitleRequest={externalTitleJumpRequest}
+                          starSyncNonce={honorStarSyncNonce}
+                          onStarChanged={() => setHonorStarSyncNonce((n) => n + 1)}
+                          isDarkMode={isDarkMode}
+                        />
+                      )}
 
-                    {activeTab === 'analytics' && (
-                      <StorageAnalytics
-                        inventory={inventory}
-                        recentLoot={recentLootHistory}
-                        onClearRecentLoot={() => {
-                          clearRecentLootHistory();
-                          setRecentLootHistory([]);
-                        }}
-                        onSelectItem={(item) => setSelectedInspectItem({ item, slot: null })}
-                        onApplyMarketPrices={handleApplyMarketPrices}
-                        onOpenShareCard={() => setIsShareCardOpen(true)}
-                        worldName={character.server || ''}
-                        isDarkMode={isDarkMode}
-                      />
-                    )}
+                      {activeTab === 'analytics' && (
+                        <StorageAnalytics
+                          inventory={inventory}
+                          recentLoot={recentLootHistory}
+                          onClearRecentLoot={() => {
+                            clearRecentLootHistory();
+                            setRecentLootHistory([]);
+                          }}
+                          onSelectItem={(item) => setSelectedInspectItem({ item, slot: null })}
+                          onApplyMarketPrices={handleApplyMarketPrices}
+                          onOpenShareCard={() => setIsShareCardOpen(true)}
+                          worldName={character.server || ''}
+                          isDarkMode={isDarkMode}
+                        />
+                      )}
+                    </Suspense>
                   </div>
                 )}
               </>
@@ -4963,217 +5135,7 @@ export default function App() {
         </main>
       </div>
 
-      {/* Real-time In-Game Loot Toast Notifications */}
-      <LootToastContainer
-        toasts={lootToasts}
-        onDismiss={(id) => setLootToasts((prev) => prev.filter((t) => t.id !== id))}
-        isDarkMode={isDarkMode}
-      />
-
-      {/* Live In-Game Relay Modal */}
-      <LiveRelayModal
-        isOpen={isLiveRelayOpen}
-        onClose={() => setIsLiveRelayOpen(false)}
-        isDarkMode={isDarkMode}
-        activeSectionTab={activeTab}
-        appVersion={appVersion}
-        isPortable={isPortable}
-        pluginVersion={connectedPluginVersion}
-        isPluginOutdated={isPluginOutdated}
-        status={relayStatus}
-        isGameRunning={isGameRunning}
-        isBridgePollingPaused={isBridgePollingPaused}
-        isBridgeReconnecting={isBridgeReconnecting}
-        onReconnectRelay={handleReconnectLocalBridge}
-        onScanWorkspace={handleScanWorkspace}
-        onUploadJsonPayload={handleUploadJsonPayload}
-      />
-
-      {/* Character Completion Summary Card Modal */}
-      <ShareCompletionCardModal
-        isOpen={isShareCardOpen}
-        onClose={() => setIsShareCardOpen(false)}
-        character={character}
-        inventory={inventory}
-        syncedCurrencies={syncedCurrencies}
-        syncedUnlocks={syncedUnlocks}
-        syncedQuestState={syncedQuestState}
-        appVersion={appVersion}
-        isDarkMode={isDarkMode}
-      />
-
-      {/* Title & Achievement Inspection Modal */}
-      {inspectedHonor && (
-        <TitleAchievementDetailModal
-          key={`${inspectedHonor.kind}:${inspectedHonor.kind === 'title' ? inspectedHonor.title.id : inspectedHonor.achievement.id}`}
-          target={inspectedHonor}
-          character={character}
-          syncedUnlocks={syncedUnlocks}
-          inventory={inventory}
-          questByNormalizedNameMap={questByNormalizedNameMap}
-          completedQuestSet={completedQuestSet}
-          starSyncNonce={honorStarSyncNonce}
-          onStarChanged={() => setHonorStarSyncNonce((n) => n + 1)}
-          onClose={() => setInspectedHonor(null)}
-          onInspectTarget={(next) => setInspectedHonor(next)}
-          onSelectQuest={(quest) => setSelectedQuestDetails(quest)}
-          onSelectItem={(item, slot) => setSelectedInspectItem({ item, slot: slot || null })}
-          onJumpToTitle={(titleName) =>
-            setExternalTitleJumpRequest({ query: titleName, nonce: Date.now() })
-          }
-          activeSectionTab={activeTab}
-          isDarkMode={isDarkMode}
-        />
-      )}
-
-      {/* Quest Details Modal */}
-      {selectedQuestDetails && (
-        <QuestDetailsModal
-          key={selectedQuestDetails.id}
-          quest={selectedQuestDetails}
-          isCompleted={completedQuestSet.has(selectedQuestDetails.id)}
-          completedQuestSet={completedQuestSet}
-          questByIdMap={questByIdMap}
-          inventory={inventory}
-          activeSectionTab={activeTab}
-          isDarkMode={isDarkMode}
-          onClose={() => setSelectedQuestDetails(null)}
-          onSelectQuest={(q) => setSelectedQuestDetails(q)}
-          onSelectItem={(item, slot) => setSelectedInspectItem({ item, slot: slot || null })}
-        />
-      )}
-
-      {/* Field Operation Lost / Logos Action Detail Modal */}
-      {inspectedFieldAction && (
-        <FieldActionDetailModal
-          key={`${inspectedFieldAction.kind}:${inspectedFieldAction.action.id}`}
-          target={inspectedFieldAction}
-          inventory={inventory}
-          syncedUnlocks={syncedUnlocks}
-          activeSectionTab={activeTab}
-          onClose={() => {
-            setInspectedFieldAction(null);
-            if (selectedInspectItem) setTopInspectorModal('item');
-          }}
-          onSelectItem={(item, slot) => openInspectItem(item, slot || null)}
-          isTopMost={!selectedInspectItem || topInspectorModal === 'field_action'}
-          modalZIndexClass={
-            selectedInspectItem && topInspectorModal === 'field_action' ? 'z-[95]' : 'z-50'
-          }
-          isDarkMode={isDarkMode}
-        />
-      )}
-
-      {/* Deep Item Utility Inspector Modal */}
-      {selectedInspectItem && (
-        <ItemUtilityModal
-          key={`${selectedInspectItem.slot?.id || ''}:${selectedInspectItem.item.id || ''}:${selectedInspectItem.item.name}`}
-          isOpen={!!selectedInspectItem}
-          onClose={() => {
-            setSelectedInspectItem(null);
-            if (inspectedFieldAction) setTopInspectorModal('field_action');
-          }}
-          item={selectedInspectItem.item}
-          inventorySlot={selectedInspectItem.slot}
-          inventory={inventory}
-          onUpdateInventorySlot={handleUpdateInventorySlot}
-          currentWorld={character.server}
-          currentDataCenter={character.datacenter}
-          marketScope={marketScope}
-          activeSectionTab={activeTab}
-          useItemAccentGlow={Boolean(selectedInspectItem.fromItemLookup)}
-          onInspectFieldAction={openInspectFieldAction}
-          isTopMost={!inspectedFieldAction || topInspectorModal === 'item'}
-          modalZIndexClass={
-            inspectedFieldAction && topInspectorModal === 'item' ? 'z-[95]' : 'z-[80]'
-          }
-          isDarkMode={isDarkMode}
-        />
-      )}
-
-      {/* Lodestone Character Sync Modal */}
-      <LodestoneSyncModal
-        isOpen={isSyncModalOpen}
-        onClose={() => setIsSyncModalOpen(false)}
-        currentCharacter={character}
-        onSelectCharacter={(char) => {
-          setCharacter((prev) => {
-            const prevName = (prev.name || '').trim().toLowerCase();
-            const nextName = (char.name || '').trim().toLowerCase();
-            const prevServer = (prev.server || '').trim().toLowerCase();
-            const nextServer = (char.server || '').trim().toLowerCase();
-            const isSameChar = Boolean(
-              prevName &&
-                nextName &&
-                prevName === nextName &&
-                (!prevServer || !nextServer || prevServer === nextServer)
-            );
-            const rawIncomingLevel = Number(char.activeJob?.level);
-            const incomingLevel =
-              Number.isFinite(rawIncomingLevel) && rawIncomingLevel > 0 ? Math.floor(rawIncomingLevel) : 0;
-            const prevLevel =
-              isSameChar && Number.isFinite(Number(prev.activeJob?.level)) && Number(prev.activeJob.level) > 0
-                ? Math.floor(Number(prev.activeJob.level))
-                : 0;
-            const mergedChar: LodestoneCharacter = {
-              ...char,
-              activeJob: {
-                name: char.activeJob?.name || (isSameChar ? prev.activeJob?.name || '' : ''),
-                level: incomingLevel > 0 ? incomingLevel : prevLevel,
-                role: char.activeJob?.role || (isSameChar ? prev.activeJob?.role || 'melee' : 'melee'),
-              },
-              stats: char.stats ?? (isSameChar ? prev.stats : undefined),
-            };
-            const nextKey = buildInventoryBaselineCharacterKey({
-              characterId: mergedChar.id,
-              name: mergedChar.name,
-              world: mergedChar.server,
-            });
-            if (
-              nextKey &&
-              activeSyncCharacterKeyRef.current &&
-              !areInventoryBaselineKeysCompatible(nextKey, activeSyncCharacterKeyRef.current)
-            ) {
-              seenContainerBaselinesRef.current.clear();
-            }
-            if (nextKey) {
-              activeSyncCharacterKeyRef.current = nextKey;
-            }
-            safeSetItem('ffxiv_character', JSON.stringify(mergedChar));
-            return mergedChar;
-          });
-        }}
-        activeSectionTab={activeTab}
-        isDarkMode={isDarkMode}
-      />
-
-      {/* Update Notification Modal */}
-      <UpdateNotificationModal
-        isOpen={isUpdateModalOpen}
-        onClose={() => setIsUpdateModalOpen(false)}
-        releaseInfo={releaseInfo}
-        appVersion={appVersion}
-        isPortable={isPortable}
-        isChecking={isCheckingUpdate}
-        lastCheckedAt={lastCheckedAt}
-        cooldownUntil={cooldownUntil}
-        onManualCheck={() => performUpdateCheck(appVersion, { force: true })}
-        activeSectionTab={activeTab}
-      />
-
-      {/* Global Item Lookup Modal */}
-      <ItemLookupModal
-        isOpen={isItemLookupOpen}
-        onClose={() => setIsItemLookupOpen(false)}
-        inventory={inventory}
-        onSelectItem={(item) =>
-          setSelectedInspectItem({ item, slot: null, fromItemLookup: true })
-        }
-        activeSectionTab={activeTab}
-        isDarkMode={isDarkMode}
-      />
-
-      {/* Static Bottom Bar (Dawntrail 7.5 & Version Badges left, Dalamud Relay right) */}
+      {/* Bottom Status Bar inside RpgFrame flow */}
       <BottomBar
         releaseInfo={releaseInfo}
         appVersion={appVersion}
@@ -5188,6 +5150,222 @@ export default function App() {
         connectedPluginVersion={connectedPluginVersion}
         isDarkMode={isDarkMode}
       />
+      </RpgFrame>
+
+      {/* Real-time In-Game Loot Toast Notifications */}
+      <LootToastContainer
+        toasts={lootToasts}
+        onDismiss={(id) => setLootToasts((prev) => prev.filter((t) => t.id !== id))}
+        isDarkMode={isDarkMode}
+      />
+
+      {/* Lazy-loaded Modals */}
+      <Suspense fallback={null}>
+        {isLiveRelayOpen && (
+          <LiveRelayModal
+            isOpen={isLiveRelayOpen}
+            onClose={() => setIsLiveRelayOpen(false)}
+            isDarkMode={isDarkMode}
+            activeSectionTab={activeTab}
+            appVersion={appVersion}
+            isPortable={isPortable}
+            pluginVersion={connectedPluginVersion}
+            isPluginOutdated={isPluginOutdated}
+            status={relayStatus}
+            isGameRunning={isGameRunning}
+            isBridgePollingPaused={isBridgePollingPaused}
+            isBridgeReconnecting={isBridgeReconnecting}
+            onReconnectRelay={handleReconnectLocalBridge}
+            onScanWorkspace={handleScanWorkspace}
+            onUploadJsonPayload={handleUploadJsonPayload}
+          />
+        )}
+
+        {isShareCardOpen && (
+          <ShareCompletionCardModal
+            isOpen={isShareCardOpen}
+            onClose={() => setIsShareCardOpen(false)}
+            character={character}
+            inventory={inventory}
+            syncedCurrencies={syncedCurrencies}
+            syncedUnlocks={syncedUnlocks}
+            syncedQuestState={syncedQuestState}
+            appVersion={appVersion}
+            isDarkMode={isDarkMode}
+          />
+        )}
+
+        {inspectedHonor && (
+          <TitleAchievementDetailModal
+            key={`${inspectedHonor.kind}:${inspectedHonor.kind === 'title' ? inspectedHonor.title.id : inspectedHonor.achievement.id}`}
+            target={inspectedHonor}
+            character={character}
+            syncedUnlocks={syncedUnlocks}
+            inventory={inventory}
+            questByNormalizedNameMap={questByNormalizedNameMap}
+            completedQuestSet={completedQuestSet}
+            starSyncNonce={honorStarSyncNonce}
+            onStarChanged={() => setHonorStarSyncNonce((n) => n + 1)}
+            onClose={() => setInspectedHonor(null)}
+            onInspectTarget={(next) => setInspectedHonor(next)}
+            onSelectQuest={(quest) => setSelectedQuestDetails(quest)}
+            onSelectItem={(item, slot) => setSelectedInspectItem({ item, slot: slot || null })}
+            onJumpToTitle={(titleName) =>
+              setExternalTitleJumpRequest({ query: titleName, nonce: Date.now() })
+            }
+            activeSectionTab={activeTab}
+            isDarkMode={isDarkMode}
+          />
+        )}
+
+        {selectedQuestDetails && (
+          <QuestDetailsModal
+            key={selectedQuestDetails.id}
+            quest={selectedQuestDetails}
+            isCompleted={completedQuestSet.has(selectedQuestDetails.id)}
+            completedQuestSet={completedQuestSet}
+            questByIdMap={questByIdMap}
+            inventory={inventory}
+            activeSectionTab={activeTab}
+            isDarkMode={isDarkMode}
+            onClose={() => setSelectedQuestDetails(null)}
+            onSelectQuest={(q) => setSelectedQuestDetails(q)}
+            onSelectItem={(item, slot) => setSelectedInspectItem({ item, slot: slot || null })}
+          />
+        )}
+
+        {inspectedFieldAction && (
+          <FieldActionDetailModal
+            key={`${inspectedFieldAction.kind}:${inspectedFieldAction.action.id}`}
+            target={inspectedFieldAction}
+            inventory={inventory}
+            syncedUnlocks={syncedUnlocks}
+            activeSectionTab={activeTab}
+            onClose={() => {
+              setInspectedFieldAction(null);
+              if (selectedInspectItem) setTopInspectorModal('item');
+            }}
+            onSelectItem={(item, slot) => openInspectItem(item, slot || null)}
+            isTopMost={!selectedInspectItem || topInspectorModal === 'field_action'}
+            modalZIndexClass={
+              selectedInspectItem && topInspectorModal === 'field_action' ? 'z-[95]' : 'z-50'
+            }
+            isDarkMode={isDarkMode}
+          />
+        )}
+
+        {selectedInspectItem && (
+          <ItemUtilityModal
+            key={`${selectedInspectItem.slot?.id || ''}:${selectedInspectItem.item.id || ''}:${selectedInspectItem.item.name}`}
+            isOpen={!!selectedInspectItem}
+            onClose={() => {
+              setSelectedInspectItem(null);
+              if (inspectedFieldAction) setTopInspectorModal('field_action');
+            }}
+            item={selectedInspectItem.item}
+            inventorySlot={selectedInspectItem.slot}
+            inventory={inventory}
+            onUpdateInventorySlot={handleUpdateInventorySlot}
+            currentWorld={character.server}
+            currentDataCenter={character.datacenter}
+            marketScope={marketScope}
+            activeSectionTab={activeTab}
+            useItemAccentGlow={Boolean(selectedInspectItem.fromItemLookup)}
+            onInspectFieldAction={openInspectFieldAction}
+            isTopMost={!inspectedFieldAction || topInspectorModal === 'item'}
+            modalZIndexClass={
+              inspectedFieldAction && topInspectorModal === 'item' ? 'z-[95]' : 'z-[80]'
+            }
+            isDarkMode={isDarkMode}
+          />
+        )}
+
+        {isSyncModalOpen && (
+          <LodestoneSyncModal
+            isOpen={isSyncModalOpen}
+            onClose={() => setIsSyncModalOpen(false)}
+            currentCharacter={character}
+            onSelectCharacter={(char) => {
+              setCharacter((prev) => {
+                const prevName = (prev.name || '').trim().toLowerCase();
+                const nextName = (char.name || '').trim().toLowerCase();
+                const prevServer = (prev.server || '').trim().toLowerCase();
+                const nextServer = (char.server || '').trim().toLowerCase();
+                const isSameChar = Boolean(
+                  prevName &&
+                    nextName &&
+                    prevName === nextName &&
+                    (!prevServer || !nextServer || prevServer === nextServer)
+                );
+                const rawIncomingLevel = Number(char.activeJob?.level);
+                const incomingLevel =
+                  Number.isFinite(rawIncomingLevel) && rawIncomingLevel > 0 ? Math.floor(rawIncomingLevel) : 0;
+                const prevLevel =
+                  isSameChar && Number.isFinite(Number(prev.activeJob?.level)) && Number(prev.activeJob.level) > 0
+                    ? Math.floor(Number(prev.activeJob.level))
+                    : 0;
+                const mergedChar: LodestoneCharacter = {
+                  ...char,
+                  activeJob: {
+                    name: char.activeJob?.name || (isSameChar ? prev.activeJob?.name || '' : ''),
+                    level: incomingLevel > 0 ? incomingLevel : prevLevel,
+                    role: char.activeJob?.role || (isSameChar ? prev.activeJob?.role || 'melee' : 'melee'),
+                  },
+                  stats: char.stats ?? (isSameChar ? prev.stats : undefined),
+                };
+                const nextKey = buildInventoryBaselineCharacterKey({
+                  characterId: mergedChar.id,
+                  name: mergedChar.name,
+                  world: mergedChar.server,
+                });
+                if (
+                  nextKey &&
+                  activeSyncCharacterKeyRef.current &&
+                  !areInventoryBaselineKeysCompatible(nextKey, activeSyncCharacterKeyRef.current)
+                ) {
+                  seenContainerBaselinesRef.current.clear();
+                }
+                if (nextKey) {
+                  activeSyncCharacterKeyRef.current = nextKey;
+                }
+                safeSetItem('ffxiv_character', JSON.stringify(mergedChar));
+                return mergedChar;
+              });
+            }}
+            activeSectionTab={activeTab}
+            isDarkMode={isDarkMode}
+          />
+        )}
+
+        {isUpdateModalOpen && (
+          <UpdateNotificationModal
+            isOpen={isUpdateModalOpen}
+            onClose={() => setIsUpdateModalOpen(false)}
+            releaseInfo={releaseInfo}
+            appVersion={appVersion}
+            isPortable={isPortable}
+            isChecking={isCheckingUpdate}
+            lastCheckedAt={lastCheckedAt}
+            cooldownUntil={cooldownUntil}
+            onManualCheck={() => performUpdateCheck(appVersion, { force: true })}
+            activeSectionTab={activeTab}
+          />
+        )}
+
+        {isItemLookupOpen && (
+          <ItemLookupModal
+            isOpen={isItemLookupOpen}
+            onClose={() => setIsItemLookupOpen(false)}
+            inventory={inventory}
+            onSelectItem={(item) =>
+              setSelectedInspectItem({ item, slot: null, fromItemLookup: true })
+            }
+            activeSectionTab={activeTab}
+            isDarkMode={isDarkMode}
+          />
+        )}
+      </Suspense>
+
     </div>
     </ViewDensityProvider>
   );

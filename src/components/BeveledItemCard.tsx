@@ -318,6 +318,22 @@ export const CornerBracketCap: React.FC<{
   </svg>
 );
 
+function deriveInnerColorFromBorderColor(borderColor: string, fallbackInner: string): string {
+  const hexMatch = borderColor.trim().match(/^#([0-9a-f]{6})$/i);
+  if (hexMatch) {
+    const num = parseInt(hexMatch[1], 16);
+    const r = (num >> 16) & 255;
+    const g = (num >> 8) & 255;
+    const b = num & 255;
+    return `rgba(${r}, ${g}, ${b}, 0.48)`;
+  }
+  const rgbMatch = borderColor.trim().match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+  if (rgbMatch) {
+    return `rgba(${rgbMatch[1]}, ${rgbMatch[2]}, ${rgbMatch[3]}, 0.48)`;
+  }
+  return fallbackInner;
+}
+
 export const BeveledItemCard: React.FC<BeveledItemCardProps> = ({
   tone,
   isDarkMode,
@@ -332,6 +348,12 @@ export const BeveledItemCard: React.FC<BeveledItemCardProps> = ({
 }) => {
   const palette = TONE_PALETTES[tone];
   const cutoutColor = cutoutColorProp ?? (isDarkMode ? '#172838' : '#F8FAFC');
+  const customBorderColor = typeof style?.borderColor === 'string' && style.borderColor.trim() ? style.borderColor.trim() : null;
+  const outerColor = customBorderColor || palette.outerColor;
+  const innerColor = customBorderColor
+    ? deriveInnerColorFromBorderColor(customBorderColor, palette.innerColor)
+    : palette.innerColor;
+  const hasInlineBoxShadow = Boolean(style?.boxShadow);
 
   return (
     <div
@@ -339,7 +361,7 @@ export const BeveledItemCard: React.FC<BeveledItemCardProps> = ({
       className={`inventory-row-card group relative ${sizeClassName} transition-all duration-150 flex flex-row items-center justify-between gap-3 cursor-pointer select-none ${
         isDarkMode ? palette.tintClassDark : palette.tintClassLight
       } ${isNewActive ? 'new-loot-rgb-glow' : ''} ${
-        isHighlighted
+        isHighlighted && !hasInlineBoxShadow
           ? 'ring-2 ring-cyan-400/90 shadow-[0_0_20px_rgba(34,211,238,0.28)]'
           : ''
       } ${className}`}
@@ -356,66 +378,66 @@ export const BeveledItemCard: React.FC<BeveledItemCardProps> = ({
         {/* Top Solid Outer Rail (1.5px) + Parallel 3px-Inset Inner Hairline (1px) */}
         <div
           className="absolute top-0 left-[20px] right-[20px] h-[1.5px]"
-          style={{ backgroundColor: palette.outerColor }}
+          style={{ backgroundColor: outerColor }}
         />
         <div
           className="absolute top-[3.25px] left-[20px] right-[20px] h-[1px]"
-          style={{ backgroundColor: palette.innerColor }}
+          style={{ backgroundColor: innerColor }}
         />
 
         {/* Bottom Solid Outer Rail (1.5px) + Parallel 3px-Inset Inner Hairline (1px) */}
         <div
           className="absolute bottom-0 left-[20px] right-[20px] h-[1.5px]"
-          style={{ backgroundColor: palette.outerColor }}
+          style={{ backgroundColor: outerColor }}
         />
         <div
           className="absolute bottom-[3.25px] left-[20px] right-[20px] h-[1px]"
-          style={{ backgroundColor: palette.innerColor }}
+          style={{ backgroundColor: innerColor }}
         />
 
         {/* Left Solid Outer Rail (1.5px) + Parallel 3px-Inset Inner Hairline (1px) */}
         <div
           className="absolute left-0 top-[20px] bottom-[20px] w-[1.5px]"
-          style={{ backgroundColor: palette.outerColor }}
+          style={{ backgroundColor: outerColor }}
         />
         <div
           className="absolute left-[3.25px] top-[20px] bottom-[20px] w-[1px]"
-          style={{ backgroundColor: palette.innerColor }}
+          style={{ backgroundColor: innerColor }}
         />
 
         {/* Right Solid Outer Rail (1.5px) + Parallel 3px-Inset Inner Hairline (1px) */}
         <div
           className="absolute right-0 top-[20px] bottom-[20px] w-[1.5px]"
-          style={{ backgroundColor: palette.outerColor }}
+          style={{ backgroundColor: outerColor }}
         />
         <div
           className="absolute right-[3.25px] top-[20px] bottom-[20px] w-[1px]"
-          style={{ backgroundColor: palette.innerColor }}
+          style={{ backgroundColor: innerColor }}
         />
 
         {/* Four Fixed 20x20px Sharp Geometric Stepped Corner Bracket SVGs */}
         <CornerBracketCap
           className="top-0 left-0"
-          outerColor={palette.outerColor}
-          innerColor={palette.innerColor}
+          outerColor={outerColor}
+          innerColor={innerColor}
           cutoutColor={cutoutColor}
         />
         <CornerBracketCap
           className="top-0 right-0 scale-x-[-1]"
-          outerColor={palette.outerColor}
-          innerColor={palette.innerColor}
+          outerColor={outerColor}
+          innerColor={innerColor}
           cutoutColor={cutoutColor}
         />
         <CornerBracketCap
           className="bottom-0 left-0 scale-y-[-1]"
-          outerColor={palette.outerColor}
-          innerColor={palette.innerColor}
+          outerColor={outerColor}
+          innerColor={innerColor}
           cutoutColor={cutoutColor}
         />
         <CornerBracketCap
           className="bottom-0 right-0 scale-[-1]"
-          outerColor={palette.outerColor}
-          innerColor={palette.innerColor}
+          outerColor={outerColor}
+          innerColor={innerColor}
           cutoutColor={cutoutColor}
         />
       </div>

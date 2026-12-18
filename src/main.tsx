@@ -1,10 +1,15 @@
-import { StrictMode } from 'react';
+import { StrictMode, lazy, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
-import { InstallerWizard } from './components/InstallerWizard.tsx';
-import { UninstallerWizard } from './components/UninstallerWizard.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import './index.css';
+
+const InstallerWizard = lazy(() =>
+  import('./components/InstallerWizard.tsx').then((m) => ({ default: m.InstallerWizard }))
+);
+const UninstallerWizard = lazy(() =>
+  import('./components/UninstallerWizard.tsx').then((m) => ({ default: m.UninstallerWizard }))
+);
 
 // Prevent uncaught promise rejections from crashing the preview
 window.addEventListener('unhandledrejection', (event) => {
@@ -21,9 +26,13 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary>
       {launchMode === 'installer' ? (
-        <InstallerWizard />
+        <Suspense fallback={null}>
+          <InstallerWizard />
+        </Suspense>
       ) : launchMode === 'uninstall' ? (
-        <UninstallerWizard />
+        <Suspense fallback={null}>
+          <UninstallerWizard />
+        </Suspense>
       ) : (
         <App />
       )}
