@@ -2,7 +2,8 @@
 
 *Eorzea Loot Ledger* is a desktop companion utility for *Final Fantasy XIV* (Dawntrail 7.5+) built to take the headache out of multi-retainer inventory management, gear progression, glamour storage, currency exchanges, and completionist tracking.
 
-<img width="1346" height="860" alt="Eorzea Loot Ledger Character Screen" src="https://github.com/user-attachments/assets/c9fc9a81-024a-4ee2-adbc-f079f82a0521" />
+<img width="1492" height="1048" alt="Eorzea Loot Ledger Character Screen" src="https://github.com/user-attachments/assets/a18926ba-0ff1-4478-a5d9-a6f96d82a087" />
+
 
 
 ## ⚠️ Prerequisites
@@ -54,11 +55,10 @@ Because FFXIV loads storage containers on demand in client memory, here is what 
 
 ---
 ## 📸 Screenshots
-<img width="1348" height="860" alt="Raid Gear Tracker" src="https://github.com/user-attachments/assets/553d89c2-c5bd-4c44-b51a-d682dc3df3ae" />
-<img width="1345" height="859" alt="Market Board Data" src="https://github.com/user-attachments/assets/4593f07a-5012-4c02-b6d0-418b8eb6b798" />
-<img width="1349" height="857" alt="Quest Progression" src="https://github.com/user-attachments/assets/65858292-1b86-4aae-a290-d34a339ee4d8" />
-<img width="1347" height="859" alt="Field Operations Tracking" src="https://github.com/user-attachments/assets/22d07773-75cb-4166-a7c1-bd38e21e6c94" />
-
+<img width="1494" height="1049" alt="Raid Gear Tracker" src="https://github.com/user-attachments/assets/6bb7faed-3cda-4662-b986-0e65429cb1d4" />
+<img width="1499" height="1056" alt="Market Board Data" src="https://github.com/user-attachments/assets/a6b29124-7ebb-4c78-90f5-d52ed1e437eb" />
+<img width="1494" height="1049" alt="Quest Progression" src="https://github.com/user-attachments/assets/8d46c534-698f-40a1-a558-0650cb23118a" />
+<img width="1493" height="1050" alt="Field Operations Tracking" src="https://github.com/user-attachments/assets/fd50a639-25c5-47ae-ab8b-7db7dabdae08" />
 
 ## 👤 About the Author
 
