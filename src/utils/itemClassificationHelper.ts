@@ -939,6 +939,134 @@ export function isGearOrWeaponByName(
   );
 }
 
+const CURRENCY_NAME_REGEX =
+  /\b(wolf marks?|trophy crystals?|commendation crystals?|allied seals?|centurio seals?|grand company seals?|storm seals?|serpent seals?|flame seals?|sacks? of nuts|nuts of eld|bicolor gemstones?|allagan tomestones?|irregular tomestones?|moogle treasure|bozjan clusters?|bozjan coins?|ventures?|rising tokens?|potsherds?|vouchers?|certificate of commendation|certificate of collaboration|manderville gold saucer points?|pelu pelplumes?|yok huy wards?|mamool ja nanooks?|arkasodara panas?|omicron omnitokens?|loporrit carats?|fae fanc(?:y|ies)|hammered frogments?|qitari compliments?|kojin sango|ananta dreamstaffs?|namazu kobans?|vanu whitebones?|black copper gil|carved kupo nuts?|ixali oaknots?|sylphic goldleaf|titan cobaltpieces?|titan mythrilshields?|titan electrumshields?|coral armbands?|rainbowtide psashp|steel amalj'ok|amalj'ok|steel gil)\b/i;
+
+/**
+ * Returns true if the given item name/description represents an in-game currency,
+ * scrip, hunt seal, PvP currency, tomestone, or Allied Society token.
+ */
+export function isCurrencyItemByName(name?: string, description?: string): boolean {
+  const n = (name || '').trim().toLowerCase();
+  if (!n) return false;
+  if (n === 'mgp' || n === 'gil' || n === 'venture' || n === 'ventures') return true;
+  if (isBozjanFieldCurrency(n)) return true;
+  if (/\bscrips?\b/i.test(n) && !n.includes('description') && !n.includes('manuscript')) return true;
+  if (n.includes('poetics')) return true;
+  if (CURRENCY_NAME_REGEX.test(n)) return true;
+  const desc = (description || '').trim().toLowerCase();
+  if (
+    desc.includes('denomination currency') ||
+    desc.includes('beast tribe currency') ||
+    desc.includes('allied society currency') ||
+    desc.includes('currency printed and distributed') ||
+    desc.includes('exchange currency')
+  ) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Returns true if an item is an actual equippable gear piece eligible to appear
+ * as an "Upgraded From" base item in the Upgrade / Augmentation Path section.
+ */
+export function isEquippableUpgradeBaseItem(
+  item?: {
+    id?: number;
+    name?: string;
+    category?: string;
+    uiCategory?: string;
+    description?: string;
+    equipSlotCategory?: number;
+    itemLevel?: number;
+  } | null
+): boolean {
+  if (!item || !item.name) return false;
+  if (typeof item.equipSlotCategory === 'number' && item.equipSlotCategory <= 0) {
+    return false;
+  }
+  if (isCurrencyItemByName(item.name, item.description)) {
+    return false;
+  }
+  const cat = getAuthenticCategory(
+    item.name,
+    item.uiCategory || item.category,
+    item.itemLevel || 1,
+    0,
+    item.description,
+    item.equipSlotCategory
+  );
+  return cat === 'Gear & Glamour';
+}
+
+function detectPvpVendorGear(
+  lowerName: string,
+  itemLevel: number
+): { currency: 'Wolf Marks' | 'Trophy Crystals' | 'Commendation Crystals' } | null {
+  if (lowerName.includes('augmented hellhound')) {
+    return { currency: 'Commendation Crystals' };
+  }
+  if (
+    lowerName.includes('tropaios') ||
+    lowerName.startsWith('virtu ') ||
+    lowerName.includes('archfiend') ||
+    lowerName.includes('fierce tyrant') ||
+    lowerName.includes('false monarchy') ||
+    lowerName.includes('hellhound') ||
+    lowerName.includes('shadowstalker') ||
+    /^tactical\s+[a-c]\d/i.test(lowerName) ||
+    /^model\s+[a-c]-\d/i.test(lowerName)
+  ) {
+    return { currency: 'Trophy Crystals' };
+  }
+  if (
+    lowerName.includes('behemoth king') ||
+    lowerName.includes('behemoth queen') ||
+    (lowerName.startsWith('halonic ') && itemLevel === 180) ||
+    lowerName.startsWith('wolf ') ||
+    lowerName.startsWith('wolfsliege ') ||
+    lowerName.startsWith('direwolf ') ||
+    lowerName.startsWith('warwolf ') ||
+    lowerName.startsWith('beastlord ') ||
+    lowerName.startsWith('lionliege ') ||
+    lowerName.startsWith('lionmane ') ||
+    lowerName.startsWith('lynxliege ') ||
+    lowerName.startsWith('lynxfang ') ||
+    lowerName.startsWith('swanliege ') ||
+    lowerName.startsWith('swangrace ') ||
+    lowerName.startsWith('hawkliege ') ||
+    lowerName.startsWith('hawkwing ') ||
+    lowerName.startsWith('snakeliege ') ||
+    lowerName.startsWith('snaketongue ') ||
+    lowerName.startsWith('bearliege ') ||
+    lowerName.startsWith('bearmaw ') ||
+    lowerName.startsWith('boarliege ') ||
+    lowerName.startsWith('tigersliege ') ||
+    lowerName.startsWith('crowliege ') ||
+    lowerName.startsWith('batliege ') ||
+    lowerName.startsWith('houndliege ') ||
+    lowerName.startsWith('owlliege ') ||
+    lowerName.startsWith('owlsight ') ||
+    lowerName.startsWith('elkliege ') ||
+    lowerName.startsWith('elkhorn ') ||
+    lowerName.startsWith('elk ') ||
+    lowerName.startsWith('foxglove ') ||
+    lowerName.startsWith('late allagan ') ||
+    lowerName.startsWith('republican ') ||
+    lowerName.startsWith('makai ') ||
+    lowerName.startsWith('garo ') ||
+    lowerName.startsWith('disreputable ') ||
+    lowerName.startsWith('lone wolf ') ||
+    lowerName.startsWith('field commander') ||
+    lowerName.startsWith("paragon's ") ||
+    lowerName.startsWith('pack ')
+  ) {
+    return { currency: 'Wolf Marks' };
+  }
+  return null;
+}
+
 /**
  * Determines the authentic FFXIV Item Category for an item, correctly distinguishing
  * Music/Orchestrion rolls, Housing items (paintings, furnishings), Relic catalysts, Raid tokens,
@@ -980,32 +1108,11 @@ export function getAuthenticCategory(
     return 'Raid Totem & Token';
   }
 
-  // 4. Currency & Scrip / Beast Tribe Tokens / Moogle Event Tokens / Potsherds / Vouchers / Certificates
+  // 4. Currency & Scrip / PvP Marks / Hunt Seals / Tomestones / Beast Tribe Tokens / Moogle Event Tokens / Potsherds / Vouchers / Certificates
   if (
-    n.includes('irregular tomestone') ||
-    n.includes('moogle treasure') ||
     cat.includes('currency') ||
     cat.includes('scrip') ||
-    n.includes('scrip') ||
-    n.includes('poetics') ||
-    n.includes('voucher') ||
-    n.includes('certificate of commendation') ||
-    n.includes('certificate of collaboration') ||
-    n.includes('rising token') ||
-    n.includes('potsherd') ||
-    n.includes('bicolor gemstone') ||
-    n.includes('nuts of eld') ||
-    n.includes('sacks of nuts') ||
-    n.includes('titan mythrilshield') ||
-    n.includes('titan electrumshield') ||
-    n.includes('coral armband') ||
-    n.includes('steel gil') ||
-    n.includes('sylphic goldleaf') ||
-    n.includes("amalj'ok") ||
-    n.includes('vanu whitebone') ||
-    n.includes('carved kupo nut') ||
-    desc.includes('denomination currency') ||
-    desc.includes('beast tribe currency')
+    isCurrencyItemByName(name, description)
   ) {
     return 'Currency & Scrip';
   }
@@ -1831,6 +1938,32 @@ function internalClassifyFFXIVItem(
     };
   }
 
+  // 9e. PVP VENDOR GEAR (Wolf Marks, Trophy Crystals, Commendation Crystals — check BEFORE Dungeon/Trial loot & Crafted fallback)
+  const pvpVendorMatch =
+    authenticCategory === 'Gear & Glamour' ? detectPvpVendorGear(n, itemLevel) : null;
+  if (pvpVendorMatch) {
+    return {
+      sourceOrigin: `PvP Vendor · ${pvpVendorMatch.currency} (Wolves' Den Pier)`,
+      sourceBadge: 'PvP Gear',
+      sourceCategory: 'special',
+      actionLabel: 'PvP Vendor / Glamour Dresser',
+      actionDetail: `Acquired with ${pvpVendorMatch.currency} at Wolves' Den Pier (X: 4.4, Y: 6.1). Can be equipped, turned in for Grand Company Seals, desynthesized, or placed in the Glamour Dresser.`,
+      actionType: 'equip',
+      isUnique: true,
+      isUntradable: true,
+      isGlamourEligible: true,
+      isArmoireEligible: false,
+      enhancedDescription:
+        ITEM_CURATED_DESCRIPTIONS[n] ||
+        `PvP equipment (ilvl ${itemLevel}) sold for ${pvpVendorMatch.currency} at Wolves' Den Pier.`,
+      badgeClass: isDarkMode
+        ? 'bg-rose-950/70 text-rose-300 border border-rose-500/40'
+        : 'bg-rose-50 text-rose-800 border border-rose-200',
+      cardBorderClass: isDarkMode ? 'border-rose-500/40 hover:border-rose-400' : 'border-rose-200 hover:border-rose-300',
+      glowClass: isDarkMode ? 'shadow-[0_0_12px_rgba(244,63,94,0.12)]' : 'shadow-xs',
+    };
+  }
+
   // 10. DUNGEON / ALLIANCE RAID / TRIAL LOOT GEAR
   const isDungeonOrTrialGear =
     authenticCategory === 'Gear & Glamour' &&
@@ -2376,51 +2509,79 @@ function internalClassifyFFXIVItem(
     }
 
     let badge = 'Currency & Scrip';
+    let origin = 'In-Game Exchange Currency';
     let action = 'Spend at Regional Currency Vendor';
     if (n.includes('certificate of commendation')) {
       badge = 'Wondrous Tails';
+      origin = 'Wondrous Tails Reward';
       action = 'Exchange with Khloe Aliapoh — Idyllshire (X: 5.7, Y: 6.1)';
     } else if (n.includes('gelmorran potsherd')) {
       badge = 'Deep Dungeon Potsherd';
+      origin = 'Palace of the Dead Currency';
       action = 'Exchange with E-Una-Kotor — South Shroud (X: 25.0, Y: 20.6)';
     } else if (n.includes('empyrean potsherd')) {
       badge = 'Deep Dungeon Potsherd';
+      origin = 'Heaven-on-High Currency';
       action = 'Exchange with Confederate Custodian — The Ruby Sea (X: 21.2, Y: 9.3)';
     } else if (n.includes('orthos') && n.includes('potsherd')) {
       badge = 'Deep Dungeon Potsherd';
+      origin = 'Eureka Orthos Currency';
       action = 'Exchange with Synthesis Node — Mor Dhona (X: 34.9, Y: 19.1)';
     } else if (n.includes('potsherd')) {
       badge = 'Dungeon Potsherd';
+      origin = 'Deep Dungeon Currency';
       action = 'Exchange with E-Una-Kotor — South Shroud (X: 25.0, Y: 20.6)';
     } else if (n.includes('tomestone of mnemonics') || n.includes('tomestone of mathematics') || n.includes('tomestone of heliometry') || n.includes('tomestone of aesthetics')) {
       badge = 'Endgame Tomestone';
+      origin = 'Allagan Tomestone Currency';
       action = "Exchange with Uah'shepya — Solution Nine (X: 8.6, Y: 13.5)";
     } else if (n.includes('tomestone of poetics')) {
       badge = 'Legacy Tomestone';
+      origin = 'Allagan Tomestone Currency';
       action = 'Exchange with Auriana — Mor Dhona (X: 22.7, Y: 6.7) / Hismena — Idyllshire (X: 5.8, Y: 5.3)';
+    } else if (n.includes('allagan tomestone')) {
+      badge = 'Tomestone Currency';
+      origin = 'Allagan Tomestone Currency';
+      action = 'Exchange with Tomestone Vendor';
     } else if (n.includes('bicolor gemstone')) {
       badge = 'FATE Currency';
+      origin = 'FATE Exchange Currency';
       action = 'Exchange with Gemstone Trader — Tuliyollal (X: 12.8, Y: 13.0) / Old Sharlayan (X: 11.8, Y: 13.2)';
-    } else if (n.includes('sack of nuts')) {
+    } else if (n.includes('sack of nuts') || n.includes('sacks of nuts')) {
       badge = 'Hunt Currency';
+      origin = 'Hunt Exchange Currency';
       action = "Exchange with Ryubool Ja — Tuliyollal (X: 13.9, Y: 13.4) / J'lakshai — Old Sharlayan (X: 11.9, Y: 13.3)";
     } else if (n.includes('centurio seal')) {
       badge = 'Hunt Currency';
+      origin = 'Hunt Exchange Currency';
       action = 'Exchange with Ardolain — Foundation (X: 13.0, Y: 11.8)';
     } else if (n.includes('allied seal')) {
       badge = 'Hunt Currency';
+      origin = 'Hunt Exchange Currency';
       action = "Exchange with Hunt Billmaster — Limsa (X: 13.1, Y: 12.4) / Gridania (X: 9.7, Y: 11.3) / Ul'dah (X: 8.1, Y: 9.3)";
-    } else if (n.includes('scrip')) {
+    } else if (n.includes('grand company seal') || n.includes('storm seal') || n.includes('serpent seal') || n.includes('flame seal')) {
+      badge = 'Grand Company Currency';
+      origin = 'Grand Company Seal Currency';
+      action = 'Exchange with Quartermaster at your Grand Company Headquarters';
+    } else if (/\bscrips?\b/i.test(n)) {
       badge = 'DoH / DoL Scrip';
+      origin = 'Crafter / Gatherer Scrip Currency';
       action = 'Exchange with Scrip Exchange — Solution Nine (X: 9.1, Y: 13.5) / Old Sharlayan (X: 4.9, Y: 9.3)';
+    } else if (n.includes('commendation crystal')) {
+      badge = 'PvP Currency';
+      origin = "PvP Currency · Wolves' Den Pier";
+      action = "Exchange with Commendation Quartermaster — Wolves' Den Pier (X: 4.4, Y: 6.1)";
     } else if (n.includes('trophy crystal')) {
       badge = 'PvP Currency';
+      origin = "PvP Currency · Wolves' Den Pier";
       action = "Exchange with Crystal Quartermaster — Wolves' Den Pier (X: 4.4, Y: 6.1)";
     } else if (n.includes('wolf mark')) {
       badge = 'PvP Currency';
+      origin = "PvP Currency · Wolves' Den Pier";
       action = "Exchange with Mark Quartermaster — Wolves' Den Pier (X: 4.4, Y: 6.1)";
     } else if (n === 'mgp' || n.includes('manderville gold saucer point')) {
       badge = 'Gold Saucer Currency';
+      origin = 'Gold Saucer Currency';
       action = 'Exchange with Gold Saucer Attendant — The Gold Saucer (X: 5.1, Y: 6.7)';
     } else if (n.includes('pelu pelplume')) {
       badge = 'Allied Society Token';
@@ -2488,7 +2649,7 @@ function internalClassifyFFXIVItem(
     }
 
     return {
-      sourceOrigin: 'In-Game Exchange Currency',
+      sourceOrigin: origin,
       sourceBadge: badge,
       sourceCategory: 'tomestone',
       actionLabel: action,

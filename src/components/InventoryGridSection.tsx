@@ -159,10 +159,18 @@ const InventoryGridTile: React.FC<GridTileProps> = React.memo(
         onFocus={(e) => onHoverShow(slot, e.currentTarget.getBoundingClientRect())}
         onBlur={() => onHoverHide(slot.id)}
         onClick={() => onInspectSlot(slot)}
-        style={getBeveledIconSocketStyle(beveledTone, isDarkMode)}
+        style={
+          isNewActive
+            ? {
+                ...getBeveledIconSocketStyle(beveledTone, isDarkMode),
+                borderColor: 'transparent',
+                boxShadow: 'none',
+              }
+            : getBeveledIconSocketStyle(beveledTone, isDarkMode)
+        }
         className={`group relative w-24 h-24 shrink-0 rounded-xl p-0 flex items-center justify-center transition-transform duration-150 hover:scale-[1.03] cursor-pointer select-none ${
           isNewActive ? 'new-loot-rgb-glow' : ''
-        } ${isHighlighted ? 'ring-2 ring-cyan-400' : ''}`}
+        } ${isHighlighted && !isNewActive ? 'ring-2 ring-cyan-400' : ''}`}
       >
         <div className="w-full h-full overflow-hidden rounded-[9.5px]">
           <FFXIVItemIcon

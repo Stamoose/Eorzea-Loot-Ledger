@@ -102,6 +102,11 @@ export interface SyncedCharacterUnlocks {
   completedQuestIds?: number[];
   questSyncedAt?: number;
   fieldOperations?: SyncedFieldOperationsProgress;
+  limitedJobs?: {
+    learnedSpellNumbers?: number[];
+    caughtBeastIds?: string[];
+    unlockedBeastAbilityIds?: string[];
+  };
   characterName?: string;
   world?: string;
   updatedAt?: number;

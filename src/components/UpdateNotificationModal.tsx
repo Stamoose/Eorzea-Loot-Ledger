@@ -380,15 +380,60 @@ export function UpdateNotificationModal({
                 </div>
 
                 <div className="max-h-56 overflow-y-auto pr-2 space-y-4 text-xs text-slate-300 leading-relaxed custom-scrollbar">
-                  {/* v1.6.0 */}
+                  {/* v1.7.0 */}
                   <div className="space-y-2">
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
-                        <span className="text-[13px] font-bold text-cyan-300 font-mono">v1.6.0</span>
-                        <span className="text-[11px] text-slate-400">Dec 18, 2026</span>
+                        <span className="text-[13px] font-bold text-cyan-300 font-mono">v1.7.0</span>
+                        <span className="text-[11px] text-slate-400">Dec 20, 2026</span>
                       </div>
                       <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
                         Current
+                      </span>
+                    </div>
+                    <div className="space-y-1.5">
+                      <h5 className="text-[11px] font-bold uppercase tracking-wider text-emerald-300">
+                        Added
+                      </h5>
+                      <ul className="list-disc pl-4 space-y-1.5 text-slate-300">
+                        <li className="leading-relaxed marker:text-cyan-400">
+                          <strong className="font-semibold text-white">Limited Jobs Codex Tab:</strong> Added a dedicated sidebar tab tracking <strong className="font-semibold text-white">Blue Mage Spellbook</strong> (#001–#124) and <strong className="font-semibold text-white">Beastmaster</strong> (#01–#50) with segmented sub-tab navigation and unified Grid/Cards views.
+                        </li>
+                        <li className="leading-relaxed marker:text-cyan-400">
+                          <strong className="font-semibold text-white">Blue Mage Spellbook &amp; Inspection Modal:</strong> Full read-only spell codex with official action icons (via <code className="font-mono text-[11px] px-1 py-0.5 rounded bg-cyan-950/70 text-cyan-300 border border-cyan-800/40">/api/icon</code> proxy with fallbacks), compact metadata, corner-aligned <code className="font-mono text-[11px] px-1 py-0.5 rounded bg-cyan-950/70 text-cyan-300 border border-cyan-800/40">Soloable</code> / <code className="font-mono text-[11px] px-1 py-0.5 rounded bg-cyan-950/70 text-cyan-300 border border-cyan-800/40">Party Req.</code> indicators, and a click-to-inspect modal with stacked acquisition sources and unlock notes.
+                        </li>
+                        <li className="leading-relaxed marker:text-cyan-400">
+                          <strong className="font-semibold text-white">Beastmaster Tracker &amp; Inspection Modal:</strong> Read-only bestiary checklist with official FFXIV icons, compact metadata, <code className="font-mono text-[11px] px-1 py-0.5 rounded bg-cyan-950/70 text-cyan-300 border border-cyan-800/40">Tamed</code>/<code className="font-mono text-[11px] px-1 py-0.5 rounded bg-cyan-950/70 text-cyan-300 border border-cyan-800/40">Untamed</code> and <code className="font-mono text-[11px] px-1 py-0.5 rounded bg-cyan-950/70 text-cyan-300 border border-cyan-800/40">Unlocked</code>/<code className="font-mono text-[11px] px-1 py-0.5 rounded bg-cyan-950/70 text-cyan-300 border border-cyan-800/40">Locked</code> indicators, and a click-to-inspect modal showing habitat conditions, weather, unlock &amp; Kornago Gourd notes, and companion ability status.
+                        </li>
+                      </ul>
+                    </div>
+                    <div className="space-y-1.5 pt-1">
+                      <h5 className="text-[11px] font-bold uppercase tracking-wider text-amber-300">
+                        Changed
+                      </h5>
+                      <ul className="list-disc pl-4 space-y-1.5 text-slate-300">
+                        <li className="leading-relaxed marker:text-cyan-400">
+                          <strong className="font-semibold text-white">Icon Sizing:</strong> Enlarged Limited Jobs Codex icons to edge-to-edge <code className="font-mono text-[11px] px-1 py-0.5 rounded bg-cyan-950/70 text-cyan-300 border border-cyan-800/40">64×64</code> on Grid cards and inspection modal headers, and <code className="font-mono text-[11px] px-1 py-0.5 rounded bg-cyan-950/70 text-cyan-300 border border-cyan-800/40">48×48</code> on compact Cards/List rows.
+                        </li>
+                        <li className="leading-relaxed marker:text-cyan-400">
+                          <strong className="font-semibold text-white">Field Operations (Bozja &amp; Zadnor):</strong> Enlarged the Resistance Honors / Rays official status icons (Ray of Valor, Ray of Fortitude, Ray of Succor) for clearer stack and emblem legibility.
+                        </li>
+                        <li className="leading-relaxed marker:text-cyan-400">
+                          <strong className="font-semibold text-white">Card Density &amp; De-Pilling:</strong> Replaced pill-box clutter with clean dot-separated metadata lines, moved inline Beastmaster unlock notes exclusively into the inspection modal for uniform row heights, and made the <code className="font-mono text-[11px] px-1 py-0.5 rounded bg-cyan-950/70 text-cyan-300 border border-cyan-800/40">Utility &amp; Verdict</code> tab non-interactive when it is the only tab.
+                        </li>
+                      </ul>
+                    </div>
+                  </div>
+
+                  {/* v1.6.0 */}
+                  <div className="space-y-2 border-t border-slate-800/80 pt-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="text-[13px] font-bold text-slate-200 font-mono">v1.6.0</span>
+                        <span className="text-[11px] text-slate-400">Dec 18, 2026</span>
+                      </div>
+                      <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                        Previous
                       </span>
                     </div>
                     <div className="space-y-1.5">

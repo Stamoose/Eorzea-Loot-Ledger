@@ -972,7 +972,7 @@ export const GlamourView: React.FC<GlamourViewProps> = ({
             id="glamour-items-rows"
             className={
               viewMode === 'grid'
-                ? 'grid grid-cols-5 sm:grid-cols-7 md:grid-cols-9 lg:grid-cols-[repeat(auto-fill,minmax(58px,1fr))] gap-1.5'
+                ? 'grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-[repeat(auto-fill,minmax(72px,1fr))] gap-2'
                 : 'grid grid-cols-1 xl:grid-cols-2 gap-3'
             }
           >
@@ -1091,18 +1091,18 @@ export const GlamourView: React.FC<GlamourViewProps> = ({
                     onMouseLeave={() => {
                       setHoveredSlotState((prev) => (prev?.slot.id === slot.id ? null : prev));
                     }}
-                    className={`group relative aspect-square rounded-xl border p-1 transition-all cursor-pointer flex items-center justify-center ${
+                    className={`group relative aspect-square rounded-xl border-0 p-0 bg-transparent overflow-hidden transition-transform duration-150 cursor-pointer flex items-center justify-center hover:scale-[1.03] ${
                       isSpaceSaverHighlight
                         ? isDarkMode
-                          ? 'bg-[#10121E] border-amber-500/60 hover:border-amber-400'
-                          : 'bg-amber-50/70 border-amber-400 hover:border-amber-500'
+                          ? 'shadow-[0_0_12px_rgba(245,158,11,0.28)]'
+                          : 'shadow-[0_2px_8px_rgba(245,158,11,0.22)]'
                         : isDresserStored
                         ? isDarkMode
-                          ? 'bg-[#080D1A] border-rose-950/60 hover:border-rose-400/70'
-                          : 'bg-white border-rose-200 hover:border-rose-400'
+                          ? 'hover:shadow-[0_0_14px_rgba(244,63,94,0.28)]'
+                          : 'hover:shadow-[0_2px_10px_rgba(244,63,94,0.18)]'
                         : isDarkMode
-                        ? 'bg-[#080D1A] border-pink-950/60 hover:border-pink-400/70'
-                        : 'bg-white border-pink-200 hover:border-pink-400'
+                        ? 'hover:shadow-[0_0_14px_rgba(236,72,153,0.28)]'
+                        : 'hover:shadow-[0_2px_10px_rgba(236,72,153,0.18)]'
                     }`}
                   >
                     <FFXIVItemIcon
@@ -1111,8 +1111,10 @@ export const GlamourView: React.FC<GlamourViewProps> = ({
                       itemId={slot.itemId}
                       category="Gear & Glamour"
                       isHQ={slot.isHQ}
-                      className="w-full h-full object-contain group-hover:scale-105 transition-transform"
+                      flush
+                      roundedClassName="rounded-none"
                       sizeClassName="w-full h-full"
+                      className="group-hover:scale-105 transition-transform duration-200"
                     />
                     {isOutfitBundle ? (
                       <span className="absolute bottom-0.5 left-0.5 px-1 rounded text-[8px] font-bold bg-violet-950/90 text-violet-200 border border-violet-500/50 leading-tight pointer-events-none">
@@ -1155,7 +1157,7 @@ export const GlamourView: React.FC<GlamourViewProps> = ({
                   onMouseLeave={() => {
                     setHoveredSlotState((prev) => (prev?.slot.id === slot.id ? null : prev));
                   }}
-                  className={`group py-2.5 px-3.5 rounded-xl border transition-all duration-200 cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-3 min-w-0 ${
+                  className={`group rounded-xl border overflow-hidden transition-all duration-200 cursor-pointer flex items-stretch min-w-0 ${
                     isSpaceSaverHighlight
                       ? isDarkMode
                         ? 'bg-[#10121E] hover:bg-[#16192A] border-amber-500/50 hover:border-amber-400 shadow-[0_0_12px_rgba(245,158,11,0.12)]'
@@ -1165,20 +1167,24 @@ export const GlamourView: React.FC<GlamourViewProps> = ({
                       : 'bg-white hover:bg-rose-50/50 border-rose-200/80 hover:border-rose-400 shadow-xs'
                   }`}
                 >
-                  {/* Left: Icon, Name, Outfit/Ready ilvl, Role/Job, Dye Channels & Clean Source Text */}
-                  <div className="flex items-start gap-3 min-w-0 flex-1">
-                    <div className="relative w-10 h-10 rounded-lg bg-black/60 border border-slate-800/80 p-1 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform mt-0.5">
-                      <FFXIVItemIcon
-                        icon={slot.item.icon}
-                        name={slot.item.name}
-                        itemId={slot.itemId}
-                        category="Gear & Glamour"
-                        isHQ={slot.isHQ}
-                        className="w-full h-full object-contain"
-                        sizeClassName="w-8 h-8"
-                      />
-                    </div>
-                    <div className="min-w-0 flex-1 space-y-1.5">
+                  {/* Left: Flush Full-Height Icon (no outer dark border or padding) */}
+                  <div className="relative w-[72px] min-h-[72px] self-stretch shrink-0 border-0 p-0 bg-transparent rounded-l-xl overflow-hidden">
+                    <FFXIVItemIcon
+                      icon={slot.item.icon}
+                      name={slot.item.name}
+                      itemId={slot.itemId}
+                      category="Gear & Glamour"
+                      isHQ={slot.isHQ}
+                      flush
+                      roundedClassName="rounded-none"
+                      sizeClassName="w-full h-full"
+                      className="group-hover:scale-105 transition-transform duration-200"
+                    />
+                  </div>
+
+                  {/* Right Body: Name, Pills & Storage Labels */}
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3 flex-1 min-w-0 px-3.5 py-2.5">
+                    <div className="min-w-0 flex-1 flex flex-col justify-center gap-1.5">
                       <div className="flex items-center flex-nowrap gap-1.5 min-w-0">
                         <h4
                           className={`text-sm font-bold leading-snug truncate min-w-0 group-hover:text-rose-300 ${
@@ -1258,10 +1264,9 @@ export const GlamourView: React.FC<GlamourViewProps> = ({
                         </span>
                       </div>
                     </div>
-                  </div>
 
-                  {/* Right: Storage Badge / Bag & Retainer Locations + Actionable Slot-Saving Callouts */}
-                  <div className="flex flex-col items-start sm:items-end justify-center gap-1.5 shrink-0 text-left sm:text-right pl-13 sm:pl-0 max-w-full">
+                    {/* Right: Storage Badge / Bag & Retainer Locations + Actionable Slot-Saving Callouts */}
+                    <div className="flex flex-col items-start sm:items-end justify-center gap-1.5 shrink-0 text-left sm:text-right pl-0 max-w-full">
                     {isReadyTab ? (
                       <>
                         <div className="flex flex-wrap items-center justify-start sm:justify-end gap-1 max-w-full sm:max-w-[220px]">
@@ -1367,6 +1372,7 @@ export const GlamourView: React.FC<GlamourViewProps> = ({
                         <span>Armoire</span>
                       </span>
                     )}
+                    </div>
                   </div>
                 </div>
               );

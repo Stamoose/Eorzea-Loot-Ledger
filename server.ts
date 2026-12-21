@@ -3586,6 +3586,20 @@ function extractAllInventoryItems(payload: any): any[] {
     );
   }
 
+  const KNOWN_CURRENCY_ITEM_IDS = new Set<number>([
+    1, 20, 21, 22, 25, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39,
+    40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50,
+    10307, 21073, 21074, 21075, 21076, 21077, 21078, 21079, 21080, 21081,
+    21935, 22525, 26533, 26807, 28186, 28187, 28188, 31135, 33913, 33914,
+    36656, 36657, 37854, 38952, 41784, 41785, 44472, 46178, 48084,
+  ]);
+
+  function isNonEquipUpgradeCandidate(id: number, name: string, slot: number): boolean {
+    if (KNOWN_CURRENCY_ITEM_IDS.has(id)) return true;
+    if (slot <= 0) return true;
+    return /\b(certificate|wolf marks?|trophy crystals?|commendation crystals?|allagan tomestones?|allied seals?|centurio seals?|grand company seals?|sacks? of nuts|bicolor gemstones?|crafters'? scrips?|gatherers'? scrips?|mgp|manderville gold saucer points?|bozjan clusters?|bozjan coins?|ventures?)\b/i.test(name || '');
+  }
+
   async function fetchGarlandDoc(itemId: number): Promise<any | null> {
     try {
       const controller = new AbortController();
@@ -3752,9 +3766,9 @@ function extractAllInventoryItems(payload: any): any[] {
         const outList: any[] = Array.isArray(listing?.item) ? listing.item : [];
         for (const outEntry of outList) {
           const oid = Number(outEntry?.id);
-          if (oid <= 0 || oid === itemId) continue;
+          if (oid <= 0 || oid === itemId || KNOWN_CURRENCY_ITEM_IDS.has(oid)) continue;
           const pMeta = getPartialItemMeta(partials, oid);
-          if (!pMeta || (outList.length > 1 && !pMeta.slot)) {
+          if (!pMeta || !pMeta.slot) {
             missingOutputMetaIds.add(oid);
           }
         }
@@ -3783,8 +3797,8 @@ function extractAllInventoryItems(payload: any): any[] {
           const oIlvl = Number(xMeta?.itemLevel ?? pMeta?.ilvl ?? 0);
           const oSlot = Number(xMeta?.equipSlotCategory ?? pMeta?.slot ?? 0);
           const oName = String(xMeta?.name ?? pMeta?.name ?? '');
-          // Strictly require an equippable upgrade item with higher ilvl (never certificates/tokens)
-          if (oIlvl > baseIlvl && (oSlot > 0 || !/\bcertificate\b/i.test(oName))) {
+          // Strictly require an equippable upgrade item with higher ilvl (never currencies, certificates, or tokens)
+          if (oIlvl > baseIlvl && !isNonEquipUpgradeCandidate(oid, oName, oSlot)) {
             outCandidates.push({ id: oid, ilvl: oIlvl, slot: oSlot, name: oName });
           }
         }
@@ -3889,9 +3903,9 @@ function extractAllInventoryItems(payload: any): any[] {
         const curList: any[] = Array.isArray(l?.currency) ? l.currency : [];
         for (const c of curList) {
           const cid = Number(c?.id);
-          if (cid <= 0 || cid === itemId) continue;
+          if (cid <= 0 || cid === itemId || KNOWN_CURRENCY_ITEM_IDS.has(cid)) continue;
           const pMeta = getPartialItemMeta(partials, cid);
-          if (!pMeta || (curList.length > 1 && !pMeta.slot)) {
+          if (!pMeta || !pMeta.slot) {
             backMissingIds.add(cid);
           }
         }
@@ -3930,7 +3944,7 @@ function extractAllInventoryItems(payload: any): any[] {
           const cIlvl = Number(xMeta?.itemLevel ?? pMeta?.ilvl ?? 0);
           const cSlot = Number(xMeta?.equipSlotCategory ?? pMeta?.slot ?? 0);
           const cName = String(xMeta?.name ?? pMeta?.name ?? '');
-          if (cIlvl > 1 && cIlvl < baseIlvl && (cSlot > 0 || !/\bcertificate\b/i.test(cName))) {
+          if (cIlvl > 1 && cIlvl < baseIlvl && !isNonEquipUpgradeCandidate(cid, cName, cSlot)) {
             baseGearCandidates.push({ id: cid, ilvl: cIlvl, slot: cSlot, name: cName });
           }
         }

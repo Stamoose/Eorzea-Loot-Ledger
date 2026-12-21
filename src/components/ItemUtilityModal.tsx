@@ -46,7 +46,7 @@ import {
 import { deriveAuthenticRarity } from './ItemHoverTooltip';
 import { buildIconLoadOrder, failedItemIconUrls } from '../utils/iconUrlResolver';
 import { checkItemSafeToDiscard } from '../utils/relicProgressManager';
-import { classifyFFXIVItem, getNpcSellPrice, getQuestUnlockInfo, getRetiredItemInfo, getTradeInTriageRecommendation, hasCachedNpcSellPriceEntry, isExplicitlyNonUniqueItem, isVendorUnsellableItem, shouldShowItemLevel } from '../utils/itemClassificationHelper';
+import { classifyFFXIVItem, getNpcSellPrice, getQuestUnlockInfo, getRetiredItemInfo, getTradeInTriageRecommendation, hasCachedNpcSellPriceEntry, isCurrencyItemByName, isEquippableUpgradeBaseItem, isExplicitlyNonUniqueItem, isVendorUnsellableItem, shouldShowItemLevel } from '../utils/itemClassificationHelper';
 import { lookupRelicChainStage } from '../utils/relicWeaponData';
 import { apiFetchWithTimeout, METADATA_FETCH_TIMEOUT_MS } from '../services/apiConfig';
 import { cleanRetainerDisplayName, getItemLocations } from '../utils/locationHelper';
@@ -2324,6 +2324,7 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
       ? `Owned in: ${rewardLocations.map((l) => `${l.label} (${l.quantity})`).join(', ')}`
       : '';
 
+    const isFallbackCurrency = isCurrencyItemByName(target.fallbackName, targetReward?.description);
     const resolvedFFXIV: FFXIVItem = targetReward
       ? cofferRewardToFFXIVItem(targetReward)
       : enrichItemSynchronously(
@@ -2331,26 +2332,26 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
             id: baseTargetId,
             name: target.fallbackName,
             icon: '',
-            itemLevel: target.fallbackIlvl || currentItem.itemLevel || 1,
-            equipLevel: currentItem.equipLevel || 0,
-            equipSlotCategory: currentItem.equipSlotCategory || 0,
-            uiCategory: currentItem.uiCategory,
-            classJobCategory: currentItem.classJobCategory,
-            rarity: isRelicItem ? 'relic' : currentItem.rarity || 'rare',
-            category: classification.authenticCategory || 'Gear & Glamour',
+            itemLevel: isFallbackCurrency ? 0 : target.fallbackIlvl || currentItem.itemLevel || 1,
+            equipLevel: isFallbackCurrency ? 0 : currentItem.equipLevel || 0,
+            equipSlotCategory: isFallbackCurrency ? 0 : currentItem.equipSlotCategory || 0,
+            uiCategory: isFallbackCurrency ? 'Other' : currentItem.uiCategory,
+            classJobCategory: isFallbackCurrency ? undefined : currentItem.classJobCategory,
+            rarity: isFallbackCurrency ? 'common' : isRelicItem ? 'relic' : currentItem.rarity || 'rare',
+            category: isFallbackCurrency ? 'Currency & Scrip' : classification.authenticCategory || 'Gear & Glamour',
             description: '',
-            stackSize: 1,
-            canBeHQ: Boolean(currentItem.canBeHQ),
+            stackSize: isFallbackCurrency ? 9999 : 1,
+            canBeHQ: isFallbackCurrency ? false : Boolean(currentItem.canBeHQ),
             utility: {
-              verdict: currentItem.utility?.verdict || 'collectible',
-              verdictLabel: currentItem.utility?.verdictLabel || 'Equip / Utility',
-              verdictReason: currentItem.utility?.verdictReason || '',
+              verdict: isFallbackCurrency ? 'raid_exchange' : currentItem.utility?.verdict || 'collectible',
+              verdictLabel: isFallbackCurrency ? 'Currency Exchange' : currentItem.utility?.verdictLabel || 'Equip / Utility',
+              verdictReason: isFallbackCurrency ? '' : currentItem.utility?.verdictReason || '',
               expansion: classification.expansion || 'A Realm Reborn',
               patchVersion: classification.patchVersion,
-              isUnique: isRelicItem ? true : currentItem.utility?.isUnique,
-              isUntradable: isRelicItem ? true : currentItem.utility?.isUntradable,
+              isUnique: isFallbackCurrency ? false : isRelicItem ? true : currentItem.utility?.isUnique,
+              isUntradable: isFallbackCurrency ? true : isRelicItem ? true : currentItem.utility?.isUntradable,
               marketBoard: {
-                isTradable: isRelicItem ? false : Boolean(currentItem.utility?.marketBoard?.isTradable),
+                isTradable: isFallbackCurrency || isRelicItem ? false : Boolean(currentItem.utility?.marketBoard?.isTradable),
                 vendorSellPrice: 0,
                 marketEstimateGil: 0,
               },
@@ -3042,6 +3043,9 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
               },
             ];
 
+            const visibleTabs = tabItems.filter((t) => t.show);
+            const isSingleTab = visibleTabs.length <= 1;
+
             return (
               <div
                 className={`flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b shrink-0 ${
@@ -3049,39 +3053,51 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
                 }`}
               >
                 <div
-                  role="tablist"
-                  aria-label="Item inspector sections"
+                  {...(!isSingleTab
+                    ? { role: 'tablist' as const, 'aria-label': 'Item inspector sections' }
+                    : {})}
                   className={`inline-flex items-center flex-wrap gap-0.5 p-0.5 rounded-xl border text-[11px] font-semibold ${
                     isDarkMode
                       ? 'bg-[#101C28] border-[rgba(148,197,233,0.22)]'
                       : 'bg-slate-100 border-slate-200'
                   }`}
                 >
-                  {tabItems
-                    .filter((t) => t.show)
-                    .map(({ id, label }) => {
-                      const isActive = effectiveActiveTab === id;
-                      return (
-                        <button
+                  {isSingleTab
+                    ? visibleTabs.map(({ id, label }) => (
+                        <span
                           key={id}
-                          type="button"
-                          role="tab"
-                          aria-selected={isActive}
-                          onClick={() => setActiveTab(id)}
-                          className={`inline-flex items-center px-3 py-1.5 rounded-lg border transition-all whitespace-nowrap cursor-pointer ${
-                            isActive
-                              ? isDarkMode
-                                ? 'bg-cyan-500/20 text-cyan-200 border-cyan-400/50 shadow-[0_0_8px_rgba(6,182,212,0.2)]'
-                                : 'bg-white text-sky-700 border-sky-300 shadow-sm'
-                              : isDarkMode
-                              ? 'border-transparent text-slate-400 hover:text-slate-200'
-                              : 'border-transparent text-slate-600 hover:text-slate-900'
+                          className={`inline-flex items-center px-3 py-1.5 rounded-lg border whitespace-nowrap cursor-default select-none ${
+                            isDarkMode
+                              ? 'bg-cyan-500/15 text-cyan-200 border-cyan-400/40'
+                              : 'bg-white text-sky-700 border-sky-200'
                           }`}
                         >
                           <span>{label}</span>
-                        </button>
-                      );
-                    })}
+                        </span>
+                      ))
+                    : visibleTabs.map(({ id, label }) => {
+                        const isActive = effectiveActiveTab === id;
+                        return (
+                          <button
+                            key={id}
+                            type="button"
+                            role="tab"
+                            aria-selected={isActive}
+                            onClick={() => setActiveTab(id)}
+                            className={`inline-flex items-center px-3 py-1.5 rounded-lg border transition-all whitespace-nowrap cursor-pointer ${
+                              isActive
+                                ? isDarkMode
+                                  ? 'bg-cyan-500/20 text-cyan-200 border-cyan-400/50 shadow-[0_0_8px_rgba(6,182,212,0.2)]'
+                                  : 'bg-white text-sky-700 border-sky-300 shadow-sm'
+                                : isDarkMode
+                                ? 'border-transparent text-slate-400 hover:text-slate-200'
+                                : 'border-transparent text-slate-600 hover:text-slate-900'
+                            }`}
+                          >
+                            <span>{label}</span>
+                          </button>
+                        );
+                      })}
                 </div>
 
                 {isResolvingMeta && (
@@ -4090,12 +4106,16 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
               )}
 
               {/* 1E. UPGRADE / AUGMENTATION PATH (Non-Relic Upgradeable / Upgraded Gear Only) */}
-              {isUpgradeEligibleGear &&
-                (gearUpgradeData?.upgradeTarget || gearUpgradeData?.upgradedFrom) && (() => {
-                  const target = gearUpgradeData?.upgradeTarget || null;
-                  const baseSource = gearUpgradeData?.upgradedFrom || null;
+              {isUpgradeEligibleGear && (() => {
+                const target = gearUpgradeData?.upgradeTarget || null;
+                const rawBaseSource = gearUpgradeData?.upgradedFrom || null;
+                const baseSource =
+                  rawBaseSource && isEquippableUpgradeBaseItem(rawBaseSource.item)
+                    ? rawBaseSource
+                    : null;
+                if (!target && !baseSource) return null;
 
-                  const targetInteraction = target
+                const targetInteraction = target
                     ? buildLinkedTargetState({
                         reward: target.item,
                         fallbackId: target.item.id,
@@ -4493,10 +4513,44 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
                         </p>
                       </div>
                     ) : (() => {
-                      const rawSourceText =
+                      const baseSourceText =
                         classification.sourceOrigin ||
                         currentItem.utility?.sourceOrigin ||
                         'In-Game Inventory Asset';
+
+                      const tradeIns = currentItem.utility?.tradeIns || [];
+                      const pvpTrade = tradeIns.find((t) => {
+                        const haystack = `${t.costCurrency || ''} ${t.shopName || ''} ${t.location || ''} ${t.npc || ''}`.toLowerCase();
+                        return (
+                          haystack.includes('wolf mark') ||
+                          haystack.includes('trophy crystal') ||
+                          haystack.includes('commendation crystal') ||
+                          haystack.includes("wolves' den")
+                        );
+                      });
+
+                      let rawSourceText = baseSourceText;
+                      const isGenericOrPvpFallback =
+                        !baseSourceText ||
+                        baseSourceText === 'Duty / Combat Equipment' ||
+                        baseSourceText === 'Crafted / Wearable Equipment' ||
+                        baseSourceText === 'Dungeon / Raid / Trial Drop' ||
+                        baseSourceText === 'In-Game Inventory Asset' ||
+                        baseSourceText.startsWith('PvP Vendor');
+
+                      if (pvpTrade && isGenericOrPvpFallback) {
+                        const haystack = `${pvpTrade.costCurrency || ''} ${pvpTrade.shopName || ''} ${pvpTrade.location || ''}`.toLowerCase();
+                        const currencyLabel = haystack.includes('commendation crystal')
+                          ? 'Commendation Crystals'
+                          : haystack.includes('trophy crystal')
+                          ? 'Trophy Crystals'
+                          : 'Wolf Marks';
+                        const costCount = Number(pvpTrade.costsCount) || 0;
+                        const costSegment =
+                          costCount > 0 ? ` · ${costCount.toLocaleString()} ${currencyLabel}` : '';
+                        rawSourceText = `PvP Vendor · ${currencyLabel} (Wolves' Den Pier)${costSegment}`;
+                      }
+
                       const acquisitionSources = rawSourceText
                         .split(/\s*[·•]\s*/)
                         .map((s) => s.trim())

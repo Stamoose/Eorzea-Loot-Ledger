@@ -21,6 +21,7 @@ const RaidGearTracker = lazy(() => import('./components/RaidGearTracker').then((
 const EncyclopediaView = lazy(() => import('./components/EncyclopediaView').then((m) => ({ default: m.EncyclopediaView })));
 const CompendiumView = lazy(() => import('./components/CompendiumView').then((m) => ({ default: m.CompendiumView })));
 const FieldOperationsView = lazy(() => import('./components/FieldOperationsView').then((m) => ({ default: m.FieldOperationsView })));
+const LimitedJobsCodexView = lazy(() => import('./components/LimitedJobsCodexView').then((m) => ({ default: m.LimitedJobsCodexView })));
 const GoldSaucerView = lazy(() => import('./components/GoldSaucerView').then((m) => ({ default: m.GoldSaucerView })));
 const FieldActionDetailModal = lazy(() => import('./components/FieldActionDetailModal').then((m) => ({ default: m.FieldActionDetailModal })));
 const QuestTrackerView = lazy(() => import('./components/QuestTrackerView').then((m) => ({ default: m.QuestTrackerView })));
@@ -5057,6 +5058,14 @@ export default function App() {
                             setExternalRelicJumpRequest({ seriesId, expansion, nonce: Date.now() });
                             setActiveTab('relic_planner');
                           }}
+                          isDarkMode={isDarkMode}
+                        />
+                      )}
+
+                      {activeTab === 'limited_jobs' && (
+                        <LimitedJobsCodexView
+                          character={character}
+                          syncedUnlocks={syncedUnlocks}
                           isDarkMode={isDarkMode}
                         />
                       )}

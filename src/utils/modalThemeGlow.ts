@@ -168,6 +168,7 @@ const TAB_TO_GLOW_TONE: Record<AppTabId, ModalGlowTone> = {
   encyclopedia: 'amber',
   compendium: 'teal',
   field_ops: 'lime',
+  limited_jobs: 'cyan',
   gold_saucer: 'fuchsia',
   quests: 'sky',
   glamour: 'rose',

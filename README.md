@@ -17,6 +17,7 @@
 - **👗 Glamour Dresser & Armoire Organizer:** Track stored outfits, spot `Ready to Store` items cluttering your bags/retainers, catch `Space Savers` that belong in the Armoire, and filter by `Outfit Set` or `1-Dye / 2-Dye Channel` support.
 - **⚔️ Gear Upgrade Matrix & Raid Token Tracker:** Compare equipped gear against Tomestone, Crafted (HQ), Savage Raid, and Alliance Raid tiers with instant stat deltas and token buyout tracking.
 - **🔮 Relic Weapon, Tool & Field Operations Planner:** Track material steps across major relic lines alongside dedicated Eureka, Bozja, and Zadnor progression and lockbox checklists.
+- **📘 Limited Jobs Codex (Blue Mage Spellbook & Beastmaster):** Read-only progression codex for Blue Mage spells (#001–#124) and Beastmaster beasts (#01–#50) with official icons, Grid/Cards views, and click-to-inspect modals detailing acquisition sources, habitats, weather, and unlock notes.
 - **🪙 Currency Exchange, Duty Loot & Completionist Checklists:** Track Tomestones, Allied Society currencies, Scrips, Triple Triad cards, Gold Saucer rewards, Quests, and Titles/Achievements—with retired items automatically flagged and excluded from completion percentages.
 - **📈 Universalis Market Board Integration:** Live world and data center pricing paired with NPC vendor comparisons to help you decide what to sell, desynth, or turn in for Grand Company seals.
 - **⚡ Hands-Free Dalamud Sync:** Automatic background syncing via the companion Dalamud plugin—no slash commands or manual exports required.

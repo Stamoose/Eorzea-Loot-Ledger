@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 
 interface AtmosphericBackdropProps {
-  activeTab: 'inventory' | 'gear' | 'glamour' | 'titles' | 'relic_planner' | 'raid_gear' | 'encyclopedia' | 'compendium' | 'field_ops' | 'gold_saucer' | 'quests' | 'analytics';
+  activeTab: 'inventory' | 'gear' | 'glamour' | 'titles' | 'relic_planner' | 'raid_gear' | 'encyclopedia' | 'compendium' | 'field_ops' | 'limited_jobs' | 'gold_saucer' | 'quests' | 'analytics';
   isDarkMode: boolean;
   opacity?: number; // 0 to 100
   scoped?: boolean;
@@ -77,6 +77,7 @@ export const AtmosphericBackdrop: React.FC<AtmosphericBackdropProps> = ({
         {activeTab === 'quests' && <GubalLibraryArt />}
         {activeTab === 'titles' && <HallOfHonorsArt />}
         {activeTab === 'field_ops' && <FieldOperationsArt />}
+        {activeTab === 'limited_jobs' && <CrystalSanctuaryArt />}
         {activeTab === 'gold_saucer' && <GoldSaucerCasinoArt />}
         {activeTab === 'analytics' && <AstrologianObservatoryArt />}
 

@@ -315,29 +315,31 @@ const HonorBuffIcon: React.FC<{
     const stackTooltip =
       typeof stacks === 'number' && stacks > 0 ? `${statusName} (${stacks})` : statusName;
     return (
-      <img
-        src={activeStatusUrl}
-        alt={`${stackTooltip} (${label}) official status icon`}
-        title={stackTooltip}
-        onError={() => setUrlIdx((prev) => prev + 1)}
-        className="w-6 h-7 object-contain shrink-0 drop-shadow-[0_1px_2px_rgba(0,0,0,0.65)]"
-        referrerPolicy="no-referrer"
-        loading="lazy"
-        decoding="async"
-      />
+      <div className="w-11 h-11 flex items-center justify-center shrink-0">
+        <img
+          src={activeStatusUrl}
+          alt={`${stackTooltip} (${label}) official status icon`}
+          title={stackTooltip}
+          onError={() => setUrlIdx((prev) => prev + 1)}
+          className="w-11 h-11 object-contain drop-shadow-[0_1px_3px_rgba(0,0,0,0.7)]"
+          referrerPolicy="no-referrer"
+          loading="lazy"
+          decoding="async"
+        />
+      </div>
     );
   }
 
   if (isResolving) {
     return (
       <span
-        className="w-6 h-7 rounded-sm bg-slate-800/60 shrink-0 animate-pulse"
+        className="w-11 h-11 rounded-md bg-slate-800/60 shrink-0 animate-pulse"
         aria-hidden="true"
       />
     );
   }
 
-  return <RayEmblemSvg honorKey={honorKey} className="w-6 h-6" />;
+  return <RayEmblemSvg honorKey={honorKey} className="w-11 h-11" />;
 };
 
 function getLogosElementalRank(primaryLogograms: string[]): number {
@@ -2515,7 +2517,7 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
                               ).map(([key, label, statusName, sub, rankVal]) => (
                                 <div
                                   key={key}
-                                  className="rounded-lg border border-slate-800 bg-[#070A12] p-2.5 flex items-center gap-2.5 min-w-0"
+                                  className="rounded-lg border border-slate-800 bg-[#070A12] px-2.5 py-2 flex items-center gap-2.5 min-w-0"
                                 >
                                   <HonorBuffIcon
                                     honorKey={key}
@@ -2523,7 +2525,7 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
                                     statusName={statusName}
                                     stacks={rankVal}
                                   />
-                                  <div className="min-w-0 flex-1 space-y-0.5">
+                                  <div className="min-w-0 flex-1 flex flex-col justify-center gap-0.5">
                                     <div className="flex items-center justify-between gap-1.5">
                                       <span className="text-xs font-semibold text-white truncate">
                                         {label}
@@ -2536,7 +2538,7 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
                                         {rankVal !== null ? `${rankVal}/${BOZJA_MAX_HONOR_RANK}` : `— / ${BOZJA_MAX_HONOR_RANK}`}
                                       </span>
                                     </div>
-                                    <div className="text-[10.5px] text-slate-400 truncate">{sub}</div>
+                                    <div className="text-[10.5px] text-slate-400 truncate leading-tight">{sub}</div>
                                   </div>
                                 </div>
                               ))}

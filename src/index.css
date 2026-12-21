@@ -234,8 +234,17 @@ a,
   }
 }
 
+@keyframes rgbHaloCycle {
+  0% {
+    filter: blur(7px) hue-rotate(0deg);
+  }
+  100% {
+    filter: blur(7px) hue-rotate(360deg);
+  }
+}
+
 .new-loot-rgb-glow {
-  border-color: rgba(34, 211, 238, 0.72) !important;
+  border-color: transparent !important;
   isolation: isolate;
 }
 
@@ -244,18 +253,38 @@ a,
   position: absolute;
   inset: -1px;
   border-radius: inherit;
-  padding: 1.5px;
-  background: linear-gradient(120deg, #22d3ee, #a855f7, #ec4899, #34d399, #22d3ee);
+  padding: 2px;
+  background: linear-gradient(120deg, #06b6d4, #a855f7, #ec4899, #f59e0b, #10b981, #06b6d4);
   -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
   -webkit-mask-composite: xor;
   mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
   mask-composite: exclude;
   pointer-events: none;
-  z-index: 1;
+  z-index: 30;
   transform: translate3d(0, 0, 0);
   backface-visibility: hidden;
   will-change: filter;
-  animation: rgbHueCycle 4.5s linear infinite;
+  animation: rgbHueCycle 4s linear infinite;
+}
+
+.new-loot-rgb-glow::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border-radius: inherit;
+  padding: 4px;
+  background: linear-gradient(120deg, #06b6d4, #a855f7, #ec4899, #f59e0b, #10b981, #06b6d4);
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  opacity: 0.65;
+  pointer-events: none;
+  z-index: -1;
+  transform: translate3d(0, 0, 0);
+  backface-visibility: hidden;
+  will-change: filter;
+  animation: rgbHaloCycle 4s linear infinite;
 }
 
 /* GPU-composited sliding RGB gradient for New! badges */
@@ -313,6 +342,7 @@ a,
 
 @media (prefers-reduced-motion: reduce) {
   .new-loot-rgb-glow::before,
+  .new-loot-rgb-glow::after,
   .new-loot-rgb-badge::before,
   .animate-aether-crystal-glow {
     animation: none;

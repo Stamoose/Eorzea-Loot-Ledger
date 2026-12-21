@@ -15,6 +15,7 @@ import {
   Crown,
   Flag,
   Dices,
+  BookOpen,
 } from 'lucide-react';
 import { FFXIVItem, InventoryLocationFilter, InventorySlot } from '../types/ffxiv';
 import { getStorageContainersMeta } from '../services/storageService';
@@ -27,6 +28,7 @@ export type AppTabId =
   | 'encyclopedia'
   | 'compendium'
   | 'field_ops'
+  | 'limited_jobs'
   | 'gold_saucer'
   | 'quests'
   | 'glamour'
@@ -218,6 +220,12 @@ const SideNavComponent: React.FC<SideNavProps> = ({
       domId: 'nav-tab-field-ops',
       label: 'Field Operations',
       icon: Flag,
+    },
+    {
+      id: 'limited_jobs',
+      domId: 'nav-tab-limited-jobs',
+      label: 'Limited Jobs Codex',
+      icon: BookOpen,
     },
     {
       id: 'gold_saucer',

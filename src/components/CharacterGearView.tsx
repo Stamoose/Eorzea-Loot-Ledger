@@ -2940,18 +2940,20 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
                       setHoveredTooltip({ slot: payload.slot, rect: e.currentTarget.getBoundingClientRect() });
                     }}
                     onMouseLeave={() => setHoveredTooltip(null)}
-                    className={`flex items-start gap-3 min-w-0 flex-1 ${onSelectItem ? 'cursor-pointer group rounded-lg p-1 -m-1 hover:bg-cyan-950/25 transition-colors' : ''}`}
+                    className={`flex items-center gap-3.5 min-w-0 flex-1 ${onSelectItem ? 'cursor-pointer group rounded-lg p-1 -m-1 hover:bg-cyan-950/25 transition-colors' : ''}`}
                     title={onSelectItem ? `Click to inspect ${currentItem.name}` : undefined}
                   >
-                    <div className="flex flex-col items-center gap-1 flex-shrink-0">
-                      <div className="relative w-12 h-12 rounded-lg bg-[#0A0D15] border border-cyan-500/50 group-hover:border-cyan-300 p-1 flex items-center justify-center shadow-[0_0_12px_rgba(34,211,238,0.3)] transition-colors">
+                    <div className="flex flex-col items-center gap-1.5 shrink-0">
+                      <div className="relative w-[72px] h-[72px] shrink-0 rounded-xl border border-cyan-500/50 group-hover:border-cyan-300 p-0 bg-transparent overflow-hidden shadow-[0_0_12px_rgba(34,211,238,0.3)] transition-colors">
                         <FFXIVItemIcon
                           icon={currentItem.icon}
                           name={currentItem.name}
                           itemId={currentItem.itemId || (typeof currentItem.id === 'number' ? currentItem.id : Number(String(currentItem.id).replace(/^[^\d]*/, '')) || undefined)}
                           isHQ={currentItem.isHQ}
-                          className="w-full h-full object-contain"
-                          sizeClassName="w-10 h-10"
+                          flush
+                          className="w-full h-full"
+                          sizeClassName="w-full h-full"
+                          roundedClassName="rounded-none"
                           showHQBadge={currentItem.isHQ}
                         />
                       </div>

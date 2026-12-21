@@ -17,7 +17,7 @@ import {
   resolveItemBeveledTone,
 } from './BeveledItemCard';
 import { STORAGE_LOCATION_NAMES } from '../utils/locationHelper';
-import { classifyFFXIVItem, FFXIVClassification, getNpcSellPrice, getQuestUnlockInfo, isExplicitlyNonUniqueItem, isVendorUnsellableItem, shouldShowItemLevel } from '../utils/itemClassificationHelper';
+import { classifyFFXIVItem, FFXIVClassification, getNpcSellPrice, getQuestUnlockInfo, isCurrencyItemByName, isExplicitlyNonUniqueItem, isVendorUnsellableItem, shouldShowItemLevel } from '../utils/itemClassificationHelper';
 import { checkItemSafeToDiscard } from '../utils/relicProgressManager';
 import { ItemUsageIndicator, isValidMeldableMateria } from './ItemUsageIndicator';
 import {
@@ -598,7 +598,13 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
     : (item.stackSize || 1);
   const effectiveQuantity = isUniqueItem ? 1 : Math.max(1, slot.quantity || 1);
 
-  const isItemTradable = !classification.isUntradable && item.utility?.marketBoard?.isTradable !== false;
+  const isCurrencyItem =
+    classification.authenticCategory === 'Currency & Scrip' ||
+    isCurrencyItemByName(item.name, item.description);
+  const isItemTradable =
+    !isCurrencyItem &&
+    !classification.isUntradable &&
+    item.utility?.marketBoard?.isTradable !== false;
   const isNpcUnsellable = isVendorUnsellableItem(
     item.name,
     classification.authenticCategory,

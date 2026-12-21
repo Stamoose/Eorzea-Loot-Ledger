@@ -361,86 +361,93 @@ export const BeveledItemCard: React.FC<BeveledItemCardProps> = ({
       className={`inventory-row-card group relative ${sizeClassName} transition-all duration-150 flex flex-row items-center justify-between gap-3 cursor-pointer select-none ${
         isDarkMode ? palette.tintClassDark : palette.tintClassLight
       } ${isNewActive ? 'new-loot-rgb-glow' : ''} ${
-        isHighlighted && !hasInlineBoxShadow
+        isHighlighted && !hasInlineBoxShadow && !isNewActive
           ? 'ring-2 ring-cyan-400/90 shadow-[0_0_20px_rgba(34,211,238,0.28)]'
           : ''
       } ${className}`}
       style={{
-        boxShadow: isDarkMode ? palette.perimeterGlowDark : palette.perimeterGlowLight,
+        boxShadow: isNewActive
+          ? undefined
+          : isDarkMode
+          ? palette.perimeterGlowDark
+          : palette.perimeterGlowLight,
         ...style,
+        ...(isNewActive ? { borderColor: 'transparent', boxShadow: 'none' } : {}),
       }}
     >
-      {/* Crisp Solid Uniform Double-Line Stepped Frame Overlay (No Gradients) */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 z-10 opacity-95 group-hover:opacity-100 transition-opacity duration-150"
-      >
-        {/* Top Solid Outer Rail (1.5px) + Parallel 3px-Inset Inner Hairline (1px) */}
+      {/* Crisp Solid Uniform Double-Line Stepped Frame Overlay (yields to animated rainbow glow when New!) */}
+      {!isNewActive && (
         <div
-          className="absolute top-0 left-[20px] right-[20px] h-[1.5px]"
-          style={{ backgroundColor: outerColor }}
-        />
-        <div
-          className="absolute top-[3.25px] left-[20px] right-[20px] h-[1px]"
-          style={{ backgroundColor: innerColor }}
-        />
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-10 opacity-95 group-hover:opacity-100 transition-opacity duration-150"
+        >
+          {/* Top Solid Outer Rail (1.5px) + Parallel 3px-Inset Inner Hairline (1px) */}
+          <div
+            className="absolute top-0 left-[20px] right-[20px] h-[1.5px]"
+            style={{ backgroundColor: outerColor }}
+          />
+          <div
+            className="absolute top-[3.25px] left-[20px] right-[20px] h-[1px]"
+            style={{ backgroundColor: innerColor }}
+          />
 
-        {/* Bottom Solid Outer Rail (1.5px) + Parallel 3px-Inset Inner Hairline (1px) */}
-        <div
-          className="absolute bottom-0 left-[20px] right-[20px] h-[1.5px]"
-          style={{ backgroundColor: outerColor }}
-        />
-        <div
-          className="absolute bottom-[3.25px] left-[20px] right-[20px] h-[1px]"
-          style={{ backgroundColor: innerColor }}
-        />
+          {/* Bottom Solid Outer Rail (1.5px) + Parallel 3px-Inset Inner Hairline (1px) */}
+          <div
+            className="absolute bottom-0 left-[20px] right-[20px] h-[1.5px]"
+            style={{ backgroundColor: outerColor }}
+          />
+          <div
+            className="absolute bottom-[3.25px] left-[20px] right-[20px] h-[1px]"
+            style={{ backgroundColor: innerColor }}
+          />
 
-        {/* Left Solid Outer Rail (1.5px) + Parallel 3px-Inset Inner Hairline (1px) */}
-        <div
-          className="absolute left-0 top-[20px] bottom-[20px] w-[1.5px]"
-          style={{ backgroundColor: outerColor }}
-        />
-        <div
-          className="absolute left-[3.25px] top-[20px] bottom-[20px] w-[1px]"
-          style={{ backgroundColor: innerColor }}
-        />
+          {/* Left Solid Outer Rail (1.5px) + Parallel 3px-Inset Inner Hairline (1px) */}
+          <div
+            className="absolute left-0 top-[20px] bottom-[20px] w-[1.5px]"
+            style={{ backgroundColor: outerColor }}
+          />
+          <div
+            className="absolute left-[3.25px] top-[20px] bottom-[20px] w-[1px]"
+            style={{ backgroundColor: innerColor }}
+          />
 
-        {/* Right Solid Outer Rail (1.5px) + Parallel 3px-Inset Inner Hairline (1px) */}
-        <div
-          className="absolute right-0 top-[20px] bottom-[20px] w-[1.5px]"
-          style={{ backgroundColor: outerColor }}
-        />
-        <div
-          className="absolute right-[3.25px] top-[20px] bottom-[20px] w-[1px]"
-          style={{ backgroundColor: innerColor }}
-        />
+          {/* Right Solid Outer Rail (1.5px) + Parallel 3px-Inset Inner Hairline (1px) */}
+          <div
+            className="absolute right-0 top-[20px] bottom-[20px] w-[1.5px]"
+            style={{ backgroundColor: outerColor }}
+          />
+          <div
+            className="absolute right-[3.25px] top-[20px] bottom-[20px] w-[1px]"
+            style={{ backgroundColor: innerColor }}
+          />
 
-        {/* Four Fixed 20x20px Sharp Geometric Stepped Corner Bracket SVGs */}
-        <CornerBracketCap
-          className="top-0 left-0"
-          outerColor={outerColor}
-          innerColor={innerColor}
-          cutoutColor={cutoutColor}
-        />
-        <CornerBracketCap
-          className="top-0 right-0 scale-x-[-1]"
-          outerColor={outerColor}
-          innerColor={innerColor}
-          cutoutColor={cutoutColor}
-        />
-        <CornerBracketCap
-          className="bottom-0 left-0 scale-y-[-1]"
-          outerColor={outerColor}
-          innerColor={innerColor}
-          cutoutColor={cutoutColor}
-        />
-        <CornerBracketCap
-          className="bottom-0 right-0 scale-[-1]"
-          outerColor={outerColor}
-          innerColor={innerColor}
-          cutoutColor={cutoutColor}
-        />
-      </div>
+          {/* Four Fixed 20x20px Sharp Geometric Stepped Corner Bracket SVGs */}
+          <CornerBracketCap
+            className="top-0 left-0"
+            outerColor={outerColor}
+            innerColor={innerColor}
+            cutoutColor={cutoutColor}
+          />
+          <CornerBracketCap
+            className="top-0 right-0 scale-x-[-1]"
+            outerColor={outerColor}
+            innerColor={innerColor}
+            cutoutColor={cutoutColor}
+          />
+          <CornerBracketCap
+            className="bottom-0 left-0 scale-y-[-1]"
+            outerColor={outerColor}
+            innerColor={innerColor}
+            cutoutColor={cutoutColor}
+          />
+          <CornerBracketCap
+            className="bottom-0 right-0 scale-[-1]"
+            outerColor={outerColor}
+            innerColor={innerColor}
+            cutoutColor={cutoutColor}
+          />
+        </div>
+      )}
 
       {/* Card Content */}
       <div className="relative z-20 flex flex-row items-center justify-between gap-3 w-full min-w-0 h-full">

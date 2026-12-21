@@ -1,5 +1,18 @@
 # Changelog
 
+## v1.7.0 — Limited Jobs Codex & UI Polish
+*Release Date: Dec 20, 2026*
+
+### Added
+* **Limited Jobs Codex Tab** — Added a dedicated sidebar tab tracking **Blue Mage Spellbook** (#001–#124) and **Beastmaster** (#01–#50) with segmented sub-tab navigation and unified Grid/Cards views.
+* **Blue Mage Spellbook & Inspection Modal** — Full read-only spell codex with official action icons (via `/api/icon` proxy with fallbacks), compact `{Aspect} · {Source Type}` metadata, corner-aligned `Soloable` / `Party Req.` indicators, and a click-to-inspect modal containing stacked primary/alternate acquisition sources and unlock & sync notes.
+* **Beastmaster Tracker & Inspection Modal** — Read-only bestiary checklist with official FFXIV icons, compact `{Family} · Lv. {Level}+ · {Source Type}` metadata, `Tamed`/`Untamed` and `Unlocked`/`Locked` indicators, and a click-to-inspect modal showing habitat & capture conditions, weather requirements, unlock & Kornago Gourd notes, and companion ability status.
+
+### Changed
+* **Icon Sizing** — Enlarged Limited Jobs Codex icons to edge-to-edge `64×64` on Grid cards and inspection modal headers, and `48×48` on compact Cards/List rows.
+* **Field Operations (Bozja & Zadnor)** — Enlarged the Resistance Honors / Rays official status icons (`Ray of Valor`, `Ray of Fortitude`, `Ray of Succor`) for clearer stack and emblem legibility.
+* **Card Density & De-Pilling** — Replaced pill-box clutter on Blue Mage and Beastmaster cards with clean dot-separated metadata lines, moved inline Beastmaster unlock notes exclusively into the inspection modal for uniform row heights, and made the `Utility & Verdict` tab non-interactive in the Item Detail Modal when it is the only tab.
+
 ## 🔴v1.6.0
 *Release Date: Dec 18, 2026*
 ### UI & Layout Overhaul
