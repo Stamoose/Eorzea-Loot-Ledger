@@ -28,6 +28,7 @@ import {
   ArrowUp,
 } from 'lucide-react';
 import { LodestoneCharacter, GearItem, GearSlotKey, GearUpgradeOption, CharacterGearSet, InventorySlot, FFXIVItem, StorageLocation } from '../types/ffxiv';
+import { inferDataCenterForWorld } from '../services/universalisService';
 import { buildDynamicGearSetFromLodestone, getSlotMaxBiSItemLevel, inferGearItemLevel } from '../data/gearDatabase';
 import { findLevelingGearEntryByName } from '../data/levelingGearCatalog';
 import { FFXIVItemIcon } from './FFXIVItemIcon';
@@ -2513,11 +2514,11 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
             avgItemLevel={currentAvgIL > 0 ? currentAvgIL : '—'}
             serverLine={
               character.server || activeGearSet.server
-                ? `${character.server || activeGearSet.server}${
-                    character.datacenter || activeGearSet.datacenter
-                      ? ` [${character.datacenter || activeGearSet.datacenter}]`
-                      : ''
-                  }`
+                ? (() => {
+                    const srv = character.server || activeGearSet.server;
+                    const dc = inferDataCenterForWorld(srv) || character.datacenter || activeGearSet.datacenter;
+                    return `${srv}${dc ? ` [${dc}]` : ''}`;
+                  })()
                 : undefined
             }
           />

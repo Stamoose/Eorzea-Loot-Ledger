@@ -1,5 +1,17 @@
 # Changelog
 
+## v1.7.1 — Lifestyle Progression, Market Board & Sync Fixes
+*Release Date: Dec 23, 2026*
+
+### Added & Changed
+* **Lifestyle Progression (`Island Sanctuary` & `Cosmic Exploration`)** — Added the dedicated Lifestyle Progression view with a Pink/Fuchsia theme, flush corner tick brackets, radial header wash, faint geometric grid/starfield backdrop, glowing active sub-tab underline and progress bars, and top-edge card hover highlights. Enlarged icons to flush `64×64` for all 20 Rare Pasture Animals, 28 Seafarer's Cowrie collectibles, and 10 Lunar Credit / Cosmocredit collectibles; replaced raw currency ID badges with verified icons; removed internal plumbing labels; and replaced the duplicate Cosmic Tool matrix with a compact summary card linking straight to `Relic Weapon & Tool Planner`.
+* **Field Operations (Baldesion Arsenal Prep Checklist)** — Added a compact prep checklist tracking owned/ready state for Kirin's Osode / Vermilion Cloak, Eurekan Potions, and Spirit of the Remembered alongside Eureka & Baldesion Arsenal progression.
+* **Item Details / Classification** — Fixed `Forgotten Fragment of Tenacity` (and matching Bozja/Zadnor fragments) classification and gold/amber styling, updated `Uolon Horn Token` (and matching exchange tokens) acquisition text to `Event / Exchange Token · Itinerant Moogle (Moogle Treasure Trove)`, and vertically stacked slash-separated multi-location `RECOMMENDED ACTION` entries in the Item Detail Modal.
+
+### Fixed
+* **Market Board (`Excalibur` DC, Listings Cap & Last Updated Timestamp)** — Fixed `Excalibur` data center mapping (`Aether` → `Primal`) across character badges, Market Board scope tabs, Universalis queries, and fallbacks; raised the active listings cap on `All NA` / DC queries to ~50 listings inside a scrollable container (`5` in Electron updated as well); and added a relative "Last updated" timestamp (sourced from Universalis `lastUploadTime`) next to the Sale History / Active Listings header with the exact date/time on hover.
+* **Inventory `New!` Snapshot Baseline** — Fixed initial login/relay snapshot baseline handling and added a bulk/mass-change guard so existing items are no longer falsely flagged as `New!` on reconnect or fresh relay syncs.
+
 ## v1.7.0 — Limited Jobs Codex & UI Polish
 *Release Date: Dec 20, 2026*
 

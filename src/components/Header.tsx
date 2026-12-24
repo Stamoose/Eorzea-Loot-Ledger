@@ -28,6 +28,7 @@ import { shouldShowItemLevel } from '../utils/itemClassificationHelper';
 import { prewarmItemInspector } from '../utils/itemInspectorPrewarm';
 import { apiFetchWithTimeout } from '../services/apiConfig';
 import { FFXIVItemIcon } from './FFXIVItemIcon';
+import { inferDataCenterForWorld } from '../services/universalisService';
 
 interface HeaderProps {
   character: LodestoneCharacter;
@@ -924,8 +925,9 @@ export const Header: React.FC<HeaderProps> = ({
             const jobText = character.activeJob?.name
               ? `${levelNum > 0 ? `Level ${Math.floor(levelNum)} ` : ''}${formatJobName(character.activeJob.name)}`
               : 'Adventurer';
+            const displayDc = inferDataCenterForWorld(character.server) || character.datacenter;
             const serverText = character.server
-              ? `${character.server}${character.datacenter ? ` [${character.datacenter}]` : ''}`
+              ? `${character.server}${displayDc ? ` [${displayDc}]` : ''}`
               : 'Lodestone Synced';
 
             const activeColors = armorBorderAccent ?? DEFAULT_ARMOR_BORDER_ACCENT;

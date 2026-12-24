@@ -94,6 +94,14 @@ namespace EorzeaLootLedger
         private DateTime lastAchievementRequestAttemptUtc = DateTime.MinValue;
         private List<uint>? cachedTripleTriadCardIds = null;
         private List<int> cachedUnlockedCardIds = new();
+        private List<(uint RowId, int SpellNumber)>? cachedAozActionRows = null;
+        private List<int> cachedLearnedBluSpellNumbers = new();
+        private bool cachedSanctuarySnapshotCaptured = false;
+        private int cachedSanctuaryRank = 0;
+        private Dictionary<string, int> cachedSanctuaryFacilityTiers = new();
+        private List<string> cachedSanctuaryAnimalIds = new();
+        private List<int> cachedSanctuaryAnimalRowIds = new();
+        private long cachedSanctuarySyncedAt = 0;
 
         private uint cachedBozjaRank = 0;
         private uint cachedBozjaMettle = 0;
@@ -357,7 +365,7 @@ namespace EorzeaLootLedger
                 bridge = $"127.0.0.1:{LocalBridgePort}",
                 isLoggedIn = ClientState.IsLoggedIn,
                 itemCount = lastItemCount,
-                pluginVersion = typeof(Plugin).Assembly.GetName().Version?.ToString(3) ?? "1.7.0",
+                pluginVersion = typeof(Plugin).Assembly.GetName().Version?.ToString(3) ?? "1.7.1",
                 timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
             });
         }
@@ -481,6 +489,7 @@ namespace EorzeaLootLedger
             cachedCompletedAchievementIds = new();
             lastAchievementRequestAttemptUtc = DateTime.MinValue;
             cachedUnlockedCardIds = new();
+            cachedLearnedBluSpellNumbers = new();
             cachedBozjaRank = 0;
             cachedBozjaMettle = 0;
             cachedBozjaNextRankMettle = 0;
@@ -505,6 +514,12 @@ namespace EorzeaLootLedger
             cachedEurekaElementalExp = 0;
             cachedEurekaLogosUnlocked = 0;
             cachedOccultKnowledgeLevel = 0;
+            cachedSanctuarySnapshotCaptured = false;
+            cachedSanctuaryRank = 0;
+            cachedSanctuaryFacilityTiers = new();
+            cachedSanctuaryAnimalIds = new();
+            cachedSanctuaryAnimalRowIds = new();
+            cachedSanctuarySyncedAt = 0;
             lastDeepProgressScanUtc = DateTime.MinValue;
         }
 
@@ -1056,6 +1071,7 @@ namespace EorzeaLootLedger
                         cachedCompletedQuestIds = CollectCompletedQuests();
                         cachedCompletedAchievementIds = CollectCompletedAchievements();
                         cachedUnlockedCardIds = CollectUnlockedTripleTriadCards();
+                        cachedLearnedBluSpellNumbers = CollectLearnedBlueMageSpells();
                         CollectFieldOperationsProgress(invManager);
                     }
 
@@ -1080,6 +1096,14 @@ namespace EorzeaLootLedger
                     foreach (int cId in cachedUnlockedCardIds)
                     {
                         currentChecksum ^= (ulong)(uint)cId;
+                        currentChecksum *= 1099511628211UL;
+                    }
+
+                    currentChecksum ^= (180000UL ^ (ulong)cachedLearnedBluSpellNumbers.Count);
+                    currentChecksum *= 1099511628211UL;
+                    foreach (int sNum in cachedLearnedBluSpellNumbers)
+                    {
+                        currentChecksum ^= (ulong)(uint)sNum;
                         currentChecksum *= 1099511628211UL;
                     }
 
@@ -1473,6 +1497,301 @@ namespace EorzeaLootLedger
                 cachedUnlockedCardIds = unlockedIds;
             }
             return new List<int>(unlockedIds.Count > 0 ? unlockedIds : cachedUnlockedCardIds);
+        }
+
+        private void EnsureAozActionRowsCached()
+        {
+            if (cachedAozActionRows != null) return;
+            var list = new List<(uint RowId, int SpellNumber)>();
+            try
+            {
+                var aozSheet = DataManager.GetExcelSheet<Lumina.Excel.Sheets.AozAction>();
+                var aozTransientSheet = DataManager.GetExcelSheet<Lumina.Excel.Sheets.AozActionTransient>();
+                if (aozSheet != null && aozTransientSheet != null)
+                {
+                    foreach (var row in aozSheet)
+                    {
+                        if (row.RowId == 0) continue;
+                        if (aozTransientSheet.TryGetRow(row.RowId, out var transientRow))
+                        {
+                            int spellNumber = transientRow.Number;
+                            if (spellNumber > 0)
+                            {
+                                list.Add((row.RowId, spellNumber));
+                            }
+                        }
+                    }
+                }
+            }
+            catch { }
+            cachedAozActionRows = list;
+        }
+
+        private List<int> CollectLearnedBlueMageSpells()
+        {
+            var learnedSet = new SortedSet<int>();
+            bool scannedSuccessfully = false;
+            try
+            {
+                var aozSheet = DataManager.GetExcelSheet<Lumina.Excel.Sheets.AozAction>();
+                if (aozSheet != null)
+                {
+                    EnsureAozActionRowsCached();
+                    if (cachedAozActionRows != null && cachedAozActionRows.Count > 0)
+                    {
+                        scannedSuccessfully = true;
+                        foreach (var (rowId, spellNumber) in cachedAozActionRows)
+                        {
+                            if (aozSheet.TryGetRow(rowId, out var aozRow) && UnlockState.IsAozActionUnlocked(aozRow))
+                            {
+                                learnedSet.Add(spellNumber);
+                            }
+                        }
+                    }
+                }
+            }
+            catch { }
+
+            if (scannedSuccessfully)
+            {
+                var result = new List<int>(learnedSet);
+                cachedLearnedBluSpellNumbers = result;
+                return new List<int>(result);
+            }
+
+            return new List<int>(cachedLearnedBluSpellNumbers);
+        }
+
+        private object CollectLimitedJobsProgress()
+        {
+            var learnedSpellNumbers = CollectLearnedBlueMageSpells();
+            // Beastmaster (Patch 7.56) tamed beasts and companion ability unlock arrays are not yet exposed
+            // in Dalamud IUnlockState or FFXIVClientStructs; emit empty arrays cleanly until upstream structs land.
+            return new
+            {
+                learnedSpellNumbers,
+                caughtBeastIds = new List<string>(),
+                unlockedBeastAbilityIds = new List<string>()
+            };
+        }
+
+        private static string SlugifyAnimalId(string name)
+        {
+            if (string.IsNullOrWhiteSpace(name)) return string.Empty;
+            var sb = new StringBuilder(name.Length);
+            bool lastUnderscore = false;
+            foreach (char ch in name.Trim().ToLowerInvariant())
+            {
+                if ((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9'))
+                {
+                    sb.Append(ch);
+                    lastUnderscore = false;
+                }
+                else if (!lastUnderscore && sb.Length > 0)
+                {
+                    sb.Append('_');
+                    lastUnderscore = true;
+                }
+            }
+            return sb.ToString().Trim('_');
+        }
+
+        private static object? TryReadReflectiveMember(object target, params string[] names)
+        {
+            var t = target.GetType();
+            const System.Reflection.BindingFlags Flags =
+                System.Reflection.BindingFlags.Public |
+                System.Reflection.BindingFlags.NonPublic |
+                System.Reflection.BindingFlags.Instance;
+            foreach (var name in names)
+            {
+                try
+                {
+                    var prop = t.GetProperty(name, Flags);
+                    if (prop != null) return prop.GetValue(target);
+                    var field = t.GetField(name, Flags);
+                    if (field != null) return field.GetValue(target);
+                }
+                catch { }
+            }
+            return null;
+        }
+
+        private static int[] ReadReflectiveTierArray(object target, string memberName, int expectedCount)
+        {
+            var result = new int[expectedCount];
+            try
+            {
+                var raw = TryReadReflectiveMember(target, memberName);
+                if (raw is System.Collections.IEnumerable seq)
+                {
+                    int idx = 0;
+                    foreach (var elem in seq)
+                    {
+                        if (idx >= expectedCount) break;
+                        if (elem != null)
+                        {
+                            uint level = TryReadReflectiveUInt(elem, "CurrentLevel", "Level", "Rank", "Tier", "Value");
+                            if (level == 0)
+                            {
+                                try { level = Convert.ToUInt32(elem); } catch { }
+                            }
+                            result[idx] = (int)Math.Min(level, 10);
+                        }
+                        idx++;
+                    }
+                }
+            }
+            catch { }
+            return result;
+        }
+
+        private object CollectLifestyleProgression(Dictionary<string, int> currenciesById)
+        {
+            // Uses reflection on FFXIVClientStructs.FFXIV.Client.Game.MJI.MJIManager so the plugin
+            // remains resilient across ClientStructs patch field shifts. Captures a snapshot while
+            // inside Island Sanctuary and preserves the last-seen snapshot after leaving the zone.
+            try
+            {
+                var mjiType = Type.GetType("FFXIVClientStructs.FFXIV.Client.Game.MJI.MJIManager, FFXIVClientStructs");
+                if (mjiType != null)
+                {
+                    var instanceMethod = mjiType.GetMethod("Instance", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+                    var rawInstance = instanceMethod?.Invoke(null, null);
+                    var mjiObj = UnboxReflectivePointer(rawInstance, mjiType);
+                    if (mjiObj != null)
+                    {
+                        bool inSanctuary = false;
+                        var inFlag = TryReadReflectiveMember(mjiObj, "IsPlayerInSanctuary");
+                        if (inFlag is bool b) inSanctuary = b;
+                        else if (inFlag != null)
+                        {
+                            try { inSanctuary = Convert.ToInt32(inFlag) != 0; } catch { }
+                        }
+
+                        if (inSanctuary)
+                        {
+                            var islandStateObj = TryReadReflectiveMember(mjiObj, "IslandState");
+                            int rank = 0;
+                            var tiers = new Dictionary<string, int>();
+
+                            if (islandStateObj != null)
+                            {
+                                rank = (int)TryReadReflectiveUInt(islandStateObj, "CurrentRank", "Rank");
+                                int cabin = (int)TryReadReflectiveUInt(islandStateObj, "CabinLevel", "CozyCabinLevel");
+                                int cropland = (int)TryReadReflectiveUInt(islandStateObj, "CroplandLevel", "FarmLevel");
+                                int pasture = (int)TryReadReflectiveUInt(islandStateObj, "PastureLevel");
+
+                                if (cabin > 0) tiers["cozy_cabin"] = Math.Min(5, cabin);
+                                if (cropland > 0) tiers["cropland"] = Math.Min(3, cropland);
+                                if (pasture > 0) tiers["pasture"] = Math.Min(3, pasture);
+
+                                var workshops = ReadReflectiveTierArray(islandStateObj, "Workshops", 4);
+                                for (int i = 0; i < 4; i++)
+                                {
+                                    if (workshops[i] > 0) tiers[$"workshop_{i + 1}"] = Math.Min(5, workshops[i]);
+                                }
+
+                                var granaries = ReadReflectiveTierArray(islandStateObj, "Granaries", 2);
+                                for (int i = 0; i < 2; i++)
+                                {
+                                    if (granaries[i] > 0) tiers[$"granary_{i + 1}"] = Math.Min(5, granaries[i]);
+                                }
+
+                                var landmarks = ReadReflectiveTierArray(islandStateObj, "Landmarks", 5);
+                                for (int i = 0; i < 5; i++)
+                                {
+                                    if (landmarks[i] > 0) tiers[$"landmark_{i + 1}"] = 1;
+                                }
+                            }
+
+                            var animalIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                            var animalRowIds = new HashSet<int>();
+                            var pastureHandlerObj = UnboxReflectivePointer(
+                                TryReadReflectiveMember(mjiObj, "PastureHandler"),
+                                null
+                            );
+                            if (pastureHandlerObj != null)
+                            {
+                                var animalSeqObj = TryReadReflectiveMember(pastureHandlerObj, "MJIAnimals", "Animals");
+                                if (animalSeqObj is System.Collections.IEnumerable animalSeq)
+                                {
+                                    var mjiAnimalSheet = DataManager.GetExcelSheet<Lumina.Excel.Sheets.MJIAnimals>();
+                                    foreach (var entry in animalSeq)
+                                    {
+                                        if (entry == null) continue;
+                                        uint rowId = TryReadReflectiveUInt(entry, "RowId", "AnimalType", "Id");
+                                        if (rowId == 0) continue;
+                                        animalRowIds.Add((int)rowId);
+                                        if (mjiAnimalSheet != null && mjiAnimalSheet.TryGetRow(rowId, out var row))
+                                        {
+                                            // Derive slug from BNpcBase/Name when available via reflection
+                                            string resolvedName = TryReadReflectiveMember(row, "Name")?.ToString() ?? string.Empty;
+                                            if (string.IsNullOrWhiteSpace(resolvedName))
+                                            {
+                                                var bnpcRef = TryReadReflectiveMember(row, "BNpcBase");
+                                                var bnpcVal = bnpcRef != null ? TryReadReflectiveMember(bnpcRef, "Value") : null;
+                                                resolvedName = bnpcVal != null ? TryReadReflectiveMember(bnpcVal, "Name")?.ToString() ?? string.Empty : string.Empty;
+                                            }
+                                            string slug = SlugifyAnimalId(resolvedName);
+                                            if (!string.IsNullOrEmpty(slug))
+                                                animalIds.Add(slug);
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (rank > 0 || tiers.Count > 0 || animalRowIds.Count > 0)
+                            {
+                                cachedSanctuarySnapshotCaptured = true;
+                                if (rank > 0) cachedSanctuaryRank = Math.Clamp(rank, 1, 20);
+                                foreach (var kvp in tiers)
+                                {
+                                    cachedSanctuaryFacilityTiers[kvp.Key] = kvp.Value;
+                                }
+                                if (animalIds.Count > 0)
+                                    cachedSanctuaryAnimalIds = new List<string>(animalIds);
+                                if (animalRowIds.Count > 0)
+                                {
+                                    var sortedRows = new List<int>(animalRowIds);
+                                    sortedRows.Sort();
+                                    cachedSanctuaryAnimalRowIds = sortedRows;
+                                }
+                                cachedSanctuarySyncedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                            }
+                        }
+                    }
+                }
+            }
+            catch { }
+
+            int? cowries = currenciesById.TryGetValue("37549", out int cw) ? cw : null;
+            int? cosmocredits = currenciesById.TryGetValue("45690", out int cc) ? cc : null;
+            int? lunarCredits = currenciesById.TryGetValue("45691", out int lc) ? lc : null;
+
+            return new
+            {
+                islandSanctuary = new
+                {
+                    snapshotCaptured = cachedSanctuarySnapshotCaptured,
+                    sanctuaryRank = cachedSanctuaryRank > 0 ? (int?)cachedSanctuaryRank : null,
+                    facilityTiers = new Dictionary<string, int>(cachedSanctuaryFacilityTiers),
+                    caughtAnimalIds = new List<string>(cachedSanctuaryAnimalIds),
+                    caughtAnimalRowIds = new List<int>(cachedSanctuaryAnimalRowIds),
+                    seafarersCowries = cowries,
+                    syncedAt = cachedSanctuarySyncedAt > 0 ? (long?)cachedSanctuarySyncedAt : null
+                },
+                // Cosmic Exploration infrastructure stages (Sinus Ardorum / Phaenna / Oizys) and
+                // tool research gauges are not yet exposed in the current FFXIVClientStructs build;
+                // emit empty zoneStages cleanly alongside live Lunar Credit / Cosmocredit balances.
+                cosmicExploration = new
+                {
+                    zoneStages = new Dictionary<string, int>(),
+                    lunarCredits = lunarCredits,
+                    cosmocredits = cosmocredits,
+                    syncedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
+                }
+            };
         }
 
         private static uint TryReadReflectiveUInt(object target, params string[] names)
@@ -2549,15 +2868,23 @@ namespace EorzeaLootLedger
                 }
                 catch { }
 
-                // Special / Content Currencies (e.g. Bozjan Cluster #31135 lives in CurrencyManager ContentItemBucket rather than InventoryType.Currency)
+                // Special / Content Currencies (e.g. Bozjan Cluster #31135, Seafarer's Cowrie #37549, Cosmocredit #45690, Lunar Credit #45691 live in CurrencyManager)
                 try
                 {
                     var currencyManager = CurrencyManager.Instance();
                     if (currencyManager != null)
                     {
-                        uint bozjanClusterCount = currencyManager->GetItemCount(31135);
-                        int existingCluster = currenciesById.TryGetValue("31135", out int curVal) ? curVal : 0;
-                        currenciesById["31135"] = Math.Max(existingCluster, (int)Math.Min(bozjanClusterCount, int.MaxValue));
+                        uint[] trackedContentCurrencyIds = { 31135, 37549, 45690, 45691 };
+                        foreach (uint cid in trackedContentCurrencyIds)
+                        {
+                            uint count = currencyManager->GetItemCount(cid);
+                            string key = cid.ToString();
+                            int existing = currenciesById.TryGetValue(key, out int curVal) ? curVal : 0;
+                            if (count > 0 || existing > 0 || cid == 31135)
+                            {
+                                currenciesById[key] = Math.Max(existing, (int)Math.Min(count, int.MaxValue));
+                            }
+                        }
                     }
                 }
                 catch { }
@@ -2570,7 +2897,7 @@ namespace EorzeaLootLedger
                     : "Paladin";
                 string jobAbbr = activePlayer.ClassJob.Value.Abbreviation.ToString() ?? "ADV";
                 string worldName = activePlayer.HomeWorld.Value.Name.ToString() ?? "Eorzea";
-                string dcName = activePlayer.HomeWorld.Value.DataCenter.Value.Name.ToString() ?? "Aether";
+                string dcName = activePlayer.HomeWorld.Value.DataCenter.Value.Name.ToString() ?? string.Empty;
                 int playerLevel = GetUnsyncedPlayerLevel(activePlayer);
 
                 string charKey = $"{activePlayer.Name.TextValue}@{worldName}";
@@ -2582,6 +2909,8 @@ namespace EorzeaLootLedger
                 var completedAchievementIds = CollectCompletedAchievements();
                 var unlockedCardIds = CollectUnlockedTripleTriadCards();
                 var fieldOperations = CollectFieldOperationsProgress(invManager);
+                var limitedJobs = CollectLimitedJobsProgress();
+                var lifestyleProgression = CollectLifestyleProgression(currenciesById);
                 string? activeContext = ResolveActiveContext();
                 cachedCompletedQuestIds = completedQuestIds;
                 cachedCompletedAchievementIds = completedAchievementIds;
@@ -2608,7 +2937,7 @@ namespace EorzeaLootLedger
                     timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
                     source = "Dalamud_EorzeaLootLedger",
                     activeContext = activeContext,
-                    pluginVersion = typeof(Plugin).Assembly.GetName().Version?.ToString(3) ?? "1.7.0",
+                    pluginVersion = typeof(Plugin).Assembly.GetName().Version?.ToString(3) ?? "1.7.1",
                     bagSortMode = usedVisualBagSort ? "visual_odr" : "physical",
                     saddleBagSortMode = "physical",
                     retainerSortMode = "physical",
@@ -2624,6 +2953,8 @@ namespace EorzeaLootLedger
                     completedQuestIds = completedQuestIds,
                     unlockedCardIds = unlockedCardIds,
                     fieldOperations = fieldOperations,
+                    limitedJobs = limitedJobs,
+                    lifestyleProgression = lifestyleProgression,
                     equipped = equippedList,
                     items = itemsList
                 };

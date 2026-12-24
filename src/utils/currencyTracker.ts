@@ -11,7 +11,7 @@ export interface CurrencyWalletDef {
   label: string;
   shortLabel: string;
   cap: number;
-  group: 'tomestones' | 'combat_hunt' | 'pvp_saucer' | 'scrips' | 'allied_societies' | 'field_operations';
+  group: 'tomestones' | 'combat_hunt' | 'pvp_saucer' | 'scrips' | 'allied_societies' | 'field_operations' | 'lifestyle';
   icon: string;
 }
 
@@ -61,6 +61,10 @@ export const CURRENCY_WALLET_DEFINITIONS: CurrencyWalletDef[] = [
   { key: 'titan_cobaltpiece', itemId: 21078, label: 'Titan Cobaltpiece (Kobolds)', shortLabel: 'Titan Cobaltpiece', cap: 999, group: 'allied_societies', icon: xivapiIcon('065000', '065052') },
   // Field Operations Currencies
   { key: 'bozjan_cluster', itemId: 31135, label: 'Bozjan Cluster', shortLabel: 'Bozjan Cluster', cap: 99, group: 'field_operations', icon: xivapiIcon('065000', '065082') },
+  // Lifestyle Progression Currencies (Island Sanctuary & Cosmic Exploration)
+  { key: 'seafarers_cowrie', itemId: 37549, label: "Seafarer's Cowrie", shortLabel: "Seafarer's Cowries", cap: 9999999, group: 'lifestyle', icon: xivapiIcon('065000', '065096') },
+  { key: 'cosmocredit', itemId: 45690, label: 'Cosmocredit', shortLabel: 'Cosmocredits', cap: 10000, group: 'lifestyle', icon: xivapiIcon('065000', '065112') },
+  { key: 'lunar_credit', itemId: 45691, label: 'Lunar Credit', shortLabel: 'Lunar Credits', cap: 10000, group: 'lifestyle', icon: xivapiIcon('065000', '065126') },
 ];
 
 export const DEFAULT_RAID_TOTEM_ICON = xivapiIcon('026000', '026663'); // Resilient Totem
@@ -176,6 +180,9 @@ export function extractCurrenciesFromRelayPayload(payloadData: any): SyncedCurre
     if (k === 'orangegathererscrips' || k === 'orangegatherersscrips' || k === 'orange_gatherer_scrips' || (k.includes('orange') && k.includes('gatherer'))) return 'orange_gatherer_scrips';
     if (k === 'purplegathererscrips' || k === 'purplegatherersscrips' || k === 'purple_gatherer_scrips' || (k.includes('purple') && k.includes('gatherer'))) return 'purple_gatherer_scrips';
     if (k === 'bozjancluster' || k === 'bozjan_cluster' || k.includes('bozjan cluster')) return 'bozjan_cluster';
+    if (k === '37549' || k === 'seafarers_cowrie' || k === 'seafarer_cowrie' || k.includes("seafarer's cowrie") || k.includes('seafarer cowrie')) return 'seafarers_cowrie';
+    if (k === '45690' || k === 'cosmocredit' || k === 'cosmocredits' || k.includes('cosmocredit')) return 'cosmocredit';
+    if (k === '45691' || k === 'lunar_credit' || k === 'lunar_credits' || k.includes('lunar credit')) return 'lunar_credit';
 
     const compact = k.replace(/[^a-z0-9]/g, '');
     if (NORMALIZED_COMPACT_KEY_MAP.has(compact)) {

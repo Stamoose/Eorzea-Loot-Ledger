@@ -647,6 +647,8 @@ export function isGearOrWeaponByName(
 
   // Exclude known non-gear items that share words with gear
   if (
+    n.startsWith('forgotten fragment of ') ||
+    n.startsWith('field notes on ') ||
     n.includes('helm fragment') ||
     n.includes('heat shielding') ||
     n.includes('brass rings') ||
@@ -1098,6 +1100,11 @@ export function getAuthenticCategory(
   // 1. Relic Materials (check before Relic Weapons so crystals/components like "Anemos Crystal" aren't matched as weapons)
   if (isRelicMaterialByName(n)) {
     return 'Relic Weapon Material';
+  }
+
+  // 1b. Bozja / Zadnor Forgotten Fragments & Field Notes (must precede weapon/gear word checks such as "Tenacity")
+  if (n.startsWith('forgotten fragment of ') || n.startsWith('field notes on ')) {
+    return 'Miscellany & Salvage';
   }
 
   // 2. Relic Weapons & DoH/DoL Relic Tools
@@ -2784,8 +2791,8 @@ function internalClassifyFFXIVItem(
       isGlamourEligible: false,
       isArmoireEligible: false,
       enhancedDescription: `Forgotten Fragment (${name}) containing Lost Actions for Bozjan field operations.`,
-      badgeClass: isDarkMode ? 'bg-indigo-950/60 text-indigo-300 border border-indigo-500/30' : 'bg-indigo-50 text-indigo-800 border border-indigo-200',
-      cardBorderClass: isDarkMode ? 'border-indigo-500/30' : 'border-indigo-200',
+      badgeClass: isDarkMode ? 'bg-amber-950/60 text-amber-300 border border-amber-500/40' : 'bg-amber-50 text-amber-800 border border-amber-300',
+      cardBorderClass: isDarkMode ? 'border-amber-500/40' : 'border-amber-300',
       glowClass: '',
     };
   }
@@ -2876,6 +2883,33 @@ function internalClassifyFFXIVItem(
       badgeClass: isDarkMode ? 'bg-purple-950/60 text-purple-300 border border-purple-500/30' : 'bg-purple-50 text-purple-800 border border-purple-200',
       cardBorderClass: isDarkMode ? 'border-purple-500/30' : 'border-purple-200',
       glowClass: '',
+    };
+  }
+
+  // 17b. MISCELLANY EVENT / EXCHANGE TOKENS (e.g. Uolon Horn Token)
+  if (
+    n === 'uolon horn token' ||
+    /\b(event|exchange|horn|moogle)\s+token\b/i.test(n)
+  ) {
+    return {
+      sourceOrigin: 'Event / Exchange Token · Itinerant Moogle (Moogle Treasure Trove)',
+      sourceBadge: 'Event / Exchange Token',
+      sourceCategory: 'event',
+      actionLabel: "Exchange with Itinerant Moogle — Limsa (X: 9.4, Y: 11.6) / Gridania (X: 12.4, Y: 12.1) / Ul'dah (X: 9.6, Y: 9.1)",
+      actionDetail: "Event / exchange token redeemable with the Itinerant Moogle (Moogle Treasure Trove) in Limsa Lominsa (X: 9.4, Y: 11.6), New Gridania (X: 12.4, Y: 12.1), or Ul'dah (X: 9.6, Y: 9.1).",
+      actionType: 'exchange',
+      isUnique: false,
+      isUntradable: true,
+      isGlamourEligible: false,
+      isArmoireEligible: false,
+      enhancedDescription:
+        ITEM_CURATED_DESCRIPTIONS[n] ||
+        `${name} — Event / exchange token redeemable with the Itinerant Moogle (Moogle Treasure Trove).`,
+      badgeClass: isDarkMode
+        ? 'bg-pink-950/70 text-pink-300 border border-pink-500/40'
+        : 'bg-pink-50 text-pink-800 border border-pink-200',
+      cardBorderClass: isDarkMode ? 'border-pink-500/40 hover:border-pink-300' : 'border-pink-200 hover:border-pink-300',
+      glowClass: isDarkMode ? 'shadow-[0_0_12px_rgba(236,72,153,0.12)]' : 'shadow-xs',
     };
   }
 
@@ -4005,6 +4039,110 @@ export function formatCompactActionLabel(actionLabel: string): string {
   }
 
   return raw;
+}
+
+const REDUNDANT_ACTION_HINT_EXACT = new Set<string>([
+  'inventory asset',
+  'in-game inventory asset',
+  'inspect item utility',
+  'market board / utility',
+  'use / sell on market board',
+  'crafting recipe / market',
+  'disciple of the hand recipe / market',
+  'place in house / apartment',
+  'use to add to orchestrion list',
+  'use to register field record',
+  'celebration firework',
+  'dye gear / market board',
+  'open coffer on desired job',
+  'move to bait bag / vendor',
+  'use to unlock / market board',
+  'use to unlock or keep in storage',
+  'sell to vendor for gil',
+  'catalyst',
+  'vendor / legacy catalyst',
+  'master crafting / vendor / market',
+  'use in combat',
+  'use in combat / gathering',
+  'consume for combat / utility buff',
+  'glamour dresser / armoire',
+  'equip / expert delivery (gc)',
+  'equip / glamour dresser',
+  'equip for job specialization',
+  'equip / desynth / market',
+  'pvp vendor / glamour dresser',
+  'gc turn-in / glamour dresser',
+  'equip / expert delivery / glamour',
+  'equip / market board / desynth',
+  'equip, glamour, or turn in via gc expert delivery',
+]);
+
+/**
+ * Returns true when an action hint merely restates what is already obvious
+ * from the item's category (e.g. "Place in House / Apartment" for Housing)
+ * or uses a generic fallback ("Inventory Asset").
+ *
+ * Returns false for specifically actionable hints that surface non-obvious
+ * destinations (vendor/NPC + zone), relic/tool steps, consumable buff durations,
+ * craftable disciplines, meldable materia, or concrete trade-in guidance.
+ */
+export function isRedundantActionHint(
+  label?: string | null,
+  authenticCategory?: string
+): boolean {
+  const normalized = (label || '')
+    .replace(/^[→\s]+/, '')
+    .trim()
+    .toLowerCase();
+
+  if (!normalized) return true;
+
+  const hasSpecificDestination =
+    normalized.includes('—') ||
+    /\b(exchange with|exchange at|turn in to|appraise with|unlock with|trade at)\b/.test(
+      normalized
+    );
+  const hasProgressionStep =
+    /\b(relic step|tool step)\b/.test(normalized) ||
+    normalized.startsWith('★ complete');
+  const hasBuffDuration =
+    /\b\d+\s*(m|min|hr|h|hour|-hour)\b/.test(normalized) ||
+    /\b(well fed|exp buff|exp boost|mgp boost|spiritbond rate|gear wear|meal buff)\b/.test(
+      normalized
+    );
+  const hasCraftDiscipline =
+    /\b(carpenter|blacksmith|armorer|goldsmith|leatherworker|weaver|alchemist|culinarian|smelt|craft orchestrion|craft glamour|craft susano)\b/.test(
+      normalized
+    );
+  const hasMateriaMeld = /\bmeld to gear\b/.test(normalized);
+  const hasConcreteUtility =
+    /\b(revive ko|reduce gear wear|repair equipment|change squadron class|free teleport)\b/.test(
+      normalized
+    );
+
+  if (
+    hasSpecificDestination ||
+    hasProgressionStep ||
+    hasBuffDuration ||
+    hasCraftDiscipline ||
+    hasMateriaMeld ||
+    hasConcreteUtility
+  ) {
+    return false;
+  }
+
+  if (REDUNDANT_ACTION_HINT_EXACT.has(normalized)) {
+    return true;
+  }
+
+  if (
+    authenticCategory === 'Housing & Furnishing' &&
+    /\bplace in\b/.test(normalized)
+  ) {
+    return true;
+  }
+
+  return false;
 }
 
 export interface TradeInTriageEntry {

@@ -81,6 +81,16 @@ interface FieldOperationsViewProps {
   isDarkMode?: boolean;
 }
 
+const BA_SPECIAL_BODY_ITEMS = [
+  { name: "Kirin's Osode of Fending", shortLabel: 'Fending', costLabel: '2× Cryptic Seal' },
+  { name: "Kirin's Osode of Maiming", shortLabel: 'Maiming', costLabel: '2× Cryptic Seal' },
+  { name: "Kirin's Osode of Striking", shortLabel: 'Striking', costLabel: '2× Cryptic Seal' },
+  { name: "Kirin's Osode of Scouting", shortLabel: 'Scouting', costLabel: '2× Cryptic Seal' },
+  { name: "Kirin's Osode of Aiming", shortLabel: 'Aiming', costLabel: '2× Cryptic Seal' },
+  { name: 'Vermilion Cloak of Casting', shortLabel: 'Casting', costLabel: '3× Damascene Cloth' },
+  { name: 'Vermilion Cloak of Healing', shortLabel: 'Healing', costLabel: '3× Damascene Cloth' },
+] as const;
+
 const LOST_CATEGORY_OPTIONS: ('All' | LostActionCategory)[] = [
   'All',
   ...BOZJA_LOST_ACTION_CATEGORIES,
@@ -1163,6 +1173,48 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
       ).length,
     [countsByName]
   );
+
+  const baPrepSummary = useMemo(() => {
+    const bodyPieces = BA_SPECIAL_BODY_ITEMS.map((entry) => {
+      const key = entry.name.toLowerCase();
+      const slots = armorStorageLookup.byName.get(key) || [];
+      const isEquipped = armorStorageLookup.equippedNames.has(key);
+      const isOwned = slots.length > 0 || isEquipped;
+      return {
+        ...entry,
+        isOwned,
+        isEquipped,
+        slot: slots[0] || null,
+      };
+    });
+    const ownedBodyCount = bodyPieces.filter((p) => p.isOwned).length;
+    const bodyReady = ownedBodyCount > 0;
+
+    const eurekanPotionSlots = armorStorageLookup.byName.get('eurekan potion') || [];
+    const eurekanPotionCount = getOwnedQuantityByName(countsByName, 'Eurekan Potion');
+    const potionReady = eurekanPotionCount > 0;
+
+    const protectiveLogogramCount = getOwnedQuantityByName(countsByName, 'Protective Logogram');
+    const fundamentalLogogramCount = getOwnedQuantityByName(countsByName, 'Fundamental Logogram');
+    const spiritAction = EUREKA_LOGOS_ACTIONS.find((a) => a.id === 'logos_20') || null;
+    const spiritReady = protectiveLogogramCount > 0;
+
+    const readyCount = [bodyReady, potionReady, spiritReady].filter(Boolean).length;
+
+    return {
+      bodyPieces,
+      ownedBodyCount,
+      bodyReady,
+      eurekanPotionSlot: eurekanPotionSlots[0] || null,
+      eurekanPotionCount,
+      potionReady,
+      protectiveLogogramCount,
+      fundamentalLogogramCount,
+      spiritAction,
+      spiritReady,
+      readyCount,
+    };
+  }, [armorStorageLookup, countsByName]);
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
 
@@ -3160,6 +3212,243 @@ export const FieldOperationsView: React.FC<FieldOperationsViewProps> = ({
                                 </div>
                               );
                             })}
+                          </div>
+                        </div>
+
+                        {/* Baldesion Arsenal Prep Checklist (Compact Live Storage & Equipped Check) */}
+                        <div className="lg:col-span-12 rounded-xl border border-slate-800/90 bg-[#0B101B] p-4 space-y-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <Shield className="w-4 h-4 text-lime-400 shrink-0" />
+                              <div className="min-w-0">
+                                <h3 className="text-sm font-bold text-white leading-tight">
+                                  Baldesion Arsenal Prep Checklist
+                                </h3>
+                                <p className="text-[11px] text-slate-400 mt-0.5">
+                                  Live storage &amp; equipped readiness check for The Baldesion Arsenal
+                                </p>
+                              </div>
+                            </div>
+                            <span
+                              className={`text-[11px] font-mono font-semibold tabular-nums shrink-0 ${
+                                baPrepSummary.readyCount === 3 ? 'text-lime-400' : 'text-slate-400'
+                              }`}
+                            >
+                              {baPrepSummary.readyCount} / 3 Ready
+                            </span>
+                          </div>
+
+                          <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                            {/* 1. Kirin's Osode / Vermilion Cloak */}
+                            <div
+                              className={`rounded-xl border p-3 flex flex-col gap-2 ${
+                                baPrepSummary.bodyReady
+                                  ? 'bg-lime-950/30 border-lime-500/45 text-lime-100'
+                                  : 'bg-[#070A12] border-slate-800 text-slate-300'
+                              }`}
+                            >
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="flex items-start gap-2 min-w-0">
+                                  {baPrepSummary.bodyReady ? (
+                                    <CheckCircle2 className="w-4 h-4 text-lime-400 shrink-0 mt-0.5" />
+                                  ) : (
+                                    <Circle className="w-4 h-4 text-slate-600 shrink-0 mt-0.5" />
+                                  )}
+                                  <div className="min-w-0">
+                                    <div className="text-xs font-semibold text-white leading-snug">
+                                      Kirin&apos;s Osode / Vermilion Cloak
+                                    </div>
+                                    <div className="text-[11px] text-slate-400 mt-0.5">
+                                      Any elemental bonus body piece
+                                    </div>
+                                  </div>
+                                </div>
+                                <span
+                                  className={`text-[11px] font-mono font-semibold tabular-nums shrink-0 ${
+                                    baPrepSummary.bodyReady ? 'text-lime-300' : 'text-slate-500'
+                                  }`}
+                                >
+                                  {baPrepSummary.ownedBodyCount} / 7
+                                </span>
+                              </div>
+
+                              <div className="flex flex-wrap gap-1 pt-0.5">
+                                {baPrepSummary.bodyPieces.map((piece) => (
+                                  <button
+                                    key={piece.name}
+                                    type="button"
+                                    onClick={() => {
+                                      const inspectItem: FFXIVItem = piece.slot?.item || {
+                                        id: -1,
+                                        name: piece.name,
+                                        icon: '',
+                                        itemLevel: 300,
+                                        equipLevel: 70,
+                                        rarity: 'rare',
+                                        category: 'Gear & Glamour',
+                                        description: `${piece.name} — Grants massive Elemental Bonus inside The Forbidden Land, Eureka & The Baldesion Arsenal. Exchanged at the Expedition Artisan (${piece.costLabel}).`,
+                                        stackSize: 1,
+                                        canBeHQ: false,
+                                        utility: {
+                                          expansion: 'Stormblood',
+                                          patchVersion: '4.55',
+                                          sourceOrigin: `Expedition Artisan — ${piece.costLabel}`,
+                                          isUntradable: true,
+                                          isUnique: true,
+                                          verdict: 'bis_gear',
+                                          verdictLabel: 'Baldesion Arsenal Gear',
+                                          verdictReason: `Grants massive Elemental Bonus inside The Forbidden Land, Eureka & The Baldesion Arsenal (${piece.costLabel}).`,
+                                          marketBoard: {
+                                            isTradable: false,
+                                            marketEstimateGil: 0,
+                                            vendorSellPrice: 0,
+                                          },
+                                        },
+                                      };
+                                      onSelectItem(inspectItem, piece.slot);
+                                    }}
+                                    title={`${piece.name} — ${
+                                      piece.isEquipped
+                                        ? 'Equipped'
+                                        : piece.isOwned
+                                        ? 'Owned in storage'
+                                        : `Not owned (${piece.costLabel})`
+                                    }`}
+                                    className={`px-1.5 py-0.5 rounded-md border text-[10px] font-semibold transition-colors cursor-pointer ${
+                                      piece.isOwned
+                                        ? 'bg-lime-500/20 border-lime-400/50 text-lime-200 hover:bg-lime-500/30'
+                                        : 'bg-[#0B101B] border-slate-800 text-slate-500 hover:text-slate-300 hover:border-slate-700'
+                                    }`}
+                                  >
+                                    {piece.shortLabel}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+
+                            {/* 2. Eurekan Potions */}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const potionItem: FFXIVItem = baPrepSummary.eurekanPotionSlot?.item || {
+                                  id: -1,
+                                  name: 'Eurekan Potion',
+                                  icon: '',
+                                  itemLevel: 1,
+                                  rarity: 'common',
+                                  category: 'Food & Tincture',
+                                  description:
+                                    'Restores HP over time inside The Forbidden Land, Eureka. Essential sustain consumable for The Baldesion Arsenal.',
+                                  stackSize: 999,
+                                  canBeHQ: false,
+                                  utility: {
+                                    expansion: 'Stormblood',
+                                    patchVersion: '4.25',
+                                    sourceOrigin: 'Eureka Vendors / Lockboxes / Market Board',
+                                    verdict: 'food_buff',
+                                    verdictLabel: 'Eureka Sustain',
+                                    verdictReason:
+                                      'Restores HP over time inside Eureka & The Baldesion Arsenal.',
+                                    marketBoard: {
+                                      isTradable: true,
+                                      marketEstimateGil: 0,
+                                      vendorSellPrice: 0,
+                                    },
+                                  },
+                                };
+                                onSelectItem(potionItem, baPrepSummary.eurekanPotionSlot);
+                              }}
+                              className={`rounded-xl border p-3 text-left flex flex-col justify-between gap-2 transition-colors cursor-pointer ${
+                                baPrepSummary.potionReady
+                                  ? 'bg-lime-950/30 border-lime-500/45 text-lime-100 hover:border-lime-400/70'
+                                  : 'bg-[#070A12] border-slate-800 text-slate-300 hover:border-slate-700'
+                              }`}
+                            >
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="flex items-start gap-2 min-w-0">
+                                  {baPrepSummary.potionReady ? (
+                                    <CheckCircle2 className="w-4 h-4 text-lime-400 shrink-0 mt-0.5" />
+                                  ) : (
+                                    <Circle className="w-4 h-4 text-slate-600 shrink-0 mt-0.5" />
+                                  )}
+                                  <div className="min-w-0">
+                                    <div className="text-xs font-semibold text-white leading-snug">
+                                      Eurekan Potions
+                                    </div>
+                                    <div className="text-[11px] text-slate-400 mt-0.5">
+                                      HP regen sustain for BA encounters
+                                    </div>
+                                  </div>
+                                </div>
+                                <span
+                                  className={`text-xs font-mono font-bold tabular-nums shrink-0 ${
+                                    baPrepSummary.potionReady ? 'text-lime-300' : 'text-slate-500'
+                                  }`}
+                                >
+                                  {baPrepSummary.eurekanPotionCount.toLocaleString()}
+                                </span>
+                              </div>
+                              <div className="text-[11px] text-slate-400 flex items-center justify-between gap-2">
+                                <span>
+                                  {baPrepSummary.potionReady
+                                    ? `${baPrepSummary.eurekanPotionCount.toLocaleString()} in storage`
+                                    : 'None in storage'}
+                                </span>
+                                <span className="text-slate-500">Click to inspect</span>
+                              </div>
+                            </button>
+
+                            {/* 3. Spirit of the Remembered (Protective Logogram) */}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (baPrepSummary.spiritAction) {
+                                  onInspectAction({
+                                    kind: 'logos',
+                                    action: baPrepSummary.spiritAction,
+                                  });
+                                }
+                              }}
+                              className={`rounded-xl border p-3 text-left flex flex-col justify-between gap-2 transition-colors cursor-pointer ${
+                                baPrepSummary.spiritReady
+                                  ? 'bg-lime-950/30 border-lime-500/45 text-lime-100 hover:border-lime-400/70'
+                                  : 'bg-[#070A12] border-slate-800 text-slate-300 hover:border-slate-700'
+                              }`}
+                            >
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="flex items-start gap-2 min-w-0">
+                                  {baPrepSummary.spiritReady ? (
+                                    <CheckCircle2 className="w-4 h-4 text-lime-400 shrink-0 mt-0.5" />
+                                  ) : (
+                                    <Circle className="w-4 h-4 text-slate-600 shrink-0 mt-0.5" />
+                                  )}
+                                  <div className="min-w-0">
+                                    <div className="text-xs font-semibold text-white leading-snug">
+                                      Spirit of the Remembered
+                                    </div>
+                                    <div className="text-[11px] text-slate-400 mt-0.5">
+                                      Logos Action · 70% auto-raise on KO
+                                    </div>
+                                  </div>
+                                </div>
+                                <span
+                                  className={`text-xs font-mono font-bold tabular-nums shrink-0 ${
+                                    baPrepSummary.spiritReady ? 'text-lime-300' : 'text-slate-500'
+                                  }`}
+                                >
+                                  {baPrepSummary.protectiveLogogramCount.toLocaleString()}
+                                </span>
+                              </div>
+                              <div className="text-[11px] text-slate-400 flex items-center justify-between gap-2">
+                                <span>
+                                  {baPrepSummary.protectiveLogogramCount.toLocaleString()} Protective
+                                  {baPrepSummary.fundamentalLogogramCount > 0
+                                    ? ` · ${baPrepSummary.fundamentalLogogramCount.toLocaleString()} Fundamental`
+                                    : ''}
+                                </span>
+                                <span className="text-slate-500">Logos #20</span>
+                              </div>
+                            </button>
                           </div>
                         </div>
                       </div>

@@ -11,7 +11,9 @@ export type PageHeaderAccent =
   | 'sky'
   | 'rose'
   | 'orange'
-  | 'emerald';
+  | 'emerald'
+  | 'teal'
+  | 'pink';
 
 export type PageHeaderVariant = 'default' | 'gilded';
 
@@ -41,6 +43,7 @@ export interface PageHeaderProps {
   rightExtra?: React.ReactNode;
   rightExtraTrailing?: React.ReactNode;
   subBar?: React.ReactNode;
+  backdrop?: React.ReactNode;
   children?: React.ReactNode;
   className?: string;
 }
@@ -146,6 +149,24 @@ const ACCENT_THEMES: Record<
     darkActiveRing: 'bg-emerald-500/15 ring-1 ring-emerald-400/50 rounded-lg',
     lightActiveRing: 'bg-emerald-50 ring-1 ring-emerald-300 rounded-lg',
   },
+  teal: {
+    darkSection:
+      'bg-[#172838] bg-gradient-to-r from-teal-950/35 via-[#172838] to-[#12202E] border-teal-400/35',
+    lightSection: 'bg-gradient-to-r from-teal-50 via-cyan-50/40 to-white border-teal-200',
+    darkEyebrow: 'text-teal-300',
+    lightEyebrow: 'text-teal-700',
+    darkActiveRing: 'bg-teal-500/15 ring-1 ring-teal-400/55 rounded-lg',
+    lightActiveRing: 'bg-teal-100 ring-1 ring-teal-300 rounded-lg',
+  },
+  pink: {
+    darkSection:
+      'bg-[#172838] bg-gradient-to-r from-pink-950/35 via-[#172838] to-[#12202E] border-pink-400/35',
+    lightSection: 'bg-gradient-to-r from-pink-50 via-fuchsia-50/40 to-white border-pink-200',
+    darkEyebrow: 'text-pink-400',
+    lightEyebrow: 'text-pink-700',
+    darkActiveRing: 'bg-pink-500/15 ring-1 ring-pink-400/55 rounded-lg',
+    lightActiveRing: 'bg-pink-100 ring-1 ring-pink-300 rounded-lg',
+  },
 };
 
 export const PageHeader: React.FC<PageHeaderProps> = ({
@@ -161,6 +182,7 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
   rightExtra,
   rightExtraTrailing,
   subBar,
+  backdrop,
   children,
   className = '',
 }) => {
@@ -172,7 +194,9 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
   return (
     <section
       id={id}
-      className={`p-5 sm:px-6 sm:py-5 rounded-2xl border shadow-[0_4px_24px_rgba(0,0,0,0.5)] transition-colors ${
+      className={`${
+        backdrop ? 'relative overflow-hidden ' : ''
+      }p-5 sm:px-6 sm:py-5 rounded-2xl border shadow-[0_4px_24px_rgba(0,0,0,0.5)] transition-colors ${
         isGilded
           ? ADVENTURER_PLATE_CLASSES.headerSection(isDarkMode)
           : isDarkMode
@@ -180,6 +204,7 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
           : theme.lightSection
       } ${className}`}
     >
+      {backdrop}
       {isGilded && isDarkMode && (
         <>
           <GildedTopHairline />

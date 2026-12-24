@@ -849,6 +849,8 @@ export function getExpansionAndPatchForItem(
     lower.includes("crown's blade") ||
     lower.includes('bozja') ||
     lower.includes('zadnor') ||
+    lower.includes('forgotten fragment') ||
+    lower.startsWith('field notes on ') ||
     lower.includes('memories of the dying') ||
     lower.includes('memory of the dying') ||
     lower.includes('timeworn artifact') ||

@@ -35,7 +35,34 @@ const UNIVERSALIS_LAST_REFRESH_KEY = 'ffxiv_universalis_last_refreshed_at_v1';
 export const UNIVERSALIS_CACHE_TTL_MS = 15 * 60 * 1000; // 15 minutes
 export const DEFAULT_UNIVERSALIS_WORLD = 'North-America';
 export const UNIVERSALIS_NA_REGION = 'North-America';
+export const MARKET_SCOPE_STORAGE_KEY = 'ffxiv_market_scope_v2';
 const UNIVERSALIS_BATCH_CHUNK_SIZE = 100;
+
+/**
+ * Reads the persisted Market Board price scope, defaulting to 'home'
+ * unless the user has explicitly opted into 'all_na'.
+ */
+export function getStoredMarketScope(): MarketPriceScope {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return 'home';
+    return window.localStorage.getItem(MARKET_SCOPE_STORAGE_KEY) === 'all_na'
+      ? 'all_na'
+      : 'home';
+  } catch {
+    return 'home';
+  }
+}
+
+/**
+ * Resolves a MarketPriceScope + character home world into a Universalis API target.
+ */
+export function resolveMarketScopeTarget(
+  scope: MarketPriceScope,
+  homeWorld?: string | null
+): string {
+  if (scope === 'all_na') return UNIVERSALIS_NA_REGION;
+  return resolveValidWorldName(homeWorld) || DEFAULT_UNIVERSALIS_WORLD;
+}
 
 const WORLD_TO_DATACENTER_MAP: Record<string, string> = {
   // NA — Aether
@@ -104,6 +131,17 @@ export function inferDataCenterForWorld(worldName?: string): string {
   const key = (worldName || '').trim().toLowerCase();
   if (!key) return '';
   return WORLD_TO_DATACENTER_MAP[key] || '';
+}
+
+/**
+ * Returns the authoritative data center for a known world name (e.g., Excalibur -> Primal),
+ * overriding any stale or incorrect fallback data center value.
+ */
+export function resolveCanonicalDataCenter(
+  worldName?: string | null,
+  fallbackDc?: string | null
+): string {
+  return inferDataCenterForWorld(worldName || undefined) || (fallbackDc || '').trim() || '';
 }
 
 const NON_WORLD_SCOPE_NAMES = new Set<string>([
@@ -871,7 +909,7 @@ export async function fetchUniversalisMarketDetail(
 
   const task = (async () => {
     let data: any = null;
-    const directUrl = `https://universalis.app/api/v2/${encodeURIComponent(target)}/${baseId}?listings=8&entries=200&entriesWithin=1296000`;
+    const directUrl = `https://universalis.app/api/v2/${encodeURIComponent(target)}/${baseId}?listings=50&entries=200&entriesWithin=1296000`;
     try {
       const directRes = await fetch(directUrl);
       if (directRes.ok) {

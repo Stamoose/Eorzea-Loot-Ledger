@@ -27,18 +27,20 @@ import {
 import {
   UniversalisPriceEntry,
   MarketPriceScope,
+  MARKET_SCOPE_STORAGE_KEY,
   DEFAULT_UNIVERSALIS_WORLD,
   UNIVERSALIS_NA_REGION,
   getAllFreshCachedPrices,
   getCachedUniversalisPrice,
   getEffectiveMarketPriceInfo,
   getHomePriceInfoFromRegionCache,
+  getStoredMarketScope,
   fetchUniversalisBatchPrices,
   fetchUniversalisSinglePrice,
   resolveValidWorldName,
   subscribeUniversalisCacheUpdate,
 } from '../services/universalisService';
-import { ItemUsageIndicator, isValidMeldableMateria } from './ItemUsageIndicator';
+import { ItemUsageIndicator, hasVisibleUsageIndicator, isValidMeldableMateria } from './ItemUsageIndicator';
 import { RetainerEquippedPaperdoll } from './RetainerEquippedPaperdoll';
 import { useCardGridViewMode } from '../contexts/ViewDensityContext';
 import { ViewDensitySwitcher } from './ViewDensitySwitcher';
@@ -338,9 +340,10 @@ const InventoryRow: React.FC<InventoryRowProps> = React.memo(
       const isUniqueItem = isExplicitlyNonUniqueItem(slot.item.name, slot.itemId)
         ? false
         : Boolean(rarityVisuals.classification.isUnique || slot.item.utility?.isUnique);
+      const isForgottenFragment = /^forgotten fragment of\b/i.test(slot.item.name || '');
       const effectiveStackSize = isUniqueItem
         ? 1
-        : isExplicitlyNonUniqueItem(slot.item.name, slot.itemId)
+        : isExplicitlyNonUniqueItem(slot.item.name, slot.itemId) || isForgottenFragment
         ? Math.max(999, slot.item.stackSize || 999)
         : (slot.item.stackSize || 1);
       const effectiveQuantity = isUniqueItem ? 1 : Math.max(1, slot.quantity || 1);
@@ -463,16 +466,26 @@ const InventoryRow: React.FC<InventoryRowProps> = React.memo(
             })()
           : mb?.isLiveUniversalis && (mb.marketEstimateGil || 0) > 0
             ? (() => {
+                const mbWorld = resolveValidWorldName(mb.marketWorldName);
+                const normalizedActiveHome = activeWorld.trim().toLowerCase();
+                if (
+                  marketScope === 'home' &&
+                  mbWorld &&
+                  normalizedActiveHome &&
+                  mbWorld.toLowerCase() !== normalizedActiveHome
+                ) {
+                  return { price: 0, worldName: null, isHomeWorld: false };
+                }
                 const validWorld =
-                  resolveValidWorldName(mb.marketWorldName) ||
+                  mbWorld ||
                   (marketScope === 'home' ? resolveValidWorldName(activeWorld) : null);
                 return {
                   price: mb.marketEstimateGil || 0,
                   worldName: validWorld,
                   isHomeWorld: Boolean(
                     validWorld &&
-                      activeWorld &&
-                      validWorld.toLowerCase() === activeWorld.trim().toLowerCase()
+                      normalizedActiveHome &&
+                      validWorld.toLowerCase() === normalizedActiveHome
                   ),
                 };
               })()
@@ -489,6 +502,7 @@ const InventoryRow: React.FC<InventoryRowProps> = React.memo(
       slot.item.description
     );
     const vendorGil = isNpcUnsellable ? 0 : getNpcSellPrice(slot.item);
+    const showActionHint = hasVisibleUsageIndicator(slot.item.name, rarityVisuals.classification);
 
     return (
       <BeveledItemCard
@@ -529,7 +543,11 @@ const InventoryRow: React.FC<InventoryRowProps> = React.memo(
             </BeveledIconSocket>
           </div>
 
-          <div className="min-w-0 flex-1 h-[68px] flex flex-col justify-between py-0.5 overflow-hidden">
+          <div
+            className={`min-w-0 flex-1 h-[68px] flex flex-col py-0.5 overflow-hidden ${
+              showActionHint ? 'justify-between' : 'justify-center gap-0.5'
+            }`}
+          >
             {/* Line 1: Single-line Item Name + pinned iLvl */}
             <div className="flex items-center gap-2 min-w-0">
               {isNewActive && (
@@ -641,14 +659,16 @@ const InventoryRow: React.FC<InventoryRowProps> = React.memo(
             </div>
 
             {/* Line 3: Single-line Inline Action Indicator */}
-            <ItemUsageIndicator
-              itemName={slot.item.name}
-              classification={rarityVisuals.classification}
-              isDarkMode={isDarkMode}
-              variant="card"
-              accentTone={beveledTone}
-              className="w-full min-w-0"
-            />
+            {showActionHint && (
+              <ItemUsageIndicator
+                itemName={slot.item.name}
+                classification={rarityVisuals.classification}
+                isDarkMode={isDarkMode}
+                variant="card"
+                accentTone={beveledTone}
+                className="w-full min-w-0"
+              />
+            )}
           </div>
         </div>
 
@@ -752,7 +772,13 @@ const InventoryRow: React.FC<InventoryRowProps> = React.memo(
               return (
                 <div className="flex flex-col items-end min-w-0 max-w-full">
                   <span
-                    title={`Lowest ${marketScope === 'all_na' ? 'NA' : activeWorld} unit listing: ${liveGil.toLocaleString()} Gil${priceWorld ? ` on ${priceWorld}` : ''}`}
+                    title={
+                      marketScope === 'all_na'
+                        ? `Lowest All NA unit listing: ${liveGil.toLocaleString()} Gil${priceWorld ? ` on ${priceWorld}` : ''}`
+                        : resolvedPriceInfo.isHomeWorld || !priceWorld
+                        ? `Lowest ${activeWorld} unit listing: ${liveGil.toLocaleString()} Gil`
+                        : `Fallback listing from ${priceWorld}: ${liveGil.toLocaleString()} Gil (no ${activeWorld} listing found)`
+                    }
                     className={`inline-flex items-center justify-end gap-1 text-[13px] font-medium leading-snug whitespace-nowrap max-w-full truncate ${
                       isMbBest
                         ? isDarkMode
@@ -767,7 +793,15 @@ const InventoryRow: React.FC<InventoryRowProps> = React.memo(
                       <Loader2 className="w-3 h-3 animate-spin text-cyan-400 shrink-0" />
                     )}
                     <span className="truncate">
-                      {priceWorld ? `MB (${priceWorld}): ` : 'MB: '}
+                      {marketScope === 'all_na'
+                        ? priceWorld
+                          ? `MB (${priceWorld}): `
+                          : 'MB (All NA): '
+                        : priceWorld
+                        ? resolvedPriceInfo.isHomeWorld
+                          ? `MB (${priceWorld}): `
+                          : `MB (${priceWorld} · fallback): `
+                        : 'MB: '}
                       {liveGil.toLocaleString()} Gil
                     </span>
                   </span>
@@ -1014,14 +1048,9 @@ const InventoryViewComponent: React.FC<InventoryViewProps> = ({
       return next;
     });
   }, []);
-  const [internalMarketScope, setInternalMarketScope] = useState<MarketPriceScope>(() => {
-    try {
-      const saved = typeof window !== 'undefined' ? window.localStorage.getItem('ffxiv_market_scope_v1') : null;
-      return saved === 'home' ? 'home' : 'all_na';
-    } catch {
-      return 'all_na';
-    }
-  });
+  const [internalMarketScope, setInternalMarketScope] = useState<MarketPriceScope>(() =>
+    getStoredMarketScope()
+  );
   const marketScope = controlledMarketScope ?? internalMarketScope;
   const setMarketScope = useCallback(
     (nextScope: MarketPriceScope) => {
@@ -1108,16 +1137,23 @@ const InventoryViewComponent: React.FC<InventoryViewProps> = ({
     };
   }, []);
 
+  const prevActiveWorldRef = useRef<string>(activeWorld);
   useEffect(() => {
     setNaPrices(getAllFreshCachedPrices(UNIVERSALIS_NA_REGION));
     setHomePrices(getAllFreshCachedPrices(activeWorld));
     setPriceRevision((r) => r + 1);
-  }, [activeWorld]);
+    if (prevActiveWorldRef.current !== activeWorld) {
+      prevActiveWorldRef.current = activeWorld;
+      if (controlledMarketScope === undefined) {
+        setInternalMarketScope('home');
+      }
+    }
+  }, [activeWorld, controlledMarketScope]);
 
   useEffect(() => {
     try {
       if (typeof window !== 'undefined') {
-        window.localStorage.setItem('ffxiv_market_scope_v1', marketScope);
+        window.localStorage.setItem(MARKET_SCOPE_STORAGE_KEY, marketScope);
       }
     } catch {
       // Ignore storage errors
@@ -1251,6 +1287,15 @@ const InventoryViewComponent: React.FC<InventoryViewProps> = ({
         }
       }
       if (s.item.utility?.marketBoard?.isTradable && s.item.utility?.marketBoard?.isLiveUniversalis) {
+        const mbWorld = resolveValidWorldName(s.item.utility.marketBoard.marketWorldName);
+        if (
+          marketScope === 'home' &&
+          mbWorld &&
+          activeWorld &&
+          mbWorld.toLowerCase() !== activeWorld.trim().toLowerCase()
+        ) {
+          return 0;
+        }
         return (s.item.utility.marketBoard.marketEstimateGil || 0) * (s.quantity || 1);
       }
       return 0;

@@ -12,7 +12,8 @@ export type ModalGlowTone =
   | 'fuchsia'
   | 'rose'
   | 'orange'
-  | 'emerald';
+  | 'emerald'
+  | 'pink';
 
 export interface ModalThemeGlowPreset {
   tone: ModalGlowTone;
@@ -158,6 +159,18 @@ export const MODAL_GLOW_PRESETS: Record<ModalGlowTone, ModalThemeGlowPreset> = {
     lightBorderClass: 'border-emerald-300',
     lightShadowClass: 'shadow-[0_20px_50px_rgba(16,185,129,0.16)]',
   },
+  pink: {
+    tone: 'pink',
+    radialBgClass:
+      'bg-[radial-gradient(ellipse_at_center,rgba(236,72,153,0.24)_0%,rgba(217,70,239,0.11)_48%,transparent_76%)]',
+    cardBorderClass: 'border-pink-500/45',
+    cardShadowClass:
+      'shadow-[0_24px_70px_rgba(0,0,0,0.85),0_0_54px_rgba(236,72,153,0.18)]',
+    headerBgClass: 'bg-[#140f1b] bg-gradient-to-r from-pink-950/40 via-[#121322] to-[#0B101B]',
+    headerBorderClass: 'border-pink-500/25',
+    lightBorderClass: 'border-pink-300',
+    lightShadowClass: 'shadow-[0_20px_50px_rgba(236,72,153,0.16)]',
+  },
 };
 
 const TAB_TO_GLOW_TONE: Record<AppTabId, ModalGlowTone> = {
@@ -168,7 +181,8 @@ const TAB_TO_GLOW_TONE: Record<AppTabId, ModalGlowTone> = {
   encyclopedia: 'amber',
   compendium: 'teal',
   field_ops: 'lime',
-  limited_jobs: 'cyan',
+  limited_jobs: 'amber',
+  lifestyle: 'pink',
   gold_saucer: 'fuchsia',
   quests: 'sky',
   glamour: 'rose',

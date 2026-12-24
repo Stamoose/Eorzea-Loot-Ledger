@@ -46,7 +46,7 @@ import {
 import { deriveAuthenticRarity } from './ItemHoverTooltip';
 import { buildIconLoadOrder, failedItemIconUrls } from '../utils/iconUrlResolver';
 import { checkItemSafeToDiscard } from '../utils/relicProgressManager';
-import { classifyFFXIVItem, getNpcSellPrice, getQuestUnlockInfo, getRetiredItemInfo, getTradeInTriageRecommendation, hasCachedNpcSellPriceEntry, isCurrencyItemByName, isEquippableUpgradeBaseItem, isExplicitlyNonUniqueItem, isVendorUnsellableItem, shouldShowItemLevel } from '../utils/itemClassificationHelper';
+import { classifyFFXIVItem, getNpcSellPrice, getQuestUnlockInfo, getRetiredItemInfo, getTradeInTriageRecommendation, hasCachedNpcSellPriceEntry, isCurrencyItemByName, isEquippableUpgradeBaseItem, isExplicitlyNonUniqueItem, isRedundantActionHint, isVendorUnsellableItem, shouldShowItemLevel } from '../utils/itemClassificationHelper';
 import { lookupRelicChainStage } from '../utils/relicWeaponData';
 import { apiFetchWithTimeout, METADATA_FETCH_TIMEOUT_MS } from '../services/apiConfig';
 import { cleanRetainerDisplayName, getItemLocations } from '../utils/locationHelper';
@@ -504,7 +504,7 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
   onUpdateInventorySlot,
   currentWorld,
   currentDataCenter,
-  marketScope = 'all_na',
+  marketScope = 'home',
   activeSectionTab,
   useItemAccentGlow = false,
   onInspectFieldAction,
@@ -514,8 +514,8 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
 }) => {
   const homeWorld = (currentWorld || '').trim() || 'Excalibur';
   const homeDataCenter =
-    (currentDataCenter || '').trim() || inferDataCenterForWorld(homeWorld) || 'Primal';
-  const defaultScope: InspectorMarketScope = marketScope === 'home' ? 'home' : 'all_na';
+    inferDataCenterForWorld(homeWorld) || (currentDataCenter || '').trim() || 'Primal';
+  const defaultScope: InspectorMarketScope = marketScope === 'all_na' ? 'all_na' : 'home';
   const initialMarketTarget = defaultScope === 'home' ? homeWorld : UNIVERSALIS_NA_REGION;
 
   const externalIdentityKey = externalItem
@@ -2595,6 +2595,11 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
       : classification.actionLabel
   ).replace(/^[→\s]+/, '');
 
+  const showRecommendedAction = Boolean(
+    modalRecommendedActionText &&
+      !isRedundantActionHint(modalRecommendedActionText, classification.authenticCategory)
+  );
+
   return (
     <div
       id="item-utility-modal"
@@ -4487,7 +4492,13 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
                   </div>
                 </div>
 
-                <div className={`grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x ${isDarkMode ? 'divide-teal-400/15' : 'divide-slate-200'}`}>
+                <div
+                  className={`grid grid-cols-1 ${
+                    showRecommendedAction
+                      ? 'md:grid-cols-2 divide-y md:divide-y-0 md:divide-x'
+                      : ''
+                  } ${isDarkMode ? 'divide-teal-400/15' : 'divide-slate-200'}`}
+                >
                   {/* Where it came from */}
                   <div className="p-4 space-y-1.5">
                     <div className={`text-[10.5px] font-bold uppercase tracking-wider ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
@@ -4613,23 +4624,96 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
                   </div>
 
                   {/* Consolidated Recommended Action */}
-                  <div className="p-4 space-y-1.5">
-                    <div className={`text-[10.5px] font-bold uppercase tracking-wider ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                      Recommended Action
+                  {showRecommendedAction && (
+                    <div className="p-4 space-y-1.5">
+                      <div className={`text-[10.5px] font-bold uppercase tracking-wider ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                        Recommended Action
+                      </div>
+                      {(() => {
+                        const emDashIdx = modalRecommendedActionText.indexOf('—');
+                        let actionHeader: string | null = null;
+                        let actionLocations: string[] = [];
+
+                        if (emDashIdx > 0) {
+                          const rawAfterDash = modalRecommendedActionText.slice(emDashIdx + 1).trim();
+                          const slashParts = rawAfterDash
+                            .split(/\s+\/\s+/)
+                            .map((part) => part.trim())
+                            .filter(Boolean);
+
+                          if (slashParts.length >= 2) {
+                            const hasPairedVendorDash = slashParts.some((part) => part.includes('—'));
+                            if (hasPairedVendorDash) {
+                              const fullEntries = modalRecommendedActionText
+                                .split(/\s+\/\s+/)
+                                .map((part) => part.trim())
+                                .filter(Boolean);
+                              const prefixMatch = fullEntries[0]?.match(
+                                /^(Exchange with|Exchange at|Turn in to|Appraise with)\s+(.+)$/i
+                              );
+                              if (prefixMatch && fullEntries.length >= 2) {
+                                actionHeader = prefixMatch[1];
+                                actionLocations = [prefixMatch[2].trim(), ...fullEntries.slice(1)];
+                              }
+                            } else {
+                              const orParts = rawAfterDash
+                                .split(/\s+or\s+/i)
+                                .map((part) => part.trim())
+                                .filter(Boolean);
+                              if (
+                                orParts.length >= 2 &&
+                                orParts.some((part) => /\s+\/\s+/.test(part) && !/\(\s*x\s*:/i.test(part))
+                              ) {
+                                actionHeader = modalRecommendedActionText.slice(0, emDashIdx).trim();
+                                actionLocations = orParts;
+                              } else {
+                                actionHeader = modalRecommendedActionText.slice(0, emDashIdx).trim();
+                                actionLocations = slashParts;
+                              }
+                            }
+                          }
+                        }
+
+                        if (!actionHeader || actionLocations.length < 2) {
+                          return (
+                            <p className={`text-xs font-bold leading-relaxed ${isDarkMode ? 'text-[#E5C358]' : 'text-amber-700'}`}>
+                              {modalRecommendedActionText}
+                            </p>
+                          );
+                        }
+
+                        return (
+                          <div className="space-y-1.5">
+                            <p className={`text-xs font-bold leading-snug ${isDarkMode ? 'text-[#E5C358]' : 'text-amber-700'}`}>
+                              {actionHeader}
+                            </p>
+                            <ul className="space-y-1">
+                              {actionLocations.map((loc, idx) => (
+                                <li
+                                  key={`${loc}-${idx}`}
+                                  className="flex items-start gap-2 text-xs leading-snug"
+                                >
+                                  <span
+                                    aria-hidden="true"
+                                    className={`mt-1.5 w-1.5 h-1.5 rounded-full shrink-0 ${
+                                      isDarkMode ? 'bg-[#E5C358]/75' : 'bg-amber-600/75'
+                                    }`}
+                                  />
+                                  <span
+                                    className={`font-medium ${
+                                      isDarkMode ? 'text-slate-200' : 'text-slate-700'
+                                    }`}
+                                  >
+                                    {loc}
+                                  </span>
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        );
+                      })()}
                     </div>
-                    <p className={`text-xs font-bold leading-relaxed ${isDarkMode ? 'text-[#E5C358]' : 'text-amber-700'}`}>
-                      {currentItem.utility?.tradeIns && currentItem.utility.tradeIns.length > 0
-                        ? getTradeInTriageRecommendation({
-                            itemName: currentItem.name,
-                            quantity,
-                            tradeIns: currentItem.utility.tradeIns,
-                            fallbackActionLabel: classification.actionLabel,
-                            authenticCategory: classification.authenticCategory,
-                            isRetired: Boolean(retiredItemInfo),
-                          })
-                        : classification.actionLabel}
-                    </p>
-                  </div>
+                  )}
                 </div>
 
                 {/* Storage Rules & Clean Inline Status Tags (never duplicates Untradable) */}
@@ -6139,11 +6223,32 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
                         {/* Sub-Pill Toggle: Active Listings vs Recent Completed Sales */}
                         <div className="pt-1 space-y-2.5">
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <h5 className={`text-xs font-semibold ${isDarkMode ? 'text-[#E0E0E6]' : 'text-slate-700'}`}>
-                              {marketFeedTab === 'listings'
-                                ? 'Current Market Board Listings:'
-                                : 'Recent Completed Sales:'}
-                            </h5>
+                            <div className="flex flex-wrap items-baseline gap-2 min-w-0">
+                              <h5 className={`text-xs font-semibold ${isDarkMode ? 'text-[#E0E0E6]' : 'text-slate-700'}`}>
+                                {marketFeedTab === 'listings'
+                                  ? 'Current Market Board Listings:'
+                                  : 'Recent Completed Sales:'}
+                              </h5>
+                              {(() => {
+                                const rawUpload = Number(marketData?.lastUploadTime);
+                                if (!Number.isFinite(rawUpload) || rawUpload <= 0) return null;
+                                const uploadMs = rawUpload > 1e12 ? rawUpload : rawUpload * 1000;
+                                const exactTitle = new Date(uploadMs).toLocaleString();
+                                const diffSec = Math.max(0, Math.floor((Date.now() - uploadMs) / 1000));
+                                const relativeText =
+                                  diffSec < 60 ? 'just now' : formatRelativeSaleTime(uploadMs);
+                                return (
+                                  <span
+                                    title={`Last uploaded: ${exactTitle}`}
+                                    className={`text-[11px] font-normal whitespace-nowrap ${
+                                      isDarkMode ? 'text-slate-400' : 'text-slate-500'
+                                    }`}
+                                  >
+                                    Updated {relativeText}
+                                  </span>
+                                );
+                              })()}
+                            </div>
 
                             <div
                               role="group"
@@ -6189,33 +6294,35 @@ export const ItemUtilityModal: React.FC<ItemUtilityModalProps> = ({
 
                           {marketFeedTab === 'listings' ? (
                             listings.length > 0 ? (
-                              <div className={`divide-y ${modalDivideYClass}`}>
-                                {listings.map((l: any, i: number) => (
-                                  <div
-                                    key={i}
-                                    className="py-2.5 first:pt-0 last:pb-0 flex flex-wrap items-center justify-between gap-2 text-xs"
-                                  >
-                                    <div className="flex items-center gap-2 flex-wrap">
-                                      {l.hq && <span className="px-1.5 py-0.2 rounded bg-[#C9A227]/20 text-[#E5C358] font-bold text-[10px]">HQ</span>}
-                                      <span className={`font-mono font-bold ${isDarkMode ? 'text-[#E0E0E6]' : 'text-slate-700'}`}>{l.pricePerUnit?.toLocaleString()} Gil</span>
-                                      <span className={isDarkMode ? 'text-[#9494A6]' : 'text-slate-400'}>× {l.quantity}</span>
-                                      {isMultiWorldScope && l.worldName && (
-                                        <span
-                                          className={`px-1.5 py-0.5 rounded font-semibold text-[10px] border ${
-                                            isDarkMode
-                                              ? 'bg-cyan-950/70 text-cyan-300 border-cyan-500/35'
-                                              : 'bg-sky-50 text-sky-700 border-sky-200'
-                                          }`}
-                                        >
-                                          {l.worldName}
-                                        </span>
-                                      )}
+                              <div className="max-h-72 overflow-y-auto themed-select-scroll pr-1">
+                                <div className={`divide-y ${modalDivideYClass}`}>
+                                  {listings.map((l: any, i: number) => (
+                                    <div
+                                      key={i}
+                                      className="py-2.5 first:pt-0 last:pb-0 flex flex-wrap items-center justify-between gap-2 text-xs"
+                                    >
+                                      <div className="flex items-center gap-2 flex-wrap">
+                                        {l.hq && <span className="px-1.5 py-0.2 rounded bg-[#C9A227]/20 text-[#E5C358] font-bold text-[10px]">HQ</span>}
+                                        <span className={`font-mono font-bold ${isDarkMode ? 'text-[#E0E0E6]' : 'text-slate-700'}`}>{l.pricePerUnit?.toLocaleString()} Gil</span>
+                                        <span className={isDarkMode ? 'text-[#9494A6]' : 'text-slate-400'}>× {l.quantity}</span>
+                                        {isMultiWorldScope && l.worldName && (
+                                          <span
+                                            className={`px-1.5 py-0.5 rounded font-semibold text-[10px] border ${
+                                              isDarkMode
+                                                ? 'bg-cyan-950/70 text-cyan-300 border-cyan-500/35'
+                                                : 'bg-sky-50 text-sky-700 border-sky-200'
+                                            }`}
+                                          >
+                                            {l.worldName}
+                                          </span>
+                                        )}
+                                      </div>
+                                      <div className={isDarkMode ? 'text-[#9494A6]' : 'text-slate-400'}>
+                                        Seller: <span className={isDarkMode ? 'text-[#E0E0E6]' : 'text-slate-700'}>{l.retainerName || 'Unknown Seller'}</span>
+                                      </div>
                                     </div>
-                                    <div className={isDarkMode ? 'text-[#9494A6]' : 'text-slate-400'}>
-                                      Seller: <span className={isDarkMode ? 'text-[#E0E0E6]' : 'text-slate-700'}>{l.retainerName || 'Unknown Seller'}</span>
-                                    </div>
-                                  </div>
-                                ))}
+                                  ))}
+                                </div>
                               </div>
                             ) : (
                               <div className={`py-4 border-t text-center text-xs ${modalDividerClass} ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>

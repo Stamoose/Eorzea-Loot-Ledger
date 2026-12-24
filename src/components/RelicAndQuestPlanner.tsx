@@ -334,15 +334,26 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
   useEffect(() => {
     if (!externalTargetSeriesRequest?.seriesId) return;
     const { seriesId, expansion } = externalTargetSeriesRequest;
+    const isDohDolSeries = DOH_DOL_RELIC_SERIES.some((s) => s.id === seriesId);
     setSelectedExpansion(expansion || 'All');
-    setSelectedRelicType('combat');
     setSearchQuery('');
-    setExpandedSeries((prev) => ({
-      ...prev,
-      [seriesId]: true,
-    }));
+    if (isDohDolSeries) {
+      setSelectedRelicType('tools');
+      setExpandedDohDolSeries((prev) => ({
+        ...prev,
+        [seriesId]: true,
+      }));
+    } else {
+      setSelectedRelicType('combat');
+      setExpandedSeries((prev) => ({
+        ...prev,
+        [seriesId]: true,
+      }));
+    }
     const timer = window.setTimeout(() => {
-      const el = document.getElementById(`relic-series-${seriesId}`);
+      const el = document.getElementById(
+        isDohDolSeries ? `dohdol-series-${seriesId}` : `relic-series-${seriesId}`
+      );
       if (el) {
         el.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }
@@ -2631,6 +2642,7 @@ export const RelicAndQuestPlanner: React.FC<RelicAndQuestPlannerProps> = ({
                 return (
                   <div
                     key={series.id}
+                    id={`dohdol-series-${series.id}`}
                     className={`rounded-2xl border overflow-hidden transition-colors ${
                       isDarkMode
                         ? isSeriesComplete

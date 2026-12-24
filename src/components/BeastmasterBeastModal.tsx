@@ -85,8 +85,8 @@ const ModalBeastIcon: React.FC<{
       <div
         className={`w-16 h-16 p-0 rounded-xl flex items-center justify-center shrink-0 overflow-hidden border ${
           isDarkMode
-            ? 'bg-slate-900/90 border-slate-700/60 text-teal-400/75'
-            : 'bg-slate-100 border-slate-300 text-teal-600'
+            ? 'bg-slate-900/90 border-slate-700/60 text-amber-400/75'
+            : 'bg-slate-100 border-slate-300 text-amber-600'
         }`}
       >
         <PawPrint className="w-7 h-7" />
@@ -170,7 +170,7 @@ export const BeastmasterBeastModal: React.FC<BeastmasterBeastModalProps> = ({
             className={`px-5 py-4 border-b flex items-start justify-between gap-4 ${
               isDarkMode
                 ? `${modalGlow.headerBgClass} ${modalGlow.headerBorderClass}`
-                : 'bg-teal-50/60 border-slate-200'
+                : 'bg-amber-50/60 border-slate-200'
             }`}
           >
             <div className="flex items-start gap-3.5 min-w-0">
@@ -180,7 +180,7 @@ export const BeastmasterBeastModal: React.FC<BeastmasterBeastModalProps> = ({
                 <div className="flex flex-wrap items-center gap-2">
                   <span
                     className={`font-mono text-xs font-bold ${
-                      isDarkMode ? 'text-teal-400' : 'text-teal-700'
+                      isDarkMode ? 'text-amber-400' : 'text-amber-700'
                     }`}
                   >
                     #{String(beast.number).padStart(2, '0')}
@@ -244,21 +244,21 @@ export const BeastmasterBeastModal: React.FC<BeastmasterBeastModalProps> = ({
             {/* Habitat & Capture Conditions */}
             <section className="space-y-2.5">
               <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                <MapPin className="w-3.5 h-3.5 text-emerald-400" />
+                <MapPin className="w-3.5 h-3.5 text-amber-400" />
                 <span>Habitat &amp; Capture Conditions</span>
               </div>
 
               <div
                 className={`rounded-xl border px-3.5 py-3 space-y-2.5 ${
                   isDarkMode
-                    ? 'bg-[#070A12] border-teal-500/30'
-                    : 'bg-teal-50/40 border-teal-200'
+                    ? 'bg-[#070A12] border-amber-500/35'
+                    : 'bg-amber-50/40 border-amber-200'
                 }`}
               >
                 <div className="space-y-0.5">
                   <div
                     className={`text-[10px] font-bold uppercase tracking-wider ${
-                      isDarkMode ? 'text-teal-400' : 'text-teal-700'
+                      isDarkMode ? 'text-amber-400' : 'text-amber-700'
                     }`}
                   >
                     Zone &amp; Coordinates
@@ -309,7 +309,7 @@ export const BeastmasterBeastModal: React.FC<BeastmasterBeastModalProps> = ({
             <section className="space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                  <Info className="w-3.5 h-3.5 text-cyan-400" />
+                  <Info className="w-3.5 h-3.5 text-amber-400" />
                   <span>Unlock &amp; Gourd Notes</span>
                 </div>
                 <span
@@ -339,7 +339,7 @@ export const BeastmasterBeastModal: React.FC<BeastmasterBeastModalProps> = ({
             {/* Companion Ability & Kinship Trait */}
             <section className="space-y-2">
               <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                <Swords className="w-3.5 h-3.5 text-teal-400" />
+                <Swords className="w-3.5 h-3.5 text-amber-400" />
                 <span>Companion Ability &amp; Kinship Trait</span>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -371,7 +371,7 @@ export const BeastmasterBeastModal: React.FC<BeastmasterBeastModalProps> = ({
                   </div>
                   <div
                     className={`text-sm font-semibold ${
-                      isDarkMode ? 'text-teal-200' : 'text-teal-800'
+                      isDarkMode ? 'text-amber-200' : 'text-amber-800'
                     }`}
                   >
                     {beast.companionAbility}

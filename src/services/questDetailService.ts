@@ -5,6 +5,8 @@ import {
   UNIVERSALIS_NA_REGION,
   getCachedUniversalisPrice,
   getEffectiveMarketPriceInfo,
+  getStoredMarketScope,
+  resolveMarketScopeTarget,
 } from './universalisService';
 import { stripFFXIVDescriptionMarkup } from '../utils/catalogCrossReference';
 import { getQuestUnlockInfo } from '../utils/itemClassificationHelper';
@@ -665,9 +667,26 @@ export function resolveQuestRewardItemAndSlot(
   // Enrich tooltip Market Board cache if available
   const resolvedId = item.id > 0 ? item.id : effectiveId;
   if (resolvedId > 0 && !item.utility?.marketBoard?.isLiveUniversalis) {
-    const cachedMb = getCachedUniversalisPrice(resolvedId, UNIVERSALIS_NA_REGION);
+    const activeScope = getStoredMarketScope();
+    let storedWorld = '';
+    try {
+      const rawChar =
+        typeof window !== 'undefined' ? window.localStorage.getItem('ffxiv_character') : null;
+      if (rawChar) {
+        const parsed = JSON.parse(rawChar);
+        if (typeof parsed?.server === 'string') storedWorld = parsed.server.trim();
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    const targetScope = resolveMarketScopeTarget(activeScope, storedWorld);
+    const cachedMb =
+      getCachedUniversalisPrice(resolvedId, targetScope) ||
+      (activeScope === 'all_na'
+        ? getCachedUniversalisPrice(resolvedId, UNIVERSALIS_NA_REGION)
+        : null);
     if (cachedMb) {
-      const info = getEffectiveMarketPriceInfo(cachedMb, false);
+      const info = getEffectiveMarketPriceInfo(cachedMb, false, targetScope);
       item = {
         ...item,
         utility: {

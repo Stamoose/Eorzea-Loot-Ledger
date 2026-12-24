@@ -26,11 +26,14 @@ import {
 import { loadRetainerNames, formatContainerTimestamp } from '../services/storageService';
 import { resolveItemSynchronous } from '../services/ffxivApiService';
 import {
+  MarketPriceScope,
   UniversalisPriceEntry,
-  UNIVERSALIS_NA_REGION,
   DEFAULT_UNIVERSALIS_WORLD,
   getAllFreshCachedPrices,
   getEffectiveMarketPrice,
+  getStoredMarketScope,
+  resolveMarketScopeTarget,
+  resolveValidWorldName,
   fetchUniversalisBatchPrices,
   getLastUniversalisRefreshAt,
   subscribeUniversalisRefreshAt,
@@ -48,6 +51,7 @@ interface StorageAnalyticsProps {
   onApplyMarketPrices?: (pricesByItemId: Record<number, UniversalisPriceEntry>) => void;
   onOpenShareCard?: () => void;
   worldName?: string;
+  marketScope?: MarketPriceScope;
   isDarkMode: boolean;
 }
 
@@ -141,6 +145,7 @@ export const StorageAnalytics: React.FC<StorageAnalyticsProps> = ({
   onApplyMarketPrices,
   onOpenShareCard,
   worldName = DEFAULT_UNIVERSALIS_WORLD,
+  marketScope: controlledMarketScope,
   isDarkMode,
 }) => {
   const [selectedSourceFilter, setSelectedSourceFilter] = useState<'All' | LootAcquisitionSourceType>('All');
@@ -181,18 +186,17 @@ export const StorageAnalytics: React.FC<StorageAnalyticsProps> = ({
     return () => window.clearInterval(timer);
   }, [lastRefreshedAt, nowTick]);
 
+  const activeMarketScope: MarketPriceScope =
+    controlledMarketScope ?? getStoredMarketScope();
+  const activeHomeWorld = resolveValidWorldName(worldName) || '';
+  const marketScopeLabel =
+    activeMarketScope === 'all_na'
+      ? 'All NA'
+      : activeHomeWorld || 'Home World';
+
   const getTargetMarketScope = useCallback((): string => {
-    try {
-      const saved =
-        typeof window !== 'undefined' ? window.localStorage.getItem('ffxiv_market_scope_v1') : null;
-      if (saved === 'home') {
-        return worldName?.trim() || DEFAULT_UNIVERSALIS_WORLD;
-      }
-    } catch {
-      // Ignore storage errors
-    }
-    return UNIVERSALIS_NA_REGION;
-  }, [worldName]);
+    return resolveMarketScopeTarget(activeMarketScope, worldName);
+  }, [activeMarketScope, worldName]);
 
   const tradableItemIds = useMemo(() => {
     const seenIds = new Set<number>();
@@ -305,12 +309,23 @@ export const StorageAnalytics: React.FC<StorageAnalyticsProps> = ({
         return unitGil > 0 ? acc + unitGil * (curr.quantity || 1) : acc;
       }
 
-      if (mb?.isTradable && mb?.isLiveUniversalis && (mb.marketEstimateGil || 0) > 0) {
+      const mbWorld = resolveValidWorldName(mb?.marketWorldName);
+      const isForeignWorldFallback =
+        activeMarketScope === 'home' &&
+        Boolean(mbWorld) &&
+        Boolean(activeHomeWorld) &&
+        mbWorld!.toLowerCase() !== activeHomeWorld.toLowerCase();
+      if (
+        !isForeignWorldFallback &&
+        mb?.isTradable &&
+        mb?.isLiveUniversalis &&
+        (mb.marketEstimateGil || 0) > 0
+      ) {
         return acc + mb.marketEstimateGil! * (curr.quantity || 1);
       }
       return acc;
     }, 0);
-  }, [inventory, cachedPrices, worldName]);
+  }, [inventory, cachedPrices, worldName, activeMarketScope, activeHomeWorld]);
 
   const { totalGcSeals, eligibleGcPieceCount } = useMemo(() => {
     const eligibleContainers = new Set<StorageLocation>([
@@ -579,7 +594,7 @@ export const StorageAnalytics: React.FC<StorageAnalyticsProps> = ({
                 title={
                   tradableItemIds.length === 0
                     ? 'No tradable items in storage to price'
-                    : `Fetch live Universalis Market Board prices for ${tradableItemIds.length} tradable items`
+                    : `Fetch live ${marketScopeLabel} Market Board prices for ${tradableItemIds.length} tradable items`
                 }
                 className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap shrink-0 ${
                   isDarkMode
@@ -624,7 +639,7 @@ export const StorageAnalytics: React.FC<StorageAnalyticsProps> = ({
         >
           <div className="min-w-0 xl:pr-6 whitespace-nowrap">
             <div className={`text-[11px] font-sans font-semibold ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
-              Total Market Value
+              Total Market Value ({marketScopeLabel})
             </div>
             <div className={`text-sm font-bold mt-0.5 ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
               {totalGilValue > 0 ? totalGilValue.toLocaleString() : '0'}{' '}

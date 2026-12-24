@@ -1,14 +1,18 @@
 import React from 'react';
 
 export interface GildedTopHairlineProps {
-  tone?: 'gold' | 'emerald';
+  tone?: 'gold' | 'emerald' | 'pink';
 }
 
 export const GildedTopHairline: React.FC<GildedTopHairlineProps> = ({ tone = 'gold' }) => (
   <span
     aria-hidden="true"
     className={`pointer-events-none absolute inset-x-0 top-0 z-10 h-[1px] bg-gradient-to-r from-transparent ${
-      tone === 'emerald' ? 'via-emerald-400/55' : 'via-[#e5c158]/60'
+      tone === 'emerald'
+        ? 'via-emerald-400/55'
+        : tone === 'pink'
+        ? 'via-pink-400/55'
+        : 'via-[#e5c158]/60'
     } to-transparent`}
   />
 );

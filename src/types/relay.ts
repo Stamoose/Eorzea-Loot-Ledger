@@ -89,6 +89,34 @@ export interface SyncedFieldOperationsProgress {
   };
 }
 
+export interface SyncedLimitedJobsProgress {
+  learnedSpellNumbers?: number[];
+  caughtBeastIds?: string[];
+  unlockedBeastAbilityIds?: string[];
+}
+
+export interface SyncedIslandSanctuaryProgress {
+  snapshotCaptured?: boolean;
+  sanctuaryRank?: number | null;
+  facilityTiers?: Record<string, number>;
+  caughtAnimalIds?: string[];
+  caughtAnimalRowIds?: number[];
+  seafarersCowries?: number | null;
+  syncedAt?: number;
+}
+
+export interface SyncedCosmicExplorationProgress {
+  zoneStages?: Record<string, number>;
+  lunarCredits?: number | null;
+  cosmocredits?: number | null;
+  syncedAt?: number;
+}
+
+export interface SyncedLifestyleProgression {
+  islandSanctuary?: SyncedIslandSanctuaryProgress;
+  cosmicExploration?: SyncedCosmicExplorationProgress;
+}
+
 export interface SyncedCharacterUnlocks {
   unlockedItemIds: number[];
   unlockedItemNames: string[];
@@ -102,11 +130,8 @@ export interface SyncedCharacterUnlocks {
   completedQuestIds?: number[];
   questSyncedAt?: number;
   fieldOperations?: SyncedFieldOperationsProgress;
-  limitedJobs?: {
-    learnedSpellNumbers?: number[];
-    caughtBeastIds?: string[];
-    unlockedBeastAbilityIds?: string[];
-  };
+  limitedJobs?: SyncedLimitedJobsProgress;
+  lifestyleProgression?: SyncedLifestyleProgression;
   characterName?: string;
   world?: string;
   updatedAt?: number;
@@ -135,6 +160,8 @@ export interface RelayPacket {
     completedQuestIds?: number[];
     questIds?: number[];
     fieldOperations?: SyncedFieldOperationsProgress;
+    limitedJobs?: SyncedLimitedJobsProgress;
+    lifestyleProgression?: SyncedLifestyleProgression;
     unlockedMounts?: number[];
     unlockedMinions?: number[];
     unlockedOrchestrion?: number[];

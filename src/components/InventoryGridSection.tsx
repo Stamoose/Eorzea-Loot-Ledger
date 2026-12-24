@@ -16,6 +16,7 @@ import {
   getCachedUniversalisPrice,
   getEffectiveMarketPriceInfo,
   getHomePriceInfoFromRegionCache,
+  resolveValidWorldName,
 } from '../services/universalisService';
 
 interface InventoryGridSectionProps {
@@ -134,7 +135,18 @@ const InventoryGridTile: React.FC<GridTileProps> = React.memo(
       ? homeFromRegion.price
       : activeEntry
       ? getEffectiveMarketPriceInfo(activeEntry, slot.isHQ, activeWorld).price
-      : mb?.isLiveUniversalis
+      : mb?.isLiveUniversalis &&
+        !(
+          marketScope === 'home' &&
+          (() => {
+            const mbWorld = resolveValidWorldName(mb.marketWorldName);
+            return Boolean(
+              mbWorld &&
+                activeWorld &&
+                mbWorld.toLowerCase() !== activeWorld.trim().toLowerCase()
+            );
+          })()
+        )
       ? mb.marketEstimateGil || 0
       : 0;
 

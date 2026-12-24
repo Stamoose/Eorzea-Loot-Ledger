@@ -16,6 +16,7 @@ import {
   Flag,
   Dices,
   BookOpen,
+  Palmtree,
 } from 'lucide-react';
 import { FFXIVItem, InventoryLocationFilter, InventorySlot } from '../types/ffxiv';
 import { getStorageContainersMeta } from '../services/storageService';
@@ -29,6 +30,7 @@ export type AppTabId =
   | 'compendium'
   | 'field_ops'
   | 'limited_jobs'
+  | 'lifestyle'
   | 'gold_saucer'
   | 'quests'
   | 'glamour'
@@ -226,6 +228,12 @@ const SideNavComponent: React.FC<SideNavProps> = ({
       domId: 'nav-tab-limited-jobs',
       label: 'Limited Jobs Codex',
       icon: BookOpen,
+    },
+    {
+      id: 'lifestyle',
+      domId: 'nav-tab-lifestyle',
+      label: 'Lifestyle Progression',
+      icon: Palmtree,
     },
     {
       id: 'gold_saucer',
@@ -548,7 +556,11 @@ const SideNavComponent: React.FC<SideNavProps> = ({
                   }}
                   className={`w-full flex items-center justify-between gap-1.5 px-2.5 py-2 rounded-lg text-[12.5px] font-semibold transition-all cursor-pointer group ${
                     isActive
-                      ? 'bg-cyan-500/18 text-white border border-cyan-400/50 shadow-[0_0_14px_rgba(34,211,238,0.2)]'
+                      ? item.id === 'limited_jobs'
+                        ? 'bg-amber-500/18 text-white border border-amber-400/50 shadow-[0_0_14px_rgba(245,158,11,0.22)]'
+                        : item.id === 'lifestyle'
+                        ? 'bg-pink-500/18 text-white border border-pink-400/50 shadow-[0_0_14px_rgba(236,72,153,0.22)]'
+                        : 'bg-cyan-500/18 text-white border border-cyan-400/50 shadow-[0_0_14px_rgba(34,211,238,0.2)]'
                       : 'text-[#F1F5F9] hover:text-white hover:bg-white/[0.06] border border-transparent'
                   }`}
                 >

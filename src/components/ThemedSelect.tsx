@@ -11,7 +11,8 @@ export type ThemedSelectAccentColor =
   | 'amber'
   | 'teal'
   | 'indigo'
-  | 'lime';
+  | 'lime'
+  | 'pink';
 
 export type ThemedSelectGroupHeaderTone =
   | 'rose'
@@ -135,6 +136,14 @@ const ACCENT_STYLES: Record<ThemedSelectAccentColor, AccentThemeClasses> = {
     selectedOption: 'bg-lime-500/20 text-lime-200 font-semibold',
     selectedCheck: 'text-lime-400',
     menuFocusRing: 'border-lime-500/35',
+  },
+  pink: {
+    focusBorder: 'focus-visible:border-pink-400/75 focus-visible:ring-1 focus-visible:ring-pink-400/35',
+    openBorder: 'border-pink-400/75 ring-1 ring-pink-400/30',
+    chevronActive: 'text-pink-400',
+    selectedOption: 'bg-pink-500/18 text-pink-200 font-semibold',
+    selectedCheck: 'text-pink-400',
+    menuFocusRing: 'border-pink-500/35',
   },
 };
 

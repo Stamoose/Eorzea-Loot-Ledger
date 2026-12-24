@@ -63,7 +63,7 @@ Because FFXIV loads storage containers on demand in client memory, here is what 
 
 ## 👤 About the Author
 
-Built by **Moose** (**Mergood Windwalker** on Excalibur · Aether), a longtime *Final Fantasy XIV* player, relic grinder, and multi-retainer hoarder. I created *Eorzea Loot Ledger* first and foremost for myself, to solve the everyday headache of tracking gear upgrades, glamour storage, field operation mats, and completionist checklists across nine retainers without juggling spreadsheets. If anyone else benefits from my personal project, please feel free to let me know what's good, what's bad, or what's needed.
+Built by **Moose** (**Mergood Windwalker** on Excalibur · Primal), a longtime *Final Fantasy XIV* player, relic grinder, and multi-retainer hoarder. I created *Eorzea Loot Ledger* first and foremost for myself, to solve the everyday headache of tracking gear upgrades, glamour storage, field operation mats, and completionist checklists across nine retainers without juggling spreadsheets. If anyone else benefits from my personal project, please feel free to let me know what's good, what's bad, or what's needed.
 
 Feedback, bug reports, and feature ideas are always welcome via [GitHub Issues](https://github.com/Stamoose/Eorzea-Loot-Ledger/issues).
 

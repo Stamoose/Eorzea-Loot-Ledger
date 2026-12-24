@@ -40,14 +40,38 @@ export interface CompletionistProgressState {
 }
 
 export function loadCompletionistProgress(): CompletionistProgressState {
-  return {
-    dohDolToolSteps: {},
-  };
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY_COMPLETIONIST);
+    if (!raw) return { dohDolToolSteps: {} };
+    const parsed = JSON.parse(raw);
+    const rawSteps = parsed?.dohDolToolSteps;
+    if (!rawSteps || typeof rawSteps !== 'object') {
+      return { dohDolToolSteps: {} };
+    }
+    const sanitized: Record<string, Record<string, number>> = {};
+    for (const [seriesId, jobsObj] of Object.entries(rawSteps)) {
+      if (!jobsObj || typeof jobsObj !== 'object') continue;
+      const cleanJobs: Record<string, number> = {};
+      for (const [jobCode, stepVal] of Object.entries(jobsObj as Record<string, unknown>)) {
+        const n = Number(stepVal);
+        if (Number.isFinite(n) && n >= 0) {
+          cleanJobs[jobCode] = Math.floor(n);
+        }
+      }
+      sanitized[seriesId] = cleanJobs;
+    }
+    return { dohDolToolSteps: sanitized };
+  } catch {
+    return { dohDolToolSteps: {} };
+  }
 }
 
-export function saveCompletionistProgress(_state: CompletionistProgressState): void {
+export function saveCompletionistProgress(state: CompletionistProgressState): void {
   try {
-    localStorage.setItem(STORAGE_KEY_COMPLETIONIST, JSON.stringify({ dohDolToolSteps: {} }));
+    localStorage.setItem(
+      STORAGE_KEY_COMPLETIONIST,
+      JSON.stringify({ dohDolToolSteps: state?.dohDolToolSteps || {} })
+    );
   } catch (e) {
     console.error('Failed to save completionist matrix progress:', e);
   }
@@ -389,7 +413,7 @@ export function detectDohDolRelicTools(
 export function getEffectiveDohDolStep(
   series: DohDolRelicSeriesDefinition,
   jobCode: string,
-  _manualSteps: Record<string, Record<string, number>>,
+  manualSteps: Record<string, Record<string, number>>,
   detectedBySeries: Record<string, Record<string, DetectedDohDolTool[]>>
 ): {
   effectiveStep: number;
@@ -399,9 +423,11 @@ export function getEffectiveDohDolStep(
 } {
   const detectedTools = detectedBySeries[series.id]?.[jobCode] || [];
   const detectedStep = detectedTools.reduce((max, t) => Math.max(max, t.step), 0);
+  const rawManual = Number(manualSteps?.[series.id]?.[jobCode] ?? 0);
+  const manualStep = Number.isFinite(rawManual) && rawManual > 0 ? Math.floor(rawManual) : 0;
   return {
-    effectiveStep: Math.min(series.totalSteps, detectedStep),
-    manualStep: 0,
+    effectiveStep: Math.min(series.totalSteps, Math.max(detectedStep, manualStep)),
+    manualStep: Math.min(series.totalSteps, manualStep),
     detectedStep,
     detectedTools,
   };

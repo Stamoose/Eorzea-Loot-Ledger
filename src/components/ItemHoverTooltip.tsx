@@ -19,7 +19,7 @@ import {
 import { STORAGE_LOCATION_NAMES } from '../utils/locationHelper';
 import { classifyFFXIVItem, FFXIVClassification, getNpcSellPrice, getQuestUnlockInfo, isCurrencyItemByName, isExplicitlyNonUniqueItem, isVendorUnsellableItem, shouldShowItemLevel } from '../utils/itemClassificationHelper';
 import { checkItemSafeToDiscard } from '../utils/relicProgressManager';
-import { ItemUsageIndicator, isValidMeldableMateria } from './ItemUsageIndicator';
+import { ItemUsageIndicator, hasVisibleUsageIndicator, isValidMeldableMateria } from './ItemUsageIndicator';
 import {
   getMateriaStatProfile,
   getGearStatProfile,
@@ -591,9 +591,10 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
         (enrichedItemForProfile.itemLevel || 0) > 1 &&
         !classification.relicInfo &&
         !classification.relicToolInfo));
+  const isForgottenFragment = /^forgotten fragment of\b/i.test(item.name || '');
   const effectiveStackSize = isUniqueItem
     ? 1
-    : isNonUniqueOverride
+    : isNonUniqueOverride || isForgottenFragment
     ? Math.max(999, item.stackSize || 999)
     : (item.stackSize || 1);
   const effectiveQuantity = isUniqueItem ? 1 : Math.max(1, slot.quantity || 1);
@@ -849,17 +850,19 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
       }${slot.location === 'retainer_equipped' && slot.armorySlot ? ` · ${slot.armorySlot}` : ''}`
     : '';
 
-  const showUsageIndicator = !(
-    consumableProfile?.buffType === 'Field Recovery' &&
-    consumableProfile.effects.some((eff) => {
-      const normAction = (classification.actionLabel || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-      const normEffect = (eff.value || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-      if (!normAction || !normEffect) return false;
-      const actionWords = normAction.split(' ').filter((w) => w.length > 2);
-      const matchedWords = actionWords.filter((w) => normEffect.includes(w.replace(/s$/, '')));
-      return actionWords.length > 0 && matchedWords.length >= Math.min(3, actionWords.length);
-    })
-  );
+  const showUsageIndicator =
+    hasVisibleUsageIndicator(item.name, classification) &&
+    !(
+      consumableProfile?.buffType === 'Field Recovery' &&
+      consumableProfile.effects.some((eff) => {
+        const normAction = (classification.actionLabel || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+        const normEffect = (eff.value || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+        if (!normAction || !normEffect) return false;
+        const actionWords = normAction.split(' ').filter((w) => w.length > 2);
+        const matchedWords = actionWords.filter((w) => normEffect.includes(w.replace(/s$/, '')));
+        return actionWords.length > 0 && matchedWords.length >= Math.min(3, actionWords.length);
+      })
+    );
 
   const tooltipContent = (
     <div

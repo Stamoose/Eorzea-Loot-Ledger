@@ -2170,6 +2170,9 @@ function extractAllInventoryItems(payload: any): any[] {
       body.data?.unlockedCardIds ??
       body.data?.completedCardIds;
     const rawFieldOps = body.fieldOperations ?? body.FieldOperations ?? body.data?.fieldOperations;
+    const rawLimitedJobs = body.limitedJobs ?? body.LimitedJobs ?? body.data?.limitedJobs;
+    const rawLifestyle =
+      body.lifestyleProgression ?? body.LifestyleProgression ?? body.data?.lifestyleProgression;
 
     const hasUnlockIdPayload = Array.isArray(rawUnlockIds);
     const hasUnlockNamePayload = Array.isArray(rawUnlockNames);
@@ -2296,6 +2299,187 @@ function extractAllInventoryItems(payload: any): any[] {
       isSamePrevChar
     );
 
+    const mergeLimitedJobsPayload = (prev: any, next: any, sameChar: boolean) => {
+      const prevObj = sameChar && prev && typeof prev === 'object' ? prev : undefined;
+      if (!next || typeof next !== 'object') {
+        return prevObj;
+      }
+      const nextObj = next as Record<string, any>;
+      const merged: Record<string, any> = prevObj ? { ...prevObj } : {};
+      let hasAnyField =
+        Array.isArray(merged.learnedSpellNumbers) ||
+        Array.isArray(merged.caughtBeastIds) ||
+        Array.isArray(merged.unlockedBeastAbilityIds);
+
+      if (Array.isArray(nextObj.learnedSpellNumbers)) {
+        merged.learnedSpellNumbers = Array.from(
+          new Set(
+            nextObj.learnedSpellNumbers
+              .map((n: any) => Math.floor(Number(n)))
+              .filter((n: number) => Number.isFinite(n) && n >= 1)
+          )
+        ).sort((a, b) => a - b);
+        hasAnyField = true;
+      }
+      if (Array.isArray(nextObj.caughtBeastIds)) {
+        merged.caughtBeastIds = Array.from(
+          new Set(nextObj.caughtBeastIds.map((s: any) => String(s || '').trim()).filter(Boolean))
+        );
+        hasAnyField = true;
+      }
+      if (Array.isArray(nextObj.unlockedBeastAbilityIds)) {
+        merged.unlockedBeastAbilityIds = Array.from(
+          new Set(nextObj.unlockedBeastAbilityIds.map((s: any) => String(s || '').trim()).filter(Boolean))
+        );
+        hasAnyField = true;
+      }
+      return hasAnyField ? merged : undefined;
+    };
+    const mergedLimitedJobs = mergeLimitedJobsPayload(
+      latestGlobalSnapshot?.limitedJobs,
+      rawLimitedJobs,
+      isSamePrevChar
+    );
+    const hasLimitedJobsPayload = Boolean(
+      rawLimitedJobs &&
+        typeof rawLimitedJobs === 'object' &&
+        (Array.isArray(rawLimitedJobs.learnedSpellNumbers) ||
+          Array.isArray(rawLimitedJobs.caughtBeastIds) ||
+          Array.isArray(rawLimitedJobs.unlockedBeastAbilityIds))
+    );
+
+    const mergeLifestyleProgressionPayload = (prev: any, next: any, sameChar: boolean) => {
+      const prevObj = sameChar && prev && typeof prev === 'object' ? prev : undefined;
+      if (!next || typeof next !== 'object') {
+        return prevObj;
+      }
+      const nextObj = next as Record<string, any>;
+      const merged: Record<string, any> = prevObj ? { ...prevObj } : {};
+
+      // Island Sanctuary (preserve last-seen MJIManager snapshot when leaving the island)
+      const prevIsland =
+        sameChar && prevObj?.islandSanctuary && typeof prevObj.islandSanctuary === 'object'
+          ? { ...prevObj.islandSanctuary }
+          : undefined;
+      const inIsland =
+        nextObj.islandSanctuary && typeof nextObj.islandSanctuary === 'object'
+          ? (nextObj.islandSanctuary as Record<string, any>)
+          : undefined;
+      if (inIsland || prevIsland) {
+        const mergedIsland: Record<string, any> = prevIsland ? { ...prevIsland } : {};
+        if (inIsland) {
+          const inCaptured = inIsland.snapshotCaptured === true;
+          if (inCaptured) {
+            mergedIsland.snapshotCaptured = true;
+            if (
+              typeof inIsland.sanctuaryRank === 'number' &&
+              Number.isFinite(inIsland.sanctuaryRank) &&
+              inIsland.sanctuaryRank >= 1
+            ) {
+              mergedIsland.sanctuaryRank = Math.min(20, Math.floor(inIsland.sanctuaryRank));
+            }
+            if (inIsland.facilityTiers && typeof inIsland.facilityTiers === 'object' && !Array.isArray(inIsland.facilityTiers)) {
+              const cleanedTiers: Record<string, number> = {};
+              for (const [fk, fv] of Object.entries(inIsland.facilityTiers)) {
+                const n = Number(fv);
+                if (Number.isFinite(n) && n >= 0) cleanedTiers[fk] = Math.floor(n);
+              }
+              if (Object.keys(cleanedTiers).length > 0) {
+                mergedIsland.facilityTiers = cleanedTiers;
+              }
+            }
+            if (Array.isArray(inIsland.caughtAnimalIds)) {
+              mergedIsland.caughtAnimalIds = Array.from(
+                new Set(inIsland.caughtAnimalIds.map((s: any) => String(s || '').trim()).filter(Boolean))
+              );
+            }
+            if (Array.isArray(inIsland.caughtAnimalRowIds)) {
+              mergedIsland.caughtAnimalRowIds = Array.from(
+                new Set(
+                  inIsland.caughtAnimalRowIds
+                    .map((n: any) => Math.floor(Number(n)))
+                    .filter((n: number) => Number.isFinite(n) && n > 0)
+                )
+              ).sort((a, b) => a - b);
+            }
+            if (typeof inIsland.syncedAt === 'number' && Number.isFinite(inIsland.syncedAt) && inIsland.syncedAt > 0) {
+              mergedIsland.syncedAt = inIsland.syncedAt;
+            }
+          }
+          if (
+            typeof inIsland.seafarersCowries === 'number' &&
+            Number.isFinite(inIsland.seafarersCowries) &&
+            inIsland.seafarersCowries >= 0
+          ) {
+            mergedIsland.seafarersCowries = Math.floor(inIsland.seafarersCowries);
+          }
+        }
+        if (Object.keys(mergedIsland).length > 0) {
+          merged.islandSanctuary = mergedIsland;
+        }
+      }
+
+      // Cosmic Exploration
+      const prevCosmic =
+        sameChar && prevObj?.cosmicExploration && typeof prevObj.cosmicExploration === 'object'
+          ? { ...prevObj.cosmicExploration }
+          : undefined;
+      const inCosmic =
+        nextObj.cosmicExploration && typeof nextObj.cosmicExploration === 'object'
+          ? (nextObj.cosmicExploration as Record<string, any>)
+          : undefined;
+      if (inCosmic || prevCosmic) {
+        const mergedCosmic: Record<string, any> = prevCosmic ? { ...prevCosmic } : {};
+        if (inCosmic) {
+          if (inCosmic.zoneStages && typeof inCosmic.zoneStages === 'object' && !Array.isArray(inCosmic.zoneStages)) {
+            const cleanedStages: Record<string, number> =
+              mergedCosmic.zoneStages && typeof mergedCosmic.zoneStages === 'object'
+                ? { ...mergedCosmic.zoneStages }
+                : {};
+            for (const [zk, zv] of Object.entries(inCosmic.zoneStages)) {
+              const n = Number(zv);
+              if (Number.isFinite(n) && n >= 0) cleanedStages[zk] = Math.min(6, Math.floor(n));
+            }
+            if (Object.keys(cleanedStages).length > 0) {
+              mergedCosmic.zoneStages = cleanedStages;
+            }
+          }
+          if (
+            typeof inCosmic.lunarCredits === 'number' &&
+            Number.isFinite(inCosmic.lunarCredits) &&
+            inCosmic.lunarCredits >= 0
+          ) {
+            mergedCosmic.lunarCredits = Math.floor(inCosmic.lunarCredits);
+          }
+          if (
+            typeof inCosmic.cosmocredits === 'number' &&
+            Number.isFinite(inCosmic.cosmocredits) &&
+            inCosmic.cosmocredits >= 0
+          ) {
+            mergedCosmic.cosmocredits = Math.floor(inCosmic.cosmocredits);
+          }
+          if (typeof inCosmic.syncedAt === 'number' && Number.isFinite(inCosmic.syncedAt) && inCosmic.syncedAt > 0) {
+            mergedCosmic.syncedAt = inCosmic.syncedAt;
+          }
+        }
+        if (Object.keys(mergedCosmic).length > 0) {
+          merged.cosmicExploration = mergedCosmic;
+        }
+      }
+
+      return Object.keys(merged).length > 0 ? merged : undefined;
+    };
+    const mergedLifestyle = mergeLifestyleProgressionPayload(
+      latestGlobalSnapshot?.lifestyleProgression,
+      rawLifestyle,
+      isSamePrevChar
+    );
+    const hasLifestylePayload = Boolean(
+      rawLifestyle &&
+        typeof rawLifestyle === 'object' &&
+        (rawLifestyle.islandSanctuary || rawLifestyle.cosmicExploration)
+    );
+
     const mergedCurrenciesState = mergeAndPersistServerCurrencies(body, charName, worldName);
     const resolvedCurrencies =
       mergedCurrenciesState && Object.keys(mergedCurrenciesState.currencies).length > 0
@@ -2350,6 +2534,8 @@ function extractAllInventoryItems(payload: any): any[] {
       ...(hasQuestPayload || normalizedQuestIds.length > 0 ? { completedQuestIds: normalizedQuestIds } : {}),
       ...(hasCardPayload || normalizedCardIds.length > 0 ? { unlockedCardIds: normalizedCardIds } : {}),
       ...(mergedFieldOps ? { fieldOperations: mergedFieldOps } : {}),
+      ...(mergedLimitedJobs ? { limitedJobs: mergedLimitedJobs } : {}),
+      ...(mergedLifestyle ? { lifestyleProgression: mergedLifestyle } : {}),
       receivedAt: Date.now(),
       summary: packetType === 'ITEM_LOOTED'
         ? `⚡ In-Game Loot Acquired: +${body.item?.quantity || body.quantity || 1}x ${body.item?.itemName || body.item?.name || (body.item?.itemId ? `Item #${body.item.itemId}` : 'Item')} (${charName})`
@@ -2370,7 +2556,14 @@ function extractAllInventoryItems(payload: any): any[] {
       }
     } else if (
       latestGlobalSnapshot &&
-      (resolvedCurrencies || resolvedCurrenciesById || hasAchievementPayload || hasQuestPayload || hasCardPayload || mergedFieldOps)
+      (resolvedCurrencies ||
+        resolvedCurrenciesById ||
+        hasAchievementPayload ||
+        hasQuestPayload ||
+        hasCardPayload ||
+        mergedFieldOps ||
+        hasLimitedJobsPayload ||
+        hasLifestylePayload)
     ) {
       if (resolvedCurrencies) latestGlobalSnapshot.currencies = resolvedCurrencies;
       if (resolvedCurrenciesById) latestGlobalSnapshot.currenciesById = resolvedCurrenciesById;
@@ -2381,6 +2574,8 @@ function extractAllInventoryItems(payload: any): any[] {
       if (hasQuestPayload) latestGlobalSnapshot.completedQuestIds = normalizedQuestIds;
       if (hasCardPayload) latestGlobalSnapshot.unlockedCardIds = normalizedCardIds;
       if (mergedFieldOps) latestGlobalSnapshot.fieldOperations = mergedFieldOps;
+      if (mergedLimitedJobs) latestGlobalSnapshot.limitedJobs = mergedLimitedJobs;
+      if (mergedLifestyle) latestGlobalSnapshot.lifestyleProgression = mergedLifestyle;
       try {
         fs.writeFileSync(SNAPSHOT_CACHE_FILE, JSON.stringify(latestGlobalSnapshot), 'utf-8');
       } catch {}
@@ -2669,6 +2864,8 @@ function extractAllInventoryItems(payload: any): any[] {
             ? Array.from(new Set(rawScannedCardIds.map((id: any) => Number(id)).filter((id: number) => Number.isFinite(id) && id > 0)))
             : [];
           const scannedFieldOps = rawData.fieldOperations || rawData.FieldOperations;
+          const scannedLimitedJobs = rawData.limitedJobs || rawData.LimitedJobs;
+          const scannedLifestyle = rawData.lifestyleProgression || rawData.LifestyleProgression;
           const scannedActiveTitleId =
             rawData.activeTitleId !== undefined && Number.isFinite(Number(rawData.activeTitleId)) && Number(rawData.activeTitleId) >= 0
               ? Math.floor(Number(rawData.activeTitleId))
@@ -2717,6 +2914,8 @@ function extractAllInventoryItems(payload: any): any[] {
             ...(scannedQuestIds.length > 0 ? { completedQuestIds: scannedQuestIds } : {}),
             ...(scannedCardIds.length > 0 ? { unlockedCardIds: scannedCardIds } : {}),
             ...(scannedFieldOps && typeof scannedFieldOps === 'object' ? { fieldOperations: scannedFieldOps } : {}),
+            ...(scannedLimitedJobs && typeof scannedLimitedJobs === 'object' ? { limitedJobs: scannedLimitedJobs } : {}),
+            ...(scannedLifestyle && typeof scannedLifestyle === 'object' ? { lifestyleProgression: scannedLifestyle } : {}),
             receivedAt: Date.now(),
             source: path.basename(foundPath || 'inventory.json'),
             summary: `⚡ Scanned ${rawItems.length} items from ${path.basename(foundPath || 'inventory.json')}`,
@@ -4959,7 +5158,7 @@ function extractAllInventoryItems(payload: any): any[] {
     const itemId = rawItemId > 1000000 ? rawItemId % 1000000 : rawItemId;
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 5000);
-    const url = `https://universalis.app/api/v2/${encodeURIComponent(worldName)}/${itemId}?listings=8&entries=200&entriesWithin=1296000`;
+    const url = `https://universalis.app/api/v2/${encodeURIComponent(worldName)}/${itemId}?listings=50&entries=200&entriesWithin=1296000`;
 
     try {
       const response = await fetch(url, { signal: controller.signal });

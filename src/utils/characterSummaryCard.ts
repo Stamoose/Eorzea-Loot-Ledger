@@ -27,6 +27,10 @@ import {
   UNIVERSALIS_NA_REGION,
   getAllFreshCachedPrices,
   getEffectiveMarketPrice,
+  getStoredMarketScope,
+  inferDataCenterForWorld,
+  resolveMarketScopeTarget,
+  resolveValidWorldName,
 } from '../services/universalisService';
 import { CompendiumDutySummary } from '../types/compendium';
 import { InventorySlot, LodestoneCharacter } from '../types/ffxiv';
@@ -851,16 +855,7 @@ const KNOWN_ZERO_DROP_DUTY_CIDS = new Set<number>([
 ]);
 
 function getActiveMarketScope(worldName?: string): string {
-  try {
-    const saved =
-      typeof window !== 'undefined' ? window.localStorage.getItem('ffxiv_market_scope_v1') : null;
-    if (saved === 'home') {
-      return worldName?.trim() || DEFAULT_UNIVERSALIS_WORLD;
-    }
-  } catch {
-    // Ignore storage errors
-  }
-  return UNIVERSALIS_NA_REGION;
+  return resolveMarketScopeTarget(getStoredMarketScope(), worldName);
 }
 
 export function formatShortGil(amount: number): string {
@@ -1850,7 +1845,8 @@ export function computeCharacterSummaryMetrics(params: {
   }
   const retainerMaxSlots = maxRetainerFound * 175;
 
-  const homeWorld = worldName.trim() || DEFAULT_UNIVERSALIS_WORLD;
+  const activeScope = getStoredMarketScope();
+  const homeWorld = resolveValidWorldName(worldName) || DEFAULT_UNIVERSALIS_WORLD;
   const cachedPrices = getAllFreshCachedPrices(getActiveMarketScope(worldName));
   let totalMarketGil = 0;
   for (const curr of inventory) {
@@ -1874,7 +1870,17 @@ export function computeCharacterSummaryMetrics(params: {
       if (unitGil > 0) totalMarketGil += unitGil * (curr.quantity || 1);
       continue;
     }
-    if (mb?.isTradable && mb?.isLiveUniversalis && (mb.marketEstimateGil || 0) > 0) {
+    const mbWorld = resolveValidWorldName(mb?.marketWorldName);
+    const isForeignWorldFallback =
+      activeScope === 'home' &&
+      Boolean(mbWorld) &&
+      mbWorld!.toLowerCase() !== homeWorld.toLowerCase();
+    if (
+      !isForeignWorldFallback &&
+      mb?.isTradable &&
+      mb?.isLiveUniversalis &&
+      (mb.marketEstimateGil || 0) > 0
+    ) {
       totalMarketGil += mb.marketEstimateGil! * (curr.quantity || 1);
     }
   }
@@ -1894,7 +1900,10 @@ export function computeCharacterSummaryMetrics(params: {
     characterName: character?.name?.trim() || 'Warrior of Light',
     avatarUrl: character?.avatar?.trim() || '',
     server: character?.server?.trim() || 'Excalibur',
-    datacenter: character?.datacenter?.trim() || 'Aether',
+    datacenter:
+      inferDataCenterForWorld(character?.server?.trim() || 'Excalibur') ||
+      character?.datacenter?.trim() ||
+      'Primal',
     activeJobLabel,
     equippedTitle,
     overallPct,
@@ -1912,7 +1921,7 @@ export function computeCharacterSummaryMetrics(params: {
       totalMarketGil: Math.round(combinedGil),
     },
     patchLabel: 'Dawntrail 7.5',
-    appVersion: appVersion || '1.7.0',
+    appVersion: appVersion || '1.7.1',
     generatedAt: new Date().toISOString(),
   };
 }

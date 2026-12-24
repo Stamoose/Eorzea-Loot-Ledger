@@ -380,6 +380,45 @@ export function UpdateNotificationModal({
                 </div>
 
                 <div className="max-h-56 overflow-y-auto pr-2 space-y-4 text-xs text-slate-300 leading-relaxed custom-scrollbar">
+                  {/* v1.7.1 */}
+                  <div className="space-y-2 pb-3 border-b border-slate-700/50">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="text-[13px] font-bold text-cyan-300 font-mono">v1.7.1</span>
+                        <span className="text-[11px] text-slate-400">Dec 23, 2026</span>
+                      </div>
+                      <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                        Current
+                      </span>
+                    </div>
+                    <div className="space-y-1.5">
+                      <h5 className="text-[11px] font-bold uppercase tracking-wider text-emerald-300">
+                        Added &amp; Changed
+                      </h5>
+                      <ul className="list-disc pl-4 space-y-1.5 text-slate-300">
+                        <li className="leading-relaxed marker:text-cyan-400">
+                          <strong className="font-semibold text-white">Lifestyle Progression:</strong> Added the <strong className="font-semibold text-white">Island Sanctuary &amp; Cosmic Exploration</strong> tracker with a dedicated Pink/Fuchsia theme, flush corner tick brackets, radial header wash, enlarged <code className="font-mono text-[11px] px-1 py-0.5 rounded bg-cyan-950/70 text-cyan-300 border border-cyan-800/40">64×64</code> icons for Rare Pasture Animals and collectibles, currency icons replacing raw ID badges, and a compact Cosmic Tools jump card linking to <strong className="font-semibold text-white">Relic Weapon &amp; Tool Planner</strong>.
+                        </li>
+                        <li className="leading-relaxed marker:text-cyan-400">
+                          <strong className="font-semibold text-white">Item Details &amp; Classification:</strong> Fixed <strong className="font-semibold text-white">Forgotten Fragment of Tenacity</strong> classification/styling, updated <strong className="font-semibold text-white">Uolon Horn Token</strong> acquisition text, and stacked slash-separated multi-location <code className="font-mono text-[11px] px-1 py-0.5 rounded bg-cyan-950/70 text-cyan-300 border border-cyan-800/40">RECOMMENDED ACTION</code> entries vertically.
+                        </li>
+                      </ul>
+                    </div>
+                    <div className="space-y-1.5 pt-1">
+                      <h5 className="text-[11px] font-bold uppercase tracking-wider text-amber-300">
+                        Fixed
+                      </h5>
+                      <ul className="list-disc pl-4 space-y-1.5 text-slate-300">
+                        <li className="leading-relaxed marker:text-cyan-400">
+                          <strong className="font-semibold text-white">Market Board:</strong> Fixed <strong className="font-semibold text-white">Excalibur</strong> data center mapping (<code className="font-mono text-[11px] px-1 py-0.5 rounded bg-cyan-950/70 text-cyan-300 border border-cyan-800/40">Aether</code> → <code className="font-mono text-[11px] px-1 py-0.5 rounded bg-cyan-950/70 text-cyan-300 border border-cyan-800/40">Primal</code>), raised the active listings cap on <code className="font-mono text-[11px] px-1 py-0.5 rounded bg-cyan-950/70 text-cyan-300 border border-cyan-800/40">All NA</code> / DC queries to ~50 listings inside a scrollable container, and added a relative &ldquo;Last updated&rdquo; timestamp (sourced from Universalis <code className="font-mono text-[11px] px-1 py-0.5 rounded bg-cyan-950/70 text-cyan-300 border border-cyan-800/40">lastUploadTime</code>) next to the Sale History / Active Listings header with the exact date/time on hover.
+                        </li>
+                        <li className="leading-relaxed marker:text-cyan-400">
+                          <strong className="font-semibold text-white">Inventory Sync Baseline:</strong> Fixed initial login/relay snapshot handling and added a bulk-change guard so existing items are no longer falsely flagged as <code className="font-mono text-[11px] px-1 py-0.5 rounded bg-cyan-950/70 text-cyan-300 border border-cyan-800/40">New!</code>.
+                        </li>
+                      </ul>
+                    </div>
+                  </div>
+
                   {/* v1.7.0 */}
                   <div className="space-y-2">
                     <div className="flex items-center justify-between gap-2">
@@ -387,9 +426,6 @@ export function UpdateNotificationModal({
                         <span className="text-[13px] font-bold text-cyan-300 font-mono">v1.7.0</span>
                         <span className="text-[11px] text-slate-400">Dec 20, 2026</span>
                       </div>
-                      <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
-                        Current
-                      </span>
                     </div>
                     <div className="space-y-1.5">
                       <h5 className="text-[11px] font-bold uppercase tracking-wider text-emerald-300">

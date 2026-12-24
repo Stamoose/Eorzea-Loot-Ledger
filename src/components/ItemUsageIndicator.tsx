@@ -18,7 +18,11 @@ import {
   Package,
   PackageOpen,
 } from 'lucide-react';
-import { FFXIVClassification, formatCompactActionLabel } from '../utils/itemClassificationHelper';
+import {
+  FFXIVClassification,
+  formatCompactActionLabel,
+  isRedundantActionHint,
+} from '../utils/itemClassificationHelper';
 
 /**
  * Strictly determines whether an FFXIV item is a genuine meldable Materia
@@ -40,6 +44,29 @@ export function isValidMeldableMateria(itemName: string): boolean {
   }
 
   return /\bmateria\b/i.test(n);
+}
+
+/**
+ * Shared check determining whether ItemUsageIndicator will render a visible
+ * inline action hint for the given item (returns false for redundant/boilerplate hints).
+ */
+export function hasVisibleUsageIndicator(
+  itemName: string,
+  classification: FFXIVClassification
+): boolean {
+  if (isValidMeldableMateria(itemName)) return true;
+  if (
+    classification.authenticCategory === 'Food & Tincture' &&
+    !/(phoenix down|draught|tonic|potion|tincture|gemdraught|elixir|cordial)/i.test(
+      itemName || ''
+    )
+  ) {
+    return true;
+  }
+  return !isRedundantActionHint(
+    classification.actionLabel,
+    classification.authenticCategory
+  );
 }
 
 export interface ParsedMateriaDetails {
@@ -254,19 +281,8 @@ export const ItemUsageIndicator: React.FC<ItemUsageIndicatorProps> = React.memo(
 
   const cardTextColorClass = isDarkMode ? 'text-slate-200' : 'text-slate-700';
 
-  const isGenericFillerLabel = (label: string): boolean => {
-    const normalized = (label || '').trim().toLowerCase();
-    return (
-      !normalized ||
-      normalized === 'inventory asset' ||
-      normalized === 'in-game inventory asset' ||
-      normalized === 'inspect item utility' ||
-      normalized === 'catalyst' ||
-      normalized === 'use in combat' ||
-      normalized === 'use in combat / gathering' ||
-      normalized === 'use / sell on market board'
-    );
-  };
+  const isRedundant = (label: string): boolean =>
+    isRedundantActionHint(label, classification.authenticCategory);
 
   // ============================================================================
   // CASE 1: VALID MELDABLE MATERIA — Crystalline Socket & Exact Stat Bonus
@@ -386,29 +402,22 @@ export const ItemUsageIndicator: React.FC<ItemUsageIndicatorProps> = React.memo(
 
   if (isCatalystOrDemimateria) {
     if (variant === 'tooltip') {
+      if (isRedundant(safeActionLabel)) {
+        return null;
+      }
       return (
-        <div className={`text-[13px] font-medium leading-snug flex items-center justify-between gap-2 max-w-full ${className}`}>
-          <div className="flex items-center gap-1.5 min-w-0 flex-1">
-            <span className={`font-bold shrink-0 select-none ${isDarkMode ? 'text-indigo-400' : 'text-indigo-700'}`} aria-hidden="true">
-              →
-            </span>
-            <span className={`font-semibold truncate ${isDarkMode ? 'text-indigo-200' : 'text-indigo-900'}`}>
-              {safeActionLabel}
-            </span>
-          </div>
-          <span
-            className={`text-[11px] font-medium flex-shrink-0 ${
-              isDarkMode ? 'text-slate-400' : 'text-slate-500'
-            }`}
-            title="Catalysts and Demimateria cannot be melded into equipment sockets"
-          >
-            Catalyst
+        <div className={`text-[13px] font-medium leading-snug flex items-center gap-1.5 min-w-0 max-w-full ${className}`}>
+          <span className={`font-bold shrink-0 select-none ${isDarkMode ? 'text-indigo-400' : 'text-indigo-700'}`} aria-hidden="true">
+            →
+          </span>
+          <span className={`font-semibold truncate min-w-0 ${isDarkMode ? 'text-indigo-200' : 'text-indigo-900'}`}>
+            {safeActionLabel}
           </span>
         </div>
       );
     }
 
-    if (isGenericFillerLabel(displayActionLabel)) {
+    if (isRedundant(displayActionLabel)) {
       return null;
     }
 
@@ -448,6 +457,9 @@ export const ItemUsageIndicator: React.FC<ItemUsageIndicatorProps> = React.memo(
     else if (nameLower.includes('cloth') || nameLower.includes('thread') || nameLower.includes('silk')) tagLabel = 'WVR Mat';
 
     if (variant === 'tooltip') {
+      if (isRedundant(safeActionLabel)) {
+        return null;
+      }
       return (
         <div className={`text-[13px] font-medium leading-snug flex items-center justify-between gap-2 max-w-full ${className}`}>
           <div className="flex items-center gap-1.5 min-w-0 flex-1">
@@ -471,7 +483,7 @@ export const ItemUsageIndicator: React.FC<ItemUsageIndicatorProps> = React.memo(
       );
     }
 
-    if (isGenericFillerLabel(displayActionLabel)) {
+    if (isRedundant(displayActionLabel)) {
       return null;
     }
 
@@ -507,6 +519,15 @@ export const ItemUsageIndicator: React.FC<ItemUsageIndicatorProps> = React.memo(
     const tagLabel = isMedicineOrPotion ? null : '30m +3% EXP';
 
     if (variant === 'tooltip') {
+      const tooltipConsumableText =
+        !isRedundant(safeActionLabel)
+          ? safeActionLabel
+          : !isMedicineOrPotion
+          ? '30m +3% EXP'
+          : '';
+      if (!tooltipConsumableText) {
+        return null;
+      }
       return (
         <div className={`text-[13px] font-medium leading-snug flex items-center justify-between gap-2 max-w-full ${className}`}>
           <div className="flex items-center gap-1.5 min-w-0 flex-1">
@@ -514,10 +535,10 @@ export const ItemUsageIndicator: React.FC<ItemUsageIndicatorProps> = React.memo(
               →
             </span>
             <span className={`font-semibold truncate ${isDarkMode ? 'text-emerald-200' : 'text-emerald-900'}`}>
-              {safeActionLabel}
+              {tooltipConsumableText}
             </span>
           </div>
-          {tagLabel && (
+          {tagLabel && tooltipConsumableText !== tagLabel && (
             <span
               className={`text-[11px] font-semibold flex-shrink-0 ${
                 isDarkMode ? 'text-emerald-300/90' : 'text-emerald-800'
@@ -532,7 +553,7 @@ export const ItemUsageIndicator: React.FC<ItemUsageIndicatorProps> = React.memo(
 
     const inlineConsumableText = !isMedicineOrPotion
       ? '30m +3% EXP'
-      : isGenericFillerLabel(displayActionLabel)
+      : isRedundant(displayActionLabel)
       ? ''
       : displayActionLabel;
 
@@ -625,6 +646,9 @@ export const ItemUsageIndicator: React.FC<ItemUsageIndicatorProps> = React.memo(
   };
 
   if (variant === 'tooltip') {
+    if (isRedundant(safeActionLabel)) {
+      return null;
+    }
     return (
       <div className={`text-[13px] font-medium leading-snug flex items-center gap-1.5 min-w-0 max-w-full ${className}`}>
         <span className={`font-bold shrink-0 select-none ${cardArrowColorClass}`} aria-hidden="true">
@@ -645,7 +669,7 @@ export const ItemUsageIndicator: React.FC<ItemUsageIndicatorProps> = React.memo(
     );
   }
 
-  if (isGenericFillerLabel(displayActionLabel)) {
+  if (isRedundant(displayActionLabel)) {
     return null;
   }
 

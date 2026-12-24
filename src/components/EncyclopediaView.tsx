@@ -482,8 +482,8 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
   );
   const resolvedDataCenter = useMemo(
     () =>
-      (datacenter || '').trim() ||
       inferDataCenterForWorld(resolvedHomeWorld) ||
+      (datacenter || '').trim() ||
       'Primal',
     [datacenter, resolvedHomeWorld]
   );
@@ -544,6 +544,14 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
       isMountedRef.current = false;
     };
   }, []);
+
+  const prevEncHomeWorldRef = useRef<string>(resolvedHomeWorld);
+  useEffect(() => {
+    if (prevEncHomeWorldRef.current !== resolvedHomeWorld) {
+      prevEncHomeWorldRef.current = resolvedHomeWorld;
+      setMbMarketScope('home');
+    }
+  }, [resolvedHomeWorld]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {

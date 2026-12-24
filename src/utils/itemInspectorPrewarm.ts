@@ -15,7 +15,9 @@ import {
   UNIVERSALIS_NA_REGION,
   fetchUniversalisMarketDetail,
   getCachedUniversalisMarketDetail,
+  getStoredMarketScope,
   normalizeUniversalisItemId,
+  resolveMarketScopeTarget,
 } from '../services/universalisService';
 import {
   classifyFFXIVItem,
@@ -25,26 +27,26 @@ import {
 import { isSoulCrystalItem } from './actualGearStats';
 
 /**
- * Resolves the user's currently active Market Board lookup target (`North-America` or home world)
+ * Resolves the user's currently active Market Board lookup target (character home world or `North-America`)
  * so card hover pre-warming targets the exact same Universalis endpoint as ItemUtilityModal.
  */
 export function getActiveMarketPrewarmTarget(): string {
   if (typeof window === 'undefined' || !window.localStorage) {
     return UNIVERSALIS_NA_REGION;
   }
+  const scope = getStoredMarketScope();
+  if (scope === 'all_na') {
+    return UNIVERSALIS_NA_REGION;
+  }
   try {
-    const scope = window.localStorage.getItem('ffxiv_market_scope_v1');
-    if (scope === 'home') {
-      const rawChar = window.localStorage.getItem('ffxiv_character');
-      if (rawChar) {
-        const parsed = JSON.parse(rawChar);
-        const world = typeof parsed?.server === 'string' ? parsed.server.trim() : '';
-        if (world) return world;
-      }
-      return 'Excalibur';
+    const rawChar = window.localStorage.getItem('ffxiv_character');
+    if (rawChar) {
+      const parsed = JSON.parse(rawChar);
+      const world = typeof parsed?.server === 'string' ? parsed.server.trim() : '';
+      if (world) return resolveMarketScopeTarget('home', world);
     }
   } catch {
-    // Fallback to All NA
+    // Fall back to default target below
   }
   return UNIVERSALIS_NA_REGION;
 }

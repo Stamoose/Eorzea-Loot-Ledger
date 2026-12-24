@@ -22,6 +22,7 @@ const EncyclopediaView = lazy(() => import('./components/EncyclopediaView').then
 const CompendiumView = lazy(() => import('./components/CompendiumView').then((m) => ({ default: m.CompendiumView })));
 const FieldOperationsView = lazy(() => import('./components/FieldOperationsView').then((m) => ({ default: m.FieldOperationsView })));
 const LimitedJobsCodexView = lazy(() => import('./components/LimitedJobsCodexView').then((m) => ({ default: m.LimitedJobsCodexView })));
+const LifestyleProgressionView = lazy(() => import('./components/LifestyleProgressionView').then((m) => ({ default: m.LifestyleProgressionView })));
 const GoldSaucerView = lazy(() => import('./components/GoldSaucerView').then((m) => ({ default: m.GoldSaucerView })));
 const FieldActionDetailModal = lazy(() => import('./components/FieldActionDetailModal').then((m) => ({ default: m.FieldActionDetailModal })));
 const QuestTrackerView = lazy(() => import('./components/QuestTrackerView').then((m) => ({ default: m.QuestTrackerView })));
@@ -116,7 +117,15 @@ import {
   saveInventoryOwnerKey,
 } from './services/storageService';
 import { apiFetch, getApiUrl } from './services/apiConfig';
-import { MarketPriceScope, UniversalisPriceEntry, getEffectiveMarketPriceInfo, resolveValidWorldName } from './services/universalisService';
+import {
+  MARKET_SCOPE_STORAGE_KEY,
+  MarketPriceScope,
+  UniversalisPriceEntry,
+  getEffectiveMarketPriceInfo,
+  getStoredMarketScope,
+  resolveCanonicalDataCenter,
+  resolveValidWorldName,
+} from './services/universalisService';
 import { formatJobName, resolveJobRole } from './utils/jobHelper';
 import { applyVisualBagSortToInventorySlots } from './utils/ffxivBagSorter';
 import { classifyFFXIVItem, isExplicitlyNonUniqueItem, isVendorUnsellableItem, shouldShowItemLevel } from './utils/itemClassificationHelper';
@@ -317,6 +326,18 @@ function computeSnapshotPayloadFingerprint(payloadData: any): string {
     payloadData.FieldOperations ??
     payloadData.data?.fieldOperations;
   const fieldOpsSig = rawFieldOps && typeof rawFieldOps === 'object' ? JSON.stringify(rawFieldOps) : '';
+  const rawLimitedJobs =
+    payloadData.limitedJobs ??
+    payloadData.LimitedJobs ??
+    payloadData.data?.limitedJobs;
+  const limitedJobsSig =
+    rawLimitedJobs && typeof rawLimitedJobs === 'object' ? JSON.stringify(rawLimitedJobs) : '';
+  const rawLifestyle =
+    payloadData.lifestyleProgression ??
+    payloadData.LifestyleProgression ??
+    payloadData.data?.lifestyleProgression;
+  const lifestyleSig =
+    rawLifestyle && typeof rawLifestyle === 'object' ? JSON.stringify(rawLifestyle) : '';
   const curByName = payloadData.currencies ?? payloadData.Currencies ?? payloadData.data?.currencies;
   const curById = payloadData.currenciesById ?? payloadData.CurrenciesById ?? payloadData.data?.currenciesById;
   const currencySig =
@@ -350,7 +371,7 @@ function computeSnapshotPayloadFingerprint(payloadData: any): string {
     (Array.isArray(rawAchievementIds) ? rawAchievementIds.length : 0) +
     (Array.isArray(rawCardIds) ? rawCardIds.length : 0);
 
-  return `${items.length}:${eqCount}:${unlockCount}:${rawActiveTitleId}:${rawQuestIds.length}:${questHash.toString(16)}:${achHash.toString(16)}:${cardHash.toString(16)}:${hashStringFnv1a(2166136261, fieldOpsSig).toString(16)}:${hashStringFnv1a(2166136261, currencySig).toString(16)}:${h1.toString(16)}:${h2.toString(16)}`;
+  return `${items.length}:${eqCount}:${unlockCount}:${rawActiveTitleId}:${rawQuestIds.length}:${questHash.toString(16)}:${achHash.toString(16)}:${cardHash.toString(16)}:${hashStringFnv1a(2166136261, fieldOpsSig).toString(16)}:${hashStringFnv1a(2166136261, limitedJobsSig).toString(16)}:${hashStringFnv1a(2166136261, lifestyleSig).toString(16)}:${hashStringFnv1a(2166136261, currencySig).toString(16)}:${h1.toString(16)}:${h2.toString(16)}`;
 }
 
 function areEquippedGearMapsEquivalent(
@@ -462,6 +483,48 @@ export default function App() {
               parsed.fieldOperations && typeof parsed.fieldOperations === 'object'
                 ? parsed.fieldOperations
                 : undefined,
+            limitedJobs:
+              parsed.limitedJobs && typeof parsed.limitedJobs === 'object'
+                ? {
+                    ...(Array.isArray(parsed.limitedJobs.learnedSpellNumbers)
+                      ? {
+                          learnedSpellNumbers: Array.from(
+                            new Set<number>(
+                              parsed.limitedJobs.learnedSpellNumbers
+                                .map((n: any) => Math.floor(Number(n)))
+                                .filter((n: number) => Number.isFinite(n) && n >= 1)
+                            )
+                          ).sort((a, b) => a - b),
+                        }
+                      : {}),
+                    ...(Array.isArray(parsed.limitedJobs.caughtBeastIds)
+                      ? {
+                          caughtBeastIds: Array.from(
+                            new Set<string>(
+                              parsed.limitedJobs.caughtBeastIds
+                                .map((s: any) => String(s || '').trim())
+                                .filter(Boolean)
+                            )
+                          ),
+                        }
+                      : {}),
+                    ...(Array.isArray(parsed.limitedJobs.unlockedBeastAbilityIds)
+                      ? {
+                          unlockedBeastAbilityIds: Array.from(
+                            new Set<string>(
+                              parsed.limitedJobs.unlockedBeastAbilityIds
+                                .map((s: any) => String(s || '').trim())
+                                .filter(Boolean)
+                            )
+                          ),
+                        }
+                      : {}),
+                  }
+                : undefined,
+            lifestyleProgression:
+              parsed.lifestyleProgression && typeof parsed.lifestyleProgression === 'object'
+                ? parsed.lifestyleProgression
+                : undefined,
             characterName: typeof parsed.characterName === 'string' ? parsed.characterName : undefined,
             world: typeof parsed.world === 'string' ? parsed.world : undefined,
             updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : undefined,
@@ -536,6 +599,14 @@ export default function App() {
       payloadData.fieldOperations ??
       payloadData.FieldOperations ??
       payloadData.data?.fieldOperations;
+    const rawLimitedJobs =
+      payloadData.limitedJobs ??
+      payloadData.LimitedJobs ??
+      payloadData.data?.limitedJobs;
+    const rawLifestyle =
+      payloadData.lifestyleProgression ??
+      payloadData.LifestyleProgression ??
+      payloadData.data?.lifestyleProgression;
     const rawActiveTitleId =
       payloadData.activeTitleId ??
       payloadData.ActiveTitleId ??
@@ -546,6 +617,18 @@ export default function App() {
     const hasAchievementPayload = Array.isArray(rawAchievementIds);
     const hasCardPayload = Array.isArray(rawCardIds);
     const hasFieldOpsPayload = Boolean(rawFieldOps && typeof rawFieldOps === 'object');
+    const hasLimitedJobsPayload = Boolean(
+      rawLimitedJobs &&
+        typeof rawLimitedJobs === 'object' &&
+        (Array.isArray(rawLimitedJobs.learnedSpellNumbers) ||
+          Array.isArray(rawLimitedJobs.caughtBeastIds) ||
+          Array.isArray(rawLimitedJobs.unlockedBeastAbilityIds))
+    );
+    const hasLifestylePayload = Boolean(
+      rawLifestyle &&
+        typeof rawLifestyle === 'object' &&
+        (rawLifestyle.islandSanctuary || rawLifestyle.cosmicExploration)
+    );
     const hasIncomingActiveTitle =
       rawActiveTitleId !== undefined &&
       rawActiveTitleId !== null &&
@@ -562,6 +645,8 @@ export default function App() {
       !hasAchievementPayload &&
       !hasCardPayload &&
       !hasFieldOpsPayload &&
+      !hasLimitedJobsPayload &&
+      !hasLifestylePayload &&
       !hasIncomingActiveTitle &&
       !hasQuestPayload
     ) {
@@ -604,6 +689,7 @@ export default function App() {
       !hasAchievementPayload &&
       !hasCardPayload &&
       !hasFieldOpsPayload &&
+      !hasLimitedJobsPayload &&
       incomingActiveTitleId === undefined &&
       !hasQuestPayload
     ) {
@@ -767,6 +853,178 @@ export default function App() {
       const fieldOpsEqual =
         JSON.stringify(prev.fieldOperations || null) === JSON.stringify(nextFieldOps || null);
 
+      const prevLimitedJobs = sameChar ? prev.limitedJobs : undefined;
+      let nextLimitedJobs = prevLimitedJobs;
+      if (hasLimitedJobsPayload) {
+        const mergedLimited: NonNullable<SyncedCharacterUnlocks['limitedJobs']> = prevLimitedJobs
+          ? { ...prevLimitedJobs }
+          : {};
+        if (Array.isArray(rawLimitedJobs.learnedSpellNumbers)) {
+          mergedLimited.learnedSpellNumbers = Array.from(
+            new Set<number>(
+              rawLimitedJobs.learnedSpellNumbers
+                .map((n: any) => Math.floor(Number(n)))
+                .filter((n: number) => Number.isFinite(n) && n >= 1)
+            )
+          ).sort((a, b) => a - b);
+        }
+        if (Array.isArray(rawLimitedJobs.caughtBeastIds)) {
+          mergedLimited.caughtBeastIds = Array.from(
+            new Set<string>(
+              rawLimitedJobs.caughtBeastIds
+                .map((s: any) => String(s || '').trim())
+                .filter(Boolean)
+            )
+          );
+        }
+        if (Array.isArray(rawLimitedJobs.unlockedBeastAbilityIds)) {
+          mergedLimited.unlockedBeastAbilityIds = Array.from(
+            new Set<string>(
+              rawLimitedJobs.unlockedBeastAbilityIds
+                .map((s: any) => String(s || '').trim())
+                .filter(Boolean)
+            )
+          );
+        }
+        nextLimitedJobs = mergedLimited;
+      }
+      const limitedJobsEqual =
+        JSON.stringify(prev.limitedJobs || null) === JSON.stringify(nextLimitedJobs || null);
+
+      const prevLifestyle = sameChar ? prev.lifestyleProgression : undefined;
+      let nextLifestyle = prevLifestyle;
+      if (hasLifestylePayload) {
+        const mergedLife: NonNullable<SyncedCharacterUnlocks['lifestyleProgression']> = prevLifestyle
+          ? { ...prevLifestyle }
+          : {};
+
+        const inIsland =
+          rawLifestyle.islandSanctuary && typeof rawLifestyle.islandSanctuary === 'object'
+            ? rawLifestyle.islandSanctuary
+            : undefined;
+        if (inIsland || prevLifestyle?.islandSanctuary) {
+          const mergedIsland: NonNullable<
+            NonNullable<SyncedCharacterUnlocks['lifestyleProgression']>['islandSanctuary']
+          > = prevLifestyle?.islandSanctuary ? { ...prevLifestyle.islandSanctuary } : {};
+          if (inIsland) {
+            if (inIsland.snapshotCaptured === true) {
+              mergedIsland.snapshotCaptured = true;
+              if (
+                typeof inIsland.sanctuaryRank === 'number' &&
+                Number.isFinite(inIsland.sanctuaryRank) &&
+                inIsland.sanctuaryRank >= 1
+              ) {
+                mergedIsland.sanctuaryRank = Math.min(20, Math.floor(inIsland.sanctuaryRank));
+              }
+              if (
+                inIsland.facilityTiers &&
+                typeof inIsland.facilityTiers === 'object' &&
+                !Array.isArray(inIsland.facilityTiers)
+              ) {
+                const cleanedTiers: Record<string, number> = {};
+                for (const [fk, fv] of Object.entries(inIsland.facilityTiers)) {
+                  const n = Number(fv);
+                  if (Number.isFinite(n) && n >= 0) cleanedTiers[fk] = Math.floor(n);
+                }
+                if (Object.keys(cleanedTiers).length > 0) {
+                  mergedIsland.facilityTiers = cleanedTiers;
+                }
+              }
+              if (Array.isArray(inIsland.caughtAnimalIds)) {
+                mergedIsland.caughtAnimalIds = Array.from(
+                  new Set<string>(
+                    inIsland.caughtAnimalIds.map((s: any) => String(s || '').trim()).filter(Boolean)
+                  )
+                );
+              }
+              if (Array.isArray(inIsland.caughtAnimalRowIds)) {
+                mergedIsland.caughtAnimalRowIds = Array.from(
+                  new Set<number>(
+                    inIsland.caughtAnimalRowIds
+                      .map((n: any) => Math.floor(Number(n)))
+                      .filter((n: number) => Number.isFinite(n) && n > 0)
+                  )
+                ).sort((a, b) => a - b);
+              }
+              if (
+                typeof inIsland.syncedAt === 'number' &&
+                Number.isFinite(inIsland.syncedAt) &&
+                inIsland.syncedAt > 0
+              ) {
+                mergedIsland.syncedAt = inIsland.syncedAt;
+              }
+            }
+            if (
+              typeof inIsland.seafarersCowries === 'number' &&
+              Number.isFinite(inIsland.seafarersCowries) &&
+              inIsland.seafarersCowries >= 0
+            ) {
+              mergedIsland.seafarersCowries = Math.floor(inIsland.seafarersCowries);
+            }
+          }
+          if (Object.keys(mergedIsland).length > 0) {
+            mergedLife.islandSanctuary = mergedIsland;
+          }
+        }
+
+        const inCosmic =
+          rawLifestyle.cosmicExploration && typeof rawLifestyle.cosmicExploration === 'object'
+            ? rawLifestyle.cosmicExploration
+            : undefined;
+        if (inCosmic || prevLifestyle?.cosmicExploration) {
+          const mergedCosmic: NonNullable<
+            NonNullable<SyncedCharacterUnlocks['lifestyleProgression']>['cosmicExploration']
+          > = prevLifestyle?.cosmicExploration ? { ...prevLifestyle.cosmicExploration } : {};
+          if (inCosmic) {
+            if (
+              inCosmic.zoneStages &&
+              typeof inCosmic.zoneStages === 'object' &&
+              !Array.isArray(inCosmic.zoneStages)
+            ) {
+              const cleanedStages: Record<string, number> =
+                mergedCosmic.zoneStages && typeof mergedCosmic.zoneStages === 'object'
+                  ? { ...mergedCosmic.zoneStages }
+                  : {};
+              for (const [zk, zv] of Object.entries(inCosmic.zoneStages)) {
+                const n = Number(zv);
+                if (Number.isFinite(n) && n >= 0) cleanedStages[zk] = Math.min(6, Math.floor(n));
+              }
+              if (Object.keys(cleanedStages).length > 0) {
+                mergedCosmic.zoneStages = cleanedStages;
+              }
+            }
+            if (
+              typeof inCosmic.lunarCredits === 'number' &&
+              Number.isFinite(inCosmic.lunarCredits) &&
+              inCosmic.lunarCredits >= 0
+            ) {
+              mergedCosmic.lunarCredits = Math.floor(inCosmic.lunarCredits);
+            }
+            if (
+              typeof inCosmic.cosmocredits === 'number' &&
+              Number.isFinite(inCosmic.cosmocredits) &&
+              inCosmic.cosmocredits >= 0
+            ) {
+              mergedCosmic.cosmocredits = Math.floor(inCosmic.cosmocredits);
+            }
+            if (
+              typeof inCosmic.syncedAt === 'number' &&
+              Number.isFinite(inCosmic.syncedAt) &&
+              inCosmic.syncedAt > 0
+            ) {
+              mergedCosmic.syncedAt = inCosmic.syncedAt;
+            }
+          }
+          if (Object.keys(mergedCosmic).length > 0) {
+            mergedLife.cosmicExploration = mergedCosmic;
+          }
+        }
+
+        nextLifestyle = Object.keys(mergedLife).length > 0 ? mergedLife : undefined;
+      }
+      const lifestyleEqual =
+        JSON.stringify(prev.lifestyleProgression || null) === JSON.stringify(nextLifestyle || null);
+
       if (
         nextIds.length === prev.unlockedItemIds.length &&
         nextNames.length === prev.unlockedItemNames.length &&
@@ -779,6 +1037,8 @@ export default function App() {
         nextActiveTitleId === prev.activeTitleId &&
         questsEqual &&
         fieldOpsEqual &&
+        limitedJobsEqual &&
+        lifestyleEqual &&
         (!hasQuestPayload || Boolean(prev.questSyncedAt)) &&
         nextIds.every((id, idx) => prev.unlockedItemIds[idx] === id) &&
         nextMountIds.every((id, idx) => prevMountIds[idx] === id) &&
@@ -804,6 +1064,8 @@ export default function App() {
         completedQuestIds: nextQuestIds,
         questSyncedAt: nextQuestSyncedAt,
         fieldOperations: nextFieldOps,
+        limitedJobs: nextLimitedJobs,
+        lifestyleProgression: nextLifestyle,
         characterName: charName || prev.characterName,
         world: worldName || prev.world,
         updatedAt: Date.now(),
@@ -863,6 +1125,13 @@ export default function App() {
           if (parsed.activeJob.name) {
             parsed.activeJob.name = formatJobName(parsed.activeJob.name);
             parsed.activeJob.role = resolveJobRole(parsed.activeJob.name, parsed.activeJob.role);
+          }
+        }
+        if (parsed.server) {
+          const canonicalDc = resolveCanonicalDataCenter(parsed.server, parsed.datacenter);
+          if (canonicalDc !== parsed.datacenter) {
+            parsed.datacenter = canonicalDc;
+            safeSetItem('ffxiv_character', JSON.stringify(parsed));
           }
         }
         return parsed;
@@ -990,6 +1259,9 @@ export default function App() {
   // Track which storage locations have already established a baseline in this open app session
   // so items looted BEFORE opening the app are never falsely marked as "New!"
   const seenContainerBaselinesRef = useRef<Set<string>>(new Set());
+  // Tracks whether at least one live relay snapshot has established a session baseline
+  // so the first relay sync after login/reload never diff-flags existing items as "New!"
+  const hasReceivedRelaySyncInSessionRef = useRef<boolean>(false);
 
   // Inventory Slots State with deep sanitation, per-character baseline enforcement, and hydration
   const [inventory, setInventory] = useState<InventorySlot[]>(() => {
@@ -1391,19 +1663,26 @@ export default function App() {
     [syncedQuestState.completedQuestIds]
   );
 
-  // Active Market Board price scope shared between InventoryView and ItemUtilityModal
-  const [marketScope, setMarketScope] = useState<MarketPriceScope>(() => {
-    try {
-      const saved = typeof window !== 'undefined' ? window.localStorage.getItem('ffxiv_market_scope_v1') : null;
-      return saved === 'home' ? 'home' : 'all_na';
-    } catch {
-      return 'all_na';
-    }
-  });
+  // Active Market Board price scope shared across InventoryView, StorageAnalytics, and ItemUtilityModal
+  const [marketScope, setMarketScope] = useState<MarketPriceScope>(() => getStoredMarketScope());
 
   useEffect(() => {
-    safeSetItem('ffxiv_market_scope_v1', marketScope);
+    safeSetItem(MARKET_SCOPE_STORAGE_KEY, marketScope);
   }, [marketScope]);
+
+  // Reset MB scope back to Home World whenever switching active characters or home servers
+  const lastMarketCharKeyRef = useRef<string | null>(null);
+  useEffect(() => {
+    const nextCharKey = `${(character.name || '').trim().toLowerCase()}|${(character.server || '').trim().toLowerCase()}`;
+    if (lastMarketCharKeyRef.current === null) {
+      lastMarketCharKeyRef.current = nextCharKey;
+      return;
+    }
+    if (lastMarketCharKeyRef.current !== nextCharKey) {
+      lastMarketCharKeyRef.current = nextCharKey;
+      setMarketScope('home');
+    }
+  }, [character.name, character.server]);
 
   // Enforce dark theme and purge legacy test items
   useEffect(() => {
@@ -2048,6 +2327,7 @@ export default function App() {
     if (isCharacterSwitch) {
       seenContainerBaselinesRef.current.clear();
       hasLoadedInitialInventoryRef.current = false;
+      hasReceivedRelaySyncInSessionRef.current = false;
     }
 
     // Persist any custom retainer names dictionary sent directly by the Dalamud plugin
@@ -2421,9 +2701,22 @@ export default function App() {
     const hasPriorBaselineForCharacter = Boolean(
       persistedBaseline && persistedBaseline.baselinedContainers.length > 0
     );
-    const isInitialSessionSync = !incomingCharKey || !hasPriorBaselineForCharacter;
+    const isInitialSessionSync =
+      !incomingCharKey ||
+      !hasPriorBaselineForCharacter ||
+      !hasLoadedInitialInventoryRef.current ||
+      !hasReceivedRelaySyncInSessionRef.current ||
+      isCharacterSwitch ||
+      isOwnerMismatch ||
+      prevSnapshotList.length === 0;
+    const shouldClearPreviousNewFlags =
+      !incomingCharKey ||
+      !hasPriorBaselineForCharacter ||
+      isCharacterSwitch ||
+      isOwnerMismatch ||
+      prevSnapshotList.length === 0;
 
-    const previouslyBaselined = isInitialSessionSync
+    const previouslyBaselined = shouldClearPreviousNewFlags
       ? new Set<string>()
       : new Set<string>([
           ...(persistedBaseline?.baselinedContainers || []),
@@ -2436,6 +2729,7 @@ export default function App() {
     const prevNewSlotTimestamps = new Map<string, number>();
     const prevSlotByKey = new Map<string, InventorySlot>();
     const prevContainerTotals = new Map<string, number>();
+    const prevContainerItemCounts = new Map<string, number>();
     const prevGlobalTotals = new Map<string, number>();
 
     prevSnapshotList.forEach((s) => {
@@ -2444,12 +2738,14 @@ export default function App() {
           ? `${s.location}:${s.retainerId || s.retainerName || ''}:${s.itemId}:${s.isHQ ? '1' : '0'}:${s.slotIndex ?? ''}`
           : `${s.location}:${s.itemId}:${s.isHQ ? '1' : '0'}:${s.slotIndex ?? ''}`;
       prevSlotByKey.set(slotKey, s);
-      if (!isInitialSessionSync && isNewLootActive(s, nowMs)) {
+      if (!shouldClearPreviousNewFlags && isNewLootActive(s, nowMs)) {
         prevNewSlotTimestamps.set(slotKey, s.newDetectedAt || nowMs);
       }
+      const baselineKey = getBaselineKey(s);
+      prevContainerItemCounts.set(baselineKey, (prevContainerItemCounts.get(baselineKey) || 0) + 1);
       const locItemKey = `${s.location}:${s.itemId}:${s.isHQ ? '1' : '0'}`;
       prevContainerTotals.set(locItemKey, (prevContainerTotals.get(locItemKey) || 0) + (s.quantity || 1));
-      if (previouslyBaselined.has(getBaselineKey(s))) {
+      if (previouslyBaselined.has(baselineKey)) {
         const globalKey = `${s.itemId}:${s.isHQ ? '1' : '0'}`;
         prevGlobalTotals.set(globalKey, (prevGlobalTotals.get(globalKey) || 0) + (s.quantity || 1));
       }
@@ -2630,27 +2926,84 @@ export default function App() {
     const newlyDetectedLootEntries: RecentLootEntry[] = [];
     const recordedGainKeys = new Set<string>();
 
+    // Pre-scan container sizes and newly gained stack counts for the bulk/mass-change guard
+    const nextContainerItemCounts = new Map<string, number>();
+    const candidateGainCountsByContainer = new Map<string, number>();
+    let totalCandidateGainCount = 0;
+
+    if (!isInitialSessionSync) {
+      const seenCandidateLocItems = new Set<string>();
+      nextCombined.forEach((slot) => {
+        const containerKey = getBaselineKey(slot);
+        nextContainerItemCounts.set(containerKey, (nextContainerItemCounts.get(containerKey) || 0) + 1);
+        if (
+          !previouslyBaselined.has(containerKey) ||
+          (prevContainerItemCounts.get(containerKey) || 0) === 0
+        ) {
+          return;
+        }
+        const slotKey =
+          slot.location === 'retainer_equipped'
+            ? `${slot.location}:${slot.retainerId || slot.retainerName || ''}:${slot.itemId}:${slot.isHQ ? '1' : '0'}:${slot.slotIndex ?? ''}`
+            : `${slot.location}:${slot.itemId}:${slot.isHQ ? '1' : '0'}:${slot.slotIndex ?? ''}`;
+        if (typeof prevNewSlotTimestamps.get(slotKey) === 'number') return;
+
+        const globalKey = `${slot.itemId}:${slot.isHQ ? '1' : '0'}`;
+        const locItemKey = `${slot.location}:${slot.itemId}:${slot.isHQ ? '1' : '0'}`;
+        const prevGlobal = prevGlobalTotals.get(globalKey) || 0;
+        const nextGlobal = nextGlobalTotals.get(globalKey) || 0;
+        const prevLoc = prevContainerTotals.get(locItemKey) || 0;
+        const nextLoc = nextContainerTotals.get(locItemKey) || 0;
+        if (nextGlobal > prevGlobal && nextLoc > prevLoc && !seenCandidateLocItems.has(locItemKey)) {
+          seenCandidateLocItems.add(locItemKey);
+          candidateGainCountsByContainer.set(
+            containerKey,
+            (candidateGainCountsByContainer.get(containerKey) || 0) + 1
+          );
+          totalCandidateGainCount++;
+        }
+      });
+    }
+
+    const suppressedMassChangeContainers = new Set<string>();
+    const isGlobalMassChange =
+      totalCandidateGainCount > 25 &&
+      totalCandidateGainCount / Math.max(1, nextCombined.length) > 0.35;
+    if (!isGlobalMassChange) {
+      candidateGainCountsByContainer.forEach((gainCount, containerKey) => {
+        const containerSize = nextContainerItemCounts.get(containerKey) || 1;
+        if (gainCount > 10 && gainCount / containerSize >= 0.4) {
+          suppressedMassChangeContainers.add(containerKey);
+        }
+      });
+    }
+
     const mergedInventory: InventorySlot[] = nextCombined.map((slot) => {
       const cleanSlot =
         slot.isNewInSession || slot.newDetectedAt
           ? { ...slot, isNewInSession: false, newDetectedAt: undefined }
           : slot;
 
-      if (isInitialSessionSync) {
-        return cleanSlot;
-      }
-
       const slotKey =
         cleanSlot.location === 'retainer_equipped'
           ? `${cleanSlot.location}:${cleanSlot.retainerId || cleanSlot.retainerName || ''}:${cleanSlot.itemId}:${cleanSlot.isHQ ? '1' : '0'}:${cleanSlot.slotIndex ?? ''}`
           : `${cleanSlot.location}:${cleanSlot.itemId}:${cleanSlot.isHQ ? '1' : '0'}:${cleanSlot.slotIndex ?? ''}`;
       const existingNewTs = prevNewSlotTimestamps.get(slotKey);
-      if (!isCharacterSwitch && !isOwnerMismatch && typeof existingNewTs === 'number') {
+      if (!shouldClearPreviousNewFlags && typeof existingNewTs === 'number') {
         return { ...cleanSlot, isNewInSession: true, newDetectedAt: existingNewTs };
       }
 
-      // Only mark as "New!" if this container was ALREADY baselined for this character (never on initial baseline snapshot)
-      if (previouslyBaselined.has(getBaselineKey(cleanSlot))) {
+      if (isInitialSessionSync || isGlobalMassChange) {
+        return cleanSlot;
+      }
+
+      const containerKey = getBaselineKey(cleanSlot);
+      // Only mark as "New!" when comparing two valid non-empty snapshots for a previously baselined container
+      if (
+        previouslyBaselined.has(containerKey) &&
+        (prevContainerItemCounts.get(containerKey) || 0) > 0 &&
+        !suppressedMassChangeContainers.has(containerKey)
+      ) {
         const globalKey = `${cleanSlot.itemId}:${cleanSlot.isHQ ? '1' : '0'}`;
         const locItemKey = `${cleanSlot.location}:${cleanSlot.itemId}:${cleanSlot.isHQ ? '1' : '0'}`;
         const prevGlobal = prevGlobalTotals.get(globalKey) || 0;
@@ -2715,6 +3068,9 @@ export default function App() {
     });
 
     hasLoadedInitialInventoryRef.current = mergedInventory.length > 0 || replaceAlwaysLoaded;
+    if (mergedInventory.length > 0 || replaceAlwaysLoaded) {
+      hasReceivedRelaySyncInSessionRef.current = true;
+    }
     if (payloadFingerprint) {
       lastAppliedPayloadFingerprintRef.current = payloadFingerprint;
     }
@@ -2826,7 +3182,10 @@ export default function App() {
           (nextServer && prev.server && prev.server.toLowerCase() !== nextServer.toLowerCase())
         );
         const resolvedServer = nextServer || (isDifferentCharacter ? '' : prev.server);
-        const nextDc = dcName || (isDifferentCharacter ? '' : prev.datacenter);
+        const nextDc = resolveCanonicalDataCenter(
+          resolvedServer,
+          dcName || (isDifferentCharacter ? '' : prev.datacenter)
+        );
         const rawIncomingTitle = typeof titleName === 'string' ? titleName.trim() : '';
         const trimmedIncomingTitle =
           rawIncomingTitle &&
@@ -3753,6 +4112,10 @@ export default function App() {
               ...prev,
               name: parsed.character || prev.name,
               server: parsed.world || prev.server,
+              datacenter: resolveCanonicalDataCenter(
+                parsed.world || prev.server,
+                parsed.datacenter || parsed.DC || parsed.dc || prev.datacenter
+              ),
               activeJob: {
                 ...prev.activeJob,
                 name: nextJobName,
@@ -5070,6 +5433,20 @@ export default function App() {
                         />
                       )}
 
+                      {activeTab === 'lifestyle' && (
+                        <LifestyleProgressionView
+                          inventory={inventory}
+                          character={character}
+                          syncedUnlocks={syncedUnlocks}
+                          syncedCurrencies={syncedCurrencies}
+                          onJumpToRelicSeries={(seriesId, expansion) => {
+                            setExternalRelicJumpRequest({ seriesId, expansion, nonce: Date.now() });
+                            setActiveTab('relic_planner');
+                          }}
+                          isDarkMode={isDarkMode}
+                        />
+                      )}
+
                       {activeTab === 'gold_saucer' && (
                         <GoldSaucerView
                           inventory={inventory}
@@ -5132,6 +5509,7 @@ export default function App() {
                           onApplyMarketPrices={handleApplyMarketPrices}
                           onOpenShareCard={() => setIsShareCardOpen(true)}
                           worldName={character.server || ''}
+                          marketScope={marketScope}
                           isDarkMode={isDarkMode}
                         />
                       )}
@@ -5315,6 +5693,7 @@ export default function App() {
                     : 0;
                 const mergedChar: LodestoneCharacter = {
                   ...char,
+                  datacenter: resolveCanonicalDataCenter(char.server, char.datacenter),
                   activeJob: {
                     name: char.activeJob?.name || (isSameChar ? prev.activeJob?.name || '' : ''),
                     level: incomingLevel > 0 ? incomingLevel : prevLevel,
@@ -5333,6 +5712,7 @@ export default function App() {
                   !areInventoryBaselineKeysCompatible(nextKey, activeSyncCharacterKeyRef.current)
                 ) {
                   seenContainerBaselinesRef.current.clear();
+                  hasReceivedRelaySyncInSessionRef.current = false;
                 }
                 if (nextKey) {
                   activeSyncCharacterKeyRef.current = nextKey;
