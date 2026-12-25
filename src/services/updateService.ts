@@ -5,9 +5,9 @@ import { apiFetch } from './apiConfig';
 const RAW_ENV_VERSION =
   typeof import.meta !== 'undefined' && import.meta.env?.VITE_APP_VERSION
     ? String(import.meta.env.VITE_APP_VERSION)
-    : '1.7.1';
+    : '1.7.2';
 
-export const CURRENT_APP_VERSION = RAW_ENV_VERSION.replace(/^v/i, '').trim() || '1.7.1';
+export const CURRENT_APP_VERSION = RAW_ENV_VERSION.replace(/^v/i, '').trim() || '1.7.2';
 export const GITHUB_REPO = 'Stamoose/Eorzea-Loot-Ledger';
 export const UPDATE_LAST_CHECKED_STORAGE_KEY = 'eorzea_loot_ledger_last_update_check';
 export const UPDATE_CHECK_COOLDOWN_MS = 5000;
@@ -225,3 +225,58 @@ export async function checkGitHubForUpdates(
     return null;
   }
 }
+
+export type NormalizedUpdaterState =
+  | 'idle'
+  | 'checking'
+  | 'available'
+  | 'progress'
+  | 'downloaded'
+  | 'up-to-date'
+  | 'error';
+
+export function normalizeUpdaterState(rawStatus?: string): NormalizedUpdaterState {
+  switch (rawStatus) {
+    case 'checking':
+      return 'checking';
+    case 'available':
+      return 'available';
+    case 'progress':
+    case 'downloading':
+      return 'progress';
+    case 'downloaded':
+      return 'downloaded';
+    case 'up-to-date':
+    case 'not-available':
+      return 'up-to-date';
+    case 'error':
+      return 'error';
+    default:
+      return 'idle';
+  }
+}
+
+export function formatBytesMB(bytes?: number): string {
+  if (!bytes || !Number.isFinite(bytes) || bytes <= 0) return '0.0 MB';
+  const mb = bytes / (1024 * 1024);
+  if (mb < 0.1) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${mb.toFixed(1)} MB`;
+}
+
+export function formatTransferSpeed(bytesPerSecond?: number): string {
+  if (!bytesPerSecond || !Number.isFinite(bytesPerSecond) || bytesPerSecond <= 0) return '';
+  const mbps = bytesPerSecond / (1024 * 1024);
+  if (mbps >= 1) return `${mbps.toFixed(1)} MB/s`;
+  return `${Math.max(1, Math.round(bytesPerSecond / 1024))} KB/s`;
+}
+
+export function hasElectronAutoUpdater(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    Boolean(window.electronAPI?.isElectron) &&
+    typeof window.electronAPI?.checkForUpdates === 'function' &&
+    typeof window.electronAPI?.downloadUpdate === 'function' &&
+    typeof window.electronAPI?.quitAndInstall === 'function'
+  );
+}
+

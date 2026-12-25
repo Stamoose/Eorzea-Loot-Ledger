@@ -2760,10 +2760,84 @@ function getPluginSyncInfo() {
   };
 }
 
+let currentUpdaterStatus = { status: 'idle', version: getAppVersion() };
+let pendingUpdateVersion = '';
+
 function sendUpdaterStatus(payload) {
+  const next = {
+    ...(payload || {}),
+    timestamp: Date.now(),
+  };
+  currentUpdaterStatus = next;
   if (mainWindow && !mainWindow.isDestroyed()) {
-    mainWindow.webContents.send('updater-status', payload);
+    mainWindow.webContents.send('updater-status', next);
   }
+}
+
+function parseSemVerParts(rawVersion) {
+  const cleaned = String(rawVersion || '')
+    .trim()
+    .replace(/^v/i, '')
+    .split('+')[0];
+  const [corePart, ...preParts] = cleaned.split('-');
+  const core = (corePart || '0.0.0').split('.').map((seg) => {
+    const n = parseInt(seg, 10);
+    return Number.isFinite(n) && n >= 0 ? n : 0;
+  });
+  const preRaw = preParts.join('-').trim();
+  const prerelease = preRaw ? preRaw.split('.').filter(Boolean) : [];
+  return {
+    major: core[0] ?? 0,
+    minor: core[1] ?? 0,
+    patch: core[2] ?? 0,
+    prerelease,
+  };
+}
+
+function compareSemVer(a, b) {
+  const va = parseSemVerParts(a);
+  const vb = parseSemVerParts(b);
+  if (va.major !== vb.major) return va.major > vb.major ? 1 : -1;
+  if (va.minor !== vb.minor) return va.minor > vb.minor ? 1 : -1;
+  if (va.patch !== vb.patch) return va.patch > vb.patch ? 1 : -1;
+  if (va.prerelease.length === 0 && vb.prerelease.length > 0) return 1;
+  if (va.prerelease.length > 0 && vb.prerelease.length === 0) return -1;
+  const maxLen = Math.max(va.prerelease.length, vb.prerelease.length);
+  for (let i = 0; i < maxLen; i += 1) {
+    const pa = va.prerelease[i];
+    const pb = vb.prerelease[i];
+    if (pa === undefined) return -1;
+    if (pb === undefined) return 1;
+    const na = /^\d+$/.test(pa) ? Number(pa) : NaN;
+    const nb = /^\d+$/.test(pb) ? Number(pb) : NaN;
+    if (!Number.isNaN(na) && !Number.isNaN(nb)) {
+      if (na !== nb) return na > nb ? 1 : -1;
+    } else if (!Number.isNaN(na)) {
+      return -1;
+    } else if (!Number.isNaN(nb)) {
+      return 1;
+    } else if (pa !== pb) {
+      return pa > pb ? 1 : -1;
+    }
+  }
+  return 0;
+}
+
+function normalizeUpdaterReleaseNotes(rawNotes) {
+  if (!rawNotes) return '';
+  if (typeof rawNotes === 'string') return rawNotes;
+  if (Array.isArray(rawNotes)) {
+    return rawNotes
+      .map((entry) => {
+        if (!entry) return '';
+        const title = entry.version ? `### v${String(entry.version).replace(/^v/i, '')}\n` : '';
+        const note = typeof entry.note === 'string' ? entry.note : '';
+        return `${title}${note}`.trim();
+      })
+      .filter(Boolean)
+      .join('\n\n');
+  }
+  return '';
 }
 
 function sendInstallerProgress(payload) {
@@ -4008,49 +4082,147 @@ ipcMain.handle('plugin-sync-now', (_event, dir) => {
 if (autoUpdater) {
   autoUpdater.autoDownload = false;
   autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.allowPrerelease = false;
+  autoUpdater.disableDifferentialDownload = true;
 
   autoUpdater.on('checking-for-update', () => {
-    sendUpdaterStatus({ status: 'checking' });
+    sendUpdaterStatus({ status: 'checking', version: getAppVersion() });
   });
   autoUpdater.on('update-available', (info) => {
-    sendUpdaterStatus({ status: 'available', version: info?.version });
+    const targetVersion = String(info?.version || '').replace(/^v/i, '').trim();
+    pendingUpdateVersion = targetVersion;
+    sendUpdaterStatus({
+      status: 'available',
+      version: targetVersion || undefined,
+      releaseName: info?.releaseName ? String(info.releaseName) : undefined,
+      releaseNotes: normalizeUpdaterReleaseNotes(info?.releaseNotes),
+      releaseDate: info?.releaseDate ? String(info.releaseDate) : undefined,
+    });
   });
   autoUpdater.on('update-not-available', (info) => {
-    sendUpdaterStatus({ status: 'not-available', version: info?.version || getAppVersion() });
+    pendingUpdateVersion = '';
+    sendUpdaterStatus({
+      status: 'up-to-date',
+      version: String(info?.version || getAppVersion()).replace(/^v/i, '').trim(),
+    });
   });
   autoUpdater.on('download-progress', (progressObj) => {
-    sendUpdaterStatus({ status: 'downloading', progress: Math.round(progressObj?.percent || 0) });
+    const rawPercent = Number(progressObj?.percent || 0);
+    const clampedPercent = Math.max(0, Math.min(100, rawPercent));
+    sendUpdaterStatus({
+      status: 'progress',
+      version: pendingUpdateVersion || undefined,
+      progress: Math.round(clampedPercent),
+      percent: clampedPercent,
+      transferred: Number(progressObj?.transferred || 0),
+      total: Number(progressObj?.total || 0),
+      bytesPerSecond: Number(progressObj?.bytesPerSecond || 0),
+    });
   });
   autoUpdater.on('update-downloaded', (info) => {
-    sendUpdaterStatus({ status: 'downloaded', version: info?.version });
+    const downloadedVersion = String(info?.version || pendingUpdateVersion || '').replace(/^v/i, '').trim();
+    pendingUpdateVersion = downloadedVersion;
+    sendUpdaterStatus({
+      status: 'downloaded',
+      version: downloadedVersion || undefined,
+      progress: 100,
+      percent: 100,
+      releaseName: info?.releaseName ? String(info.releaseName) : undefined,
+      releaseNotes: normalizeUpdaterReleaseNotes(info?.releaseNotes),
+      releaseDate: info?.releaseDate ? String(info.releaseDate) : undefined,
+    });
   });
   autoUpdater.on('error', (err) => {
-    sendUpdaterStatus({ status: 'error', message: err?.message || 'Update check failed' });
+    sendUpdaterStatus({
+      status: 'error',
+      version: pendingUpdateVersion || getAppVersion(),
+      message: err?.message || 'Unable to check for or download updates.',
+    });
   });
 }
 
+ipcMain.handle('updater-get-state', () => {
+  return currentUpdaterStatus;
+});
+
 ipcMain.handle('updater-check', async () => {
-  if (!autoUpdater || !app.isPackaged) {
-    return { available: false, version: getAppVersion(), reason: 'dev-mode' };
+  const localVersion = getAppVersion();
+  if (isPortableBuild()) {
+    return { available: false, version: localVersion, reason: 'portable' };
+  }
+  if (!autoUpdater) {
+    const msg = 'Auto-updater module is not available in this build.';
+    sendUpdaterStatus({ status: 'error', version: localVersion, message: msg });
+    return { available: false, version: localVersion, error: msg, reason: 'unavailable' };
+  }
+  if (!app.isPackaged) {
+    sendUpdaterStatus({ status: 'up-to-date', version: localVersion, reason: 'dev-mode' });
+    return { available: false, version: localVersion, reason: 'dev-mode' };
   }
   try {
+    sendUpdaterStatus({ status: 'checking', version: localVersion });
     const result = await autoUpdater.checkForUpdates();
-    const remoteVer = result?.updateInfo?.version;
-    return { available: Boolean(remoteVer && remoteVer !== getAppVersion()), version: remoteVer || getAppVersion() };
+    const info = result?.updateInfo;
+    const remoteVer = String(info?.version || localVersion).replace(/^v/i, '').trim();
+    const available = Boolean(remoteVer && compareSemVer(remoteVer, localVersion) > 0);
+    if (!available) {
+      pendingUpdateVersion = '';
+      sendUpdaterStatus({ status: 'up-to-date', version: localVersion });
+    }
+    return {
+      available,
+      version: remoteVer || localVersion,
+      releaseName: info?.releaseName ? String(info.releaseName) : undefined,
+      releaseNotes: normalizeUpdaterReleaseNotes(info?.releaseNotes),
+      releaseDate: info?.releaseDate ? String(info.releaseDate) : undefined,
+    };
   } catch (err) {
-    return { available: false, version: getAppVersion(), error: err?.message || 'Update check failed' };
+    const msg = err?.message || 'Update check failed.';
+    sendUpdaterStatus({ status: 'error', version: localVersion, message: msg });
+    return { available: false, version: localVersion, error: msg };
   }
 });
 
 ipcMain.handle('updater-download', async () => {
-  if (!autoUpdater || !app.isPackaged) return false;
-  await autoUpdater.downloadUpdate();
-  return true;
+  const localVersion = getAppVersion();
+  if (isPortableBuild()) {
+    return { started: false, error: 'Portable builds must be updated manually from GitHub Releases.' };
+  }
+  if (!autoUpdater || !app.isPackaged) {
+    return { started: false, error: 'In-app update downloads are available only in installed desktop builds.' };
+  }
+  try {
+    sendUpdaterStatus({
+      status: 'progress',
+      version: pendingUpdateVersion || undefined,
+      progress: 0,
+      percent: 0,
+      transferred: 0,
+      total: 0,
+      bytesPerSecond: 0,
+    });
+    await autoUpdater.downloadUpdate();
+    return { started: true };
+  } catch (err) {
+    const msg = err?.message || 'Failed to download the update package.';
+    sendUpdaterStatus({ status: 'error', version: pendingUpdateVersion || localVersion, message: msg });
+    return { started: false, error: msg };
+  }
 });
 
 ipcMain.handle('updater-install', () => {
-  if (autoUpdater && app.isPackaged) {
-    autoUpdater.quitAndInstall();
+  if (!autoUpdater || !app.isPackaged || isPortableBuild()) {
+    return { ok: false, error: 'Restart to update is only available in installed desktop builds.' };
+  }
+  try {
+    setImmediate(() => {
+      autoUpdater.quitAndInstall(false, true);
+    });
+    return { ok: true };
+  } catch (err) {
+    const msg = err?.message || 'Failed to launch the updater installer.';
+    sendUpdaterStatus({ status: 'error', version: pendingUpdateVersion || getAppVersion(), message: msg });
+    return { ok: false, error: msg };
   }
 });
 

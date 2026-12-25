@@ -51,6 +51,8 @@ import {
   CURRENT_APP_VERSION,
   resolveAppVersion,
   getLastUpdateCheckTimestamp,
+  saveLastUpdateCheckTimestamp,
+  hasElectronAutoUpdater,
   UPDATE_CHECK_COOLDOWN_MS,
   UPDATE_MIN_SPINNER_MS,
 } from './services/updateService';
@@ -1371,8 +1373,9 @@ export default function App() {
   const [isPortable, setIsPortable] = useState<boolean>(false);
   const [connectedPluginVersion, setConnectedPluginVersion] = useState<string>('');
 
-  // GitHub Release Update State (passive 5s-delayed startup + 45m periodic checks + manual trigger)
+  // GitHub Release & Electron Auto-Updater State (passive 5s-delayed startup + 45m periodic checks + manual trigger)
   const [releaseInfo, setReleaseInfo] = useState<AppReleaseInfo | null>(null);
+  const [updaterStatus, setUpdaterStatus] = useState<ElectronUpdaterStatus | null>(null);
   const [isCheckingUpdate, setIsCheckingUpdate] = useState<boolean>(false);
   const [lastCheckedAt, setLastCheckedAt] = useState<number | null>(() =>
     getLastUpdateCheckTimestamp()
@@ -1380,6 +1383,58 @@ export default function App() {
   const [cooldownUntil, setCooldownUntil] = useState<number>(0);
   const isCheckingUpdateRef = useRef<boolean>(false);
   const cooldownUntilRef = useRef<number>(0);
+  const isPortableRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    isPortableRef.current = isPortable;
+  }, [isPortable]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.electronAPI?.isElectron) return;
+    let active = true;
+
+    if (window.electronAPI.getUpdaterState) {
+      window.electronAPI
+        .getUpdaterState()
+        .then((initial) => {
+          if (active && initial && initial.status && initial.status !== 'idle') {
+            setUpdaterStatus(initial);
+          }
+        })
+        .catch(() => {});
+    }
+
+    const unsubscribe = window.electronAPI.onUpdateStatus?.((payload) => {
+      if (!active || !payload) return;
+      setUpdaterStatus(payload);
+      if (payload.status === 'available' && payload.version) {
+        setReleaseInfo((prev) => ({
+          version: String(payload.version).replace(/^v/i, '').trim(),
+          hasUpdate: true,
+          releaseName: payload.releaseName || prev?.releaseName || `v${payload.version}`,
+          releaseNotes: payload.releaseNotes || prev?.releaseNotes || '',
+          publishedAt: payload.releaseDate || prev?.publishedAt || '',
+          downloadUrl: prev?.downloadUrl || 'https://github.com/Stamoose/Eorzea-Loot-Ledger/releases',
+          htmlUrl: prev?.htmlUrl || 'https://github.com/Stamoose/Eorzea-Loot-Ledger/releases',
+          latestYmlUrl: prev?.latestYmlUrl,
+          isPreRelease: prev?.isPreRelease,
+        }));
+      }
+      if (
+        payload.status === 'up-to-date' ||
+        payload.status === 'not-available' ||
+        payload.status === 'available'
+      ) {
+        const ts = saveLastUpdateCheckTimestamp();
+        setLastCheckedAt(ts);
+      }
+    });
+
+    return () => {
+      active = false;
+      unsubscribe?.();
+    };
+  }, []);
 
   const performUpdateCheck = useCallback(
     async (versionOverride?: string, options?: { silent?: boolean; force?: boolean }) => {
@@ -1396,7 +1451,20 @@ export default function App() {
       try {
         const resolved = versionOverride || (await resolveAppVersion());
         setAppVersion((prev) => (prev === resolved ? prev : resolved));
-        const latest = await checkGitHubForUpdates(resolved, { force: options?.force });
+
+        const useDesktopUpdater =
+          hasElectronAutoUpdater() && !isPortableRef.current;
+
+        const [latest, nativeResult] = await Promise.all([
+          checkGitHubForUpdates(resolved, { force: options?.force }),
+          useDesktopUpdater
+            ? window.electronAPI!.checkForUpdates!().catch((err) => ({
+                available: false,
+                version: resolved,
+                error: err instanceof Error ? err.message : 'Update check failed.',
+              }))
+            : Promise.resolve(null),
+        ]);
 
         if (!isSilent) {
           const elapsed = Date.now() - startedAt;
@@ -1419,6 +1487,19 @@ export default function App() {
             }
             return latest;
           });
+        } else if (nativeResult?.available && nativeResult.version) {
+          const cleanVer = String(nativeResult.version).replace(/^v/i, '').trim();
+          setReleaseInfo((prev) => ({
+            version: cleanVer,
+            hasUpdate: true,
+            releaseName: nativeResult.releaseName || prev?.releaseName || `v${cleanVer}`,
+            releaseNotes: nativeResult.releaseNotes || prev?.releaseNotes || '',
+            publishedAt: nativeResult.releaseDate || prev?.publishedAt || '',
+            downloadUrl:
+              prev?.downloadUrl || 'https://github.com/Stamoose/Eorzea-Loot-Ledger/releases',
+            htmlUrl:
+              prev?.htmlUrl || 'https://github.com/Stamoose/Eorzea-Loot-Ledger/releases',
+          }));
         }
 
         const persistedTimestamp = getLastUpdateCheckTimestamp();
@@ -1438,10 +1519,28 @@ export default function App() {
     []
   );
 
+  const handleDownloadUpdate = useCallback(async () => {
+    if (!hasElectronAutoUpdater() || isPortableRef.current) return;
+    await window.electronAPI!.downloadUpdate!();
+  }, []);
+
+  const handleInstallUpdate = useCallback(async () => {
+    if (!hasElectronAutoUpdater() || isPortableRef.current) return;
+    await window.electronAPI!.quitAndInstall!();
+  }, []);
+
   const handleOpenUpdateModal = useCallback(() => {
     setIsUpdateModalOpen(true);
+    // Avoid interrupting an active download or ready-to-install state when re-opening the modal
+    if (
+      updaterStatus?.status === 'progress' ||
+      updaterStatus?.status === 'downloading' ||
+      updaterStatus?.status === 'downloaded'
+    ) {
+      return;
+    }
     performUpdateCheck(appVersion, { force: true });
-  }, [appVersion, performUpdateCheck]);
+  }, [appVersion, performUpdateCheck, updaterStatus?.status]);
 
   useEffect(() => {
     document.title = `Eorzea Loot Ledger v${appVersion}`;
@@ -5177,6 +5276,7 @@ export default function App() {
         onSelectItem={handleSelectInspectItem}
         onOpenShareCard={() => setIsShareCardOpen(true)}
         releaseInfo={releaseInfo}
+        updaterStatus={updaterStatus}
         onOpenUpdateModal={handleOpenUpdateModal}
         isMobileNavOpen={isMobileNavOpen}
         onToggleMobileNav={() => setIsMobileNavOpen((prev) => !prev)}
@@ -5525,6 +5625,7 @@ export default function App() {
       {/* Bottom Status Bar inside RpgFrame flow */}
       <BottomBar
         releaseInfo={releaseInfo}
+        updaterStatus={updaterStatus}
         appVersion={appVersion}
         onOpenUpdateModal={handleOpenUpdateModal}
         onOpenLiveRelay={handleOpenLiveRelay}
@@ -5738,6 +5839,9 @@ export default function App() {
             cooldownUntil={cooldownUntil}
             onManualCheck={() => performUpdateCheck(appVersion, { force: true })}
             activeSectionTab={activeTab}
+            updaterStatus={updaterStatus}
+            onDownloadUpdate={handleDownloadUpdate}
+            onInstallUpdate={handleInstallUpdate}
           />
         )}
 

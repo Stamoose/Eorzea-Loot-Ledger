@@ -9,10 +9,44 @@ interface ImportMeta {
 }
 
 interface ElectronUpdaterStatus {
-  status: 'checking' | 'available' | 'not-available' | 'downloading' | 'downloaded' | 'error';
+  status:
+    | 'idle'
+    | 'checking'
+    | 'available'
+    | 'up-to-date'
+    | 'not-available'
+    | 'progress'
+    | 'downloading'
+    | 'downloaded'
+    | 'error';
   version?: string;
   progress?: number;
+  percent?: number;
+  transferred?: number;
+  total?: number;
+  bytesPerSecond?: number;
+  releaseName?: string;
+  releaseNotes?: string;
+  releaseDate?: string;
   message?: string;
+  reason?: string;
+  timestamp?: number;
+}
+
+interface ElectronUpdaterCheckResult {
+  available: boolean;
+  version?: string;
+  releaseName?: string;
+  releaseNotes?: string;
+  releaseDate?: string;
+  reason?: string;
+  error?: string;
+}
+
+interface ElectronUpdaterActionResult {
+  started?: boolean;
+  ok?: boolean;
+  error?: string;
 }
 
 interface PluginSyncInfo {
@@ -99,9 +133,10 @@ interface ElectronAPI {
   clearPluginFolder?: () => Promise<PluginSyncInfo>;
   syncPluginNow?: (dir?: string) => Promise<PluginSyncResult>;
   onPluginAutoSynced?: (callback: (payload: PluginSyncResult) => void) => () => void;
-  checkForUpdates?: () => Promise<{ available: boolean; version?: string; error?: string }>;
-  downloadUpdate?: () => Promise<boolean>;
-  quitAndInstall?: () => Promise<void>;
+  getUpdaterState?: () => Promise<ElectronUpdaterStatus>;
+  checkForUpdates?: () => Promise<ElectronUpdaterCheckResult>;
+  downloadUpdate?: () => Promise<boolean | ElectronUpdaterActionResult>;
+  quitAndInstall?: () => Promise<void | ElectronUpdaterActionResult>;
   onUpdateStatus?: (callback: (payload: ElectronUpdaterStatus) => void) => () => void;
   getInstallerInfo?: () => Promise<InstallerInitInfo>;
   selectInstallDir?: (defaultPath?: string) => Promise<{ canceled: boolean; dir?: string; isProtected?: boolean }>;

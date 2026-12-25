@@ -20,7 +20,7 @@ import {
   InventorySlot,
   LodestoneCharacter,
 } from '../types/ffxiv';
-import { AppReleaseInfo } from '../services/updateService';
+import { AppReleaseInfo, normalizeUpdaterState } from '../services/updateService';
 import { formatJobName } from '../utils/jobHelper';
 import { getStorageContainersMeta, loadRetainerNames } from '../services/storageService';
 import { searchFFXIVItemsOnline } from '../services/ffxivApiService';
@@ -44,6 +44,7 @@ interface HeaderProps {
   onOpenShareCard?: () => void;
   onOpenItemLookup?: () => void;
   releaseInfo?: AppReleaseInfo | null;
+  updaterStatus?: ElectronUpdaterStatus | null;
   onOpenUpdateModal?: () => void;
   isMobileNavOpen?: boolean;
   onToggleMobileNav?: () => void;
@@ -277,6 +278,7 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenShareCard,
   onOpenItemLookup,
   releaseInfo,
+  updaterStatus,
   onOpenUpdateModal,
   isMobileNavOpen = false,
   onToggleMobileNav,
@@ -621,20 +623,64 @@ export const Header: React.FC<HeaderProps> = ({
               <h1 className="font-display text-[22px] lg:text-[26px] font-bold tracking-wider leading-none bg-gradient-to-r from-cyan-300 via-slate-100 to-amber-300 bg-clip-text text-transparent whitespace-nowrap">
                 Eorzea Loot Ledger
               </h1>
-              {releaseInfo?.hasUpdate && onOpenUpdateModal && (
-                <button
-                  id="header-update-available-btn"
-                  type="button"
-                  onClick={onOpenUpdateModal}
-                  className="app-no-drag inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/60 shadow-[0_0_10px_rgba(251,191,36,0.3)] transition-all cursor-pointer flex-shrink-0"
-                  style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
-                  title={`Update v${releaseInfo.version} is available! Click to view patch notes & download.`}
-                >
-                  <ArrowUpCircle className="w-3 h-3 text-amber-300" />
-                  <span className="hidden xl:inline">Update</span>
-                  <span className="font-sans">v{releaseInfo.version}</span>
-                </button>
-              )}
+              {(() => {
+                const uState = normalizeUpdaterState(updaterStatus?.status);
+                const showHeaderUpdate =
+                  Boolean(releaseInfo?.hasUpdate) ||
+                  uState === 'available' ||
+                  uState === 'progress' ||
+                  uState === 'downloaded';
+                if (!showHeaderUpdate || !onOpenUpdateModal) return null;
+                const uVer = String(updaterStatus?.version || releaseInfo?.version || '')
+                  .replace(/^v/i, '')
+                  .trim();
+                const uPct = Math.max(
+                  0,
+                  Math.min(100, Math.round(Number(updaterStatus?.percent ?? updaterStatus?.progress ?? 0)))
+                );
+                return (
+                  <button
+                    id="header-update-available-btn"
+                    type="button"
+                    onClick={onOpenUpdateModal}
+                    className={`app-no-drag inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold transition-all cursor-pointer flex-shrink-0 ${
+                      uState === 'downloaded'
+                        ? 'bg-teal-500/20 hover:bg-teal-500/30 text-teal-200 border border-teal-400/60 shadow-[0_0_10px_rgba(45,212,191,0.3)]'
+                        : uState === 'progress'
+                        ? 'bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 border border-cyan-400/60 shadow-[0_0_10px_rgba(34,211,238,0.25)]'
+                        : 'bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/60 shadow-[0_0_10px_rgba(251,191,36,0.3)]'
+                    }`}
+                    style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
+                    title={
+                      uState === 'downloaded'
+                        ? `Update v${uVer} downloaded! Click to restart and install.`
+                        : uState === 'progress'
+                        ? `Downloading update (${uPct}%). Click to view progress.`
+                        : `Update v${uVer} is available! Click to view patch notes & update.`
+                    }
+                  >
+                    <ArrowUpCircle
+                      className={`w-3 h-3 ${
+                        uState === 'downloaded'
+                          ? 'text-teal-300'
+                          : uState === 'progress'
+                          ? 'text-cyan-300'
+                          : 'text-amber-300'
+                      }`}
+                    />
+                    <span className="hidden xl:inline">
+                      {uState === 'downloaded'
+                        ? 'Restart'
+                        : uState === 'progress'
+                        ? `${uPct}%`
+                        : 'Update'}
+                    </span>
+                    <span className="font-sans">
+                      {uState === 'progress' ? `${uPct}%` : uVer ? `v${uVer}` : ''}
+                    </span>
+                  </button>
+                );
+              })()}
             </div>
             <p className="font-sans text-[13px] font-medium text-slate-400 leading-snug hidden lg:block truncate">
               FFXIV Loot, Utility & Lodestone Inventory Tracker

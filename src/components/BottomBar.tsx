@@ -1,9 +1,14 @@
 import React from 'react';
-import { AppReleaseInfo, CURRENT_APP_VERSION } from '../services/updateService';
+import {
+  AppReleaseInfo,
+  CURRENT_APP_VERSION,
+  normalizeUpdaterState,
+} from '../services/updateService';
 import { RelayConnectionStatus } from '../types/relay';
 
 interface BottomBarProps {
   releaseInfo?: AppReleaseInfo | null;
+  updaterStatus?: ElectronUpdaterStatus | null;
   appVersion?: string;
   onOpenUpdateModal: () => void;
   onOpenLiveRelay?: () => void;
@@ -19,6 +24,7 @@ interface BottomBarProps {
 
 export const BottomBar: React.FC<BottomBarProps> = ({
   releaseInfo,
+  updaterStatus,
   appVersion = CURRENT_APP_VERSION,
   onOpenUpdateModal,
   onOpenLiveRelay,
@@ -29,6 +35,15 @@ export const BottomBar: React.FC<BottomBarProps> = ({
   isDarkMode = true,
 }) => {
   const displayVersion = (appVersion || CURRENT_APP_VERSION).replace(/^v/i, '').trim();
+  const updaterState = normalizeUpdaterState(updaterStatus?.status);
+  const hasUpdate = Boolean(releaseInfo?.hasUpdate || updaterState === 'available');
+  const isDownloadingUpdate = updaterState === 'progress';
+  const isUpdateDownloaded = updaterState === 'downloaded';
+  const isCheckingUpdate = updaterState === 'checking';
+  const downloadPct = Math.max(
+    0,
+    Math.min(100, Math.round(Number(updaterStatus?.percent ?? updaterStatus?.progress ?? 0)))
+  );
   const isRelayConnected =
     isGameRunning && (relayStatus === 'in_game_active' || relayStatus === 'simulated');
 
@@ -62,7 +77,11 @@ export const BottomBar: React.FC<BottomBarProps> = ({
         type="button"
         onClick={onOpenUpdateModal}
         className={`inline-flex items-center gap-1.5 text-[11px] leading-none font-mono tabular-nums transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-          releaseInfo?.hasUpdate
+          isUpdateDownloaded
+            ? 'text-teal-300 hover:text-teal-200 font-semibold'
+            : isDownloadingUpdate
+            ? 'text-cyan-300 hover:text-cyan-200 font-semibold'
+            : hasUpdate
             ? isDarkMode
               ? 'text-amber-300 hover:text-amber-200 font-semibold'
               : 'text-amber-700 hover:text-amber-800 font-semibold'
@@ -71,17 +90,31 @@ export const BottomBar: React.FC<BottomBarProps> = ({
             : 'text-slate-600 hover:text-slate-900'
         }`}
         title={
-          releaseInfo?.hasUpdate
-            ? `Update v${releaseInfo.version} is available! Click to view patch notes & download.`
+          isUpdateDownloaded
+            ? `Update v${updaterStatus?.version || releaseInfo?.version || ''} is ready! Click to restart and install.`
+            : isDownloadingUpdate
+            ? `Downloading update (${downloadPct}%). Click to view progress.`
+            : hasUpdate
+            ? `Update v${updaterStatus?.version || releaseInfo?.version || ''} is available! Click to update.`
+            : isCheckingUpdate
+            ? 'Checking for updates...'
             : `Installed version v${displayVersion}. Click to check for updates.`
         }
       >
         <span>v{displayVersion}</span>
-        {releaseInfo?.hasUpdate && (
+        {isUpdateDownloaded ? (
+          <span className="h-4 px-1.5 py-0 inline-flex items-center rounded-[3px] font-sans font-extrabold text-[9px] leading-none bg-teal-500/20 border border-teal-400/70 text-teal-200 uppercase tracking-wider shadow-[0_0_8px_rgba(45,212,191,0.3)]">
+            RESTART
+          </span>
+        ) : isDownloadingUpdate ? (
+          <span className="h-4 px-1.5 py-0 inline-flex items-center rounded-[3px] font-mono font-bold text-[9px] leading-none bg-cyan-500/20 border border-cyan-400/60 text-cyan-200 tabular-nums">
+            {downloadPct}%
+          </span>
+        ) : hasUpdate ? (
           <span className="h-4 px-1.5 py-0 inline-flex items-center rounded-[3px] font-sans font-extrabold text-[9px] leading-none bg-amber-500/25 border border-amber-400/70 text-amber-300 uppercase tracking-wider">
             NEW
           </span>
-        )}
+        ) : null}
       </button>
 
       {/* Centered Cluster Item 3: Dalamud Relay Status */}

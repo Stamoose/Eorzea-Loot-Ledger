@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.7.2 — In-App Auto-Updater & Custom Installer Integration
+*Release Date: Dec 25, 2026*
+
+### Added & Changed
+* **In-App Auto-Updater (`electron-updater`)** — Replaced the plain GitHub Releases link in the Electron desktop app with an inline auto-updater wired via main/preload IPC (`checkForUpdates`, `downloadUpdate`, `quitAndInstall`, and live status subscription) against `Stamoose/Eorzea-Loot-Ledger`.
+* **Custom-Themed Updater UI** — Built all update states (`Checking...`, `Update Available`, download progress bar with `%`, `MB / MB`, and speed, `Restart to Update`, and retryable errors) directly into the app's dark-slate, teal/cyan, gold-bordered, serif-titled modal and footer badge with zero native OS popups. Browser and portable builds keep the GitHub Releases fallback link.
+* **Installer Compatibility** — Disabled differential blockmap downloads so updates apply cleanly with the custom Windows installer.
+
 ## v1.7.1 — Lifestyle Progression, Market Board & Sync Fixes
 *Release Date: Dec 23, 2026*
 

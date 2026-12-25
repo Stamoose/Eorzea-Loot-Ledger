@@ -11,14 +11,19 @@ import {
   Tag,
   ShieldCheck,
   FileText,
+  AlertTriangle,
+  RotateCcw,
 } from 'lucide-react';
 import {
   AppReleaseInfo,
   CURRENT_APP_VERSION,
   formatLastCheckedLabel,
+  formatBytesMB,
+  formatTransferSpeed,
+  hasElectronAutoUpdater,
+  normalizeUpdaterState,
 } from '../services/updateService';
 import type { AppTabId } from './SideNav';
-import { getTabModalGlowPreset } from '../utils/modalThemeGlow';
 
 interface UpdateNotificationModalProps {
   isOpen: boolean;
@@ -31,6 +36,9 @@ interface UpdateNotificationModalProps {
   cooldownUntil: number;
   onManualCheck: () => void;
   activeSectionTab?: AppTabId;
+  updaterStatus?: ElectronUpdaterStatus | null;
+  onDownloadUpdate?: () => Promise<void> | void;
+  onInstallUpdate?: () => Promise<void> | void;
 }
 
 export function UpdateNotificationModal({
@@ -43,10 +51,14 @@ export function UpdateNotificationModal({
   lastCheckedAt,
   cooldownUntil,
   onManualCheck,
-  activeSectionTab,
+  updaterStatus,
+  onDownloadUpdate,
+  onInstallUpdate,
 }: UpdateNotificationModalProps) {
   const [now, setNow] = useState<number>(() => Date.now());
   const [detectedPortable, setDetectedPortable] = useState<boolean>(isPortable);
+  const [isTriggeringDownload, setIsTriggeringDownload] = useState<boolean>(false);
+  const [isTriggeringRestart, setIsTriggeringRestart] = useState<boolean>(false);
 
   useEffect(() => {
     setDetectedPortable(isPortable);
@@ -73,313 +85,615 @@ export function UpdateNotificationModal({
     };
   }, [isOpen, lastCheckedAt, cooldownUntil, isChecking]);
 
+  const ipcState = normalizeUpdaterState(updaterStatus?.status);
+
+  useEffect(() => {
+    if (ipcState === 'progress' || ipcState === 'downloaded' || ipcState === 'error') {
+      setIsTriggeringDownload(false);
+    }
+  }, [ipcState]);
+
   if (!isOpen) return null;
 
   const displayVersion = (appVersion || CURRENT_APP_VERSION).replace(/^v/i, '').trim();
-  const hasUpdate = releaseInfo?.hasUpdate;
-  const cooldownRemainingMs = Math.max(0, cooldownUntil - now);
-  const cooldownSeconds = Math.ceil(cooldownRemainingMs / 1000);
-  const isButtonDisabled = isChecking || cooldownRemainingMs > 0;
-  const lastCheckedLabel = formatLastCheckedLabel(lastCheckedAt, now);
   const isElectron =
     typeof window !== 'undefined' && Boolean(window.electronAPI?.isElectron);
   const effectiveIsPortable = isPortable || detectedPortable;
-  const githubReleasesUrl =
-    releaseInfo?.htmlUrl || 'https://github.com/Stamoose/Eorzea-Loot-Ledger/releases';
+  const canUseInAppUpdater =
+    isElectron && !effectiveIsPortable && hasElectronAutoUpdater();
 
-  const modalGlow = getTabModalGlowPreset(activeSectionTab);
+  const isNativeChecking = canUseInAppUpdater && ipcState === 'checking';
+  const isAnyChecking = isChecking || isNativeChecking;
+  const isDownloading =
+    canUseInAppUpdater && (ipcState === 'progress' || isTriggeringDownload);
+  const isDownloaded = canUseInAppUpdater && ipcState === 'downloaded';
+  const isError = canUseInAppUpdater && ipcState === 'error';
+
+  const hasNativeUpdate =
+    canUseInAppUpdater &&
+    (ipcState === 'available' || ipcState === 'progress' || ipcState === 'downloaded');
+  const hasUpdate = Boolean(releaseInfo?.hasUpdate || hasNativeUpdate);
+
+  const targetVersion = String(
+    updaterStatus?.version || releaseInfo?.version || displayVersion
+  )
+    .replace(/^v/i, '')
+    .trim();
+
+  const rawPercent = Number(
+    updaterStatus?.percent ?? updaterStatus?.progress ?? 0
+  );
+  const progressPercent = Math.max(0, Math.min(100, rawPercent));
+  const transferredBytes = Number(updaterStatus?.transferred || 0);
+  const totalBytes = Number(updaterStatus?.total || 0);
+  const transferSpeed = formatTransferSpeed(updaterStatus?.bytesPerSecond);
+
+  const effectiveReleaseNotes =
+    (releaseInfo?.releaseNotes && releaseInfo.releaseNotes.trim()) ||
+    (updaterStatus?.releaseNotes && updaterStatus.releaseNotes.trim()) ||
+    '';
+  const effectiveReleaseName =
+    releaseInfo?.releaseName ||
+    updaterStatus?.releaseName ||
+    `Version ${targetVersion}`;
+  const effectiveReleaseDate =
+    releaseInfo?.publishedAt || updaterStatus?.releaseDate || '';
+
+  const cooldownRemainingMs = Math.max(0, cooldownUntil - now);
+  const cooldownSeconds = Math.ceil(cooldownRemainingMs / 1000);
+  const isButtonDisabled =
+    isAnyChecking || isDownloading || cooldownRemainingMs > 0;
+  const lastCheckedLabel = formatLastCheckedLabel(lastCheckedAt, now);
+  const githubReleasesUrl =
+    releaseInfo?.htmlUrl ||
+    'https://github.com/Stamoose/Eorzea-Loot-Ledger/releases';
+
+  const handleStartDownload = async () => {
+    if (!canUseInAppUpdater || isDownloading || isDownloaded) return;
+    setIsTriggeringDownload(true);
+    try {
+      if (onDownloadUpdate) {
+        await onDownloadUpdate();
+      } else if (window.electronAPI?.downloadUpdate) {
+        await window.electronAPI.downloadUpdate();
+      }
+    } finally {
+      setIsTriggeringDownload(false);
+    }
+  };
+
+  const handleRestartToInstall = async () => {
+    if (!canUseInAppUpdater || isTriggeringRestart) return;
+    setIsTriggeringRestart(true);
+    try {
+      if (onInstallUpdate) {
+        await onInstallUpdate();
+      } else if (window.electronAPI?.quitAndInstall) {
+        await window.electronAPI.quitAndInstall();
+      }
+    } catch {
+      setIsTriggeringRestart(false);
+    }
+  };
+
+  const headerTitle = isDownloaded
+    ? 'Update Ready to Install'
+    : isDownloading
+    ? 'Downloading Update...'
+    : isError
+    ? 'Update Check Failed'
+    : isAnyChecking
+    ? 'Checking for Updates...'
+    : hasUpdate
+    ? 'Update Available'
+    : 'Eorzea Loot Ledger';
+
+  const headerSubtitle = isDownloaded
+    ? `v${targetVersion} downloaded and verified — restart to apply.`
+    : isDownloading
+    ? `Fetching v${targetVersion} directly in the background.`
+    : isError
+    ? `Installed version: v${displayVersion}`
+    : isAnyChecking
+    ? `Installed version: v${displayVersion} · Contacting release channel`
+    : hasUpdate
+    ? `Installed version: v${displayVersion} · Ready to upgrade`
+    : `Up to date · Installed version v${displayVersion}`;
 
   return (
     <div
       id="update-modal-backdrop"
       role="dialog"
       aria-modal="true"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fade-in app-no-drag"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/82 backdrop-blur-md animate-fade-in app-no-drag"
       style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
       onClick={onClose}
     >
       <div className="relative w-full max-w-xl pointer-events-none">
+        {/* Subtle teal/gold ambient glow */}
         <div
           aria-hidden="true"
-          className={`pointer-events-none absolute -inset-10 sm:-inset-12 rounded-[44px] blur-3xl opacity-85 ${modalGlow.radialBgClass}`}
+          className="pointer-events-none absolute -inset-10 sm:-inset-12 rounded-[44px] blur-3xl opacity-80 bg-[radial-gradient(ellipse_at_center,rgba(45,212,191,0.18)_0%,rgba(200,162,74,0.08)_48%,transparent_76%)]"
         />
+
         <div
           id="update-modal-container"
-          className={`pointer-events-auto relative z-10 w-full overflow-hidden rounded-2xl border bg-[#0B0F19] text-slate-100 app-no-drag ${modalGlow.cardBorderClass} ${modalGlow.cardShadowClass}`}
+          className="pointer-events-auto relative z-10 w-full overflow-hidden rounded-2xl border border-[#c8a24a]/45 bg-[#080d16] text-slate-100 shadow-[0_28px_80px_rgba(0,0,0,0.88),0_0_48px_rgba(45,212,191,0.12)] app-no-drag"
           style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
           onClick={(e) => e.stopPropagation()}
         >
-        <div className="h-1.5 w-full bg-gradient-to-r from-[#C9A227] via-cyan-400 to-[#38BDF8]" />
-
-        <div className="p-6 space-y-5 max-h-[88vh] overflow-y-auto custom-scrollbar">
-          <div className="flex items-start justify-between">
-            <div className="flex items-center gap-3">
-              <div className={`p-2.5 rounded-xl border ${
-                hasUpdate 
-                  ? 'border-amber-500/50 bg-amber-950/40 text-amber-400 shadow-lg shadow-amber-500/20' 
-                  : 'border-emerald-500/40 bg-emerald-950/30 text-emerald-400'
-              }`}>
-                {hasUpdate ? (
-                  <ArrowUpCircle className="w-6 h-6 animate-pulse text-amber-400" />
-                ) : (
-                  <ShieldCheck className="w-6 h-6 text-emerald-400" />
-                )}
-              </div>
-              <div>
-                <h2 className="text-xl font-bold tracking-tight text-white flex items-center gap-2">
-                  {hasUpdate ? 'Update Available' : 'Eorzea Loot Ledger is Up to Date'}
-                  {hasUpdate && (
-                    <span className="px-2 py-0.5 text-xs font-semibold rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 shadow-[0_0_8px_rgba(251,191,36,0.3)]">
-                      v{releaseInfo.version}
-                    </span>
-                  )}
-                </h2>
-                <p className="text-xs text-slate-400 mt-0.5">
-                  Current installed version: <span className="font-mono text-slate-300">v{displayVersion}</span>
-                </p>
-              </div>
-            </div>
-
-            <button
-              id="update-modal-close-button"
-              onClick={onClose}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer"
-              title="Close"
-            >
-              <X className="w-5 h-5" />
-            </button>
+          {/* Thin inner teal-gold bevel frame & flush corner brackets */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-[5px] rounded-[11px] border border-teal-400/20"
+          >
+            <span className="absolute -top-px -left-px h-3 w-3 border-t border-l border-[#c8a24a]/70 rounded-tl-[11px]" />
+            <span className="absolute -top-px -right-px h-3 w-3 border-t border-r border-[#c8a24a]/70 rounded-tr-[11px]" />
+            <span className="absolute -bottom-px -left-px h-3 w-3 border-b border-l border-[#c8a24a]/70 rounded-bl-[11px]" />
+            <span className="absolute -bottom-px -right-px h-3 w-3 border-b border-r border-[#c8a24a]/70 rounded-br-[11px]" />
           </div>
 
-          {isElectron && (
-            <div
-              id="update-modal-edition-banner"
-              className={`rounded-xl border px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs ${
-                effectiveIsPortable
-                  ? 'border-amber-500/35 bg-amber-950/25 text-amber-200'
-                  : 'border-emerald-500/35 bg-emerald-950/20 text-emerald-200'
-              }`}
-            >
-              <div className="min-w-0">
-                <span className="font-bold">
-                  {effectiveIsPortable ? 'Portable Edition:' : 'Installed Edition:'}
-                </span>{' '}
-                <span className={effectiveIsPortable ? 'text-amber-100/90' : 'text-emerald-100/90'}>
-                  {effectiveIsPortable
-                    ? 'Portable standalone build — visit GitHub Releases to download updates manually'
-                    : 'Automatic in-app updates enabled'}
-                </span>
-              </div>
-              {effectiveIsPortable && (
-                <a
-                  id="update-modal-open-releases-btn"
-                  href={githubReleasesUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/50 text-amber-100 font-semibold whitespace-nowrap shrink-0 transition"
-                >
-                  <ExternalLink className="w-3.5 h-3.5" />
-                  Open GitHub Releases
-                </a>
-              )}
-            </div>
-          )}
+          {/* Crisp top accent rule */}
+          <div className="h-[2px] w-full bg-gradient-to-r from-[#c8a24a]/80 via-teal-400 to-[#c8a24a]/80" />
 
-          {hasUpdate && releaseInfo ? (
-            <div className="space-y-4">
-              <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4 space-y-3">
-                <div className="flex items-center justify-between text-xs text-slate-400 border-b border-slate-800/80 pb-2">
-                  <div className="flex items-center gap-1.5">
-                    <Tag className="w-3.5 h-3.5 text-cyan-400" />
-                    <span className="font-semibold text-slate-200">{releaseInfo.releaseName || `Version ${releaseInfo.version}`}</span>
-                  </div>
-                  {releaseInfo.publishedAt && (
-                    <div className="flex items-center gap-1 text-slate-400">
-                      <Calendar className="w-3.5 h-3.5" />
-                      <span>{new Date(releaseInfo.publishedAt).toLocaleDateString()}</span>
-                    </div>
+          <div className="relative z-10 p-6 space-y-5 max-h-[88vh] overflow-y-auto custom-scrollbar">
+            {/* Header */}
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div
+                  className={`p-2.5 rounded-xl border shrink-0 transition-colors ${
+                    isDownloaded
+                      ? 'border-teal-400/60 bg-teal-950/50 text-teal-300 shadow-[0_0_16px_rgba(45,212,191,0.28)]'
+                      : isDownloading
+                      ? 'border-cyan-400/50 bg-cyan-950/40 text-cyan-300 shadow-[0_0_14px_rgba(34,211,238,0.22)]'
+                      : isError
+                      ? 'border-rose-500/45 bg-rose-950/35 text-rose-300'
+                      : isAnyChecking
+                      ? 'border-cyan-500/40 bg-slate-900/80 text-cyan-300'
+                      : hasUpdate
+                      ? 'border-[#c8a24a]/60 bg-amber-950/35 text-[#f0d88b] shadow-[0_0_14px_rgba(200,162,74,0.2)]'
+                      : 'border-teal-500/35 bg-teal-950/30 text-teal-300'
+                  }`}
+                >
+                  {isDownloaded ? (
+                    <RotateCcw className="w-5 h-5" />
+                  ) : isDownloading || isAnyChecking ? (
+                    <RefreshCw className="w-5 h-5 animate-spin" />
+                  ) : isError ? (
+                    <AlertTriangle className="w-5 h-5" />
+                  ) : hasUpdate ? (
+                    <ArrowUpCircle className="w-5 h-5" />
+                  ) : (
+                    <ShieldCheck className="w-5 h-5" />
                   )}
                 </div>
 
-                <div>
-                  <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
-                    Release Notes & Highlights
-                  </h4>
-                  <div className="max-h-52 overflow-y-auto pr-2 text-xs text-slate-300 leading-relaxed font-sans bg-[#06080E]/70 p-3.5 rounded-lg border border-slate-800/60 custom-scrollbar">
-                    {releaseInfo.releaseNotes ? (
-                      <ReactMarkdown
-                        components={{
-                          h1: ({ children }) => (
-                            <h5 className="text-sm font-bold text-white mt-2.5 first:mt-0 mb-1.5">
-                              {children}
-                            </h5>
-                          ),
-                          h2: ({ children }) => (
-                            <h5 className="text-[13px] font-bold text-cyan-300 mt-2.5 first:mt-0 mb-1">
-                              {children}
-                            </h5>
-                          ),
-                          h3: ({ children }) => (
-                            <h6 className="text-xs font-bold text-amber-300 mt-2 first:mt-0 mb-1">
-                              {children}
-                            </h6>
-                          ),
-                          h4: ({ children }) => (
-                            <h6 className="text-xs font-semibold text-slate-200 mt-1.5 first:mt-0 mb-1">
-                              {children}
-                            </h6>
-                          ),
-                          p: ({ children }) => (
-                            <p className="text-xs text-slate-300 leading-relaxed mb-2 last:mb-0">
-                              {children}
-                            </p>
-                          ),
-                          strong: ({ children }) => (
-                            <strong className="font-semibold text-white">{children}</strong>
-                          ),
-                          em: ({ children }) => (
-                            <em className="italic text-slate-200">{children}</em>
-                          ),
-                          code: ({ children }) => (
-                            <code className="font-mono text-[11px] px-1.5 py-0.5 rounded bg-cyan-950/70 text-cyan-300 border border-cyan-800/40">
-                              {children}
-                            </code>
-                          ),
-                          pre: ({ children }) => (
-                            <pre className="font-mono text-[11px] bg-[#0B101B] border border-slate-800 rounded-lg p-2.5 overflow-x-auto my-2 text-cyan-200">
-                              {children}
-                            </pre>
-                          ),
-                          ul: ({ children }) => (
-                            <ul className="list-disc pl-4 space-y-1 my-1.5 text-slate-300">
-                              {children}
-                            </ul>
-                          ),
-                          ol: ({ children }) => (
-                            <ol className="list-decimal pl-4 space-y-1 my-1.5 text-slate-300">
-                              {children}
-                            </ol>
-                          ),
-                          li: ({ children }) => (
-                            <li className="leading-relaxed marker:text-cyan-400">{children}</li>
-                          ),
-                          a: ({ href, children }) => (
-                            <a
-                              href={href}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="text-cyan-400 hover:text-cyan-300 underline underline-offset-2"
-                            >
-                              {children}
-                            </a>
-                          ),
-                          blockquote: ({ children }) => (
-                            <blockquote className="border-l-2 border-cyan-500/50 pl-3 text-slate-400 italic my-2">
-                              {children}
-                            </blockquote>
-                          ),
-                          hr: () => <hr className="border-slate-800 my-2.5" />,
-                        }}
-                      >
-                        {releaseInfo.releaseNotes.replace(/\r\n/g, '\n').trim()}
-                      </ReactMarkdown>
-                    ) : (
-                      <p className="text-slate-400">
-                        No specific release notes provided for this update.
-                      </p>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h2 className="font-display text-lg sm:text-[19px] font-bold tracking-[0.04em] text-[#faf0d7]">
+                      {headerTitle}
+                    </h2>
+                    {(hasUpdate || isDownloaded || isDownloading) && (
+                      <span className="px-2 py-0.5 text-[11px] font-mono font-semibold rounded bg-[#c8a24a]/15 text-[#f0d88b] border border-[#c8a24a]/50">
+                        v{targetVersion}
+                      </span>
                     )}
                   </div>
+                  <p className="text-xs text-slate-400 mt-0.5 font-sans">
+                    {headerSubtitle}
+                  </p>
                 </div>
               </div>
 
-              <div className="flex items-center gap-3 pt-2">
-                <a
-                  id="update-modal-download-exe"
-                  href={releaseInfo.downloadUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex-1 inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-gradient-to-r from-cyan-500 to-sky-600 hover:from-cyan-400 hover:to-sky-500 text-slate-950 font-semibold text-sm shadow-lg shadow-cyan-500/20 transition-all hover:scale-[1.01]"
-                >
-                  <Download className="w-4 h-4" />
-                  Download Update (.exe)
-                </a>
-
-                <a
-                  id="update-modal-view-github"
-                  href={releaseInfo.htmlUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl border border-slate-700 bg-slate-800/80 hover:bg-slate-700 text-slate-200 font-medium text-sm transition"
-                >
-                  <ExternalLink className="w-4 h-4" />
-                  GitHub Release
-                </a>
-              </div>
+              <button
+                id="update-modal-close-button"
+                type="button"
+                onClick={onClose}
+                className="p-1.5 rounded-lg border border-transparent text-slate-400 hover:text-[#faf0d7] hover:border-slate-700 hover:bg-slate-800/70 transition cursor-pointer shrink-0"
+                title="Close"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
-          ) : (
-            <div className="space-y-4">
-              <div className="text-center py-2 space-y-3">
-                <div className="mx-auto w-11 h-11 rounded-full bg-emerald-950/40 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
-                  <CheckCircle2 className="w-5 h-5" />
+
+            {/* Edition status strip */}
+            {isElectron && (
+              <div
+                id="update-modal-edition-banner"
+                className={`rounded-xl border px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs ${
+                  effectiveIsPortable
+                    ? 'border-[#c8a24a]/35 bg-[#121014] text-amber-100/90'
+                    : 'border-teal-500/30 bg-[#0b1520] text-teal-100/90'
+                }`}
+              >
+                <div className="min-w-0">
+                  <span className="font-semibold text-[#faf0d7]">
+                    {effectiveIsPortable ? 'Portable Edition:' : 'Desktop Edition:'}
+                  </span>{' '}
+                  <span className="text-slate-300">
+                    {effectiveIsPortable
+                      ? 'Standalone build — download updates manually from GitHub Releases.'
+                      : 'In-app automatic updates enabled.'}
+                  </span>
                 </div>
-                <div className="space-y-1">
-                  <p className="text-sm font-medium text-slate-200">
-                    {releaseInfo?.statusMessage || 'You are running the latest version of Eorzea Loot Ledger.'}
-                  </p>
-                  <p className="text-xs text-slate-400 max-w-sm mx-auto">
-                    {releaseInfo?.statusMessage
-                      ? 'No release artifacts have been published on GitHub yet for Stamoose/Eorzea-Loot-Ledger.'
-                      : 'Click below to check GitHub Releases for newer desktop builds, or review the release notes below.'}
-                  </p>
+                {effectiveIsPortable && (
+                  <a
+                    id="update-modal-open-releases-btn"
+                    href={githubReleasesUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#0d1722] hover:bg-slate-800 border border-[#c8a24a]/45 text-[#f0d88b] font-medium whitespace-nowrap shrink-0 transition"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    GitHub Releases
+                  </a>
+                )}
+              </div>
+            )}
+
+            {/* Inline Downloading Progress Card */}
+            {isDownloading && (
+              <div
+                id="update-modal-progress-panel"
+                className="rounded-xl border border-teal-500/35 bg-[#0a131f] p-4 space-y-3"
+              >
+                <div className="flex items-center justify-between gap-3 text-xs">
+                  <span className="font-display font-semibold tracking-[0.04em] text-teal-200 uppercase text-[11px]">
+                    Downloading v{targetVersion}
+                  </span>
+                  <span className="font-mono font-semibold text-cyan-200 tabular-nums">
+                    {progressPercent.toFixed(0)}%
+                  </span>
                 </div>
 
-                <div className="pt-1 flex flex-col items-center gap-2">
-                  <div className="flex flex-wrap items-center justify-center gap-2.5">
-                    <button
-                      id="update-modal-manual-recheck"
-                      onClick={onManualCheck}
-                      disabled={isButtonDisabled}
-                      className="inline-flex items-center justify-center gap-2 py-2 px-4 rounded-xl border border-slate-700 bg-slate-800/70 hover:bg-slate-700 disabled:hover:bg-slate-800/70 text-xs font-medium text-slate-200 transition disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-                    >
-                      <RefreshCw className={`w-3.5 h-3.5 text-cyan-400 ${isChecking ? 'animate-spin' : ''}`} />
-                      {isChecking
-                        ? 'Checking GitHub Releases...'
-                        : cooldownSeconds > 0
-                        ? `Check for Updates Now (${cooldownSeconds}s)`
-                        : 'Check for Updates Now'}
-                    </button>
+                {/* Glowing teal progress bar */}
+                <div className="relative h-2.5 w-full overflow-hidden rounded-full bg-[#050910] border border-cyan-500/25">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-teal-500 via-cyan-400 to-sky-400 shadow-[0_0_14px_rgba(45,212,191,0.65)] transition-[width] duration-200 ease-out"
+                    style={{ width: `${Math.max(2, progressPercent)}%` }}
+                  />
+                </div>
 
+                <div className="flex items-center justify-between gap-3 text-[11px] font-mono text-slate-400 tabular-nums">
+                  <span>
+                    {totalBytes > 0
+                      ? `${formatBytesMB(transferredBytes)} / ${formatBytesMB(totalBytes)}`
+                      : 'Preparing installer package...'}
+                  </span>
+                  <span>{transferSpeed || (progressPercent > 0 ? 'Streaming...' : '')}</span>
+                </div>
+              </div>
+            )}
+
+            {/* Inline Error State */}
+            {isError && (
+              <div
+                id="update-modal-error-panel"
+                className="rounded-xl border border-rose-500/35 bg-[#150c12] p-4 space-y-3"
+              >
+                <div className="flex items-start gap-2.5">
+                  <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                  <div className="space-y-1 min-w-0">
+                    <p className="text-xs font-semibold text-rose-200">
+                      Unable to complete update operation
+                    </p>
+                    <p className="text-xs text-slate-300/90 break-words leading-relaxed">
+                      {updaterStatus?.message ||
+                        'Could not reach the release feed. Please check your connection and try again.'}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                  <button
+                    id="update-modal-retry-btn"
+                    type="button"
+                    onClick={hasUpdate ? handleStartDownload : onManualCheck}
+                    disabled={isAnyChecking}
+                    className="inline-flex items-center gap-1.5 py-2 px-3.5 rounded-lg border border-teal-400/45 bg-[#0c1a24] hover:bg-teal-950/70 text-xs font-semibold text-teal-100 transition cursor-pointer disabled:opacity-50"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 text-teal-300 ${isAnyChecking ? 'animate-spin' : ''}`} />
+                    {hasUpdate ? 'Retry Download' : 'Retry Check'}
+                  </button>
+
+                  <a
+                    id="update-modal-error-fallback-link"
+                    href={githubReleasesUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 py-2 px-3.5 rounded-lg border border-slate-700/80 bg-[#0c121d] hover:bg-slate-800 text-xs font-medium text-slate-300 hover:text-white transition"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    GitHub Releases
+                  </a>
+                </div>
+              </div>
+            )}
+
+            {/* Main Update Available / Downloaded Body */}
+            {hasUpdate ? (
+              <div className="space-y-4">
+                <div className="rounded-xl border border-slate-800/90 bg-[#0c1320]/90 p-4 space-y-3">
+                  <div className="flex items-center justify-between text-xs text-slate-400 border-b border-slate-800/80 pb-2">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <Tag className="w-3.5 h-3.5 text-teal-400 shrink-0" />
+                      <span className="font-semibold text-[#faf0d7] truncate">
+                        {effectiveReleaseName}
+                      </span>
+                    </div>
+                    {effectiveReleaseDate && (
+                      <div className="flex items-center gap-1 text-slate-400 shrink-0">
+                        <Calendar className="w-3.5 h-3.5" />
+                        <span>{new Date(effectiveReleaseDate).toLocaleDateString()}</span>
+                      </div>
+                    )}
+                  </div>
+
+                  <div>
+                    <h4 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400 mb-1.5">
+                      Release Notes &amp; Highlights
+                    </h4>
+                    <div className="max-h-52 overflow-y-auto pr-2 text-xs text-slate-300 leading-relaxed font-sans bg-[#060a12]/80 p-3.5 rounded-lg border border-slate-800/70 custom-scrollbar">
+                      {effectiveReleaseNotes ? (
+                        <ReactMarkdown
+                          components={{
+                            h1: ({ children }) => (
+                              <h5 className="font-display text-sm font-bold text-[#faf0d7] mt-2.5 first:mt-0 mb-1.5">
+                                {children}
+                              </h5>
+                            ),
+                            h2: ({ children }) => (
+                              <h5 className="text-[13px] font-bold text-teal-300 mt-2.5 first:mt-0 mb-1">
+                                {children}
+                              </h5>
+                            ),
+                            h3: ({ children }) => (
+                              <h6 className="text-xs font-bold text-[#f0d88b] mt-2 first:mt-0 mb-1">
+                                {children}
+                              </h6>
+                            ),
+                            h4: ({ children }) => (
+                              <h6 className="text-xs font-semibold text-slate-200 mt-1.5 first:mt-0 mb-1">
+                                {children}
+                              </h6>
+                            ),
+                            p: ({ children }) => (
+                              <p className="text-xs text-slate-300 leading-relaxed mb-2 last:mb-0">
+                                {children}
+                              </p>
+                            ),
+                            strong: ({ children }) => (
+                              <strong className="font-semibold text-white">{children}</strong>
+                            ),
+                            em: ({ children }) => (
+                              <em className="italic text-slate-200">{children}</em>
+                            ),
+                            code: ({ children }) => (
+                              <code className="font-mono text-[11px] px-1.5 py-0.5 rounded bg-cyan-950/70 text-cyan-300 border border-cyan-800/40">
+                                {children}
+                              </code>
+                            ),
+                            pre: ({ children }) => (
+                              <pre className="font-mono text-[11px] bg-[#0B101B] border border-slate-800 rounded-lg p-2.5 overflow-x-auto my-2 text-cyan-200">
+                                {children}
+                              </pre>
+                            ),
+                            ul: ({ children }) => (
+                              <ul className="list-disc pl-4 space-y-1 my-1.5 text-slate-300">
+                                {children}
+                              </ul>
+                            ),
+                            ol: ({ children }) => (
+                              <ol className="list-decimal pl-4 space-y-1 my-1.5 text-slate-300">
+                                {children}
+                              </ol>
+                            ),
+                            li: ({ children }) => (
+                              <li className="leading-relaxed marker:text-teal-400">{children}</li>
+                            ),
+                            a: ({ href, children }) => (
+                              <a
+                                href={href}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-cyan-400 hover:text-cyan-300 underline underline-offset-2"
+                              >
+                                {children}
+                              </a>
+                            ),
+                            blockquote: ({ children }) => (
+                              <blockquote className="border-l-2 border-teal-500/50 pl-3 text-slate-400 italic my-2">
+                                {children}
+                              </blockquote>
+                            ),
+                            hr: () => <hr className="border-slate-800 my-2.5" />,
+                          }}
+                        >
+                          {effectiveReleaseNotes.replace(/\r\n/g, '\n').trim()}
+                        </ReactMarkdown>
+                      ) : (
+                        <p className="text-slate-400">
+                          Release v{targetVersion} is ready to install. Check GitHub Releases for full details if needed.
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Primary & Secondary Actions */}
+                <div className="flex flex-wrap items-center gap-3 pt-1">
+                  {canUseInAppUpdater ? (
+                    isDownloaded ? (
+                      <button
+                        id="update-modal-restart-install-btn"
+                        type="button"
+                        onClick={handleRestartToInstall}
+                        disabled={isTriggeringRestart}
+                        className="flex-1 min-w-[200px] inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl border border-[#c8a24a]/70 bg-gradient-to-r from-[#1a2c38] via-[#13323b] to-[#1a2c38] hover:border-[#f0d88b] hover:shadow-[0_0_20px_rgba(45,212,191,0.28)] text-[#faf0d7] font-display font-semibold tracking-[0.04em] text-sm transition cursor-pointer disabled:opacity-60"
+                      >
+                        <RotateCcw className={`w-4 h-4 text-teal-300 ${isTriggeringRestart ? 'animate-spin' : ''}`} />
+                        {isTriggeringRestart ? 'Restarting...' : 'Restart to Update'}
+                      </button>
+                    ) : isDownloading ? (
+                      <button
+                        id="update-modal-downloading-btn"
+                        type="button"
+                        disabled
+                        className="flex-1 min-w-[200px] inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl border border-teal-500/40 bg-[#0b1824] text-teal-200 font-semibold text-sm opacity-90 cursor-not-allowed"
+                      >
+                        <RefreshCw className="w-4 h-4 text-teal-300 animate-spin" />
+                        Downloading ({progressPercent.toFixed(0)}%)
+                      </button>
+                    ) : (
+                      <button
+                        id="update-modal-download-inapp-btn"
+                        type="button"
+                        onClick={handleStartDownload}
+                        className="flex-1 min-w-[200px] inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl border border-teal-400/65 bg-gradient-to-r from-[#0e2630] via-[#11313c] to-[#0e2630] hover:border-teal-300 hover:shadow-[0_0_20px_rgba(45,212,191,0.3)] text-teal-100 font-display font-semibold tracking-[0.04em] text-sm transition cursor-pointer"
+                      >
+                        <Download className="w-4 h-4 text-teal-300" />
+                        Download Update
+                      </button>
+                    )
+                  ) : (
                     <a
-                      id="update-modal-view-patch-notes"
-                      href={githubReleasesUrl}
+                      id="update-modal-download-exe"
+                      href={releaseInfo?.downloadUrl || githubReleasesUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center justify-center gap-1.5 py-2 px-3.5 rounded-xl border border-cyan-500/30 bg-cyan-950/30 hover:bg-cyan-900/40 hover:border-cyan-400/50 text-xs font-medium text-cyan-200 hover:text-cyan-100 transition"
+                      className="flex-1 min-w-[200px] inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl border border-teal-400/60 bg-gradient-to-r from-[#0e2630] via-[#11313c] to-[#0e2630] hover:border-teal-300 hover:shadow-[0_0_18px_rgba(45,212,191,0.28)] text-teal-100 font-display font-semibold tracking-[0.04em] text-sm transition"
                     >
-                      <FileText className="w-3.5 h-3.5 text-cyan-400" />
-                      View Patch Notes
-                      <ExternalLink className="w-3 h-3 opacity-80" />
+                      <Download className="w-4 h-4 text-teal-300" />
+                      Download from GitHub
                     </a>
-                  </div>
-                  <p
-                    id="update-modal-last-checked"
-                    className="text-[11px] text-slate-400"
+                  )}
+
+                  <a
+                    id="update-modal-view-github"
+                    href={releaseInfo?.htmlUrl || githubReleasesUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl border border-slate-700/90 bg-[#0d1420] hover:bg-slate-800/90 hover:border-[#c8a24a]/40 text-slate-200 font-medium text-xs transition whitespace-nowrap"
                   >
-                    {lastCheckedLabel}
-                  </p>
+                    <ExternalLink className="w-3.5 h-3.5 text-[#c8a24a]" />
+                    Release Notes
+                  </a>
                 </div>
               </div>
+            ) : (
+              <div className="space-y-4">
+                {!isError && (
+                  <div className="text-center py-2 space-y-3">
+                    <div className="mx-auto w-11 h-11 rounded-full bg-[#0c1b24] border border-teal-500/40 flex items-center justify-center text-teal-300 shadow-[0_0_16px_rgba(45,212,191,0.16)]">
+                      {isAnyChecking ? (
+                        <RefreshCw className="w-5 h-5 animate-spin text-cyan-300" />
+                      ) : (
+                        <CheckCircle2 className="w-5 h-5" />
+                      )}
+                    </div>
+                    <div className="space-y-1">
+                      <p className="text-sm font-medium text-[#faf0d7]">
+                        {isAnyChecking
+                          ? 'Checking for newer releases...'
+                          : releaseInfo?.statusMessage ||
+                            'You are running the latest version of Eorzea Loot Ledger.'}
+                      </p>
+                      <p className="text-xs text-slate-400 max-w-sm mx-auto">
+                        {isAnyChecking
+                          ? canUseInAppUpdater
+                            ? 'Verifying latest desktop release metadata.'
+                            : 'Querying GitHub Releases for newer builds.'
+                          : releaseInfo?.statusMessage
+                          ? 'No release artifacts have been published on GitHub yet for Stamoose/Eorzea-Loot-Ledger.'
+                          : canUseInAppUpdater
+                          ? 'Check anytime to download and install updates without leaving the app.'
+                          : 'Click below to check GitHub Releases for newer desktop builds, or review the changelog.'}
+                      </p>
+                    </div>
 
-              {/* Release Notes / Changelog History */}
-              <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-4 space-y-3 text-left">
-                <div className="flex items-center justify-between border-b border-slate-800/80 pb-2">
-                  <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-300">
-                    <FileText className="w-3.5 h-3.5 text-cyan-400" />
-                    <span>Changelog &amp; Release Notes</span>
+                    <div className="pt-1 flex flex-col items-center gap-2">
+                      <div className="flex flex-wrap items-center justify-center gap-2.5">
+                        <button
+                          id="update-modal-manual-recheck"
+                          type="button"
+                          onClick={onManualCheck}
+                          disabled={isButtonDisabled}
+                          className="inline-flex items-center justify-center gap-2 py-2 px-4 rounded-xl border border-teal-500/35 bg-[#0c1722] hover:bg-[#102231] hover:border-teal-400/55 text-xs font-medium text-teal-100 transition disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                        >
+                          <RefreshCw
+                            className={`w-3.5 h-3.5 text-teal-300 ${
+                              isAnyChecking ? 'animate-spin' : ''
+                            }`}
+                          />
+                          {isAnyChecking
+                            ? 'Checking...'
+                            : cooldownSeconds > 0
+                            ? `Check for Updates (${cooldownSeconds}s)`
+                            : 'Check for Updates'}
+                        </button>
+
+                        <a
+                          id="update-modal-view-patch-notes"
+                          href={githubReleasesUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center justify-center gap-1.5 py-2 px-3.5 rounded-xl border border-[#c8a24a]/35 bg-[#121319] hover:bg-[#191a22] hover:border-[#c8a24a]/60 text-xs font-medium text-[#e5cf8e] transition"
+                        >
+                          <FileText className="w-3.5 h-3.5 text-[#c8a24a]" />
+                          GitHub Releases
+                          <ExternalLink className="w-3 h-3 opacity-80" />
+                        </a>
+                      </div>
+                      <p
+                        id="update-modal-last-checked"
+                        className="text-[11px] text-slate-400"
+                      >
+                        {lastCheckedLabel}
+                      </p>
+                    </div>
                   </div>
-                  <span className="text-[11px] font-mono text-emerald-300">v{displayVersion}</span>
-                </div>
+                )}
 
-                <div className="max-h-56 overflow-y-auto pr-2 space-y-4 text-xs text-slate-300 leading-relaxed custom-scrollbar">
+                {/* Release Notes / Changelog History */}
+                <div className="rounded-xl border border-slate-800/90 bg-[#0b121e]/85 p-4 space-y-3 text-left">
+                  <div className="flex items-center justify-between border-b border-slate-800/80 pb-2">
+                    <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-300">
+                      <FileText className="w-3.5 h-3.5 text-teal-400" />
+                      <span>Changelog &amp; Release Notes</span>
+                    </div>
+                    <span className="text-[11px] font-mono text-teal-300">v{displayVersion}</span>
+                  </div>
+
+                  <div className="max-h-56 overflow-y-auto pr-2 space-y-4 text-xs text-slate-300 leading-relaxed custom-scrollbar">
+                  {/* v1.7.2 */}
+                  <div className="space-y-2 pb-3 border-b border-slate-700/50">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="text-[13px] font-bold text-teal-300 font-mono">v1.7.2</span>
+                        <span className="text-[11px] text-slate-400">Dec 25, 2026</span>
+                      </div>
+                      <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded bg-teal-500/15 text-teal-300 border border-teal-500/35">
+                        Current
+                      </span>
+                    </div>
+                    <div className="space-y-1.5">
+                      <h5 className="text-[11px] font-bold uppercase tracking-wider text-teal-300">
+                        Added &amp; Changed
+                      </h5>
+                      <ul className="list-disc pl-4 space-y-1.5 text-slate-300">
+                        <li className="leading-relaxed marker:text-teal-400">
+                          <strong className="font-semibold text-white">In-App Auto-Updater (<code className="font-mono text-[11px] px-1 py-0.5 rounded bg-cyan-950/70 text-cyan-300 border border-cyan-800/40">electron-updater</code>):</strong> Replaced the plain GitHub Releases link in the Electron desktop app with an inline auto-updater wired via main/preload IPC (<code className="font-mono text-[11px] px-1 py-0.5 rounded bg-cyan-950/70 text-cyan-300 border border-cyan-800/40">checkForUpdates</code>, <code className="font-mono text-[11px] px-1 py-0.5 rounded bg-cyan-950/70 text-cyan-300 border border-cyan-800/40">downloadUpdate</code>, <code className="font-mono text-[11px] px-1 py-0.5 rounded bg-cyan-950/70 text-cyan-300 border border-cyan-800/40">quitAndInstall</code>) against <code className="font-mono text-[11px] px-1 py-0.5 rounded bg-cyan-950/70 text-cyan-300 border border-cyan-800/40">Stamoose/Eorzea-Loot-Ledger</code>.
+                        </li>
+                        <li className="leading-relaxed marker:text-teal-400">
+                          <strong className="font-semibold text-white">Custom-Themed Updater UI:</strong> Built all update states (<code className="font-mono text-[11px] px-1 py-0.5 rounded bg-cyan-950/70 text-cyan-300 border border-cyan-800/40">Checking...</code>, <code className="font-mono text-[11px] px-1 py-0.5 rounded bg-cyan-950/70 text-cyan-300 border border-cyan-800/40">Update Available</code>, download progress bar with %/MB/speed, <code className="font-mono text-[11px] px-1 py-0.5 rounded bg-cyan-950/70 text-cyan-300 border border-cyan-800/40">Restart to Update</code>, and retryable errors) directly into the app&apos;s dark-slate, teal/cyan, gold-bordered, serif-titled modal and footer badge with zero native OS popups. Browser and portable builds keep the GitHub Releases fallback link.
+                        </li>
+                        <li className="leading-relaxed marker:text-teal-400">
+                          <strong className="font-semibold text-white">Installer Compatibility:</strong> Disabled differential blockmap downloads so updates apply cleanly with the custom Windows installer.
+                        </li>
+                      </ul>
+                    </div>
+                  </div>
+
                   {/* v1.7.1 */}
                   <div className="space-y-2 pb-3 border-b border-slate-700/50">
                     <div className="flex items-center justify-between gap-2">
@@ -387,9 +701,6 @@ export function UpdateNotificationModal({
                         <span className="text-[13px] font-bold text-cyan-300 font-mono">v1.7.1</span>
                         <span className="text-[11px] text-slate-400">Dec 23, 2026</span>
                       </div>
-                      <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
-                        Current
-                      </span>
                     </div>
                     <div className="space-y-1.5">
                       <h5 className="text-[11px] font-bold uppercase tracking-wider text-emerald-300">

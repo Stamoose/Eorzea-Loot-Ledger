@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('plugin-auto-synced', handler);
     return () => ipcRenderer.removeListener('plugin-auto-synced', handler);
   },
+  getUpdaterState: () => ipcRenderer.invoke('updater-get-state'),
   checkForUpdates: () => ipcRenderer.invoke('updater-check'),
   downloadUpdate: () => ipcRenderer.invoke('updater-download'),
   quitAndInstall: () => ipcRenderer.invoke('updater-install'),
