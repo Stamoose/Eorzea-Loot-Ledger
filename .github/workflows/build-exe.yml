@@ -45,23 +45,81 @@ jobs:
         run: |
           try {
             $targetDir = "$env:APPDATA\XIVLauncher\addon\Hooks\dev"
+            $zipPath = "$env:TEMP\dalamud.zip"
             New-Item -ItemType Directory -Force -Path $targetDir | Out-Null
-            Write-Host "Fetching Dalamud release info..."
-            try {
-              $versionInfo = Invoke-RestMethod -Uri "https://kamori.goats.dev/Dalamud/Release/VersionInfo" -Headers @{"User-Agent"="GitHub-Actions"}
-              $downloadUrl = $versionInfo.DownloadUrl
-              Write-Host "Downloading Dalamud from $downloadUrl..."
-              Invoke-WebRequest -Uri $downloadUrl -OutFile "$env:TEMP\dalamud.zip"
-              Expand-Archive -Path "$env:TEMP\dalamud.zip" -DestinationPath $targetDir -Force
-              Write-Host "Dalamud extracted successfully to $targetDir"
-            } catch {
-              Write-Warning "Primary download failed. Falling back to alternative mirror..."
-              Invoke-WebRequest -Uri "https://goatcorp.github.io/Dalamud/Release/Runtime/DotNet/x64/latest.zip" -OutFile "$env:TEMP\dalamud.zip"
-              Expand-Archive -Path "$env:TEMP\dalamud.zip" -DestinationPath $targetDir -Force
+
+            function Test-ValidZip([string]$Path) {
+              if (-not (Test-Path $Path)) { return $false }
+              $item = Get-Item $Path
+              if ($item.Length -lt 102400) { return $false }
+              $fs = [System.IO.File]::OpenRead($Path)
+              try {
+                $b0 = $fs.ReadByte()
+                $b1 = $fs.ReadByte()
+                return ($b0 -eq 0x50 -and $b1 -eq 0x4B)
+              } finally {
+                $fs.Dispose()
+              }
             }
-            "DALAMUD_HOME=$targetDir" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+            function Try-DownloadDalamud([string]$Url, [int]$MaxAttempts = 3) {
+              for ($attempt = 1; $attempt -le $MaxAttempts; $attempt++) {
+                try {
+                  if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
+                  Write-Host "Downloading Dalamud (attempt $attempt/$MaxAttempts) from $Url..."
+                  Invoke-WebRequest -Uri $Url -OutFile $zipPath -Headers @{"User-Agent"="GitHub-Actions"} -TimeoutSec 120
+                  if (-not (Test-ValidZip $zipPath)) {
+                    throw "Downloaded file is not a valid ZIP archive (possibly an HTML error or redirect page)."
+                  }
+                  Expand-Archive -Path $zipPath -DestinationPath $targetDir -Force
+                  Write-Host "Dalamud extracted successfully to $targetDir"
+                  return $true
+                } catch {
+                  Write-Warning "Attempt $attempt failed for ${Url}: $($_.Exception.Message)"
+                  if ($attempt -lt $MaxAttempts) {
+                    $delay = [Math]::Pow(2, $attempt) * 3
+                    Write-Host "Retrying in ${delay}s..."
+                    Start-Sleep -Seconds $delay
+                  }
+                }
+              }
+              return $false
+            }
+
+            $downloaded = $false
+            $mirrors = @()
+
+            for ($i = 1; $i -le 3; $i++) {
+              try {
+                Write-Host "Fetching Dalamud release info (attempt $i/3)..."
+                $versionInfo = Invoke-RestMethod -Uri "https://kamori.goats.dev/Dalamud/Release/VersionInfo" -Headers @{"User-Agent"="GitHub-Actions"} -TimeoutSec 30
+                if ($versionInfo -and $versionInfo.DownloadUrl) {
+                  $mirrors += [string]$versionInfo.DownloadUrl
+                  break
+                }
+              } catch {
+                Write-Warning "VersionInfo fetch attempt $i failed: $($_.Exception.Message)"
+                if ($i -lt 3) { Start-Sleep -Seconds ($i * 4) }
+              }
+            }
+
+            $mirrors += "https://goatcorp.github.io/dalamud-distrib/latest.zip"
+            $mirrors += "https://raw.githubusercontent.com/goatcorp/dalamud-distrib/main/latest.zip"
+
+            foreach ($url in $mirrors) {
+              if (Try-DownloadDalamud -Url $url -MaxAttempts 3) {
+                $downloaded = $true
+                break
+              }
+            }
+
+            if ($downloaded) {
+              "DALAMUD_HOME=$targetDir" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+            } else {
+              Write-Warning "Dalamud hooks setup skipped after all mirrors failed."
+            }
           } catch {
-            Write-Warning "Dalamud hooks setup skipped."
+            Write-Warning "Dalamud hooks setup skipped: $($_.Exception.Message)"
           }
           exit 0
 
