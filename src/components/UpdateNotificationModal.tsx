@@ -665,16 +665,49 @@ export function UpdateNotificationModal({
                   </div>
 
                   <div className="max-h-56 overflow-y-auto pr-2 space-y-4 text-xs text-slate-300 leading-relaxed custom-scrollbar">
-                  {/* v1.7.2 */}
+                  {/* v1.7.3 */}
                   <div className="space-y-2 pb-3 border-b border-slate-700/50">
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
-                        <span className="text-[13px] font-bold text-teal-300 font-mono">v1.7.2</span>
+                        <span className="text-[13px] font-bold text-teal-300 font-mono">v1.7.3</span>
                         <span className="text-[11px] text-slate-400">Dec 25, 2026</span>
                       </div>
                       <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded bg-teal-500/15 text-teal-300 border border-teal-500/35">
                         Current
                       </span>
+                    </div>
+                    <div className="space-y-1.5">
+                      <h5 className="text-[11px] font-bold uppercase tracking-wider text-teal-300">
+                        Added &amp; Changed
+                      </h5>
+                      <ul className="list-disc pl-4 space-y-1.5 text-slate-300">
+                        <li className="leading-relaxed marker:text-teal-400">
+                          <strong className="font-semibold text-white">Equipment Inspector &amp; Upgrade Recommendations:</strong> Prioritized character-level capstone and owned-storage upgrades over low-level stepping-stone gear (tucking lower-level alternatives into a collapsible <em>Leveling Alternatives</em> section in the modal), sorted the top 3 inline cards ascending left-to-right by iLvl, and added equip level requirements (<code className="font-mono text-[11px] px-1 py-0.5 rounded bg-cyan-950/70 text-cyan-300 border border-cyan-800/40">Lv XX • iLvl XXX</code>) across both views.
+                        </li>
+                        <li className="leading-relaxed marker:text-teal-400">
+                          <strong className="font-semibold text-white">Sidebar Theme-Matched Hover Highlights:</strong> Applied per-section theme-matched hover background washes, borders, and icon/text accents across all sidebar navigation items (including bags and retainers), matching the existing <strong className="font-semibold text-white">Lifestyle Progression</strong> and <strong className="font-semibold text-white">Limited Jobs Codex</strong> behavior.
+                        </li>
+                      </ul>
+                    </div>
+                    <div className="space-y-1.5 pt-1">
+                      <h5 className="text-[11px] font-bold uppercase tracking-wider text-amber-300">
+                        Fixed
+                      </h5>
+                      <ul className="list-disc pl-4 space-y-1.5 text-slate-300">
+                        <li className="leading-relaxed marker:text-teal-400">
+                          <strong className="font-semibold text-white">Gear Paperdoll Border Consistency:</strong> Removed the dominant-color override (<code className="font-mono text-[11px] px-1 py-0.5 rounded bg-cyan-950/70 text-cyan-300 border border-cyan-800/40">sampleIconBorderColor</code>) on <code className="font-mono text-[11px] px-1 py-0.5 rounded bg-cyan-950/70 text-cyan-300 border border-cyan-800/40">GearCalloutCard</code> that caused the <code className="font-mono text-[11px] px-1 py-0.5 rounded bg-cyan-950/70 text-cyan-300 border border-cyan-800/40">HANDS</code> slot (<strong className="font-semibold text-white">Augmented Scaevan Armguards of Striking</strong>) to render with a red border; all equipped cards now use standard rarity/slot border styling.
+                        </li>
+                      </ul>
+                    </div>
+                  </div>
+
+                  {/* v1.7.2 */}
+                  <div className="space-y-2 pb-3 border-b border-slate-700/50">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="text-[13px] font-bold text-cyan-300 font-mono">v1.7.2</span>
+                        <span className="text-[11px] text-slate-400">Dec 25, 2026</span>
+                      </div>
                     </div>
                     <div className="space-y-1.5">
                       <h5 className="text-[11px] font-bold uppercase tracking-wider text-teal-300">

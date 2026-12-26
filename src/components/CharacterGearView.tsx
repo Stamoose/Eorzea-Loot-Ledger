@@ -5,6 +5,7 @@ import {
   Sword,
   Gem,
   ChevronRight,
+  ChevronDown,
   TrendingUp,
   MapPin,
   Coins,
@@ -53,12 +54,7 @@ import {
 } from '../services/ffxivApiService';
 import { safeSetItem } from '../services/storageService';
 import { PortraitAuraCanvas } from './PortraitAuraCanvas';
-import {
-  getCachedSampledIconBorderColor,
-  getFallbackToneBorderColor,
-  sampleIconBorderColor,
-  SampledIconBorderColor,
-} from '../utils/iconColorSampler';
+import { getFallbackToneBorderColor } from '../utils/iconColorSampler';
 
 interface CharacterGearViewProps {
   character: LodestoneCharacter;
@@ -295,6 +291,13 @@ function resolveEffectiveEquipLevel(
   if (numericRaw > 1) return numericRaw;
   if (effectiveIlvl >= 50 || inferred > 1) return inferred;
   return numericRaw > 0 ? numericRaw : inferred;
+}
+
+function getActiveUpgradeTierFloor(jobLevel: number): number {
+  if (jobLevel <= 0) return 1;
+  if (jobLevel >= 100) return 100;
+  if (jobLevel >= 50) return Math.floor(jobLevel / 10) * 10;
+  return Math.max(1, jobLevel - 4);
 }
 
 function getExpansionFromEquipLevel(equipLevel: number): FFXIVItem['utility']['expansion'] {
@@ -1381,18 +1384,27 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
         });
       }
 
-      const owned: GearUpgradeOption[] = [];
-      const other: GearUpgradeOption[] = [];
-      mergedByName.forEach((u) => {
-        if (getUpgradeStorageLocations(u.targetItemName).length > 0) {
-          owned.push(u);
-        } else {
-          other.push(u);
-        }
-      });
+      const rankUpgrades = (a: GearUpgradeOption, b: GearUpgradeOption): number => {
+        const aOwned = getUpgradeStorageLocations(a.targetItemName).length > 0 ? 1 : 0;
+        const bOwned = getUpgradeStorageLocations(b.targetItemName).length > 0 ? 1 : 0;
+        if (aOwned !== bOwned) return bOwned - aOwned;
+        if (b.targetItemLevel !== a.targetItemLevel) return b.targetItemLevel - a.targetItemLevel;
+        return getUpgradeTargetEquipLevel(b) - getUpgradeTargetEquipLevel(a);
+      };
 
-      const combined = [...owned, ...other].sort((a, b) => a.targetItemLevel - b.targetItemLevel);
-      result[sk] = combined;
+      const tierFloor = getActiveUpgradeTierFloor(activeJobLevel);
+      const allSorted = Array.from(mergedByName.values()).sort(rankUpgrades);
+      const atOrAboveTier = allSorted.filter(
+        (u) => getUpgradeTargetEquipLevel(u) >= tierFloor
+      );
+      const belowTier = allSorted.filter(
+        (u) => getUpgradeTargetEquipLevel(u) < tierFloor
+      );
+
+      // Keep primary capstone/at-level upgrades ahead of lower-level stepping stones;
+      // if no at-level upgrades exist for this slot, keep all valid upgrades visible in primary order.
+      result[sk] =
+        atOrAboveTier.length > 0 ? [...atOrAboveTier, ...belowTier] : allSorted;
     }
 
     result.soul_crystal = [];
@@ -1404,6 +1416,7 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
     inventory,
     isUpgradeEquippableNow,
     getUpgradeStorageLocations,
+    getUpgradeTargetEquipLevel,
     storageMetaVersion,
   ]);
 
@@ -1543,7 +1556,13 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
   const [selectedSlot, setSelectedSlot] = useState<GearSlotKey | null>(null);
   const [hoveredSlot, setHoveredSlot] = useState<GearSlotKey | null>(null);
   const [isUpgradeModalOpen, setIsUpgradeModalOpen] = useState<boolean>(false);
+  const [showLevelingAlternatives, setShowLevelingAlternatives] = useState<boolean>(false);
   const [resolvedUpgradeMeta, setResolvedUpgradeMeta] = useState<Record<string, ResolvedItemIconAndId>>({});
+
+  // Collapse leveling alternatives whenever switching slots or closing the modal
+  useEffect(() => {
+    setShowLevelingAlternatives(false);
+  }, [selectedSlot, isUpgradeModalOpen]);
 
   // Reset UI selection, hover state, portrait fallback, and tooltips cleanly whenever active character changes
   useEffect(() => {
@@ -1552,6 +1571,7 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
     setHoveredSlot(null);
     setSelectedSlot(null);
     setIsUpgradeModalOpen(false);
+    setShowLevelingAlternatives(false);
   }, [character.id, character.name, character.server]);
 
   // Dismiss hover tooltip and hover slot highlight when view becomes inactive
@@ -1833,11 +1853,32 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
   // Currently selected item (drives the bottom upgrade-path panel only when explicitly selected)
   const currentItem: GearItem | null = selectedSlot ? activeGearSet.slots[selectedSlot] || null : null;
 
-  // Strictly equippable higher-ilvl upgrades for the selected slot (owned in storage prioritized first)
+  // Strictly equippable higher-ilvl upgrades for the selected slot (owned & character-level/highest iLvl first)
   const displayedQuickUpgrades = useMemo(() => {
     if (!selectedSlot) return [];
     return equippableUpgradesBySlot[selectedSlot] || [];
   }, [selectedSlot, equippableUpgradesBySlot]);
+
+  // Split upgrades into current-bracket primary recommendations vs lower-level stepping-stone alternatives
+  const { primaryUpgrades, levelingAlternatives } = useMemo(() => {
+    if (displayedQuickUpgrades.length === 0) {
+      return { primaryUpgrades: [] as GearUpgradeOption[], levelingAlternatives: [] as GearUpgradeOption[] };
+    }
+    const tierFloor = getActiveUpgradeTierFloor(activeJobLevel);
+    const primary: GearUpgradeOption[] = [];
+    const lower: GearUpgradeOption[] = [];
+    for (const u of displayedQuickUpgrades) {
+      if (getUpgradeTargetEquipLevel(u) >= tierFloor) {
+        primary.push(u);
+      } else {
+        lower.push(u);
+      }
+    }
+    if (primary.length === 0) {
+      return { primaryUpgrades: displayedQuickUpgrades, levelingAlternatives: [] as GearUpgradeOption[] };
+    }
+    return { primaryUpgrades: primary, levelingAlternatives: lower };
+  }, [displayedQuickUpgrades, activeJobLevel, getUpgradeTargetEquipLevel]);
 
   const modalUpgrades = displayedQuickUpgrades;
 
@@ -3141,15 +3182,14 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
                   </div>
                 ) : (
                   (() => {
-                    const ownedQuick = displayedQuickUpgrades
-                      .filter((u) => getUpgradeStorageLocations(u.targetItemName).length > 0)
-                      .sort((a, b) => b.targetItemLevel - a.targetItemLevel);
-                    const otherQuick = displayedQuickUpgrades
-                      .filter((u) => getUpgradeStorageLocations(u.targetItemName).length === 0)
-                      .sort((a, b) => b.targetItemLevel - a.targetItemLevel);
-                    const visibleQuickUpgrades = [...ownedQuick, ...otherQuick]
+                    const visibleQuickUpgrades = primaryUpgrades
                       .slice(0, 3)
-                      .sort((a, b) => a.targetItemLevel - b.targetItemLevel);
+                      .sort((a, b) => {
+                        if (a.targetItemLevel !== b.targetItemLevel) {
+                          return a.targetItemLevel - b.targetItemLevel;
+                        }
+                        return getUpgradeTargetEquipLevel(a) - getUpgradeTargetEquipLevel(b);
+                      });
                     const gridColsClass =
                       visibleQuickUpgrades.length >= 3
                         ? 'md:grid-cols-3'
@@ -3161,6 +3201,7 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
                         {visibleQuickUpgrades.map((upgrade, uIdx) => {
                           const storageLabel = getUpgradeStorageLabel(upgrade.targetItemName);
                           const iconProps = getUpgradeIconProps(upgrade);
+                          const upgradeEquipLevel = getUpgradeTargetEquipLevel(upgrade);
                           return (
                             <div
                               key={`${upgrade.targetItemName}-${uIdx}`}
@@ -3189,8 +3230,8 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
                                   <span className="text-[10px] font-bold uppercase tracking-wider text-cyan-400">
                                     {upgrade.tierCategory}
                                   </span>
-                                  <span className="text-[10px] font-sans font-bold px-1.5 py-0.2 rounded bg-cyan-950 border border-cyan-500/40 text-cyan-300">
-                                    ilvl {upgrade.targetItemLevel}
+                                  <span className="text-[10px] font-sans font-bold px-1.5 py-0.5 rounded bg-cyan-950 border border-cyan-500/40 text-cyan-300 whitespace-nowrap shrink-0 tabular-nums">
+                                    Lv {upgradeEquipLevel} • iLvl {upgrade.targetItemLevel}
                                   </span>
                                 </div>
 
@@ -3355,7 +3396,11 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
                     Upgrade Suggestions for {currentItem.name}
                   </h3>
                   <p className="text-xs text-cyan-300/80 break-words">
-                    Current Item Level: <strong>ilvl {currentItem.itemLevel}</strong> • {currentItem.slotLabel} Slot
+                    Current Gear:{' '}
+                    <strong>
+                      Lv {resolveEffectiveEquipLevel(undefined, currentItem.itemLevel || 0, currentItem.name)} • iLvl {currentItem.itemLevel}
+                    </strong>{' '}
+                    • {currentItem.slotLabel} Slot
                   </p>
                 </div>
               </div>
@@ -3389,124 +3434,167 @@ export const CharacterGearView: React.FC<CharacterGearViewProps> = ({
                   </div>
                 </div>
               ) : (
-                modalUpgrades.map((upgrade, index) => {
-                  const storageLabel = getUpgradeStorageLabel(upgrade.targetItemName, true);
-                  const iconProps = getUpgradeIconProps(upgrade);
-                  return (
-                    <div
-                      key={index}
-                      onClick={() => {
-                        if (!onSelectItem) return;
-                        setHoveredTooltip(null);
-                        const payload = buildUpgradeInspectPayload(upgrade, currentItem.slot);
-                        onSelectItem(payload.item, payload.slot);
-                      }}
-                      onMouseEnter={(e) => {
-                        const payload = buildUpgradeInspectPayload(upgrade, currentItem.slot);
-                        setHoveredTooltip({ slot: payload.slot, rect: e.currentTarget.getBoundingClientRect() });
-                      }}
-                      onMouseLeave={() => setHoveredTooltip(null)}
-                      className={`p-4 rounded-xl border transition-all shadow-md ${
-                        storageLabel
-                          ? 'bg-emerald-950/15 border-emerald-500/60 hover:border-emerald-400 shadow-[0_0_16px_rgba(52,211,153,0.16)]'
-                          : 'bg-[#121A2C] border-cyan-500/30 hover:border-cyan-400'
-                      } ${onSelectItem ? 'cursor-pointer' : ''}`}
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                          <FFXIVItemIcon
-                            icon={iconProps.icon}
-                            name={upgrade.targetItemName}
-                            itemId={iconProps.itemId}
-                            category="Gear & Glamour"
-                            gearSlot={mapGearSlotToIconSlot(currentItem.slot)}
-                            isHQ={iconProps.isHQ}
-                            sizeClassName="w-11 h-11"
-                            showHQBadge={iconProps.isHQ}
-                          />
-                          <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1">
-                            <span className="text-xs font-bold uppercase px-2 py-0.5 rounded bg-cyan-950 border border-cyan-400 text-cyan-300 shrink-0 whitespace-nowrap">
-                              {upgrade.tierCategory}
-                            </span>
-                            <h4 className="font-bold text-white text-sm sm:text-base break-words">
-                              {upgrade.targetItemName}
-                            </h4>
-                            {storageLabel && (
-                              <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded bg-emerald-950/90 border border-emerald-400/50 text-emerald-300 shrink-0 shadow-[0_0_8px_rgba(52,211,153,0.25)]">
-                                <CheckCircle2 className="w-3 h-3 shrink-0" />
-                                In Storage: {storageLabel}
+                (() => {
+                  const renderUpgradeCard = (upgrade: GearUpgradeOption, keyPrefix: string, index: number) => {
+                    const storageLabel = getUpgradeStorageLabel(upgrade.targetItemName, true);
+                    const iconProps = getUpgradeIconProps(upgrade);
+                    const upgradeEquipLevel = getUpgradeTargetEquipLevel(upgrade);
+                    return (
+                      <div
+                        key={`${keyPrefix}-${upgrade.targetItemName}-${index}`}
+                        onClick={() => {
+                          if (!onSelectItem) return;
+                          setHoveredTooltip(null);
+                          const payload = buildUpgradeInspectPayload(upgrade, currentItem.slot);
+                          onSelectItem(payload.item, payload.slot);
+                        }}
+                        onMouseEnter={(e) => {
+                          const payload = buildUpgradeInspectPayload(upgrade, currentItem.slot);
+                          setHoveredTooltip({ slot: payload.slot, rect: e.currentTarget.getBoundingClientRect() });
+                        }}
+                        onMouseLeave={() => setHoveredTooltip(null)}
+                        className={`p-4 rounded-xl border transition-all shadow-md ${
+                          storageLabel
+                            ? 'bg-emerald-950/15 border-emerald-500/60 hover:border-emerald-400 shadow-[0_0_16px_rgba(52,211,153,0.16)]'
+                            : 'bg-[#121A2C] border-cyan-500/30 hover:border-cyan-400'
+                        } ${onSelectItem ? 'cursor-pointer' : ''}`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                            <FFXIVItemIcon
+                              icon={iconProps.icon}
+                              name={upgrade.targetItemName}
+                              itemId={iconProps.itemId}
+                              category="Gear & Glamour"
+                              gearSlot={mapGearSlotToIconSlot(currentItem.slot)}
+                              isHQ={iconProps.isHQ}
+                              sizeClassName="w-11 h-11"
+                              showHQBadge={iconProps.isHQ}
+                            />
+                            <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1">
+                              <span className="text-xs font-bold uppercase px-2 py-0.5 rounded bg-cyan-950 border border-cyan-400 text-cyan-300 shrink-0 whitespace-nowrap">
+                                {upgrade.tierCategory}
                               </span>
-                            )}
+                              <h4 className="font-bold text-white text-sm sm:text-base break-words">
+                                {upgrade.targetItemName}
+                              </h4>
+                              {storageLabel && (
+                                <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded bg-emerald-950/90 border border-emerald-400/50 text-emerald-300 shrink-0 shadow-[0_0_8px_rgba(52,211,153,0.25)]">
+                                  <CheckCircle2 className="w-3 h-3 shrink-0" />
+                                  In Storage: {storageLabel}
+                                </span>
+                              )}
+                            </div>
                           </div>
+
+                          <span className="text-xs font-sans font-bold px-2 py-0.5 rounded bg-blue-950/80 border border-blue-400 text-blue-300 shrink-0 whitespace-nowrap tabular-nums">
+                            Lv {upgradeEquipLevel} • iLvl {upgrade.targetItemLevel}
+                          </span>
                         </div>
 
-                      <span className="text-xs font-sans font-bold px-2 py-0.5 rounded bg-blue-950/80 border border-blue-400 text-blue-300 shrink-0 whitespace-nowrap">
-                        ilvl {upgrade.targetItemLevel}
-                      </span>
-                    </div>
+                        {/* Stat Gains */}
+                        {upgrade.statGains.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 my-2 text-xs font-sans font-semibold text-emerald-400">
+                            {upgrade.statGains.map((sg, sIdx) => (
+                              <React.Fragment key={sIdx}>
+                                {sIdx > 0 && (
+                                  <span className="text-slate-600 select-none" aria-hidden="true">|</span>
+                                )}
+                                <span className="whitespace-nowrap">
+                                  +{sg.gain} {sg.statName}
+                                </span>
+                              </React.Fragment>
+                            ))}
+                          </div>
+                        )}
 
-                    {/* Stat Gains */}
-                    {upgrade.statGains.length > 0 && (
-                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 my-2 text-xs font-sans font-semibold text-emerald-400">
-                        {upgrade.statGains.map((sg, sIdx) => (
-                          <React.Fragment key={sIdx}>
-                            {sIdx > 0 && (
-                              <span className="text-slate-600 select-none" aria-hidden="true">|</span>
-                            )}
-                            <span className="whitespace-nowrap">
-                              +{sg.gain} {sg.statName}
+                        {/* Detailed Where to get guide */}
+                        <div className="mt-3 p-3 rounded-lg bg-[#0B101D] border border-slate-800 text-xs space-y-1.5">
+                          <div className="flex items-center gap-1.5 text-cyan-300 font-semibold">
+                            <Compass className="w-4 h-4" />
+                            <span>Acquisition Method: {upgrade.whereToGet.method}</span>
+                          </div>
+
+                          <div className="flex items-center gap-1.5 text-slate-300">
+                            <MapPin className="w-3.5 h-3.5 text-rose-400 flex-shrink-0" />
+                            <span>
+                              <strong>Location / NPC:</strong> {upgrade.whereToGet.npcName ? `${upgrade.whereToGet.npcName} in ` : ''}
+                              {upgrade.whereToGet.location}
                             </span>
-                          </React.Fragment>
-                        ))}
-                      </div>
-                    )}
+                          </div>
 
-                    {/* Detailed Where to get guide */}
-                    <div className="mt-3 p-3 rounded-lg bg-[#0B101D] border border-slate-800 text-xs space-y-1.5">
-                      <div className="flex items-center gap-1.5 text-cyan-300 font-semibold">
-                        <Compass className="w-4 h-4" />
-                        <span>Acquisition Method: {upgrade.whereToGet.method}</span>
-                      </div>
+                          {upgrade.whereToGet.currencyCost && (
+                            <div className="flex items-center gap-1.5 text-amber-300">
+                              <Coins className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
+                              <span>
+                                Cost / Exchange: <strong>{upgrade.whereToGet.currencyCost}</strong>
+                              </span>
+                            </div>
+                          )}
+                        </div>
 
-                      <div className="flex items-center gap-1.5 text-slate-300">
-                        <MapPin className="w-3.5 h-3.5 text-rose-400 flex-shrink-0" />
-                        <span>
-                          <strong>Location / NPC:</strong> {upgrade.whereToGet.npcName ? `${upgrade.whereToGet.npcName} in ` : ''}
-                          {upgrade.whereToGet.location}
-                        </span>
+                        {/* Action row */}
+                        {onSelectItem && (
+                          <div className="flex items-center justify-end gap-2 mt-3 pt-2">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setHoveredTooltip(null);
+                                const payload = buildUpgradeInspectPayload(upgrade, currentItem.slot);
+                                onSelectItem(payload.item, payload.slot);
+                              }}
+                              className="flex items-center gap-1 px-3 py-1 text-xs font-semibold rounded bg-cyan-950/80 hover:bg-cyan-900 border border-cyan-500/40 text-cyan-200 transition-colors cursor-pointer"
+                            >
+                              <ExternalLink className="w-3.5 h-3.5" />
+                              <span>Inspect Item</span>
+                            </button>
+                          </div>
+                        )}
                       </div>
+                    );
+                  };
 
-                      {upgrade.whereToGet.currencyCost && (
-                        <div className="flex items-center gap-1.5 text-amber-300">
-                          <Coins className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
-                          <span>
-                            Cost / Exchange: <strong>{upgrade.whereToGet.currencyCost}</strong>
-                          </span>
+                  return (
+                    <div className="space-y-4">
+                      {primaryUpgrades.map((upgrade, index) => renderUpgradeCard(upgrade, 'primary', index))}
+
+                      {levelingAlternatives.length > 0 && (
+                        <div className="pt-2 border-t border-slate-800/80 space-y-3">
+                          <button
+                            id="toggle-leveling-alternatives-btn"
+                            type="button"
+                            onClick={() => setShowLevelingAlternatives((prev) => !prev)}
+                            aria-expanded={showLevelingAlternatives}
+                            className="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-[#0B111E] hover:bg-[#121C30] border border-slate-700/70 hover:border-cyan-500/40 text-left transition-colors cursor-pointer"
+                          >
+                            <div className="min-w-0">
+                              <span className="text-xs font-bold uppercase tracking-wider text-slate-300">
+                                Leveling Alternatives ({levelingAlternatives.length})
+                              </span>
+                              <p className="text-[11px] text-slate-400 mt-0.5">
+                                Lower-level stepping-stone gear below your current Lv. {getActiveUpgradeTierFloor(activeJobLevel)} tier
+                              </p>
+                            </div>
+                            <ChevronDown
+                              className={`w-4 h-4 text-cyan-400 shrink-0 transition-transform duration-200 ${
+                                showLevelingAlternatives ? 'rotate-180' : ''
+                              }`}
+                            />
+                          </button>
+
+                          {showLevelingAlternatives && (
+                            <div className="space-y-3">
+                              {levelingAlternatives.map((upgrade, index) =>
+                                renderUpgradeCard(upgrade, 'leveling', index)
+                              )}
+                            </div>
+                          )}
                         </div>
                       )}
                     </div>
-
-                    {/* Action row */}
-                    {onSelectItem && (
-                      <div className="flex items-center justify-end gap-2 mt-3 pt-2">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setHoveredTooltip(null);
-                            const payload = buildUpgradeInspectPayload(upgrade, currentItem.slot);
-                            onSelectItem(payload.item, payload.slot);
-                          }}
-                          className="flex items-center gap-1 px-3 py-1 text-xs font-semibold rounded bg-cyan-950/80 hover:bg-cyan-900 border border-cyan-500/40 text-cyan-200 transition-colors cursor-pointer"
-                        >
-                          <ExternalLink className="w-3.5 h-3.5" />
-                          <span>Inspect Item</span>
-                        </button>
-                      </div>
-                    )}
-                    </div>
                   );
-                })
+                })()
               )}
             </div>
 
@@ -3593,50 +3681,7 @@ const GearCalloutCard: React.FC<GearCalloutCardProps> = ({
     item.itemId ||
     (typeof item.id === 'number' ? item.id : Number(String(item.id).replace(/^[^\d]*/, '')) || undefined);
 
-  const [resolvedIconUrl, setResolvedIconUrl] = useState<string | null>(null);
-  const sampleCacheKey = `${slotKey}:${resolvedItemId || ''}:${item.icon || ''}:${item.name || ''}`;
-  const [sampledBorder, setSampledBorder] = useState<SampledIconBorderColor | null>(() =>
-    getCachedSampledIconBorderColor(`${sampleCacheKey}::${isDarkMode ? 'dark' : 'light'}`)
-  );
-
-  useEffect(() => {
-    setResolvedIconUrl(null);
-    setSampledBorder(
-      getCachedSampledIconBorderColor(`${sampleCacheKey}::${isDarkMode ? 'dark' : 'light'}`)
-    );
-  }, [sampleCacheKey, isDarkMode]);
-
-  useEffect(() => {
-    let cancelled = false;
-    const effectiveCacheKey = resolvedIconUrl ? `${sampleCacheKey}:${resolvedIconUrl}` : sampleCacheKey;
-
-    const cached = getCachedSampledIconBorderColor(
-      `${effectiveCacheKey}::${isDarkMode ? 'dark' : 'light'}`
-    );
-    if (cached) {
-      setSampledBorder(cached);
-      return;
-    }
-
-    sampleIconBorderColor({
-      cacheKey: effectiveCacheKey,
-      resolvedIconUrl,
-      rawIcon: item.icon,
-      itemId: resolvedItemId,
-      itemName: item.name,
-      isDarkMode,
-    }).then((sampled) => {
-      if (!cancelled && sampled) {
-        setSampledBorder(sampled);
-      }
-    });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [sampleCacheKey, resolvedIconUrl, item.icon, resolvedItemId, item.name, isDarkMode]);
-
-  const activePalette = sampledBorder || getFallbackToneBorderColor(beveledTone, isDarkMode);
+  const activePalette = getFallbackToneBorderColor(beveledTone, isDarkMode);
   const cardBorderColor = activePalette.borderColor;
   const cardBoxShadow = isSelected
     ? activePalette.activeBoxShadow
@@ -3697,7 +3742,6 @@ const GearCalloutCard: React.FC<GearCalloutCardProps> = ({
               flush
               sizeClassName="w-full h-full"
               roundedClassName="rounded-none"
-              onIconResolved={setResolvedIconUrl}
             />
           </BeveledIconSocket>
 

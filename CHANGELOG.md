@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.7.3 — Equipment Upgrades, Paperdoll Border & Sidebar Polish
+*Release Date: Dec 25, 2026*
+
+### Added & Changed
+* **Equipment Inspector & Upgrade Recommendations** — Prioritized character-level capstone and owned-storage upgrades over low-level stepping-stone gear (tucking lower-level alternatives into a collapsible *Leveling Alternatives* section in the modal), sorted the top 3 inline cards ascending left-to-right by iLvl, and added equip level requirements (`Lv XX • iLvl XXX`) across both views.
+* **Sidebar Theme-Matched Hover Highlights** — Applied per-section theme-matched hover background washes, borders, and icon/text accents across all sidebar navigation items (including bags and retainers), matching the existing `Lifestyle Progression` and `Limited Jobs Codex` behavior.
+
+### Fixed
+* **Gear Paperdoll Border Consistency** — Removed the dominant-color override (`sampleIconBorderColor`) on `GearCalloutCard` that caused the `HANDS` slot (`Augmented Scaevan Armguards of Striking`) to render with a red border; all equipped cards now use standard rarity/slot border styling.
+
 ## v1.7.2 — In-App Auto-Updater & Custom Installer Integration
 *Release Date: Dec 25, 2026*
 

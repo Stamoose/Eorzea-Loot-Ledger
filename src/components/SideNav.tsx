@@ -62,6 +62,123 @@ const SADDLEBAG_MAX_SLOTS = 70;
 const RETAINER_MAX_SLOTS = 175;
 const ARMOURY_MAX_SLOTS = 700;
 
+interface NavThemeStyle {
+  active: string;
+  inactive: string;
+  iconActive: string;
+  iconHover: string;
+  focusRing: string;
+}
+
+const NAV_THEME_STYLES: Record<AppTabId, NavThemeStyle> = {
+  inventory: {
+    active: 'bg-sky-500/18 text-white border border-sky-400/50 shadow-[0_0_14px_rgba(56,189,248,0.22)]',
+    inactive: 'text-[#F1F5F9] hover:text-sky-100 hover:bg-sky-500/12 border border-transparent hover:border-sky-400/35',
+    iconActive: 'text-sky-300',
+    iconHover: 'text-[#D4AF37] group-hover:text-sky-300',
+    focusRing: 'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-sky-400/65',
+  },
+  gear: {
+    active: 'bg-cyan-500/18 text-white border border-cyan-400/50 shadow-[0_0_14px_rgba(34,211,238,0.22)]',
+    inactive: 'text-[#F1F5F9] hover:text-cyan-100 hover:bg-cyan-500/12 border border-transparent hover:border-cyan-400/35',
+    iconActive: 'text-cyan-300',
+    iconHover: 'text-[#D4AF37] group-hover:text-cyan-300',
+    focusRing: 'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-cyan-400/65',
+  },
+  relic_planner: {
+    active: 'bg-purple-500/18 text-white border border-purple-400/50 shadow-[0_0_14px_rgba(168,85,247,0.24)]',
+    inactive: 'text-[#F1F5F9] hover:text-purple-100 hover:bg-purple-500/12 border border-transparent hover:border-purple-400/35',
+    iconActive: 'text-purple-300',
+    iconHover: 'text-[#D4AF37] group-hover:text-purple-300',
+    focusRing: 'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-purple-400/65',
+  },
+  raid_gear: {
+    active: 'bg-indigo-500/18 text-white border border-indigo-400/50 shadow-[0_0_14px_rgba(99,102,241,0.24)]',
+    inactive: 'text-[#F1F5F9] hover:text-indigo-100 hover:bg-indigo-500/12 border border-transparent hover:border-indigo-400/35',
+    iconActive: 'text-indigo-300',
+    iconHover: 'text-[#D4AF37] group-hover:text-indigo-300',
+    focusRing: 'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-indigo-400/65',
+  },
+  encyclopedia: {
+    active: 'bg-amber-500/18 text-white border border-amber-400/50 shadow-[0_0_14px_rgba(245,158,11,0.22)]',
+    inactive: 'text-[#F1F5F9] hover:text-amber-100 hover:bg-amber-500/12 border border-transparent hover:border-amber-400/35',
+    iconActive: 'text-amber-300',
+    iconHover: 'text-[#D4AF37] group-hover:text-amber-300',
+    focusRing: 'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-amber-400/65',
+  },
+  compendium: {
+    active: 'bg-teal-500/18 text-white border border-teal-400/50 shadow-[0_0_14px_rgba(45,212,191,0.22)]',
+    inactive: 'text-[#F1F5F9] hover:text-teal-100 hover:bg-teal-500/12 border border-transparent hover:border-teal-400/35',
+    iconActive: 'text-teal-300',
+    iconHover: 'text-[#D4AF37] group-hover:text-teal-300',
+    focusRing: 'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-teal-400/65',
+  },
+  field_ops: {
+    active: 'bg-lime-500/18 text-white border border-lime-400/50 shadow-[0_0_14px_rgba(132,204,22,0.22)]',
+    inactive: 'text-[#F1F5F9] hover:text-lime-100 hover:bg-lime-500/12 border border-transparent hover:border-lime-400/35',
+    iconActive: 'text-lime-300',
+    iconHover: 'text-[#D4AF37] group-hover:text-lime-300',
+    focusRing: 'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-lime-400/65',
+  },
+  limited_jobs: {
+    active: 'bg-amber-500/18 text-white border border-amber-400/50 shadow-[0_0_14px_rgba(245,158,11,0.22)]',
+    inactive: 'text-[#F1F5F9] hover:text-amber-100 hover:bg-amber-500/12 border border-transparent hover:border-amber-400/35',
+    iconActive: 'text-[#E7C66B]',
+    iconHover: 'text-[#D4AF37] group-hover:text-amber-300',
+    focusRing: 'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-amber-400/65',
+  },
+  lifestyle: {
+    active: 'bg-pink-500/18 text-white border border-pink-400/50 shadow-[0_0_14px_rgba(236,72,153,0.22)]',
+    inactive: 'text-[#F1F5F9] hover:text-pink-100 hover:bg-pink-500/12 border border-transparent hover:border-pink-400/35',
+    iconActive: 'text-pink-300',
+    iconHover: 'text-[#D4AF37] group-hover:text-pink-300',
+    focusRing: 'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-pink-400/65',
+  },
+  gold_saucer: {
+    active: 'bg-fuchsia-500/18 text-white border border-fuchsia-400/50 shadow-[0_0_14px_rgba(217,70,239,0.22)]',
+    inactive: 'text-[#F1F5F9] hover:text-fuchsia-100 hover:bg-fuchsia-500/12 border border-transparent hover:border-fuchsia-400/35',
+    iconActive: 'text-fuchsia-300',
+    iconHover: 'text-[#D4AF37] group-hover:text-fuchsia-300',
+    focusRing: 'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-fuchsia-400/65',
+  },
+  quests: {
+    active: 'bg-sky-500/18 text-white border border-sky-400/50 shadow-[0_0_14px_rgba(56,189,248,0.22)]',
+    inactive: 'text-[#F1F5F9] hover:text-sky-100 hover:bg-sky-500/12 border border-transparent hover:border-sky-400/35',
+    iconActive: 'text-sky-300',
+    iconHover: 'text-[#D4AF37] group-hover:text-sky-300',
+    focusRing: 'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-sky-400/65',
+  },
+  glamour: {
+    active: 'bg-rose-500/18 text-white border border-rose-400/50 shadow-[0_0_14px_rgba(244,63,94,0.22)]',
+    inactive: 'text-[#F1F5F9] hover:text-rose-100 hover:bg-rose-500/12 border border-transparent hover:border-rose-400/35',
+    iconActive: 'text-rose-300',
+    iconHover: 'text-[#D4AF37] group-hover:text-rose-300',
+    focusRing: 'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-rose-400/65',
+  },
+  titles: {
+    active: 'bg-orange-500/18 text-white border border-orange-400/50 shadow-[0_0_14px_rgba(249,115,22,0.22)]',
+    inactive: 'text-[#F1F5F9] hover:text-orange-100 hover:bg-orange-500/12 border border-transparent hover:border-orange-400/35',
+    iconActive: 'text-orange-300',
+    iconHover: 'text-[#D4AF37] group-hover:text-orange-300',
+    focusRing: 'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-orange-400/65',
+  },
+  analytics: {
+    active: 'bg-emerald-500/18 text-white border border-emerald-400/50 shadow-[0_0_14px_rgba(16,185,129,0.22)]',
+    inactive: 'text-[#F1F5F9] hover:text-emerald-100 hover:bg-emerald-500/12 border border-transparent hover:border-emerald-400/35',
+    iconActive: 'text-emerald-300',
+    iconHover: 'text-[#D4AF37] group-hover:text-emerald-300',
+    focusRing: 'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-emerald-400/65',
+  },
+};
+
+const RETAINER_NAV_THEME: NavThemeStyle = {
+  active: 'bg-teal-500/18 text-white border border-teal-400/50 shadow-[0_0_14px_rgba(45,212,191,0.22)]',
+  inactive: 'text-[#F1F5F9] hover:text-teal-100 hover:bg-teal-500/12 border border-transparent hover:border-teal-400/35',
+  iconActive: 'text-teal-300',
+  iconHover: 'text-[#D4AF37] group-hover:text-teal-300',
+  focusRing: 'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-teal-400/65',
+};
+
 function getCapacityPillClasses(
   used: number,
   max: number,
@@ -353,14 +470,22 @@ const SideNavComponent: React.FC<SideNavProps> = ({
                   }
                 }}
                 aria-expanded={isBagsOpen}
-                className={`w-full flex items-center justify-between gap-1.5 px-2.5 py-2 rounded-lg text-[12.5px] font-semibold transition-all cursor-pointer ${
+                className={`w-full flex items-center justify-between gap-1.5 px-2.5 py-2 rounded-lg text-[12.5px] font-semibold transition-all cursor-pointer group ${
+                  NAV_THEME_STYLES.inventory.focusRing
+                } ${
                   isPersonalBagLocationActive
-                    ? 'bg-cyan-500/18 text-white border border-cyan-400/50 shadow-[0_0_14px_rgba(34,211,238,0.22)]'
-                    : 'text-[#F1F5F9] hover:text-white hover:bg-white/[0.06] border border-transparent'
+                    ? NAV_THEME_STYLES.inventory.active
+                    : NAV_THEME_STYLES.inventory.inactive
                 }`}
               >
                 <span className="flex items-center gap-2 min-w-0">
-                  <Layers className="w-4 h-4 shrink-0 text-[#D4AF37]" />
+                  <Layers
+                    className={`w-4 h-4 shrink-0 transition-colors ${
+                      isPersonalBagLocationActive
+                        ? NAV_THEME_STYLES.inventory.iconActive
+                        : NAV_THEME_STYLES.inventory.iconHover
+                    }`}
+                  />
                   <span className="truncate">Inventory &amp; Bags</span>
                 </span>
                 <span className="flex items-center gap-1 shrink-0">
@@ -404,9 +529,11 @@ const SideNavComponent: React.FC<SideNavProps> = ({
                           type="button"
                           onClick={() => selectContainer('all_character_bags')}
                           className={`relative before:content-[''] before:absolute before:-left-3 before:top-1/2 before:w-2.5 before:h-px before:bg-slate-400/25 w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-[12px] font-medium transition-all cursor-pointer ${
+                            NAV_THEME_STYLES.inventory.focusRing
+                          } ${
                             isAllBagsSelected
-                              ? 'bg-cyan-500/20 text-white border border-cyan-400/50 shadow-[0_0_12px_rgba(34,211,238,0.18)] font-semibold'
-                              : 'text-[#F1F5F9] hover:text-white hover:bg-white/[0.06] border border-transparent'
+                              ? `${NAV_THEME_STYLES.inventory.active} font-semibold`
+                              : NAV_THEME_STYLES.inventory.inactive
                           }`}
                         >
                           <span className="truncate">All Character Bags</span>
@@ -425,9 +552,11 @@ const SideNavComponent: React.FC<SideNavProps> = ({
                           type="button"
                           onClick={() => selectContainer(bag.id)}
                           className={`relative before:content-[''] before:absolute before:-left-3 before:top-1/2 before:w-2.5 before:h-px before:bg-slate-400/25 w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-[12px] font-medium transition-all cursor-pointer ${
+                            NAV_THEME_STYLES.inventory.focusRing
+                          } ${
                             isSelected
-                              ? 'bg-cyan-500/20 text-white border border-cyan-400/50 shadow-[0_0_12px_rgba(34,211,238,0.18)] font-semibold'
-                              : 'text-[#F1F5F9] hover:text-white hover:bg-white/[0.06] border border-transparent'
+                              ? `${NAV_THEME_STYLES.inventory.active} font-semibold`
+                              : NAV_THEME_STYLES.inventory.inactive
                           }`}
                         >
                           <span className="truncate">{bag.label}</span>
@@ -453,9 +582,11 @@ const SideNavComponent: React.FC<SideNavProps> = ({
                           type="button"
                           onClick={() => selectContainer(armoryItem.id)}
                           className={`relative before:content-[''] before:absolute before:-left-3 before:top-1/2 before:w-2.5 before:h-px before:bg-slate-400/25 w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-[12px] font-medium transition-all cursor-pointer ${
+                            NAV_THEME_STYLES.inventory.focusRing
+                          } ${
                             isArmourySelected
-                              ? 'bg-cyan-500/20 text-white border border-cyan-400/50 shadow-[0_0_12px_rgba(34,211,238,0.18)] font-semibold'
-                              : 'text-[#F1F5F9] hover:text-white hover:bg-white/[0.06] border border-transparent'
+                              ? `${NAV_THEME_STYLES.inventory.active} font-semibold`
+                              : NAV_THEME_STYLES.inventory.inactive
                           }`}
                         >
                           <span className="truncate">{armoryItem.label}</span>
@@ -479,14 +610,22 @@ const SideNavComponent: React.FC<SideNavProps> = ({
                       id="nav-tab-retainers"
                       type="button"
                       onClick={() => selectContainer('all_retainers')}
-                      className={`w-full flex items-center justify-between gap-1.5 px-2.5 py-2 rounded-lg text-[12.5px] font-semibold transition-all cursor-pointer ${
+                      className={`w-full flex items-center justify-between gap-1.5 px-2.5 py-2 rounded-lg text-[12.5px] font-semibold transition-all cursor-pointer group ${
+                        RETAINER_NAV_THEME.focusRing
+                      } ${
                         isRetainerLocationActive
-                          ? 'bg-cyan-500/18 text-white border border-cyan-400/50 shadow-[0_0_14px_rgba(34,211,238,0.2)]'
-                          : 'text-[#F1F5F9] hover:text-white hover:bg-white/[0.06] border border-transparent'
+                          ? RETAINER_NAV_THEME.active
+                          : RETAINER_NAV_THEME.inactive
                       }`}
                     >
                       <span className="flex items-center gap-2 min-w-0">
-                        <Users className="w-4 h-4 shrink-0 text-[#D4AF37]" />
+                        <Users
+                          className={`w-4 h-4 shrink-0 transition-colors ${
+                            isRetainerLocationActive
+                              ? RETAINER_NAV_THEME.iconActive
+                              : RETAINER_NAV_THEME.iconHover
+                          }`}
+                        />
                         <span className="truncate">Retainers</span>
                       </span>
                       <span
@@ -512,9 +651,11 @@ const SideNavComponent: React.FC<SideNavProps> = ({
                               type="button"
                               onClick={() => selectContainer(ret.id)}
                               className={`relative before:content-[''] before:absolute before:-left-3 before:top-1/2 before:w-2.5 before:h-px before:bg-slate-400/25 w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-[12px] font-medium transition-all cursor-pointer ${
+                                RETAINER_NAV_THEME.focusRing
+                              } ${
                                 isSelected
-                                  ? 'bg-cyan-500/20 text-white border border-cyan-400/50 shadow-[0_0_12px_rgba(34,211,238,0.18)] font-semibold'
-                                  : 'text-[#F1F5F9] hover:text-white hover:bg-white/[0.06] border border-transparent'
+                                  ? `${RETAINER_NAV_THEME.active} font-semibold`
+                                  : RETAINER_NAV_THEME.inactive
                               }`}
                             >
                               <span className="truncate text-left">{ret.label}</span>
@@ -545,6 +686,7 @@ const SideNavComponent: React.FC<SideNavProps> = ({
             {secondaryNavItems.map((item) => {
               const Icon = item.icon;
               const isActive = activeTab === item.id;
+              const theme = NAV_THEME_STYLES[item.id];
               return (
                 <button
                   key={item.id}
@@ -555,21 +697,13 @@ const SideNavComponent: React.FC<SideNavProps> = ({
                     onCloseMobile?.();
                   }}
                   className={`w-full flex items-center justify-between gap-1.5 px-2.5 py-2 rounded-lg text-[12.5px] font-semibold transition-all cursor-pointer group ${
-                    isActive
-                      ? item.id === 'limited_jobs'
-                        ? 'bg-amber-500/18 text-white border border-amber-400/50 shadow-[0_0_14px_rgba(245,158,11,0.22)]'
-                        : item.id === 'lifestyle'
-                        ? 'bg-pink-500/18 text-white border border-pink-400/50 shadow-[0_0_14px_rgba(236,72,153,0.22)]'
-                        : 'bg-cyan-500/18 text-white border border-cyan-400/50 shadow-[0_0_14px_rgba(34,211,238,0.2)]'
-                      : 'text-[#F1F5F9] hover:text-white hover:bg-white/[0.06] border border-transparent'
-                  }`}
+                    theme.focusRing
+                  } ${isActive ? theme.active : theme.inactive}`}
                 >
                   <span className="flex items-center gap-2 min-w-0">
                     <Icon
                       className={`w-4 h-4 shrink-0 transition-colors ${
-                        isActive
-                          ? 'text-[#E7C66B]'
-                          : 'text-[#D4AF37] group-hover:text-[#E7C66B]'
+                        isActive ? theme.iconActive : theme.iconHover
                       }`}
                     />
                     <span className="truncate">{item.label}</span>

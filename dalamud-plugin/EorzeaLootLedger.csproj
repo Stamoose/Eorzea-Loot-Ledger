@@ -2,10 +2,10 @@
   <PropertyGroup>
     <Authors>Stamoose</Authors>
     <Company>Stamoose</Company>
-    <Version>1.7.2</Version>
-    <AssemblyVersion>1.7.2.0</AssemblyVersion>
-    <FileVersion>1.7.2.0</FileVersion>
-    <Description>Live Dalamud sync plugin for Eorzea Loot Ledger v1.7.2</Description>
+    <Version>1.7.3</Version>
+    <AssemblyVersion>1.7.3.0</AssemblyVersion>
+    <FileVersion>1.7.3.0</FileVersion>
+    <Description>Live Dalamud sync plugin for Eorzea Loot Ledger v1.7.3</Description>
     <TargetFramework>net10.0-windows</TargetFramework>
     <Platforms>x64</Platforms>
     <Nullable>enable</Nullable>
